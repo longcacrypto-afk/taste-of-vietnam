@@ -11,6 +11,8 @@
 // =============================================================================
 import { runMamChat, MAX_TURNS, MAX_QUERY_CHARS } from '../services/mamAi.js';
 import { llmHealth } from '../services/llmClient.js';
+import { mergeFacts, historyFacts, publicMemory, memorySummary, emptyMemory } from '../services/mamMemory.js';
+import { buildEatingHistory, buildFoodMap, buildInsights, loadEatingSources } from '../services/eatingHistory.js';
 
 const HOUR = 3600000;
 const perUserLimit = () => Math.max(0, Number(process.env.LLM_RATE_PER_HOUR ?? 20));
@@ -24,10 +26,38 @@ async function loadSession(ms, userId) {
   if (!userId) return null;
   return ms.get(sessionId(userId));
 }
+const memoryId = userId => `M3-MEM-${String(userId).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 80)}`;
+// Guests (and anonymous callers) get session-only memory: kept inside the chat session,
+// gone with "Cuộc trò chuyện mới" / the 30-min session. Accounts get the long-term record.
+const isGuest = u => !u || u.role === 'guest' || u.guest === true || String(u.id || '').startsWith('gst-');
+const stripMem = r => (r ? { facts: r.facts || [], updated_at: r.updated_at || null, history_cleared_at: r.history_cleared_at || null } : null);
+
+async function loadMemory(ms, authUser, session) {
+  if (!authUser) return null;
+  if (isGuest(authUser)) return session?.memory ? { ...session.memory } : null;
+  return stripMem(await ms.get(memoryId(authUser.id)));
+}
+async function saveMemory(ms, authUser, memory) {
+  if (!authUser || isGuest(authUser) || !memory) return;
+  const data = stripMem(memory);
+  const cur = await ms.get(memoryId(authUser.id));
+  if (cur) await ms.update(cur.id, prev => ({ ...prev, ...data, history_cleared_at: prev.history_cleared_at || data.history_cleared_at }));
+  else {
+    try { await ms.insert({ module: 'M3', kind: 'memory', id: memoryId(authUser.id), ownerId: authUser.id, data }); }
+    catch (e) { if (e.status === 409) await ms.update(memoryId(authUser.id), prev => ({ ...prev, ...data })); else throw e; }
+  }
+}
+async function eating(ctx, since) {
+  const { repo, ms, userId } = ctx;
+  const src = await loadEatingSources(repo, ms, userId);
+  const [dishes, places] = await Promise.all([repo.listDishes(), repo.listPlaces()]);
+  const events = buildEatingHistory({ ...src, dishes, places, since });
+  return { src, events, dishes, places };
+}
 
 export default {
   id: 'M3',
-  personalKinds: ['chat_session'],
+  personalKinds: ['chat_session', 'memory', 'meal_note'],
 
   async routeEarly(ctx) {
     const { method, pathname, ms, userId, body, util, repo, searchParams } = ctx;
@@ -38,7 +68,7 @@ export default {
       ctx.store.analyticsEvents && (ctx.store.analyticsEvents.chat_query = (ctx.store.analyticsEvents.chat_query || 0) + 1);
       const now = Date.now();
       let session = await loadSession(ms, userId);
-      if (body.reset === true || body.new_chat === true) session = session ? { ...session, turns: [] } : null;
+      if (body.reset === true || body.new_chat === true) session = session ? { ...session, turns: [], ...(isGuest(ctx.authUser) ? { memory: null } : {}) } : null;
       // Rate limit: LLM calls in the last hour.
       let left;
       if (userId) left = perUserLimit() - (session?.llm_calls || []).filter(t => now - t < HOUR).length;
@@ -48,23 +78,37 @@ export default {
       }
       const budget = Math.max(0, Math.min(2, left));
       const view = await ctx.view();
-      const result = await runMamChat(view, body.query ?? 'Hôm nay ăn gì?', { session, llmBudget: budget, now });
+      // Long-term memory (+ what the feedback history says) and habit insights.
+      let memory = await loadMemory(ms, ctx.authUser, session);
+      let insights = null;
+      if (userId) {
+        const since = memory?.history_cleared_at || null;
+        const hf = historyFacts(view.suggestionHistory || [], since);
+        if (hf.length) memory = mergeFacts(memory || emptyMemory(), hf, now);
+        try { insights = buildInsights((await eating(ctx, since)).events, { now }); } catch { insights = null; }
+      }
+      const result = await runMamChat(view, body.query ?? 'Hôm nay ăn gì?', { session, llmBudget: budget, now, memory, insights });
+      const nextMemory = result.memory ? { ...result.memory, history_cleared_at: memory?.history_cleared_at || null } : memory;
+      if (userId && nextMemory) await saveMemory(ms, ctx.authUser, nextMemory);
       const calls = Array.from({ length: result.llm.calls }, () => now);
       if (!userId) anonCalls.push(...calls);
       else {
+        const guestMem = isGuest(ctx.authUser) && nextMemory ? stripMem(nextMemory) : undefined;
         const next = cur => ({
+          ...(guestMem ? { memory: guestMem } : {}),
           turns: [...(cur?.turns || []), result.turn].slice(-MAX_TURNS),
           llm_calls: [...(cur?.llm_calls || []).filter(t => now - t < HOUR), ...calls],
           tokens_total: (cur?.tokens_total || 0) + (result.llm.usage?.total_tokens || 0)
         });
-        if (session) await ms.update(session.id, cur => next(body.reset === true || body.new_chat === true ? { ...cur, turns: [] } : cur));
+        if (session) await ms.update(session.id, cur => next(body.reset === true || body.new_chat === true ? { ...cur, turns: [], memory: guestMem } : cur));
         else {
           try { await ms.insert({ module: 'M3', kind: 'chat_session', id: sessionId(userId), ownerId: userId, data: next(null) }); }
           catch (e) { if (e.status === 409) await ms.update(sessionId(userId), cur => next(cur)); else throw e; }
         }
       }
       if (result.llm.usage) console.log(`[MamAI] chat tokens=${result.llm.usage.total_tokens} calls=${result.llm.calls} intent=${result.llm.intent} reply=${result.llm.reply} ${result.llm.latency_ms}ms`);
-      const { turn, query, ...data } = result;
+      const { turn, query, memory: _m, explicit: _e, talk: _t, ...data } = result;
+      data.memory_persisted = Boolean(userId && !isGuest(ctx.authUser));
       data.session_turns = userId ? Math.min(MAX_TURNS, ((session?.turns || []).length) + 1) : 0;
       data.llm.rate_limit = { per_hour: userId ? perUserLimit() : anonLimit(), remaining: Math.max(0, left - result.llm.calls) };
       return { status: result.context.valid ? 200 : 400, data };
@@ -79,8 +123,71 @@ export default {
     if (pathname === '/api/v1/chat/session' && method === 'DELETE') {
       if (!userId) return util.unauthorized();
       const s = await loadSession(ms, userId);
-      if (s) await ms.update(s.id, cur => ({ ...cur, turns: [] }));
+      // A guest's memory lives in the session, so a new conversation forgets it too.
+      if (s) await ms.update(s.id, cur => ({ ...cur, turns: [], ...(isGuest(ctx.authUser) ? { memory: null } : {}) }));
       return { status: 200, data: { cleared: true } };
+    }
+
+    // ── Măm memory (PDPD: view + clear; exported and deleted with the account) ──
+    if (pathname === '/api/v1/chat/memory' && method === 'GET') {
+      if (!userId) return util.unauthorized();
+      const session = await loadSession(ms, userId);
+      const memory = await loadMemory(ms, ctx.authUser, session);
+      let insights = null;
+      try { insights = buildInsights((await eating(ctx, memory?.history_cleared_at || null)).events); } catch { insights = null; }
+      return { status: 200, data: { persisted: !isGuest(ctx.authUser), facts: publicMemory(memory), summary: memorySummary(memory, { insights }),
+        habit_lines: insights?.lines || [], updated_at: memory?.updated_at || null, history_cleared_at: memory?.history_cleared_at || null,
+        note: isGuest(ctx.authUser) ? 'Tài khoản khách: Măm chỉ nhớ trong cuộc trò chuyện này.' : null } };
+    }
+    if (pathname === '/api/v1/chat/memory' && method === 'DELETE') {
+      if (!userId) return util.unauthorized();
+      const at = new Date().toISOString();
+      const s = await loadSession(ms, userId);
+      if (s) await ms.update(s.id, cur => ({ ...cur, turns: [], memory: null }));
+      if (!isGuest(ctx.authUser)) {
+        // Facts are deleted; older history is no longer read by Măm (cut-off), meal notes go.
+        const cur = await ms.get(memoryId(userId));
+        if (cur) await ms.update(cur.id, () => ({ facts: [], updated_at: at, history_cleared_at: at }));
+        else await ms.insert({ module: 'M3', kind: 'memory', id: memoryId(userId), ownerId: userId, data: { facts: [], updated_at: at, history_cleared_at: at } });
+        for (const n of await ms.list('M3', 'meal_note', { ownerId: userId })) await ms.remove(n.id);
+      }
+      return { status: 200, data: { cleared: true, history_cleared_at: isGuest(ctx.authUser) ? null : at } };
+    }
+
+    // ── Eating history (all sources), habit insights, personal food map ──────
+    if (pathname === '/api/v1/me/eating-history' && method === 'GET') {
+      if (!userId) return util.unauthorized();
+      const mem = await loadMemory(ms, ctx.authUser, await loadSession(ms, userId));
+      const since = mem?.history_cleared_at || null;
+      const { events } = await eating(ctx, since);
+      const limit = searchParams.has('limit') ? Math.round(util.cleanNumber(searchParams.get('limit'), 1, 200, 50)) : 50;
+      return { status: 200, data: { items: events.slice(0, limit), total: events.length, insights: buildInsights(events), cleared_at: since,
+        sources: ['suggestion_history', 'order_redirects', 'M13 booking', 'M2 cook_log', 'M3 meal_note'] } };
+    }
+    if (pathname === '/api/v1/me/food-map' && method === 'GET') {
+      if (!userId) return util.unauthorized();
+      const mem = await loadMemory(ms, ctx.authUser, await loadSession(ms, userId));
+      const since = mem?.history_cleared_at || null;
+      const { events, places } = await eating(ctx, since);
+      const liked = (mem?.facts || []).filter(f => f.k.startsWith('place:')).map(f => f.v);
+      const profile = ctx.profile || ctx.authUser?.profile;
+      const origin = profile && Number.isFinite(Number(profile.lat)) ? { lat: Number(profile.lat), lng: Number(profile.lng) } : null;
+      const items = buildFoodMap(events, { places, likedPlaceIds: liked, origin });
+      return { status: 200, data: { items, center: origin, total_visits: items.reduce((a, r) => a + r.visits, 0) } };
+    }
+
+    // "Đã ăn" on a chat option: remember how many people Măm planned for (party / spend
+    // context the core history row does not have), then let the core route record it.
+    if (pathname === '/api/v1/suggestions/feedback' && method === 'POST' && userId && body?.action !== 'liked' && body?.action !== 'skipped') {
+      const dishId = typeof body.dish_id === 'string' ? body.dish_id.slice(0, 32) : null;
+      if (dishId && await repo.getDish(dishId)) {
+        const s = await loadSession(ms, userId);
+        const turn = [...(s?.turns || [])].reverse().find(t => (t.option_dish_ids || []).includes(dishId) && t.intent && Date.now() - Date.parse(t.at) < 6 * HOUR);
+        const stated = Number(body.party_size);
+        const party = Number.isInteger(stated) && stated >= 1 && stated <= 50 ? stated : turn?.intent?.party_size;
+        if (party) await ms.insert({ module: 'M3', kind: 'meal_note', ownerId: userId, data: { dish_id: dishId, at: new Date().toISOString(), party_size: party, spend_vnd: null } });
+      }
+      return null;
     }
 
     // M3-S07: real history, newest first, with the dish picture and the 72 h cooldown.
