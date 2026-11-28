@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { handleApiRequest } from '../../src/api/router.js';
 import { DEMO_CATALOG_ROWS } from '../../src/data/demoCatalogData.js';
+import { DEMO_RECIPES } from '../../src/data/demoRecipesData.js';
 
 export const ALLERGENS = ['shrimp', 'peanut', 'shrimp_paste', 'dairy', 'egg', 'gluten', 'fish', 'soy', 'shellfish'];
 export const ALLERGY_SETS = [...ALLERGENS.map(a => [a]), ['shrimp', 'peanut'], ['fish', 'soy', 'gluten'],
@@ -41,7 +42,12 @@ export function registerDemoCatalogTests(test, getStore, options = {}) {
     assert.equal(detail.status, 200);
     assert.equal(detail.data.is_demo, true);
     assert.deepEqual(detail.data.allergen_tags, DEMO_CATALOG_ROWS[0].allergen_tags);
-    assert.equal(detail.data.steps.length, 0, 'no invented recipe steps');
+    // Steps only from the researched, sourced recipe (src/data/demoRecipesData.js); none otherwise.
+    assert.deepEqual(detail.data.steps.map(x => x.instruction), (DEMO_RECIPES['DISH-D001']?.steps || []).map(x => x.instruction));
+    const noRecipe = DEMO_CATALOG_ROWS.find(r => !DEMO_RECIPES[r.id]);
+    const bare = await api('GET', `/api/v1/dishes/${noRecipe.id}`, { headers: await guestWith() });
+    assert.equal(bare.data.steps.length, 0, 'no invented recipe steps');
+    assert.equal(bare.data.has_recipe, false);
   });
 
   t('drinks are searchable in M2 (accent-insensitive)', async () => {

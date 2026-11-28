@@ -1,3 +1,4 @@
+import { scaleIngredient, scaleRecipe } from './recipeScaler.js';
 // M2 catalogue contract. Nutrition is per serving; recipe amounts/cost are per base recipe.
 import { matchesVietnameseQuery } from './textUtils.js';
 import { isDishSafeForUser } from './recommender.js';
@@ -70,6 +71,7 @@ export function scaleDish(dish, rawServings) {
   const servings = rawServings === null ? base : (/^(?:[1-9]|10)$/.test(rawServings) ? Number(rawServings) : NaN);
   if (!Number.isInteger(servings) || servings < 1 || servings > 10) return null;
   const factor = servings / base;
+  const recipe = scaleRecipe(dish, servings);
   const macros = Object.fromEntries(Object.entries(dish.macros || {}).map(([k, v]) => [k, roundAmount(Number(v) * servings, 'g')]));
   return {
     ...dish, requested_servings: servings,
@@ -77,8 +79,14 @@ export function scaleDish(dish, rawServings) {
     macros_per_serving: dish.macros || {}, scaled_calories_total: Math.round(Number(dish.calories || 0) * servings),
     scaled_macros_total: macros,
     scaled_market_cost_vnd: Math.round(Number(dish.market_cost_base || 0) * factor),
-    scaled_ingredients: (dish.ingredients || []).map(ing => ({
-      ...ing, scaled_amount: roundAmount(Number(ing.amount) * factor, ing.unit)
-    }))
+    // Exact scaled_amount as before; plus kitchen-rounded kitchen_amount/kitchen_unit/display
+    // (docs/RECIPES_COOKING.md). "vừa đủ" / no amount is never scaled (scaled_amount null).
+    scaled_ingredients: (dish.ingredients || []).map(ing => {
+      const k = scaleIngredient(ing, factor);
+      return k.scaled ? { ...k, scaled_amount: roundAmount(Number(ing.amount) * factor, ing.unit) } : k;
+    }),
+    has_recipe: recipe.has_recipe,
+    recipe_time_min: recipe.has_recipe ? recipe.timing.critical_path_min : null,
+    ...(dish.recipe_meta?.market_cost_is_estimate ? { market_cost_is_estimate: true } : {})
   };
 }

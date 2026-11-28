@@ -6,6 +6,7 @@ import { createInitialStore } from '../src/data/seed.js';
 import { DEMO_CATALOG_ROWS } from '../src/data/demoCatalogData.js';
 import { applyDemoCatalog, removeDemoCatalog, demoCatalogEnabled, demoCatalogDishes, DEMO_MENU_LINKS } from '../src/data/demoCatalog.js';
 import { removeVietnameseTones } from '../src/services/textUtils.js';
+import { DEMO_RECIPES } from '../src/data/demoRecipesData.js';
 import { registerDemoCatalogTests, ALLERGENS } from './contracts/demoCatalog.js';
 
 function parseCsv(text) {
@@ -97,8 +98,8 @@ test('memory import is idempotent and removal restores the original catalogue ex
     const row = DEMO_CATALOG_ROWS.find(r => r.id === l.dish_id);
     assert.ok(l.price >= row.price_min_vnd && l.price <= row.price_max_vnd, l.dish_id);
   }
-  // Demo rows have no recipe steps, so the shared gate never offers them as home cooking.
-  assert.ok(demoCatalogDishes().every(d => d.steps.length === 0 && d.is_demo === true));
+  // Steps exist only where a sourced recipe was researched (docs/RECIPES_COOKING.md).
+  assert.ok(demoCatalogDishes().every(d => d.is_demo === true && (d.steps.length > 0) === Boolean(DEMO_RECIPES[d.id])));
   assert.equal(removeDemoCatalog(store), 146);
   assert.deepEqual(store.dishes, original.dishes);
   assert.deepEqual(store.places, original.places);

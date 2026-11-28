@@ -7,8 +7,13 @@
 // Drinks live in the dishes table with category 'drink' (ids DISH-DR…, so every
 // existing DISH- id check — dislikes, routes — keeps working). They are searchable in
 // M2 but never offered as a main-meal suggestion (src/services/candidatePipeline.js).
+// Recipes (docs/RECIPES_COOKING.md): src/data/demoRecipesData.js holds researched recipes
+// (amounts, steps, times, estimated market cost, sources) for most demo rows; a row
+// without one keeps its ingredient names only and shows "Chưa có công thức".
 // =============================================================================
 import { DEMO_CATALOG_ROWS } from './demoCatalogData.js';
+import { DEMO_RECIPES } from './demoRecipesData.js';
+import { computeTiming, normaliseSteps } from '../services/recipeScaler.js';
 
 /** Default on; only the exact string 'false' turns the demo catalogue off. */
 export function demoCatalogEnabled(env = process.env) {
@@ -45,6 +50,24 @@ export const DEMO_MENU_LINKS = [
   { place_id: 'PLACE-408', dish_id: 'DISH-D040', price: 35000 }    // Bún mắm nêm Đà Nẵng
 ];
 
+/** Recipe fields for one demo row (or null when the research found no usable recipe). */
+export function demoRecipeFields(id) {
+  const r = DEMO_RECIPES[id];
+  if (!r) return null;
+  const steps = r.steps.map(s => ({ ...s, text: s.instruction }));
+  const timing = computeTiming(normaliseSteps(steps));
+  return {
+    ingredients: r.ingredients.map(i => ({ ...i })), steps, base_servings: r.base_servings,
+    market_cost_base: r.market_cost_base ?? null,
+    // Total time for the base recipe with parallel steps (critical path), as the catalogue's prep_minutes.
+    prep_minutes: timing.critical_path_min || null,
+    difficulty: r.difficulty || null,
+    recipe_meta: { is_demo: true, prep_time: r.prep_time, cook_time: r.cook_time, wait_time: r.wait_time,
+      base_servings_is_estimate: r.base_servings_is_estimate === true, market_cost_is_estimate: true,
+      source_urls: [...r.source_urls], source_title: r.source_title || null }
+  };
+}
+
 /** Demo rows in the in-memory store shape (same keys as src/data/seed.js dishes). */
 export function demoCatalogDishes() {
   return DEMO_CATALOG_ROWS.map(r => {
@@ -55,20 +78,39 @@ export function demoCatalogDishes() {
       meal_slots: [...r.meal_slots], ref_price: r.ref_price, calories: r.calories, spice_level: r.spice_level,
       allergen_tags: [...r.allergen_tags], diet_flags: [...r.diet_flags], weather_fit: [...r.weather_fit], tags: [...r.tags],
       description: r.description,
-      // Main ingredients only (names from the sources). No amounts/steps were invented.
-      ingredients: r.ingredients.map(name => ({ name })), steps: [], base_servings: 1
+      // Without a researched recipe: main ingredient names only, no amounts/steps (nothing invented).
+      ingredients: r.ingredients.map(name => ({ name })), steps: [], base_servings: 1,
+      ...(demoRecipeFields(r.id) || {})
     };
     if (typeof r.is_soup === 'boolean') d.is_soup = r.is_soup;
     return d;
   });
 }
 
-/** Idempotently add the demo catalogue (dishes + menu links) to an in-memory store. */
+/** True when a stored row has no recipe yet (fill-missing seed mode). */
+export const lacksRecipe = (d) => !Array.isArray(d.steps) || d.steps.length === 0;
+
+/**
+ * Idempotently add the demo catalogue (dishes + menu links) to an in-memory store. Existing
+ * demo rows (is_demo) only get what is missing: a recipe when they have none, and allergen
+ * flags the recipe adds (union, never removing one). Rows that are not demo are never touched.
+ */
 export function applyDemoCatalog(store) {
   const ids = new Set((store.dishes || []).map(d => d.id));
   store.dishes = store.dishes || [];
-  let dishes = 0, links = 0;
-  for (const d of demoCatalogDishes()) if (!ids.has(d.id)) { store.dishes.push(d); dishes++; }
+  let dishes = 0, links = 0, recipes = 0;
+  for (const d of demoCatalogDishes()) {
+    if (!ids.has(d.id)) { store.dishes.push(d); dishes++; continue; }
+    const cur = store.dishes.find(x => x.id === d.id);
+    if (!cur || cur.is_demo !== true) continue;
+    const union = [...new Set([...(cur.allergen_tags || []), ...d.allergen_tags])];
+    if (union.length !== (cur.allergen_tags || []).length) cur.allergen_tags = union;
+    if (lacksRecipe(cur) && d.steps.length) {
+      Object.assign(cur, { ingredients: d.ingredients, steps: d.steps, base_servings: d.base_servings, market_cost_base: d.market_cost_base,
+        prep_minutes: d.prep_minutes, difficulty: d.difficulty, recipe_meta: d.recipe_meta });
+      recipes++;
+    }
+  }
   for (const l of DEMO_MENU_LINKS) {
     const place = (store.places || []).find(p => p.id === l.place_id);
     if (!place) continue;
@@ -78,7 +120,7 @@ export function applyDemoCatalog(store) {
     place.menu.push({ dish_id: l.dish_id, name: dish?.name, price: l.price, available: true, is_demo: true });
     links++;
   }
-  return { dishes, links };
+  return recipes ? { dishes, links, recipes } : { dishes, links };
 }
 
 /** In-memory equivalent of the documented removal SQL. */

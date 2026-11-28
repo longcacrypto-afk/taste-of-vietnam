@@ -58,7 +58,9 @@ export function dishFromRow(r) {
     base_servings: r.base_servings,
     market_cost_base: r.market_cost_base,
     ingredients: r.ingredients,
-    steps: r.recipe_steps
+    steps: r.recipe_steps,
+    // Migration 015 (docs/RECIPES_COOKING.md); null when not entered.
+    recipe_meta: r.recipe_meta ?? null
   });
 }
 
@@ -70,7 +72,7 @@ function dishColumns(d) {
     allergen_tags: 'allergen_flags', diet_flags: 'diet_flags', weather_fit: 'weather_fit', tags: 'tags', is_soup: 'is_soup',
     img_key: 'img_key', description: 'description', base_servings: 'base_servings', market_cost_base: 'market_cost_base'
   };
-  const jsonCols = { cms: 'cms', macros: 'macros', ingredients: 'ingredients', steps: 'recipe_steps' };
+  const jsonCols = { cms: 'cms', macros: 'macros', ingredients: 'ingredients', steps: 'recipe_steps', recipe_meta: 'recipe_meta' };
   const cols = {};
   for (const [k, c] of Object.entries(map)) if (d[k] !== undefined) cols[c] = d[k];
   for (const [k, c] of Object.entries(jsonCols)) if (d[k] !== undefined) cols[c] = JSON.stringify(d[k]);

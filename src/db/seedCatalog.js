@@ -7,7 +7,8 @@
 // admin has edited. No user accounts are seeded.
 // Plus the removable DEMO catalogue (106 dishes + 40 drinks, is_demo = TRUE, and their
 // demo menu links) unless SEED_DEMO_CATALOG=false — see docs/DEMO_CATALOG.md.
-//   npm run db:seed               insert missing demo rows only
+//   npm run db:seed               insert missing demo rows; existing demo rows only get a
+//                                 missing recipe + added allergen flags (docs/RECIPES_COOKING.md)
 //   npm run db:seed -- --update   also refresh the demo rows that already exist
 //                                 (same ids) with every catalogue field — for a
 //                                 database seeded by the old migrateAndSeed.js,
@@ -130,21 +131,42 @@ export async function seedCatalog(pool, { log = console.log, update = false, dem
  * their demo menu links (place_dishes.is_demo = TRUE) to places that exist. Idempotent:
  * ON CONFLICT DO NOTHING; with update, refreshes only rows that are still demo rows
  * (a row an admin took over by clearing is_demo is never touched).
+ * Recipes (docs/RECIPES_COOKING.md): without --update, a demo row that already exists only
+ * gets what is MISSING — the researched recipe when it has no steps yet, and the allergen
+ * flags the recipe adds (union; a flag is never removed). This is how an existing database
+ * (seeded before the recipes existed) gets them: `npm run db:seed`.
  */
 export async function insertDemoCatalog(client, { update = false } = {}) {
   const cols = ['name', 'unaccented_name', 'region', 'meal_slots', 'diet_flags', 'allergen_flags', 'spice_level', 'calories',
-    'estimated_price_vnd', 'ingredients', 'recipe_steps', 'description', 'tags', 'weather_fit', 'base_servings', 'is_soup', 'category'];
-  const counts = { demo_dishes: 0, demo_menu_items: 0 };
+    'estimated_price_vnd', 'ingredients', 'recipe_steps', 'description', 'tags', 'weather_fit', 'base_servings', 'is_soup', 'category',
+    'market_cost_base', 'prep_time_minutes', 'difficulty', 'recipe_meta'];
+  const counts = { demo_dishes: 0, demo_menu_items: 0, demo_recipes_filled: 0, demo_allergens_added: 0 };
   for (const d of demoCatalogDishes()) {
     const r = await client.query(
       `INSERT INTO dishes (id, name, unaccented_name, region, meal_slots, diet_flags, allergen_flags, spice_level, calories,
-         estimated_price_vnd, ingredients, recipe_steps, description, tags, weather_fit, base_servings, is_soup, category, is_demo)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,TRUE)
+         estimated_price_vnd, ingredients, recipe_steps, description, tags, weather_fit, base_servings, is_soup, category,
+         market_cost_base, prep_time_minutes, difficulty, recipe_meta, is_demo)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,COALESCE($20::int, 25),$21,$22,TRUE)
        ON CONFLICT (id) DO ${update ? `UPDATE SET ${cols.map(c => `${c} = EXCLUDED.${c}`).join(', ')}, updated_at = NOW() WHERE dishes.is_demo` : 'NOTHING'}`,
       [d.id, d.name, removeVietnameseTones(d.name), d.region, d.meal_slots, d.diet_flags, d.allergen_tags, d.spice_level, d.calories,
         d.ref_price, JSON.stringify(d.ingredients), JSON.stringify(d.steps), d.description, d.tags, d.weather_fit, d.base_servings,
-        typeof d.is_soup === 'boolean' ? d.is_soup : null, d.category]);
+        typeof d.is_soup === 'boolean' ? d.is_soup : null, d.category, d.market_cost_base ?? null, d.prep_minutes ?? null,
+        d.difficulty ?? null, d.recipe_meta ? JSON.stringify(d.recipe_meta) : null]);
     counts.demo_dishes += r.rowCount;
+    if (update || r.rowCount) continue;
+    // Existing demo row: allergen union (never removes), then the recipe only where none exists.
+    const a = await client.query(
+      `UPDATE dishes SET allergen_flags = ARRAY(SELECT DISTINCT unnest(allergen_flags || $2::text[]) ORDER BY 1), updated_at = NOW()
+       WHERE id = $1 AND is_demo AND NOT (allergen_flags @> $2::text[])`, [d.id, d.allergen_tags]);
+    counts.demo_allergens_added += a.rowCount;
+    if (!d.steps.length) continue;
+    const f = await client.query(
+      `UPDATE dishes SET ingredients = $2, recipe_steps = $3, base_servings = $4, market_cost_base = $5,
+         prep_time_minutes = COALESCE($6::int, prep_time_minutes), difficulty = COALESCE(difficulty, $7), recipe_meta = $8, updated_at = NOW()
+       WHERE id = $1 AND is_demo AND jsonb_array_length(COALESCE(recipe_steps, '[]'::jsonb)) = 0`,
+      [d.id, JSON.stringify(d.ingredients), JSON.stringify(d.steps), d.base_servings, d.market_cost_base ?? null, d.prep_minutes ?? null,
+        d.difficulty ?? null, JSON.stringify(d.recipe_meta)]);
+    counts.demo_recipes_filled += f.rowCount;
   }
   for (const l of DEMO_MENU_LINKS) {
     const r = await client.query(

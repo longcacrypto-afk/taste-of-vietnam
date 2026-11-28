@@ -93,6 +93,7 @@ const baseUnit = (u, amount) => {
   return k ? { unit: k[0], amount: Number(amount) * k[1] } : { unit: String(u || '').trim(), amount: Number(amount) };
 };
 const showAmount = (unit, a) => {
+  if (unit === 'vừa đủ') return { amount: null, unit: 'vừa đủ' }; // "to taste" lines have no quantity to buy
   if (unit === 'g') return a >= 1000 ? { amount: Math.round(a / 100) / 10, unit: 'kg' } : { amount: Math.round(a / 10) * 10 || Math.round(a), unit: 'g' };
   if (unit === 'ml') return a >= 1000 ? { amount: Math.round(a / 100) / 10, unit: 'lít' } : { amount: Math.round(a / 10) * 10 || Math.round(a), unit: 'ml' };
   return { amount: Math.ceil(a - 1e-9), unit }; // countable units (ổ, quả, gói…) are bought whole
@@ -142,7 +143,9 @@ function groceries(plan, dishesById, fridge, today) {
       const perIngredientCost = (Number(dish.market_cost_base) || 0) * scale / dish.ingredients.length;
       for (const ing of dish.ingredients) {
         if (!ing || !ing.name) continue;
-        const b = baseUnit(ing.unit, (Number(ing.amount) || 0) * scale);
+        // Recipe lines without an amount ("vừa đủ", demo recipes) are listed but never invent a quantity.
+        const toTaste = ing.amount === null || ing.amount === undefined || !(Number(ing.amount) > 0) || norm(ing.unit) === 'vua du';
+        const b = toTaste ? { unit: 'vừa đủ', amount: 0 } : baseUnit(ing.unit, Number(ing.amount) * scale);
         const k = norm(ing.name) + '|' + b.unit;
         const cur = lines.get(k) || { key: keyOf(k), name: ing.name, unit: b.unit, need: 0, est_cost_vnd: 0, dishes: [], img_key: ing.img_key || null };
         cur.need += b.amount; cur.est_cost_vnd += perIngredientCost;
