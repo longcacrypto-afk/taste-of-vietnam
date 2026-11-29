@@ -19,10 +19,14 @@ test('original palette is kept (no inline colour overrides)', () => {
   assert.doesNotMatch(runtime, /bg-\[#00B14F\]"\)\) el\.style/);
 });
 
-test('phone admin keeps the original hidden sidebar and Home gets no extra control', () => {
+test('phone admin keeps the original hidden sidebar; admin entry lives only in Profile (app_nav.js)', () => {
   assert.match(forms, /if \(!phone\) nav\.closest\("aside"\)\.style\.setProperty\("display","flex","important"\)/);
   assert.doesNotMatch(forms, /\["M3-S01","M1-S09","M1-S03"\]\.includes/);
-  assert.match(forms, /activeScreenId === "M1-S09"/);
+  // Owner 2026-11-29 (APP_NAV_PLAN Phần 1): Home gets the "Tiện ích" row for everyone; role rows
+  // (Quản lý quán / Quản trị) are drawn only on Profile M1-S09, by app_nav.js.
+  const nav = fs.readFileSync('ui-design/src/app_nav.js', 'utf8');
+  assert.match(nav, /if \(id === "M1-S09"\) \{[\s\S]*profileRows\(scope\)/);
+  assert.doesNotMatch(nav.slice(nav.indexOf('function homeRow'), nav.indexOf('function profileRows')), /M9-S01|M6-S0|M7-S0|M10-S0|M17-S0/);
 });
 
 test('empty states inside a screen do not nest a second screen header', () => {

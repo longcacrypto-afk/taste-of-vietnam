@@ -2144,6 +2144,7 @@
     });
     hydrateImages(root);
     window.M9Forms?.mount(root, appState.activeScreenId, state.cache.admin?.data);
+    window.APP_NAV?.mount?.(root, appState.activeScreenId); // <app-nav> Tiện ích + role rows (app_nav.js)
     mountLiveMaps(root); // <m7-live>
   }
   const desktopLoginRequired = TOV_AUTH.renderLoginRequired;

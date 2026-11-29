@@ -1481,7 +1481,7 @@
       const isHome = scr.id.startsWith('M3') && scr.id !== 'M3-S04';
       const isExplore = scr.id.startsWith('M2') && scr.id !== 'M2-S08';
       const isSaved = scr.id === 'M2-S08' || scr.id.startsWith('M4');
-      const isProfile = scr.id.startsWith('M1') || scr.id.startsWith('M8');
+      const isProfile = scr.id.startsWith('M1-') || scr.id.startsWith('M8-');
       return `
         <div class="phone-frame ${compact ? 'mx-auto' : ''}">
           <!-- iOS Status Bar with Dynamic Island -->

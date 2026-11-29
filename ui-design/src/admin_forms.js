@@ -196,17 +196,7 @@
     const desktop = document.querySelector("#ltab-admin");
     if (!isAdmin(role)) scope?.querySelectorAll("[data-m9-entry]").forEach(n => n.remove());
     if (desktop) {desktop.hidden = !isAdmin(role); desktop.style.display = isAdmin(role) ? "" : "none"; desktop.setAttribute("onclick","goScreen('M9-S01')");}
-    // Phone: no extra control on Home. Admins get one more row in the profile
-    // screen, a copy of that screen's own settings button.
-    const settings = scope?.querySelector("[onclick*=\"M1-S10\"]");
-    if (document.body.classList.contains("pwa-mobile-mode") && isAdmin(role) && settings &&
-        window.appState.activeScreenId === "M1-S09" && !scope.querySelector("[data-m9-entry]")) {
-      const button = settings.cloneNode(true);
-      button.dataset.m9Entry = "1";
-      button.setAttribute("onclick","goScreen('M9-S01')");
-      button.textContent = "🛡️ Quản trị nội dung →";
-      settings.after(button);
-    }
+    // Phone: the profile's role rows (incl. "🛡️ Quản trị nội dung") are drawn by app_nav.js.
   }
   window.M9Forms = {
     async syncRole() {
