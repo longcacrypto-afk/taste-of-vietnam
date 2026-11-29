@@ -1007,6 +1007,8 @@
       <div id="live-explore-grid" class="grid grid-cols-1 md:grid-cols-3 gap-5">
         <!-- Rendered dynamically -->
       </div>
+      <!-- "Xem thêm": next page of the same GET /dishes query (loadLiveExplore(page)) -->
+      <div id="live-explore-more" class="mt-5 text-center"></div>
     </div>
 
     <!-- TAB PANEL: CHI TIẾT CÔNG THỨC & SCALE KHẨU PHẦN (M2 RECIPE) -->
@@ -3120,34 +3122,11 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
       }, 300);
     }
 
-    async function loadLiveExplore() {
-      const grid = document.getElementById('live-explore-grid');
-      if (!grid) return;
-      grid.setAttribute('aria-live', 'polite');
-      grid.setAttribute('aria-busy', 'true');
-      grid.innerHTML = '<div class="col-span-3 text-center py-10 text-xs text-[var(--text-muted)]">⏳ Đang tải thư viện món ăn...</div>';
-
-      const input = document.getElementById('live-explore-search');
-      if (input) {
-        input.setAttribute('aria-label', 'Tìm trong thư viện món ăn');
-        input.name = 'explore-search';
-      }
-      const q = input?.value.trim() || '';
-      let url = `/api/v1/dishes?safe_only=false`;
-      if (q) url += `&q=${encodeURIComponent(q)}`;
-      if (currentExploreRegion) url += `&region=${encodeURIComponent(currentExploreRegion)}`;
-
-      try {
-        const res = await fetch(url);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        if (!data || !Array.isArray(data.items)) throw new Error('Invalid dish library');
-        if (data.items) {
-          if (data.items.length === 0) {
-            grid.innerHTML = '<div class="col-span-3 text-center py-10 text-xs text-[var(--text-muted)]">Không tìm thấy món ăn phù hợp. Thử tìm từ khóa khác nhé!</div>';
-            return;
-          }
-          grid.innerHTML = data.items.map(dish => `
+    // The allergy filter is never switched off here: GET /dishes applies safe_only (default
+    // true) for the signed-in profile, the same hard filter as the phone Explore.
+    let liveExploreState = { page: 0, total: 0, shown: 0, loading: false };
+    function liveExploreCard(dish) {
+      return `
             <div class="genui-card p-5 space-y-3 rounded-3xl border border-[var(--border-subtle)] hover:border-[#FBBF24] transition flex flex-col justify-between">
               <div>
                 <div class="flex items-center justify-between">
@@ -3179,12 +3158,77 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
                 </button>
               </div>
             </div>
-          `).join('');
+          `;
+    }
+    function renderLiveExploreMore() {
+      const box = document.getElementById('live-explore-more');
+      if (!box) return;
+      const st = liveExploreState;
+      if (st.shown && st.shown < st.total) {
+        box.innerHTML = `<button type="button" onclick="loadLiveExplore(${st.page + 1})" ${st.loading ? 'disabled' : ''} class="px-6 py-2.5 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] font-extrabold text-xs hover:border-[#FBBF24]">${st.loading ? '⏳ Đang tải…' : 'Xem thêm món'} <span class="font-semibold text-[var(--text-muted)]">(${st.shown}/${st.total})</span></button>`;
+      } else {
+        box.innerHTML = st.shown > 20 ? `<p class="text-[11px] text-[var(--text-muted)]">Đã hiện hết ${st.total} món</p>` : '';
+      }
+    }
+
+    async function loadLiveExplore(page = 1) {
+      const grid = document.getElementById('live-explore-grid');
+      if (!grid) return;
+      page = Number.isInteger(page) && page > 1 ? page : 1;
+      const append = page > 1;
+      if (append && liveExploreState.loading) return;
+      grid.setAttribute('aria-live', 'polite');
+      grid.setAttribute('aria-busy', 'true');
+      if (!append) {
+        liveExploreState = { page: 0, total: 0, shown: 0, loading: true };
+        grid.innerHTML = '<div class="col-span-3 text-center py-10 text-xs text-[var(--text-muted)]">⏳ Đang tải thư viện món ăn...</div>';
+      } else liveExploreState.loading = true;
+      renderLiveExploreMore();
+
+      const input = document.getElementById('live-explore-search');
+      if (input) {
+        input.setAttribute('aria-label', 'Tìm trong thư viện món ăn');
+        input.name = 'explore-search';
+      }
+      const q = input?.value.trim() || '';
+      let url = `/api/v1/dishes?page=${page}`;
+      if (q) url += `&q=${encodeURIComponent(q)}`;
+      if (currentExploreRegion) url += `&region=${encodeURIComponent(currentExploreRegion)}`;
+      const query = url;
+
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (!data || !Array.isArray(data.items)) throw new Error('Invalid dish library');
+        if (append && liveExploreState.query !== query.replace(/page=\d+/, 'page=1')) return; // filters changed meanwhile
+        if (!append && data.items.length === 0) {
+          grid.innerHTML = '<div class="col-span-3 text-center py-10 text-xs text-[var(--text-muted)]">Không tìm thấy món ăn phù hợp. Thử tìm từ khóa khác nhé!</div>';
+          liveExploreState = { page: 1, total: 0, shown: 0, loading: false };
+          return;
         }
+        const html = data.items.map(liveExploreCard).join('');
+        if (append) grid.insertAdjacentHTML('beforeend', html);
+        else grid.innerHTML = html;
+        liveExploreState = {
+          page: data.page || page,
+          total: Number.isInteger(data.total) ? data.total : liveExploreState.shown + data.items.length,
+          shown: (append ? liveExploreState.shown : 0) + data.items.length,
+          loading: false,
+          query: append ? liveExploreState.query : query,
+        };
       } catch (err) {
+        liveExploreState.loading = false;
+        if (append) {
+          const box = document.getElementById('live-explore-more');
+          renderLiveExploreMore();
+          box?.insertAdjacentHTML('beforeend', '<p role="alert" class="mt-2 text-xs text-red-700">Chưa tải thêm được. Kiểm tra mạng rồi thử lại.</p>');
+          return;
+        }
         grid.innerHTML = '<div role="alert" class="col-span-full text-center py-8 text-xs text-red-700">Không tải được thư viện món ăn. <button type="button" onclick="loadLiveExplore()" class="underline font-bold">Thử lại</button></div>';
       } finally {
         grid.setAttribute('aria-busy', 'false');
+        if (!(append && document.querySelector('#live-explore-more [role=alert]'))) renderLiveExploreMore();
       }
     }
 

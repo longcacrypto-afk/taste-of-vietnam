@@ -184,6 +184,8 @@
   const reword = (s) => WORDING.reduce((t, [re, to]) => t.replace(re, to), s);
   // </m6-wording>
   const REGIONS = ["bac", "trung", "nam"];
+  // M2-S03 cards: the three original region cards + one "Toàn quốc" card (region=toan_quoc).
+  const REGION_CARDS = [...REGIONS, "toan_quoc"];
   // Segment under the pointer after the original 1560deg wheelSpin (4 turns + 120deg).
   const WHEEL_LAND = 4;
   const meters = (m) => (Number.isFinite(m) ? Math.round(m) + "m" : null);
@@ -216,6 +218,14 @@
       stale: "Giờ mở cần xác minh lại",
     }[openStatus(p)] || "Hỏi quán để xác nhận";
     return [meters(p?.distance_m), label].filter(Boolean).join(" · ");
+  }
+  // Quán gần "all" scope: the place's first dish on sale (its signature row in the menu
+  // data), named. Real menu rows only.
+  function cheapestLine(menu) {
+    const on = (menu || []).filter((x) => x.available !== false && Number.isFinite(Number(x.price)));
+    if (!on.length) return "Chưa có giá";
+    const m = on[0];
+    return money(m.price) + (m.name ? " · " + m.name : "");
   }
   function menuPrice(menu, dishId) {
     const m = (menu || []).find((x) => x.dish_id === dishId);
@@ -580,6 +590,10 @@
     meal: "", // meal chip filter on M2-S01 (GET /dishes?meal_slot=)
     searchChips: [], // M2-S02 active SEARCH_CHIPS labels (server-side filters)
     placeChips: [], // M4-S01 active PLACE_CHIPS labels (server-side filters)
+    // Quán gần scope: "dish" = places selling the selected dish (GET /places?dish_id),
+    // "all" = every place nearby (GET /places). Set on entry to M4/M5 (see nextPlaceScope).
+    placeScope: "dish",
+    placeScopeNext: null, // P2.dish(id, 'M4-…') asks for the dish scope explicitly
     chat: [],
     chatIntent: null, // intent of the last /chat answer (M3-S05 subtitle)
     phone: "",
@@ -712,6 +726,24 @@
       state.dish || window.appState.liveToday?.items?.[0]?.dish_id || "DISH-101"
     );
   }
+  // <places-scope> Quán gần opened on its own (Tiện ích, Home, web, bottom links) lists every
+  // place nearby; opened from a dish (dish detail, Măm, a suggestion card) keeps the dish
+  // filter. Moving inside M4/M5 keeps the scope that was chosen on entry.
+  const DISH_CONTEXT = /^(M2-S0[4-7]|M3-S0[2-6])$/;
+  function nextPlaceScope(prev, id, current, pending) {
+    if (!/^M[45]-/.test(id)) return current;
+    if (pending) return pending;
+    if (/^M[45]-/.test(prev || "")) return current;
+    return id.startsWith("M5-") || DISH_CONTEXT.test(prev || "") ? "dish" : "all";
+  }
+  const placesAll = () => state.placeScope === "all";
+  function placesKey() {
+    return "places:" + (placesAll() ? "all" : selected());
+  }
+  function placesPath(extra = "") {
+    return placesAll() ? "/places" + (extra ? "?" + extra.slice(1) : "") : "/places?dish_id=" + encodeURIComponent(selected()) + extra;
+  }
+  // </places-scope>
   function config(id) {
     if (!/^M[1-59]-/.test(id) && frozenMode(id) === "live") {
       const L = window.TOV_LIVE?.screen(id);
@@ -726,9 +758,14 @@
         async () => {
           // Count per region from the API totals, independent of the active Explore filter.
           const r = await Promise.all(
-            REGIONS.map((g) => api("/dishes?limit=1&region=" + g)),
+            REGION_CARDS.map((g) => api("/dishes?limit=" + (g === "toan_quoc" ? 10 : 1) + "&region=" + g)),
           );
-          return { counts: Object.fromEntries(REGIONS.map((g, i) => [g, r[i].total])) };
+          return {
+            counts: Object.fromEntries(REGION_CARDS.map((g, i) => [g, r[i].total])),
+            // Picture of the "Toàn quốc" card: a dish photo of that region not already on one of
+            // the three original cards, else the app's generic dish illustration (298).
+            cover: { toan_quoc: (r[3].items || []).map((a) => a.img_key).find((k) => k && !["034", "310", "304"].includes(k)) || "298" },
+          };
         },
       ];
     if (id === "M3-S02")
@@ -757,13 +794,15 @@
       const chips = id === "M2-S02" && FEATURES.searchFilters ? chipQuery(SEARCH_CHIPS, state.searchChips) : "";
       return [
         "dishes:" + state.query + ":" + state.region + ":" + state.meal + chips,
-        () =>
+        // page: "Xem thêm" (P2.more) asks for page 2, 3… of the same query.
+        (page = 1) =>
           api(
             "/dishes?q=" +
               encodeURIComponent(state.query) +
               (state.region ? "&region=" + encodeURIComponent(state.region) : "") +
               (state.meal ? "&meal_slot=" + encodeURIComponent(state.meal) : "") +
-              chips,
+              chips +
+              (page > 1 ? "&page=" + page : ""),
           ),
       ];
     }
@@ -813,13 +852,10 @@
     // key; every other M4/M5 screen keeps the unfiltered list.
     if (id === "M4-S01" && FEATURES.placeFilters && state.placeChips.length) {
       const chips = chipQuery(PLACE_CHIPS, state.placeChips);
-      return ["places:" + selected() + ":" + chips, () => api("/places?dish_id=" + encodeURIComponent(selected()) + chips)];
+      return [placesKey() + ":" + chips, () => api(placesPath(chips))];
     }
     if (/^M[45]-/.test(id))
-      return [
-        "places:" + selected(),
-        () => api("/places?dish_id=" + encodeURIComponent(selected())),
-      ];
+      return [placesKey(), () => api(placesPath())];
     if (/^M9-/.test(id))
       return [
         "admin",
@@ -884,7 +920,7 @@
       if (!data || typeof data !== "object" ||
           (/^(dishes:|places:|today$|saved$|history$)/.test(key) && !Array.isArray(data.items)) ||
           ((key.startsWith("dish:") || key.startsWith("why:") || key.startsWith("cook:")) && !data.id) ||
-          (key === "regions" && !REGIONS.every((g) => Number.isInteger(data.counts?.[g]))) ||
+          (key === "regions" && !REGION_CARDS.every((g) => Number.isInteger(data.counts?.[g]))) ||
           (key === "spin-pool" && !Array.isArray(data.candidates)) ||
           (key === "admin" && !Array.isArray(data.ocr_queue)))
         throw new Error("Dữ liệu chưa hợp lệ. Vui lòng thử lại.");
@@ -945,6 +981,30 @@
     } catch (_) {}
     if (!header) header = K.mobileHeader(({M1:"Hồ sơ khẩu vị",M2:"Khám phá món ngon",M3:"Gợi ý bữa ăn",M4:"Quán quanh bạn",M5:"Thưởng thức",M9:"Quản trị nội dung"})[id.split("-")[0]] || (typeof ALL_SCREENS !== "undefined" && ALL_SCREENS[id]?.module) || (typeof ALL_SCREENS !== "undefined" && ALL_SCREENS[id]?.title) || id, "", "M3-S01");
     return `<div class="p-4 space-y-3.5 bg-white text-[#0F172A] text-xs">${header}${card}</div>`;
+  }
+  // Repainting a screen rebuilds its nodes; keep the reader where they were in the list.
+  function scrollSpot() {
+    const stage = $("#stage-container");
+    const outer = [];
+    for (let n = stage; n; n = n.parentElement) if (n.scrollTop > 0) outer.push([n, n.scrollTop]);
+    const se = document.scrollingElement;
+    if (se && se.scrollTop > 0) outer.push([se, se.scrollTop]);
+    const inner = stage ? $$(".overflow-y-auto", stage).map((n) => n.scrollTop) : [];
+    return () => {
+      outer.forEach(([n, t]) => (n.scrollTop = t));
+      const now = $("#stage-container");
+      if (now) $$(".overflow-y-auto", now).forEach((n, i) => { if (inner[i]) n.scrollTop = inner[i]; });
+    };
+  }
+  // "Xem thêm" under a paged dish list (M2-S01 / M2-S02): next page of the same query.
+  function moreButton(after, id, d) {
+    if (!after || !Number.isInteger(d?.total)) return;
+    const shown = (d.items || []).length;
+    const busy = state.cache[config(id)?.[0]]?.more;
+    const html = shown < d.total
+      ? `<button type="button" data-more onclick="P2.more('${id}')" ${busy ? "disabled" : ""} class="w-full py-3 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] font-extrabold text-[#0F172A]">${busy ? "Đang tải…" : "Xem thêm món"} <span class="font-semibold text-[#64748B]">(${shown}/${d.total})</span></button>`
+      : shown > 20 ? `<p data-more-end class="text-center text-[10px] text-[#64748B]">Đã hiện hết ${d.total} món</p>` : "";
+    if (html) after.insertAdjacentHTML("afterend", html);
   }
   function rows(parent, template, items, bind) {
     parent.innerHTML = "";
@@ -1072,6 +1132,7 @@
               money(a.ref_price) + " · " + a.calories + " kcal",
             );
           });
+        moreButton(small || featured, id, d);
       }
       if (id === "M2-S02") {
         const bar = root.children[1];
@@ -1098,6 +1159,7 @@
               text($(".text-\\[10px\\]", n), a.calories + " kcal");
               text($('[class*="D97736"]', n), money(a.ref_price));
             });
+          if (items.length) moreButton(holder, id, d);
         }
       }
       if (id === "M2-S08") {
@@ -1126,8 +1188,21 @@
     }
     if (id === "M2-S03") {
       // Only the three region cards; the header's buttons are not region cards.
+      // A fourth card for the dishes of every region (toan_quoc), copied from the last
+      // original card; the three original cards stay as they are.
+      const cards = $$('[onclick*="M2-S04"]', root);
+      if (cards.length === REGIONS.length && Number.isInteger(d.counts?.toan_quoc)) {
+        const extra = cards[cards.length - 1].cloneNode(true);
+        text($("b", extra), "Món Phổ Biến Toàn Quốc");
+        if (d.cover?.toan_quoc) img($("img", extra), d.cover.toan_quoc);
+        extra.dataset.region = "toan_quoc";
+        cards[cards.length - 1].after(extra);
+      }
       $$('[onclick*="M2-S04"]', root).forEach((n, i) => {
-        const reg = REGIONS[i];
+        const reg = REGION_CARDS[i];
+        // The original stylesheet shrinks img[data-img="034"] to the 36px logo; keep the photo.
+        const pic = $('img[data-img="034"]', n);
+        if (pic) img(pic, "034");
         const overlay=$(".absolute.inset-0",n);if(overlay)overlay.style.backgroundColor="rgba(0,0,0,0.7)";
         click(n, `P2.region('${reg}')`);
         const pill = $("span", n);
@@ -1628,9 +1703,18 @@
         text($(".font-extrabold", n), p.name);
         text($(".text-\\[10px\\]", n), placeLine(p));
         // Price of this dish's own menu row, named, so a combo is not read as a single bowl.
-        text($('[class*="D97736"]', n), menuPrice(p.menu, selected()));
+        text($('[class*="D97736"]', n), placesAll() ? cheapestLine(p.menu) : menuPrice(p.menu, selected()));
         click(n, `P2.place('${J(p.id)}')`);
       });
+      // Which list this is: every place nearby, or only those selling the chosen dish
+      // (with a link back to every place).
+      const dishName = !placesAll() && (knownDishName(selected()) || "món đã chọn");
+      holder.insertAdjacentHTML(
+        "beforebegin",
+        placesAll()
+          ? `<p data-place-scope="all" class="text-[10px] text-[#64748B]">Tất cả quán quanh bạn${items.length ? " · " + items.length + " quán" : ""}</p>`
+          : `<p data-place-scope="dish" class="text-[10px] text-[#64748B]">Quán có bán ${H(dishName)} · <button type="button" onclick="P2.allPlaces()" class="font-extrabold text-[#16A34A] underline">Xem tất cả quán</button></p>`,
+      );
       if (!items.length) holder.innerHTML = stateHtml(id, "empty", true);
       const note = FEATURES.placeFilters && state.placeChips.length ? placeFilterNote(state.cache[config(id)[0]]?.data) : "";
       if (note) holder.insertAdjacentHTML("afterend", `<p data-place-filter-note role="status" class="text-[10px] text-[#64748B]">${H(note)}</p>`);
@@ -1663,7 +1747,7 @@
       // <m7-live> Every other real place with coordinates gets a pin in the original white
       // pin style; these exist only on the live map (dropped again if the map falls back).
       const frame = pins[0]?.parentElement;
-      const spec = FEATURES.liveMap && frame && mapSpec(state.cache["places:" + selected()]?.data?.center, items);
+      const spec = FEATURES.liveMap && frame && mapSpec(state.cache[placesKey()]?.data?.center, items);
       if (spec) {
         const tpl = pins[pins.length - 1];
         items.slice(pins.length).filter(hasCoords).forEach((p) => {
@@ -1681,7 +1765,7 @@
       if (quick) {
         img($("img", quick), place.img_key);
         text($(".font-extrabold", quick), place.name);
-        text($(".text-\\[10px\\]", quick), placeLine(place) + " · " + menuPrice(place.menu, selected()).split(" · ")[0]);
+        text($(".text-\\[10px\\]", quick), placeLine(place) + " · " + (placesAll() ? cheapestLine(place.menu) : menuPrice(place.menu, selected())).split(" · ")[0]);
         click(quick, `P2.place('${J(place.id)}')`);
       }
       const note = document.createElement("p");
@@ -1783,7 +1867,7 @@
       // <m7-live> The route picture becomes a real map of you + this place (no route is drawn:
       // there is no routing service; the two buttons below open Google Maps for directions).
       const pic = $('img[data-img]', root);
-      const spec = FEATURES.liveMap && pic && mapSpec(state.cache["places:" + selected()]?.data?.center, [place]);
+      const spec = FEATURES.liveMap && pic && mapSpec(state.cache[placesKey()]?.data?.center, [place]);
       if (spec) {
         const frame = document.createElement("div");
         frame.className = "relative w-full h-44 rounded-2xl overflow-hidden border border-[#E2E8F0]";
@@ -2201,6 +2285,7 @@
     },
     dish(id, target = "M2-S04") {
       state.dish = id;
+      if (/^M4-/.test(target)) state.placeScopeNext = "dish";
       if(target !== "M5-S01") state.place = null;
       appState.servings = 2;
       goScreen(target);
@@ -2208,6 +2293,37 @@
     place(id) {
       state.place = id;
       goScreen("M4-S03");
+    },
+    // <places-scope> "Xem tất cả quán" on a dish-filtered M4-S01 list.
+    allPlaces() {
+      state.placeScope = "all";
+      state.place = null;
+      goScreen("M4-S01");
+    },
+    // "Xem thêm" on M2-S01 / M2-S02: append the next page to the cached list.
+    async more(id) {
+      const cfg = config(id), c = cfg && state.cache[cfg[0]];
+      if (!c || c.status !== "success" || c.more) return;
+      const d = c.data;
+      if (!(d.items.length < d.total)) return;
+      c.more = true;
+      const keep = scrollSpot();
+      paint();
+      keep();
+      try {
+        const n = await cfg[1]((d.page || 1) + 1);
+        if (!Array.isArray(n?.items)) throw new Error("Dữ liệu chưa hợp lệ.");
+        const seen = new Set(d.items.map((a) => a.id));
+        c.data = { ...d, ...n, items: [...d.items, ...n.items.filter((a) => !seen.has(a.id))] };
+      } catch (e) {
+        status("Chưa tải thêm được. Kiểm tra mạng rồi thử lại.");
+      }
+      c.more = false;
+      if (config(appState.activeScreenId)?.[0] === cfg[0]) {
+        const back = scrollSpot();
+        paint();
+        back();
+      }
     },
     // <core-filters> M2-S02 / M4-S01 chip toggles: a new loader key → fresh server query.
     searchChip(label) {
@@ -2329,9 +2445,9 @@
     report() {
       if (!confirm("Xác nhận gửi báo cáo về quán này?")) return;
       const p =
-        state.cache["places:" + selected()]?.data.items.find(
+        state.cache[placesKey()]?.data.items.find(
           (p) => p.id === state.place,
-        ) || state.cache["places:" + selected()]?.data.items[0];
+        ) || state.cache[placesKey()]?.data.items[0];
       const radios=$$("#stage-container input[name=r]");
       const reason=["closed","wrong_price","wrong_location"][radios.findIndex(r=>r.checked)]||"other";
       action(
@@ -2343,7 +2459,7 @@
       );
     },
     order(partner) {
-      const items = state.cache["places:" + selected()]?.data.items || [],
+      const items = state.cache[placesKey()]?.data.items || [],
         p = items.find((p) => p.id === state.place) || items[0];
       if (!p) return status("Chưa chọn được quán.");
       const dishId=selected();
@@ -2368,7 +2484,7 @@
       );
     },
     call() {
-      const items = state.cache["places:" + selected()]?.data.items || [],
+      const items = state.cache[placesKey()]?.data.items || [],
         p = items.find((p) => p.id === state.place) || items[0];
       if (!/^\+?[\d\s-]+$/.test(p?.phone || ""))
         return status("Chưa có số điện thoại hợp lệ.");
@@ -2564,6 +2680,22 @@
       return;
     }
     if (appState.activeScreenId === "M2-S07" && id !== "M2-S07") window.TOV_COOK?.leave();
+    // <places-scope> every place vs the dish's places, decided on entry to M4/M5.
+    if (/^M[45]-/.test(id)) {
+      state.placeScope = nextPlaceScope(appState.activeScreenId, id, state.placeScope, state.placeScopeNext);
+      state.placeScopeNext = null;
+      // Ordering needs a dish this place sells: from the "every place" list, pick it on the
+      // place's own menu first.
+      if (id === "M5-S01" && placesAll() && appState.activeScreenId === "M4-S03") {
+        const p = (state.cache[placesKey()]?.data?.items || []).find((x) => x.id === state.place);
+        if (p && !(p.menu || []).some((m) => m.dish_id === selected() && m.available !== false)) {
+          originalGo("M4-S04");
+          load("M4-S04");
+          polish($("#stage-container"));
+          return status("Chọn món trong thực đơn của quán để đặt món.");
+        }
+      }
+    }
     originalGo(id);
     if (id === "M1-S08") loadAreas();
     if (id === "M1-S10") loadMealSchedule(true);

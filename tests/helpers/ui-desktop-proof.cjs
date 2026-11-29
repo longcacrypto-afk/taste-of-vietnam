@@ -2,7 +2,7 @@ const fs = require('fs');
 const vm = require('vm');
 const assert = require('assert/strict');
 const shell = fs.readFileSync(process.argv[2] || 'ui-design/src/app_shell.html','utf8');
-const names = ['refreshLiveSuggestions','executeLiveSemanticSearch','sendLiveChatMessage','sendQuickPrompt','clearLiveChat','loadLivePlaces','renderLivePlacesGrid','loadLiveExplore','loadLiveRecipe','loadLiveAdmin','loadLiveProfile','selectSpiceLevel','selectDietMode','markDishEaten','addToCollection','submitOcrReview','unpausePlace','deleteAccountPdpd','likeDish','skipDish','saveLiveProfile'];
+const names = ['refreshLiveSuggestions','executeLiveSemanticSearch','sendLiveChatMessage','sendQuickPrompt','clearLiveChat','loadLivePlaces','renderLivePlacesGrid','liveExploreCard','renderLiveExploreMore','loadLiveExplore','loadLiveRecipe','loadLiveAdmin','loadLiveProfile','selectSpiceLevel','selectDietMode','markDishEaten','addToCollection','submitOcrReview','unpausePlace','deleteAccountPdpd','likeDish','skipDish','saveLiveProfile'];
 const defs = names.map(name => {
   const re = new RegExp('^    (?:async )?function '+name+'\\(', 'm');
   const m = re.exec(shell); assert(m, name);
@@ -38,7 +38,7 @@ function env(fetcher) {
   };
   w.window=w;
   vm.createContext(w);
-  vm.runInContext("let rawLivePlaces=[]; let currentPlaceFilter='all'; let currentExploreRegion=''; let currentRecipeDishId='d1'; let currentRecipeServings=2; let liveUserProfile=null;\n"+defs,w);
+  vm.runInContext("let rawLivePlaces=[]; let currentPlaceFilter='all'; let currentExploreRegion=''; let liveExploreState={page:0,total:0,shown:0,loading:false}; let currentRecipeDishId='d1'; let currentRecipeServings=2; let liveUserProfile=null;\n"+defs,w);
   return {w,e:elements,events,calls};
 }
 const response = (data,status=200) => ({ok:status>=200 && status<300,status,json:async()=>data});

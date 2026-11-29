@@ -14,7 +14,7 @@ export const notFound = () => fail(404, 'Không tìm thấy');
 export function parseDishQuery(params) {
   const out = { q: (params.get('q') || '').trim(), safe_only: params.get('safe_only') !== 'false' };
   for (const [key, choices] of Object.entries({
-    region: ['bac', 'trung', 'nam'], meal_slot: MEALS, diet: DIETS, safe_only: ['true', 'false'],
+    region: ['bac', 'trung', 'nam', 'toan_quoc'], meal_slot: MEALS, diet: DIETS, safe_only: ['true', 'false'],
     soup: ['true', 'false'], exclude_seafood: ['true', 'false']
   })) {
     if (params.has(key) && !choices.includes(params.get(key))) return null;
