@@ -1397,18 +1397,7 @@
       $$("#m3-wheel-svg text", root)
         .filter((t) => t.textContent.trim() !== "QUAY")
         .forEach((t, i) => text(t, labels[i] || ""));
-      text(
-        $("#m3-spin-title", root),
-        state.spin?.name || "Bấm quay để chọn một món",
-      );
-      text(
-        $("#m3-spin-sub", root),
-        state.spin
-          ? "Xem công thức hoặc quán bán món này."
-          : names.length
-            ? names.length + " món hợp điều kiện của bạn"
-            : (d.reasons || []).map((r) => r.message).filter(Boolean).join(" ") || "Chưa có món hợp điều kiện của bạn.",
-      );
+      paintSpinResult(root, names, d.reasons);
     }
     if (id === "M3-S06") {
       $$("button", root)
@@ -2268,6 +2257,7 @@
       try {
         const result = await api("/suggestions/" + kind);
         state.spin = result.picked_dish || null;
+        state.spinCandidates = Array.isArray(result.candidates) ? result.candidates : [];
         if (!state.spin) {
           state.dish = null;
           status((result.reasons || []).map(r => r.message).filter(Boolean).join(" ") || "Chưa có món phù hợp. Không tự nới bộ lọc.");
@@ -2738,19 +2728,51 @@
     if (!q) return;
     try { onMamReply(await api("/chat", "POST", { query: q })); } catch (e) { status("Chưa gửi được câu hỏi. Kiểm tra mạng rồi thử lại.", true); }
   };
-  spinM3Wheel = () =>
-    action(
+  // <spin-result> The result card only names the pick once the wheel has stopped (1.8s
+  // wheelSpin), so the text never runs ahead of the pointer. Actions open the picked dish.
+  function paintSpinResult(root = document, names, reasons) {
+    const spinning = state.spinUntil > Date.now(), picked = !spinning && state.spin;
+    const id = picked ? J(state.spin.id || state.spin.dish_id) : "";
+    text($("#m3-spin-title", root), spinning ? "Đang quay…" : state.spin?.name || "Bấm quay để chọn một món");
+    if (names) state.spinPoolText = names.length ? names.length + " món hợp điều kiện của bạn"
+      : (reasons || []).map((r) => r.message).filter(Boolean).join(" ") || "Chưa có món hợp điều kiện của bạn.";
+    text($("#m3-spin-sub", root), spinning ? "Kim sẽ dừng ở món được chọn." : picked ? "Xem món, công thức hoặc quán bán món này." : state.spinPoolText || "");
+    const card = $("#m3-spin-title", root)?.closest(".rounded-2xl");
+    const go = card && $("button", card);
+    if (go) { go.classList.toggle("invisible", !picked); click(go, picked ? `P2.dish('${id}','M4-S01')` : ""); }
+    let row = $("#m3-spin-actions", root);
+    if (card && !row) {
+      card.insertAdjacentHTML("afterend", '<div id="m3-spin-actions" class="flex gap-2 justify-center"></div>');
+      row = $("#m3-spin-actions", root);
+    }
+    if (row) row.innerHTML = picked
+      ? `<button type="button" onclick="P2.dish('${id}')" class="px-3 py-1.5 rounded-full border border-[#E2E8F0] bg-white font-bold">Xem món</button>`
+        + `<button type="button" onclick="P2.dish('${id}','M2-S06')" class="px-3 py-1.5 rounded-full border border-[#E2E8F0] bg-white font-bold">Xem công thức</button>`
+      : "";
+    const spinBtn = $('button[onclick^="spinM3Wheel"] span:last-child', root);
+    if (spinBtn) spinBtn.textContent = spinning ? "ĐANG QUAY…" : picked ? "QUAY LẠI MÓN KHÁC" : "BẤM ĐỂ QUAY MÓN NGẪU NHIÊN";
+  }
+  // </spin-result>
+  spinM3Wheel = () => {
+    if (state.spinUntil > Date.now()) return;
+    return action(
       () => api("/suggestions/spin"),
       (d) => {
         state.spin = d.picked_dish;
         state.dish = d.picked_dish?.id;
         // Wheel labels come from the same pool the pick came from.
         if (Array.isArray(d.candidates)) state.cache["spin-pool"] = { status: "success", data: d };
+        state.spinUntil = d.picked_dish ? Date.now() + 1800 : 0;
         paint();
         const wheel = $("#m3-wheel-svg");
-        if (wheel) wheel.classList.add("wheel-spinning");
+        if (wheel && d.picked_dish) wheel.classList.add("wheel-spinning");
+        if (d.picked_dish) setTimeout(() => { if (appState.activeScreenId === "M3-S03") paintSpinResult(); }, 1850);
       },
     );
+  };
+  // Desktop wheel (startLiveSpin): same /suggestions/spin pool; the pick sits on slice 0,
+  // which the desktop spin stops under its pointer.
+  LIVE_APP.wheelLabels = (names, picked) => wheelLabels(names, picked, 8, 0);
   // Keep the original blind-box layout, but do not promise a nonexistent voucher.
   text($("#view-subgame-blindbox > div:first-child > div:last-child"),
     "Chọn 1 trong 3 túi để nhận gợi ý món theo điều kiện bữa ăn đã chọn.");

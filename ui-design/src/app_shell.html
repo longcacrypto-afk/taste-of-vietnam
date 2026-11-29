@@ -2254,7 +2254,8 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
       if (!wheel || btn.disabled) return;
 
       btn.disabled = true;
-      const picked = window.P2 ? await P2.gamePick('game') : undefined;
+      // Same safe pool as the phone wheel (M3-S03 GET /suggestions/spin).
+      const picked = window.P2 ? await P2.gamePick('spin') : undefined;
       if (window.P2 && !picked) {
         btn.disabled = false;
         title.textContent = 'Chưa có món phù hợp. Bấm quay để thử lại.';
@@ -2277,7 +2278,11 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
 
       // CRITICAL FIX: Needle points squarely at center of target slice
       const targetIndex = picked ? 0 : Math.floor(Math.random() * slices.length);
-      if (picked) wheel.querySelectorAll('g[font-family] > text > tspan:last-child').forEach((n, i) => { n.textContent = i === 0 ? picked.name : '·'; });
+      if (picked) {
+        // Real pool names on every slice (picked on slice 0, which stops under the pointer).
+        const labels = window.LIVE_APP?.wheelLabels ? LIVE_APP.wheelLabels((P2.state.spinCandidates || []).map(c => c.name), picked.name) : [picked.name];
+        wheel.querySelectorAll('g[font-family] > text > tspan:last-child').forEach((n, i) => { n.textContent = labels[i] || ''; });
+      }
       const anglePerSlice = 360 / (picked ? 8 : slices.length); // 45 degrees
       const centerOffset = anglePerSlice / 2; // 22.5 degrees (SLOT CENTER)
       
@@ -2297,7 +2302,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
         const won = slices[targetIndex];
         title.innerHTML = `
           <div class="space-y-1.5 animate-pop-in">
-            <div class="text-xl font-black text-[#FBBF24]">🎉 Món trưa nay: ${escHtml(won.name)} (${escHtml(won.price)})</div>
+            <div class="text-xl font-black text-[#FBBF24]">🎉 Món của bạn: ${escHtml(won.name)} (${escHtml(won.price)})</div>
             <div class="text-xs text-[var(--text-muted)] font-normal max-w-sm mx-auto">${escHtml(won.desc)}</div>
             <div class="pt-2 flex items-center justify-center gap-2">
               <button onclick="setLiveAppTab('places')" class="px-3.5 py-1.5 rounded-xl bg-[#22C55E] text-white font-extrabold text-xs hover:bg-[#16A34A] transition shadow">📍 Xem quán gần (3km)</button>

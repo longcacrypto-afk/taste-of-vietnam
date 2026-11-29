@@ -216,10 +216,70 @@
   const thumbsKey = (sub, id) => "tov_mam_thumbs_v1:" + sub + ":" + id;
   const newLocalId = () => "L-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
+  // ── voice (browser Web Speech API only: no server STT/TTS, no cost) ──
+  const SPEAK_KEY = "tov_mam_speak";
+  /** What the browser offers: stt = SpeechRecognition (Chrome/Edge/Safari), tts = speechSynthesis. */
+  function voiceSupport(w) {
+    const SR = w && (w.SpeechRecognition || w.webkitSpeechRecognition);
+    return { stt: typeof SR === "function", tts: Boolean(w && w.speechSynthesis && typeof w.SpeechSynthesisUtterance === "function"), SR: typeof SR === "function" ? SR : null };
+  }
+  /** A Vietnamese voice: vi-VN first, then any vi-*; null → the "Đọc trả lời" toggle stays hidden. */
+  function pickViVoice(voices) {
+    const list = Array.from(voices || []).filter((x) => x && typeof x.lang === "string");
+    const norm = (l) => l.toLowerCase().replace("_", "-");
+    return list.find((x) => norm(x.lang) === "vi-vn") || list.find((x) => /^vi(-|$)/.test(norm(x.lang))) || null;
+  }
+  /** Reply text for speech: no emoji, no markdown marks, no links/urls, one line. */
+  function speechText(text, max = 600) {
+    let t = String(text ?? "");
+    t = t.replace(/```[\s\S]*?```/g, " ").replace(/`([^`]*)`/g, "$1")
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, " ").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/https?:\/\/\S+/g, " ")
+      .replace(/^\s{0,3}#{1,6}\s+/gm, "").replace(/^\s*>\s?/gm, "").replace(/^\s*(?:[-*+•]|\d+[.)])\s+/gm, "")
+      .replace(/(\*\*|__|\*|_|~~)(?=\S)([^*_~]*?\S)\1/g, "$2").replace(/[*_~#|]+/g, " ")
+      .replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\uFE0F\u200D\u20E3]/gu, "")
+      .replace(/[ \t]+\n/g, "\n").replace(/([.!?…:;,])\s*\n+\s*/g, "$1 ").replace(/\s*\n+\s*/g, ". ").replace(/\.(\s*\.)+/g, ".").replace(/\s+([.,!?;:])/g, "$1").replace(/\s{2,}/g, " ").trim();
+    t = t.replace(/^[.\s]+/, "");
+    if (t.length > max) { const cut = t.slice(0, max); const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? ")); t = (end > max / 2 ? cut.slice(0, end + 1) : cut.trim() + "…"); }
+    return t;
+  }
+  /** Mic error code (SpeechRecognitionErrorEvent.error) → what the user reads; aborted → none. */
+  function voiceErrorText(code) {
+    if (code === "aborted") return "";
+    if (code === "not-allowed" || code === "service-not-allowed") return "Chưa có quyền dùng micro. Hãy cho phép micro cho trang này trong trình duyệt rồi bấm lại.";
+    if (code === "no-speech") return "Măm chưa nghe thấy gì. Bấm micro rồi nói lại nhé.";
+    if (code === "audio-capture") return "Không tìm thấy micro trên máy này.";
+    if (code === "network") return "Mất kết nối khi nhận giọng nói. Kiểm tra mạng rồi thử lại.";
+    if (code === "language-not-supported") return "Trình duyệt chưa nhận giọng nói tiếng Việt.";
+    return "Chưa nhận được giọng nói. Bấm micro để thử lại.";
+  }
+  /** Mic state machine: idle → listening → (final → sending) | idle | error. */
+  function voiceStep(st, ev) {
+    const s0 = st || { status: "idle", base: "", interim: "", final: "", error: "" };
+    const join = (a, b) => [a, b].map((x) => String(x || "").trim()).filter(Boolean).join(" ");
+    switch (ev && ev.type) {
+      case "start": return { status: "listening", base: String(ev.base || "").trim(), interim: "", final: "", error: "" };
+      case "result": {
+        if (s0.status !== "listening") return s0;
+        const final = join(s0.final, ev.final);
+        return { ...s0, final, interim: String(ev.interim || "").trim() };
+      }
+      case "error": { const error = voiceErrorText(ev.code); return { ...s0, status: error ? "error" : "idle", interim: "", error }; }
+      case "end": {
+        if (s0.status === "error") return s0;
+        const text = join(s0.base, s0.final);
+        return s0.final ? { ...s0, status: "sending", interim: "", text } : { ...s0, status: "idle", interim: "", text: join(s0.base, s0.interim) };
+      }
+      case "reset": return { status: "idle", base: "", interim: "", final: "", error: "" };
+      default: return s0;
+    }
+  }
+  /** Text shown in the composer while listening. */
+  const voiceInputText = (st) => [st.base, st.final, st.interim].map((x) => String(x || "").trim()).filter(Boolean).join(" ").slice(0, 500);
+
   const core = { formatReply, slimOption, createThread, appendUser, appendPending, resolve, fail, latestReply, serialize, deserialize,
     fromSessionTurns, storageKey, welcomeText, fitSize, dataUrlBytes, esc, MAX_IMAGES, MAX_MSGS, MAX_BYTES,
     localTitle, groupConversations, timeLabel, shouldStartNew, fromServerMessages, guestUpsert, subOf, guestIndexKey, threadKey, thumbsKey, newLocalId,
-    IDLE_MS, GUEST_MAX, PAGE, DEFAULT_TITLE };
+    IDLE_MS, GUEST_MAX, PAGE, DEFAULT_TITLE, voiceSupport, pickViVoice, speechText, voiceErrorText, voiceStep, voiceInputText, SPEAK_KEY };
   g.MAM_CHAT_CORE = core;
   if (typeof module === "object" && module && module.exports) module.exports = core;
   if (!g.document || typeof g.document.addEventListener !== "function") return;
@@ -236,6 +296,7 @@
     hasMore: false, before: null, loadingOlder: false, opening: false, openError: null, idleMs: IDLE_MS,
     drawer: { mobile: false, desktop: false }, renaming: null, renameDraft: "", confirmDel: null,
     drafts: { mobile: "", desktop: "" }, att: { mobile: [], desktop: [] }, menu: { mobile: false, desktop: false },
+    voice: { v: null, rec: null, st: voiceStep(null, { type: "reset" }) }, speakOn: false, viVoice: null,
     consent: { mobile: false, desktop: false }, note: { mobile: "", desktop: "" }, pendingPick: { mobile: null, desktop: null } };
   const VARIANTS = ["mobile", "desktop"];
   const IDS = { mobile: "mam-chat-inp", desktop: "live-chat-input" };
@@ -247,6 +308,8 @@
     image: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>',
     newChat: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
   };
+  ICON.mic = '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="22"/></svg>';
+  ICON.speaker = '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>';
   const mascot = (size) => (g.UI_KIT?.mascotSVG ? g.UI_KIT.mascotSVG("mam", size) : '<span class="text-lg">🧑‍🍳</span>');
   const isDesk = (v) => v === "desktop";
 
@@ -632,6 +695,7 @@
         <button type="button" role="menuitem" data-mam-act="pick" data-arg="gallery" data-v="${v}" class="flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-xl bg-white border border-[#E2E8F0] text-[11px] font-bold text-[#0F172A] hover:border-[#FBBF24]">${ICON.image} Chọn ảnh</button>
       </div>`;
     if (S.att[v].length) h += `<div class="mb-2 flex gap-2" aria-label="Ảnh sẽ gửi">${S.att[v].map((a) => `<div class="relative"><img src="${a.thumb}" alt="Ảnh đính kèm" class="w-14 h-14 rounded-xl object-cover border border-[#E2E8F0]"><button type="button" data-mam-act="rm-att" data-arg="${esc(a.id)}" data-v="${v}" aria-label="Bỏ ảnh" class="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-[#0F172A] text-white text-[10px] leading-none">✕</button></div>`).join("")}${S.att[v].length < MAX_IMAGES ? `<button type="button" data-mam-act="pick" data-arg="gallery" data-v="${v}" aria-label="Thêm ảnh" class="w-14 h-14 rounded-xl border border-dashed border-[#CBD5E1] text-[#64748B] flex items-center justify-center">${ICON.plus}</button>` : ""}</div>`;
+    if (S.voice.v === v && S.voice.st.status === "listening") h += `<div role="status" class="mb-1.5 text-[10px] font-bold text-[#DC2626]">● Đang nghe… nói món bạn muốn, bấm micro lần nữa để dừng.</div>`;
     if (S.note[v]) h += `<div role="status" class="mb-1.5 text-[10px] text-[#BE123C]">${esc(S.note[v])}</div>`;
     return h;
   }
@@ -645,6 +709,8 @@
       <div class="${bar}">
         <button type="button" data-mam-act="attach" data-v="${v}" aria-label="Đính kèm ảnh" aria-haspopup="menu" title="Chụp hoặc chọn ảnh" class="w-8 h-8 shrink-0 rounded-full bg-white border border-[#E2E8F0] text-[#334155] flex items-center justify-center hover:border-[#FBBF24]">${ICON.plus}</button>
         <textarea id="${IDS[v]}" data-mam-input="${v}" name="chat-message" rows="1" maxlength="500" enterkeyhint="send" aria-label="Tin nhắn cho Măm" placeholder="${desk ? "Nhắn Măm (VD: Gợi ý món ít cay cho 2 người)… Enter để gửi, Shift+Enter xuống dòng" : "Hỏi Măm bất cứ điều gì..."}" style="outline:none;box-shadow:none" class="flex-1 min-w-0 resize-none bg-transparent border-0 ${desk ? "text-xs" : "text-[12px]"} leading-5 py-1.5 px-1 max-h-32 text-[#0F172A] focus:outline-none">${esc(S.drafts[v])}</textarea>
+        <button type="button" data-mam-act="mic" data-v="${v}" aria-label="Nói với Măm" aria-pressed="false" title="Nói với Măm (tiếng Việt)" class="hidden w-8 h-8 shrink-0 rounded-full bg-white border border-[#E2E8F0] text-[#334155] flex items-center justify-center hover:border-[#FBBF24]">${ICON.mic}</button>
+        <button type="button" data-mam-act="speak" data-v="${v}" aria-label="Đọc trả lời" aria-pressed="false" title="Đọc trả lời" class="hidden w-8 h-8 shrink-0 rounded-full bg-white border border-[#E2E8F0] text-[#94A3B8] flex items-center justify-center hover:border-[#FBBF24]">${ICON.speaker}</button>
         <button type="button" data-mam-act="send" data-v="${v}" aria-label="Gửi" title="Gửi" ${canSend(v) ? "" : "disabled"} class="w-8 h-8 shrink-0 rounded-full ${desk ? "bg-[#FBBF24] text-[#0F172A]" : "bg-[#22C55E] text-white"} flex items-center justify-center shadow disabled:opacity-40 disabled:shadow-none">${ICON.send}</button>
       </div>
       <input type="file" accept="image/*" capture="environment" data-mam-file="camera" data-v="${v}" class="hidden" tabindex="-1" aria-hidden="true">
@@ -688,7 +754,86 @@
     if (badge && last?.ai_label) badge.textContent = last.ai_label;
   }
   function syncSend() {
-    doc.querySelectorAll('[data-mam-act="send"]').forEach((b) => { b.disabled = !canSend(b.getAttribute("data-v")); });
+    doc.querySelectorAll('[data-mam-act="send"]').forEach((b) => { b.disabled = !canSend(b.getAttribute("data-v")); });    syncVoice();
+  }
+  // ── voice runtime ──
+  const VS = voiceSupport(g);
+  S.speakOn = ls.get(SPEAK_KEY) === "1";
+  function syncVoice() {
+    doc.querySelectorAll('[data-mam-act="mic"]').forEach((b) => {
+      const on = S.voice.v === b.getAttribute("data-v") && S.voice.st.status === "listening";
+      b.classList.toggle("hidden", !VS.stt);
+      b.classList.toggle("mam-mic-on", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+      b.setAttribute("aria-label", on ? "Dừng nghe" : "Nói với Măm");
+      b.title = on ? "Đang nghe… bấm để dừng" : "Nói với Măm (tiếng Việt)";
+    });
+    doc.querySelectorAll('[data-mam-act="speak"]').forEach((b) => {
+      b.classList.toggle("hidden", !(VS.tts && S.viVoice));
+      b.setAttribute("aria-pressed", S.speakOn ? "true" : "false");
+      b.title = S.speakOn ? "Đọc trả lời: bật" : "Đọc trả lời: tắt";
+      b.classList.toggle("text-[#D97706]", S.speakOn); b.classList.toggle("border-[#FBBF24]", S.speakOn); b.classList.toggle("text-[#94A3B8]", !S.speakOn);
+    });
+  }
+  function findVoice() {
+    if (!VS.tts) return;
+    try { S.viVoice = pickViVoice(g.speechSynthesis.getVoices()); } catch (_) { S.viVoice = null; }
+    syncVoice();
+  }
+  if (VS.tts) { findVoice(); try { g.speechSynthesis.addEventListener?.("voiceschanged", findVoice); } catch (_) {} }
+  function stopSpeaking() { if (VS.tts) { try { g.speechSynthesis.cancel(); } catch (_) {} } }
+  function speakReply(d) {
+    if (!S.speakOn || !VS.tts || !S.viVoice) return;
+    const t = speechText(d && (d.reply || d.assistant_message));
+    if (!t) return;
+    stopSpeaking();
+    try { // reading aloud never breaks the chat
+      const u = new g.SpeechSynthesisUtterance(t);
+      u.lang = S.viVoice.lang || "vi-VN"; u.rate = 1;
+      try { u.voice = S.viVoice; } catch (_) {}
+      g.speechSynthesis.speak(u);
+    } catch (_) {}
+  }
+  function setVoice(ev, v) {
+    S.voice.st = voiceStep(S.voice.st, ev);
+    const st = S.voice.st, t = input(v);
+    const put = (x) => { S.drafts[v] = String(x).slice(0, 500); if (t) { t.value = S.drafts[v]; autosize(t); } };
+    if (st.status === "listening") put(voiceInputText(st));
+    if (st.status === "error") S.note[v] = st.error;
+    if (st.status === "sending" || st.status === "idle" || st.status === "error") {
+      if (st.text != null && st.status !== "error") put(st.text);
+      S.voice.v = null; S.voice.rec = null;
+    }
+    doc.querySelectorAll("[data-mam-tray]").forEach((el) => { el.innerHTML = trayHtml(el.getAttribute("data-mam-tray")); });
+    syncSend();
+    if (st.status === "sending") { S.voice.st = voiceStep(st, { type: "reset" }); send(v); } // same /chat path as typing
+  }
+  function toggleMic(v) {
+    if (!VS.stt) return;
+    if (S.voice.rec) { try { S.voice.rec.stop(); } catch (_) {} return; } // tap again: stop; a final result still sends
+    stopSpeaking();
+    let rec;
+    try { rec = new VS.SR(); } catch (_) { S.note[v] = voiceErrorText("start"); return refresh({ scroll: false }); }
+    rec.lang = "vi-VN"; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+    rec.onresult = (e) => {
+      let fin = "", mid = "";
+      for (let i = e.resultIndex || 0; i < e.results.length; i++) {
+        const r = e.results[i], tx = r && r[0] ? r[0].transcript : "";
+        if (r.isFinal) fin += tx; else mid += tx;
+      }
+      setVoice({ type: "result", final: fin, interim: mid }, v);
+    };
+    rec.onerror = (e) => setVoice({ type: "error", code: e && e.error }, v);
+    rec.onend = () => { if (S.voice.rec === rec) setVoice({ type: "end" }, v); };
+    S.note[v] = ""; S.voice.v = v; S.voice.rec = rec;
+    setVoice({ type: "start", base: input(v)?.value || S.drafts[v] || "" }, v);
+    try { rec.start(); } catch (_) { setVoice({ type: "error", code: "start" }, v); }
+  }
+  function toggleSpeak() {
+    S.speakOn = !S.speakOn;
+    ls.set(SPEAK_KEY, S.speakOn ? "1" : "0");
+    if (!S.speakOn) stopSpeaking();
+    syncVoice();
   }
   // a hidden panel (desktop tab not shown yet) measures 0: keep the natural one-row height then
   function autosize(t) { t.style.height = "auto"; if (t.scrollHeight > 0) t.style.height = Math.min(t.scrollHeight, 128) + "px"; else t.style.height = ""; }
@@ -715,6 +860,7 @@
         resolve(th, pend.id, d);
         if (d.conversation?.id) { thId = d.conversation.id; adopt(th, d.conversation, payload, d); }
         if (S.th === th) hooks.reply.forEach((f) => { try { f(d, payload); } catch (_) {} });
+        if (S.th === th) { try { speakReply(d); } catch (_) {} }
       } else if (status === 404 && S.activeId && S.th === th) {
         // the conversation was deleted elsewhere: continue in a new one
         S.convs = S.convs.filter((c) => c.id !== S.activeId); S.activeId = null; S.activeMeta = null;
@@ -738,6 +884,7 @@
     const text = String(opts.text ?? (t ? t.value : S.drafts[v]) ?? "").trim().slice(0, 500);
     const atts = opts.text != null ? [] : S.att[v].slice();
     if (!text && !atts.length) return;
+    stopSpeaking();
     appendUser(S.th, { text, images: atts.map((a) => a.thumb) });
     const pend = appendPending(S.th);
     if (opts.text == null) { S.drafts[v] = ""; S.att[v] = []; S.menu[v] = false; S.note[v] = ""; if (t) { t.value = ""; autosize(t); } }
@@ -877,6 +1024,8 @@
     const v = b.getAttribute("data-v") || (b.closest("[data-mam-thread]")?.getAttribute("data-mam-thread")) || (b.closest("#lpanel-chat") ? "desktop" : "mobile");
     e.preventDefault(); e.stopPropagation();
     if (act === "send") return send(v);
+    if (act === "mic") return toggleMic(v);
+    if (act === "speak") return toggleSpeak();
     if (act === "attach") {
       if (!hasConsent()) { S.consent[v] = !S.consent[v]; S.menu[v] = false; } else S.menu[v] = !S.menu[v];
       return refresh({ scroll: false });
@@ -991,11 +1140,11 @@
   let queued = false;
   const schedule = () => { if (queued) return; queued = true; Promise.resolve().then(() => { queued = false; mount(); }); };
   const style = doc.createElement("style");
-  style.textContent = ".mam-dots{display:inline-flex;gap:3px}.mam-dots i{width:6px;height:6px;border-radius:9999px;background:#94A3B8;animation:mamDot 1s infinite ease-in-out}.mam-dots i:nth-child(2){animation-delay:.15s}.mam-dots i:nth-child(3){animation-delay:.3s}@keyframes mamDot{0%,80%,100%{opacity:.3;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}";
+  style.textContent = ".mam-mic-on{background:#EF4444!important;color:#fff!important;border-color:#EF4444!important;animation:mamPulse 1.2s infinite}@keyframes mamPulse{0%{box-shadow:0 0 0 0 rgba(239,68,68,.55)}70%{box-shadow:0 0 0 10px rgba(239,68,68,0)}100%{box-shadow:0 0 0 0 rgba(239,68,68,0)}}" + ".mam-dots{display:inline-flex;gap:3px}.mam-dots i{width:6px;height:6px;border-radius:9999px;background:#94A3B8;animation:mamDot 1s infinite ease-in-out}.mam-dots i:nth-child(2){animation-delay:.15s}.mam-dots i:nth-child(3){animation-delay:.3s}@keyframes mamDot{0%,80%,100%{opacity:.3;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}";
   (doc.head || doc.documentElement).appendChild(style);
   const start = () => { mount(); new MutationObserver(schedule).observe(doc.body, { childList: true, subtree: true }); };
   if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", start); else start();
 
-  g.MAM_CHAT = { core, state: S, hooks, threadHtml, composerHtml, drawerHtml, send, retry, newChat, refresh, load, processFile, mount,
+  g.MAM_CHAT = { core, state: S, hooks, toggleMic, toggleSpeak, stopSpeaking, threadHtml, composerHtml, drawerHtml, send, retry, newChat, refresh, load, processFile, mount,
     openConversation, openDrawer, loadOlder, loadMoreConvs, renameConv, deleteConv };
 })();

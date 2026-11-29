@@ -173,6 +173,20 @@ for both surfaces (same behaviour, same data):
 - Other hooks from before stay: M1-S10 memory rows, M3-S07 insights, M4-S02 food map (mam_ui.js).
   `MAM_UI.chatChips` is no longer called (chips live in the thread).
 
+## Giọng nói (voice) — chỉ Web Speech API của trình duyệt (mam_chat.js)
+
+Không có STT/TTS phía máy chủ, không tốn phí. Mã: `ui-design/src/mam_chat.js` (khối "voice"), test `tests/mam-voice.test.js`.
+
+- **Nút micro** trong ô soạn tin (M3-S04 điện thoại + chat desktop), giữa ô nhập và nút Gửi. Chỉ hiện khi trình duyệt có `SpeechRecognition` / `webkitSpeechRecognition` (Chrome, Edge, Safari). Firefox và trình duyệt không hỗ trợ: nút ẩn hẳn, không giả lập.
+  - `lang = "vi-VN"`, `interimResults = true`, `continuous = false`. Chữ đang nghe hiện ngay trong ô nhập (nối sau chữ đã gõ sẵn).
+  - Kết quả cuối (isFinal) → khi nhận dạng kết thúc tự gửi bằng đúng đường gõ phím (`send(v)` → `POST /api/v1/chat`), nên lọc dị ứng / luật an toàn y như tin gõ.
+  - Bấm micro lần nữa: dừng (`stop()`); nếu đã có câu cuối thì vẫn gửi, chỉ có chữ tạm thì giữ trong ô nhập, không gửi.
+  - Đang nghe: nút đỏ nhấp nháy (`.mam-mic-on`, `aria-pressed="true"`) + dòng "● Đang nghe…" phía trên ô nhập.
+  - Lỗi → dòng đỏ trên ô nhập: `not-allowed`/`service-not-allowed` "Chưa có quyền dùng micro…", `no-speech` "Măm chưa nghe thấy gì…", `audio-capture` "Không tìm thấy micro…", `network`, `language-not-supported`; `aborted` không báo.
+- **Nút loa "Đọc trả lời"** (bật/tắt, `aria-pressed`): chỉ hiện khi có `speechSynthesis` **và** có giọng tiếng Việt (`vi-VN`, rồi `vi-*`; đọc lại khi `voiceschanged`). Bật thì đọc câu trả lời mới của Măm bằng giọng đó; văn bản qua `speechText()` (bỏ emoji, dấu markdown, link/url, gộp dòng, tối đa ~600 ký tự cắt ở cuối câu). Gửi tin mới, bấm micro hoặc tắt nút → dừng đọc (`speechSynthesis.cancel()`). Mặc định tắt; lựa chọn lưu `localStorage["tov_mam_speak"]` ("1"/"0") trên máy.
+- Hàm thuần (xuất trong `MAM_CHAT_CORE`): `voiceSupport(window)`, `pickViVoice(voices)`, `speechText(text)`, `voiceErrorText(code)`, `voiceStep(state, event)` (idle → listening → sending | idle | error), `voiceInputText(state)`.
+- Lỗi khi đọc (trình duyệt từ chối giọng…) không bao giờ làm hỏng luồng chat.
+
 ## Ảnh trong chat (vision) — `src/services/mamVision.js`
 ```
 📎/＋ → first time: inline consent (ảnh chỉ dùng để nhận diện, gửi tới nhà cung cấp AI, không lưu trên
