@@ -1,9 +1,10 @@
 /* M11 live wiring — M11-S01 thực đơn 7 ngày, M11-S02 giỏ đi chợ gộp, M11-S03 tủ lạnh có gì.
- * API: GET/POST/PUT /meal-plans/weekly, POST /meal-plans/weekly/days/:date/regenerate,
+ * API: GET/POST/PUT/PATCH /meal-plans/weekly, POST /meal-plans/weekly/days/:date/regenerate,
+ * GET /meal-plans/weekly/options (picker "Đổi món": safe catalogue, search, vùng miền, bữa),
  * GET /groceries/consolidated, PATCH/POST/DELETE /groceries/items, GET /meal-plans/fridge-suggestions.
  * Desktop tab 'mealplan': loadLiveMealPlan is replaced (fns). */
 (function () {
-  const st = { ingredients: [] }; // ingredients typed on M11-S03 (not stored; fridge items come from M18)
+  const st = { ingredients: [], picker: null, plan: null }; // ingredients typed on M11-S03 (not stored; fridge items come from M18)
   const fail = (ctx, map) => (e) => ctx.status((map && map[e.status]) || "Chưa thực hiện được. Kiểm tra mạng hoặc phiên đăng nhập rồi thử lại.", true);
   const write = async (ctx, job, done, map) => {
     try { ctx.status("Đang xử lý…"); const d = await job(); document.getElementById("p2-action-status")?.remove(); await done?.(d); }
@@ -27,11 +28,105 @@
     const right = document.createElement("div");
     right.className = "flex flex-col items-end gap-1 shrink-0";
     right.innerHTML = ctx.K.tagPill(ctx.H(label), variant) + (d.is_past ? "" :
-      `<button type="button" onclick="P2.live.M11.regen('${ctx.J(d.date)}')" class="px-2 py-0.5 rounded-full bg-white border border-[#E2E8F0] text-[10px] font-bold">🔄 Đổi món</button>`);
+      `<button type="button" onclick="P2.live.M11.regen('${ctx.J(d.date)}')" title="Gợi ý lại cả ngày (giữ món đã ghim)" class="px-2 py-0.5 rounded-full bg-white border border-[#E2E8F0] text-[10px] font-bold">🔄 Cả ngày</button>`);
     pill.replaceWith(right);
     n.firstElementChild.classList.add("min-w-0");
     return n;
   }
+
+  // <m11-choose> Per-meal controls: Đổi món (picker), 🎲 Gợi ý khác (that slot only), 📌 ghim
+  // (kept when the week is regenerated; a chosen dish is pinned), ✕ bỏ trống, + Thêm món.
+  const SLOT_VI = { breakfast: "Sáng", lunch: "Trưa", dinner: "Tối" };
+  const REGIONS = [["", "Tất cả miền"], ["bac", "Bắc"], ["trung", "Trung"], ["nam", "Nam"], ["toan_quoc", "Toàn quốc"]];
+  const REGION_VI = { bac: "Miền Bắc", trung: "Miền Trung", nam: "Miền Nam", toan_quoc: "Toàn quốc" };
+  const mini = "px-1.5 py-0.5 rounded-full bg-white border border-[#E2E8F0] text-[10px] font-bold text-[#334155] hover:border-[#FBBF24] shrink-0";
+  function slotControls(ctx, day, slot, desk) {
+    const m = day.meals[slot], a = `'${ctx.J(day.date)}','${slot}'${desk ? ",1" : ""}`, cls = desk ? mini.replace("bg-white", "bg-[var(--bg-elevated)]").replace("text-[#334155]", "") : mini;
+    if (day.is_past) return "";
+    if (!m) return `<button type="button" onclick="P2.live.M11.pickOpen(${a})" class="${cls}">+ Thêm món</button><button type="button" onclick="P2.live.M11.suggest(${a})" aria-label="Gợi ý món cho bữa này" title="Gợi ý món" class="${cls}">🎲</button>`;
+    return `<button type="button" onclick="P2.live.M11.pickOpen(${a})" class="${cls}">Đổi món</button>`
+      + `<button type="button" onclick="P2.live.M11.suggest(${a})" aria-label="Gợi ý khác" title="Gợi ý khác" class="${cls}">🎲</button>`
+      + `<button type="button" onclick="P2.live.M11.lock(${a},${!m.locked})" aria-label="${m.locked ? "Bỏ ghim" : "Ghim món"}" aria-pressed="${!!m.locked}" title="${m.locked ? "Đã ghim: giữ khi lên lại tuần · bấm để bỏ ghim" : "Ghim: giữ món này khi lên lại cả tuần"}" class="${cls}${m.locked ? " !border-[#F59E0B] !bg-[#FEF3C7]" : " opacity-60"}">📌</button>`
+      + `<button type="button" onclick="P2.live.M11.removeMeal(${a})" aria-label="Bỏ trống bữa này" title="Bỏ trống bữa này" class="${cls}">✕</button>`;
+  }
+  function slotRows(ctx, d) {
+    const box = document.createElement("div");
+    box.className = "ml-3 pl-2 border-l-2 border-[#FDE68A] space-y-1";
+    box.setAttribute("data-m11-slots", d.date);
+    box.innerHTML = Object.keys(d.meals || {}).map((slot) => {
+      const m = d.meals[slot];
+      return `<div class="flex items-center gap-1 text-[10px]"><span class="w-7 shrink-0 font-bold text-[#64748B]">${SLOT_VI[slot] || ctx.H(slot)}</span>`
+        + `<span class="flex-1 min-w-0 truncate ${m ? "font-semibold text-[#0F172A]" : "italic text-[#94A3B8]"}">${m ? (m.locked ? "📌 " : "") + ctx.H(m.name) : "Trống"}</span>${slotControls(ctx, d, slot, false)}</div>`;
+    }).join("");
+    return box;
+  }
+  const pickerQs = (p) => new URLSearchParams({ meal: p.meal, limit: "20", offset: String(p.offset), ...(p.region ? { region: p.region } : {}), ...(p.q ? { q: p.q } : {}) }).toString();
+  function pickerList(ctx) {
+    const p = st.picker;
+    if (!p) return "";
+    if (p.loading && !p.items.length) return '<div role="status" class="py-6 text-center text-[#64748B]">Đang tải món…</div>';
+    if (p.error) return `<div role="alert" class="py-6 text-center text-[#BE123C]">${ctx.H(p.error)}</div>`;
+    if (!p.items.length) return '<div class="py-6 text-center text-[#64748B]">Không có món hợp hồ sơ của bạn với bộ lọc này. Thử bỏ bớt bộ lọc.</div>';
+    return p.items.map((it) => {
+      const cur = it.dish_id === p.current;
+      return `<div class="flex items-center gap-2 py-2 border-b border-[#F1F5F9]">
+        <div class="flex-1 min-w-0"><div class="font-bold truncate">${ctx.H(it.name)}${it.is_demo ? ' <span class="px-1.5 rounded-full bg-[#E0F2FE] text-[#075985] text-[9px] font-extrabold">Dữ liệu demo</span>' : ""}</div>
+        <div class="text-[10px] text-[#64748B] truncate">${[REGION_VI[it.region], it.meal_slots.map((x) => SLOT_VI[x]).filter(Boolean).join("/"), it.calories ? it.calories + " kcal" : "", it.cost_vnd ? "~" + ctx.money(it.cost_vnd) : "", it.vegetarian ? "Chay" : ""].filter(Boolean).map(ctx.H).join(" · ")}</div></div>
+        ${cur ? '<span class="px-2 py-1 rounded-full bg-[#F1F5F9] text-[10px] font-bold text-[#64748B]">Đang chọn</span>' : `<button type="button" onclick="P2.live.M11.choose('${ctx.J(it.dish_id)}')" class="px-3 py-1 rounded-full bg-[#FBBF24] text-[#0F172A] text-[11px] font-extrabold">Chọn</button>`}
+      </div>`;
+    }).join("") + (p.items.length < p.total ? `<button type="button" onclick="P2.live.M11.pickMore()" class="w-full py-2 text-[11px] font-bold text-[#B45309]">${p.loading ? "Đang tải…" : `Xem thêm món (${p.items.length}/${p.total})`}</button>` : "");
+  }
+  function pickerHtml(ctx) {
+    const p = st.picker;
+    const chip = (on, act, label) => `<button type="button" onclick="${act}" aria-pressed="${on}" class="px-2.5 py-1 rounded-full border text-[10px] font-bold shrink-0 ${on ? "bg-[#18181B] text-[#FBBF24] border-[#18181B]" : "bg-white text-[#334155] border-[#E2E8F0]"}">${label}</button>`;
+    const meals = [[p.slot, "Bữa " + (SLOT_VI[p.slot] || "").toLowerCase()], ...["breakfast", "lunch", "dinner"].filter((x) => x !== p.slot).map((x) => [x, SLOT_VI[x]]), ["all", "Mọi bữa"]];
+    return `<div id="m11-picker" class="fixed inset-0 z-[90] flex items-end sm:items-center justify-center bg-[#0F172A]/45" onclick="if(event.target===this)P2.live.M11.pickClose()">
+      <div role="dialog" aria-modal="true" aria-label="Chọn món cho bữa ${ctx.H(SLOT_VI[p.slot] || "")}" class="w-full max-w-[430px] sm:max-w-lg max-h-[86vh] flex flex-col bg-white text-[#0F172A] rounded-t-3xl sm:rounded-3xl shadow-2xl text-xs">
+        <div class="flex items-center justify-between gap-2 px-4 pt-4 pb-2">
+          <div class="min-w-0"><div class="font-extrabold text-sm truncate">Chọn món · ${ctx.H(p.dayLabel)} · ${ctx.H(SLOT_VI[p.slot] || "")}</div>
+          <div class="text-[10px] text-[#64748B] truncate">${p.currentName ? "Đang có: " + ctx.H(p.currentName) : "Bữa này đang trống"} · món bạn chọn sẽ được ghim 📌</div></div>
+          <button type="button" onclick="P2.live.M11.pickClose()" aria-label="Đóng" class="w-8 h-8 shrink-0 rounded-full bg-[#F8FAFC] border border-[#E2E8F0]">✕</button>
+        </div>
+        <div class="px-4 space-y-2">
+          <input id="m11-pick-q" type="search" maxlength="60" value="${ctx.H(p.q)}" oninput="P2.live.M11.pickQ(this.value)" placeholder="Tìm món (vd: phở, canh chua)…" aria-label="Tìm món" class="w-full px-3 py-2 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] text-xs focus:outline-none focus:border-[#FBBF24]"/>
+          <div class="flex gap-1.5 overflow-x-auto no-scrollbar" aria-label="Vùng miền">${REGIONS.map(([v, l]) => chip(p.region === v, `P2.live.M11.pickFilter('region','${v}')`, l)).join("")}</div>
+          <div class="flex gap-1.5 overflow-x-auto no-scrollbar" aria-label="Bữa">${meals.map(([v, l]) => chip(p.meal === v, `P2.live.M11.pickFilter('meal','${v}')`, l)).join("")}</div>
+        </div>
+        <div id="m11-pick-list" class="flex-1 overflow-y-auto px-4 mt-1" aria-live="polite">${pickerList(ctx)}</div>
+        <div class="px-4 py-3 border-t border-[#F1F5F9] space-y-1.5">
+          <div class="flex gap-2">
+            <button type="button" onclick="P2.live.M11.suggest('${ctx.J(p.date)}','${p.slot}',${p.desk ? 1 : 0},1)" class="flex-1 py-2 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] font-extrabold">🎲 Gợi ý khác</button>
+            ${p.current ? `<button type="button" onclick="P2.live.M11.removeMeal('${ctx.J(p.date)}','${p.slot}',${p.desk ? 1 : 0},1)" class="px-3 py-2 rounded-full bg-white border border-[#E2E8F0] font-bold text-[#64748B]">Bỏ trống</button>` : ""}
+          </div>
+          <div class="text-[10px] text-[#64748B]">${ctx.H(p.note || "Chỉ hiện món có công thức, hợp dị ứng & chế độ ăn của bạn; không có đồ uống.")}</div>
+        </div>
+      </div></div>`;
+  }
+  async function pickerFetch(ctx, append) {
+    const p = st.picker;
+    if (!p) return;
+    const ticket = (p.ticket = (p.ticket || 0) + 1);
+    p.loading = true; p.error = null;
+    if (!append) { p.offset = 0; }
+    const list = document.getElementById("m11-pick-list");
+    if (list && !append) list.innerHTML = pickerList(ctx);
+    try {
+      const d = await ctx.api("/meal-plans/weekly/options?" + pickerQs(p));
+      if (st.picker !== p || p.ticket !== ticket) return;
+      p.items = append ? p.items.concat(d.items) : d.items; p.total = d.total;
+      if ((d.applied_allergies || []).length) p.note = "Đã loại món có " + d.applied_allergies.map((a) => a.label).join(", ") + " · chỉ món có công thức, không có đồ uống.";
+    } catch (e) {
+      if (st.picker !== p) return;
+      p.error = e?.status === 401 ? "Đăng nhập để chọn món cho thực đơn của bạn." : "Chưa tải được danh sách món. Kiểm tra mạng rồi thử lại.";
+    }
+    p.loading = false;
+    const l2 = document.getElementById("m11-pick-list");
+    if (l2) l2.innerHTML = pickerList(ctx);
+  }
+  const afterWrite = (ctx, desk) => () => { if (desk) window.loadLiveMealPlan?.(); else ctx.reload("M11-S01"); };
+  const patchSlot = (ctx, date, slot, val) => ctx.api("/meal-plans/weekly", "PATCH", { days: [{ date, meals: { [slot]: val } }] });
+  const CHOOSE_ERR = { 401: "Đăng nhập để lưu thực đơn của bạn.", 422: "Món này không hợp hồ sơ của bạn (dị ứng, chế độ ăn, ngân sách hoặc chưa có công thức).", 404: "Không tìm thấy món này nữa." };
+  // </m11-choose>
 
   window.TOV_LIVE.register("M11", {
     screens: {
@@ -50,10 +145,12 @@
           const cards = [...list.children];
           const [t0, t1, t2] = cards;
           cards.forEach((c) => c.remove());
-          d.days.forEach((day, i) => list.append(dayCard(ctx, t0, t1, t2, day, i)));
+          st.plan = d;
+          d.days.forEach((day, i) => list.append(dayCard(ctx, t0, t1, t2, day, i), slotRows(ctx, day)));
           list.insertAdjacentHTML("beforebegin", `<div class="flex items-center justify-between gap-2 text-[11px]">
             <div class="flex items-center gap-1.5 font-bold">👥 <button type="button" onclick="P2.live.M11.servings(${d.servings - 1})" ${d.servings <= 1 ? "disabled" : ""} class="w-6 h-6 rounded-full border border-[#E2E8F0]">−</button><span>${ctx.H(d.servings)} người</span><button type="button" onclick="P2.live.M11.servings(${d.servings + 1})" ${d.servings >= 12 ? "disabled" : ""} class="w-6 h-6 rounded-full border border-[#E2E8F0]">+</button></div>
-            <button type="button" onclick="P2.live.M11.regenAll()" class="px-3 py-1 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] font-bold">🔄 Lên lại cả tuần</button></div>`);
+            <button type="button" onclick="P2.live.M11.regenAll()" title="Món đã ghim 📌 được giữ" class="px-3 py-1 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] font-bold">🔄 Lên lại cả tuần</button></div>
+            <div class="text-[10px] text-[#64748B]">Bấm <b>Đổi món</b> để tự chọn món cho từng bữa · 📌 món đã ghim${d.locked_meals ? " (" + ctx.H(d.locked_meals) + ")" : ""} được giữ khi lên lại cả tuần.</div>`);
           if (d.replaced_for_safety) list.insertAdjacentHTML("beforebegin", `<div class="text-[10px] text-[#B45309]">Đã thay ${ctx.H(d.replaced_for_safety)} bữa không còn hợp hồ sơ của bạn.</div>`);
           return root;
         },
@@ -136,6 +233,49 @@
     },
     actions: {
       regen(ctx, date) { write(ctx, () => ctx.api("/meal-plans/weekly/days/" + encodeURIComponent(date) + "/regenerate", "POST", {}), () => ctx.reload()); },
+      pickOpen(ctx, date, slot, desk) {
+        const day = (st.plan?.days || []).find((x) => x.date === date);
+        const m = day?.meals?.[slot] || null;
+        st.picker = { date, slot, desk: !!desk, q: "", region: "", meal: slot, offset: 0, items: [], total: 0, current: m?.dish_id || null, currentName: m?.name || null,
+          dayLabel: day ? `${day.day} ${day.date_label}` : date };
+        document.getElementById("m11-picker")?.remove();
+        document.body.insertAdjacentHTML("beforeend", pickerHtml(ctx));
+        pickerFetch(ctx, false);
+        if (!window.matchMedia?.("(pointer: coarse)").matches) document.getElementById("m11-pick-q")?.focus();
+      },
+      pickClose() { st.picker = null; document.getElementById("m11-picker")?.remove(); },
+      pickQ(ctx, v) {
+        const p = st.picker; if (!p) return;
+        p.q = String(v || "").trim().slice(0, 60);
+        clearTimeout(p.timer); p.timer = setTimeout(() => pickerFetch(ctx, false), 300);
+      },
+      pickFilter(ctx, key, v) {
+        const p = st.picker; if (!p) return;
+        p[key] = v;
+        const q = document.getElementById("m11-pick-q")?.value || p.q;
+        document.getElementById("m11-picker")?.remove();
+        p.q = q; document.body.insertAdjacentHTML("beforeend", pickerHtml(ctx));
+        pickerFetch(ctx, false);
+      },
+      pickMore(ctx) { const p = st.picker; if (!p || p.loading) return; p.offset = p.items.length; pickerFetch(ctx, true); },
+      choose(ctx, dishId) {
+        const p = st.picker; if (!p) return;
+        write(ctx, () => patchSlot(ctx, p.date, p.slot, dishId), () => { M11.actions.pickClose(); afterWrite(ctx, p.desk)(); }, CHOOSE_ERR);
+      },
+      suggest(ctx, date, slot, desk, fromPicker) {
+        write(ctx, () => ctx.api("/meal-plans/weekly/days/" + encodeURIComponent(date) + "/regenerate", "POST", { slot }), (d) => {
+          if (fromPicker) M11.actions.pickClose();
+          if (d?.note) ctx.status(d.note);
+          afterWrite(ctx, desk)();
+        }, CHOOSE_ERR);
+      },
+      lock(ctx, date, slot, desk, on) {
+        if (typeof desk === "boolean") { on = desk; desk = 0; }
+        write(ctx, () => patchSlot(ctx, date, slot, { locked: !!on }), afterWrite(ctx, desk), CHOOSE_ERR);
+      },
+      removeMeal(ctx, date, slot, desk, fromPicker) {
+        write(ctx, () => patchSlot(ctx, date, slot, null), () => { if (fromPicker) M11.actions.pickClose(); afterWrite(ctx, desk)(); }, CHOOSE_ERR);
+      },
       regenAll(ctx) { write(ctx, () => ctx.api("/meal-plans/weekly", "POST", {}), () => ctx.reload()); },
       servings(ctx, n) {
         if (n < 1 || n > 12) return;
@@ -169,7 +309,7 @@
         const panel = document.getElementById("lpanel-mealplan");
         c.innerHTML = '<div class="text-center py-10 text-xs text-[var(--text-muted)]">Đang tải thực đơn tuần 7 ngày & giỏ đi chợ...</div>';
         let d;
-        try { d = await ctx.api("/meal-plans/weekly"); }
+        try { d = await ctx.api("/meal-plans/weekly"); st.plan = d; }
         catch (e) { c.innerHTML = '<div class="text-center py-10 text-xs text-[var(--text-muted)]">Chưa tải được thực đơn. <button type="button" onclick="loadLiveMealPlan()" class="underline font-bold">Thử lại</button></div>'; return; }
         const H = ctx.H, J = ctx.J, money = ctx.money, g = d.groceries;
         const badge = panel?.querySelector(":scope > .flex > span");
@@ -186,10 +326,10 @@
             ${d.days.map((day) => `
               <div class="genui-card p-3 rounded-2xl space-y-2 border ${day.is_today ? "border-[#F59E0B]" : "border-[var(--border-subtle)]"} text-center">
                 <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#FBBF24]/20 text-[#B45309]">${H(day.day)} ${H(day.date_label)}${day.is_today ? " · Hôm nay" : ""}</span>
-                ${Object.values(day.meals).map((m) => m ? `<div class="font-black text-xs line-clamp-2 mt-1"><span class="text-[10px] text-[var(--text-muted)] font-bold">${H(m.slot_label)}:</span> ${H(m.name)}</div>` : '<div class="text-[10px] text-[var(--text-muted)]">Không có món phù hợp</div>').join("")}
+                ${Object.entries(day.meals).map(([slot, m]) => `<div class="mt-1 space-y-1">${m ? `<div class="font-black text-xs line-clamp-2"><span class="text-[10px] text-[var(--text-muted)] font-bold">${H(m.slot_label)}:</span> ${m.locked ? "📌 " : ""}${H(m.name)}</div>` : `<div class="text-[10px] text-[var(--text-muted)] italic">${H(SLOT_VI[slot] || slot)}: trống</div>`}<div class="flex flex-wrap justify-center gap-1">${slotControls(ctx, day, slot, true)}</div></div>`).join("")}
                 <div class="text-[10px] text-[var(--text-muted)]">🔥 ${H(day.calories.toLocaleString("vi-VN"))} kcal/người</div>
                 <div class="text-[10px] font-bold text-[#22C55E]">${H(money(day.est_market_cost_vnd))}</div>
-                ${day.is_past ? "" : `<button type="button" onclick="P2.live.M11.deskRegen('${J(day.date)}')" class="text-[10px] font-bold underline">Đổi món</button>`}
+                ${day.is_past ? "" : `<button type="button" onclick="P2.live.M11.deskRegen('${J(day.date)}')" title="Gợi ý lại cả ngày (giữ món đã ghim)" class="text-[10px] font-bold underline">🔄 Cả ngày</button>`}
               </div>`).join("")}
           </div>
           <div class="genui-card p-4 rounded-2xl space-y-3 mt-4">

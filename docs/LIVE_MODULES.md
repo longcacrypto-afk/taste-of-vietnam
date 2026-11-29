@@ -90,6 +90,18 @@ Xóa toàn bộ demo khi nạp dữ liệu thật: `DELETE FROM module_records W
 
 Còn mở (cần quyết định): cooldown 72h hay 3 ngày; endpoint cũ `POST /community/recipes/:id/tip` (1 bước) còn giữ; nhắm mục tiêu theo bữa/thời tiết của M7 chưa áp vào recommender; M6 OCR độ tin thấp chưa vào hàng chờ M9-S05; merchant↔place của core chưa có (M6 dùng record `membership`; yêu cầu nhận quán được super_admin duyệt/từ chối trong M9-S04 qua `/merchant/admin/claims`, duyệt = tạo membership owner; xóa tài khoản xóa membership của user). M13: mỗi slot giữ `holds {booking_id: owner_id}`, xóa tài khoản trả bàn lại.
 
+## M11 Thực đơn tuần — người dùng tự chọn món (29/11/2026)
+
+Trước: thực đơn chỉ sinh ngẫu nhiên. Giờ mỗi bữa trên M11-S01 (điện thoại, dòng dưới thẻ ngày) và tab desktop "Thực đơn tuần" có:
+**Đổi món** (mở bảng chọn ngay trong màn: tìm theo tên, lọc vùng miền Bắc/Trung/Nam/Toàn quốc, lọc bữa: bữa đang sửa / Sáng / Trưa / Tối / Mọi bữa, "Xem thêm"), **🎲 Gợi ý khác** (chỉ bữa đó), **📌 ghim / bỏ ghim**, **✕ bỏ trống**; bữa trống có **+ Thêm món** và 🎲. Nút ngày cũ "🔄 Đổi món" đổi tên "🔄 Cả ngày" (gợi ý lại cả ngày, bỏ qua món đã ghim).
+
+API (src/modules/m11.js, test tests/m11-choose.test.js):
+- `GET /api/v1/meal-plans/weekly/options?meal=lunch|breakfast|dinner|all&region=bac|trung|nam|toan_quoc&q=&limit=20&offset=` — món của thư viện qua cùng cổng an toàn với thực đơn (buildCandidates mode cook: lọc cứng dị ứng, chế độ ăn, ngân sách/khẩu phần, có công thức, không đồ uống). `meal=all` = hợp ít nhất một bữa.
+- `PATCH /api/v1/meal-plans/weekly { days: [{ date, meals: { lunch: "DISH-…" | null | { locked: bool } } }], lock? }` — đặt món (mặc định ghim `locked: true`; `lock:false` để không ghim), `null` bỏ trống (lưu `day.skipped`, không tự lấp lại), `{locked}` ghim/bỏ ghim. Món không tồn tại 404; món không hợp hồ sơ (dị ứng, đồ uống…) 422.
+- `POST /api/v1/meal-plans/weekly` (Lên lại cả tuần) giữ món đã ghim (nếu vẫn an toàn) và bữa đã bỏ trống; `keep_locked:false` để làm mới hết. `POST …/days/:date/regenerate` không có slot bỏ qua bữa đã ghim/bỏ trống; có `slot` thì thay đúng bữa đó (bỏ ghim, lấp bữa trống).
+- Món đã ghim có thể lấy từ danh sách bữa khác (vd món sáng cho bữa tối); GET vẫn kiểm lại an toàn: hồ sơ đổi (dị ứng mới) → món bị thay ("Đã thay N bữa…").
+- Giỏ đi chợ M11-S02 và trừ đồ tủ lạnh M18 tính theo món đã chọn như trước.
+
 ## Demo catalogue (món & đồ uống)
 106 món + 40 đồ uống demo (`DISH-D…`, `DISH-DR…`, `dishes.is_demo`, `category`) và 23 liên kết
 menu demo (`place_dishes.is_demo`). Tắt bằng `SEED_DEMO_CATALOG=false`; gỡ bằng

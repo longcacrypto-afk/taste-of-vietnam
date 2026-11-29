@@ -19,21 +19,29 @@ const hash = s => parseInt(crypto.createHash('sha1').update(String(s)).digest('h
 // Candidate pools (shared gate; the 72h "đã ăn" cooldown is a Today rule, not a
 // rule for a plan that runs a week ahead, so history is not passed in).
 // ---------------------------------------------------------------------------
+const ALL_SLOTS = ['breakfast', 'lunch', 'dinner'];
 function pools(view, slots) {
   const out = {};
   let reasons = [];
+  const any = new Map(); // dish_id → candidate: safe + cookable for at least one meal (user picks)
+  for (const slot of ALL_SLOTS) {
+    if (slots.includes(slot)) continue;
+    const r = buildCandidates({ ...view, suggestionHistory: [] }, { mode: 'cook', meal_slot: slot, budget_min: 0 });
+    for (const c of r.candidates) if (!any.has(c.dish_id)) any.set(c.dish_id, c);
+  }
   for (const slot of slots) {
     const r = buildCandidates({ ...view, suggestionHistory: [] }, { mode: 'cook', meal_slot: slot, budget_min: 0 });
     out[slot] = r.candidates;
-    if (!r.context.valid) return { invalid: true, pools: {}, reasons: r.reasons };
+    if (!r.context.valid) return { invalid: true, pools: {}, any: new Map(), reasons: r.reasons };
+    for (const c of r.candidates) any.set(c.dish_id, c);
     reasons = reasons.concat(r.reasons.filter(x => x.code !== 'insufficient_candidates').map(x => ({ ...x, slot })));
   }
-  return { pools: out, reasons };
+  return { pools: out, any, reasons };
 }
 
-function mealOf(c, slot, servings) {
+function mealOf(c, slot, servings, locked = false) {
   const d = c.dish;
-  return { slot, slot_label: SLOT_LABEL[slot], dish_id: d.id, name: d.name, img_key: d.img_key || null,
+  return { slot, locked: Boolean(locked), slot_label: SLOT_LABEL[slot], dish_id: d.id, name: d.name, img_key: d.img_key || null,
     calories: Number(d.calories) || 0, prep_minutes: d.prep_minutes ?? null,
     cost_vnd: round1000(c.price_vnd * servings), per_serving_vnd: Math.round(c.price_vnd),
     vegetarian: (d.diet_flags || []).some(f => f === 'vegetarian' || f === 'vegan') };
@@ -51,15 +59,27 @@ function pick(pool, { uses, dayUsed, prev, target, seed, servings, exclude }) {
     || (hash(a.dish_id + seed) % 7) - (hash(b.dish_id + seed) % 7) || b.score - a.score || a.dish_id.localeCompare(b.dish_id))[0];
 }
 
-function generateDays(pl, settings, start, seed) {
+/** keep: the old plan's days — its locked meals (still safe) and removed slots stay as the user set them. */
+function generateDays(pl, settings, start, seed, keep = null, any = null) {
   const slots = slotsFor(settings.meals_per_day);
   const uses = new Map();
+  const kept = new Map((keep || []).map(d => [d.date, d]));
+  for (const d of keep || []) for (const m of Object.values(d.meals || {})) if (m?.locked) uses.set(m.dish_id, (uses.get(m.dish_id) || 0) + 1);
   const total = 7 * slots.length;
   let spent = 0, n = 0, prev = null;
   const days = [];
   for (let i = 0; i < 7; i++) {
-    const date = addDays(start, i), dayUsed = new Set(), meals = {};
+    const date = addDays(start, i), dayUsed = new Set(), meals = {}, skipped = [];
+    const old = kept.get(date);
     for (const slot of slots) {
+      if (old && (old.skipped || []).includes(slot)) { meals[slot] = null; skipped.push(slot); n++; continue; }
+      const lockedMeal = old?.meals?.[slot]?.locked ? old.meals[slot] : null;
+      const safe = lockedMeal && any && any.get(lockedMeal.dish_id);
+      if (safe) {
+        const meal = mealOf(safe, slot, settings.servings, true);
+        meals[slot] = meal; spent += meal.cost_vnd; prev = meal.dish_id; dayUsed.add(meal.dish_id); n++;
+        continue;
+      }
       const target = settings.weekly_budget_vnd ? (settings.weekly_budget_vnd - spent) / (total - n) : null;
       const c = pick(pl[slot] || [], { uses, dayUsed, prev, target, seed: seed + ':' + i, servings: settings.servings });
       n++;
@@ -68,7 +88,7 @@ function generateDays(pl, settings, start, seed) {
       meals[slot] = meal; spent += meal.cost_vnd; prev = c.dish_id; dayUsed.add(c.dish_id);
       uses.set(c.dish_id, (uses.get(c.dish_id) || 0) + 1);
     }
-    days.push({ date, meals });
+    days.push(skipped.length ? { date, meals, skipped } : { date, meals });
   }
   return days;
 }
@@ -195,7 +215,7 @@ function present(plan, ctx, view, groc, extra = {}) {
     const meals = Object.values(d.meals);
     const real = meals.filter(Boolean);
     return { date: d.date, day: weekdayLabel(d.date), date_label: shortDate(d.date), is_today: d.date === today,
-      is_past: d.date < today, meals: d.meals,
+      is_past: d.date < today, meals: d.meals, skipped: d.skipped || [],
       dish_name: real.map(m => m.name).join(' + '),
       calories: real.reduce((s, m) => s + m.calories, 0),
       est_market_cost_vnd: real.reduce((s, m) => s + m.cost_vnd, 0),
@@ -211,6 +231,7 @@ function present(plan, ctx, view, groc, extra = {}) {
     total_calories: days.reduce((s, d) => s + d.calories, 0),
     applied_allergies: (profile.hard_allergies || []).map(t => ({ tag: t, label: ALLERGY_VI[t] || t })),
     diet_mode: profile.diet_mode || null, per_serving_budget_max: Number(profile.budget_max) || null,
+    locked_meals: days.reduce((s, d) => s + Object.values(d.meals).filter(m => m?.locked).length, 0),
     distinct_dishes: new Set(days.flatMap(d => Object.values(d.meals).filter(Boolean).map(m => m.dish_id))).size,
     days, groceries: groc, consolidated_groceries: groc.items, updated_at: plan.updated_at || null, ...extra };
 }
@@ -228,7 +249,7 @@ async function loadPlan(ctx) {
 }
 
 /** Re-check every stored meal against the current profile; unsafe ones are swapped. */
-function reconcile(plan, pl) {
+function reconcile(plan, pl, any = new Map()) {
   let replaced = 0;
   const slots = slotsFor(plan.meals_per_day);
   const uses = new Map();
@@ -237,7 +258,9 @@ function reconcile(plan, pl) {
     const dayUsed = new Set(Object.values(d.meals).filter(Boolean).map(m => m.dish_id));
     for (const slot of slots) {
       const m = d.meals[slot];
-      const ok = m && (pl[slot] || []).some(c => c.dish_id === m.dish_id);
+      if (!m && (d.skipped || []).includes(slot)) continue; // removed by the user: stays empty
+      // A dish the user chose (locked) may come from another meal's list: still checked for safety.
+      const ok = m && ((pl[slot] || []).some(c => c.dish_id === m.dish_id) || (m.locked && any.has(m.dish_id)));
       if (ok || (!m && !(pl[slot] || []).length)) continue;
       const c = pick(pl[slot] || [], { uses, dayUsed, prev: null, target: null, seed: 'safe:' + d.date, servings: plan.servings, exclude: m?.dish_id });
       d.meals[slot] = c ? mealOf(c, slot, plan.servings) : null;
@@ -268,7 +291,7 @@ async function currentPlan(ctx, c) {
     return { plan, reasons: p.reasons };
   }
   const copy = structuredClone(plan);
-  const replaced = reconcile(copy, p.pools);
+  const replaced = reconcile(copy, p.pools, p.any);
   if (replaced) plan = await ctx.ms.update(plan.id, cur => ({ ...cur, days: copy.days }));
   return { plan, reasons: p.reasons, replaced };
 }
@@ -352,12 +375,17 @@ export default {
       if (p.invalid) return util.bad('Hồ sơ khẩu vị chưa hợp lệ');
       const today = localDate();
       const seed = (old?.seed || 0) + 1;
-      const data = { start_date: today, ...settings, days: generateDays(p.pools, settings, today, 'w' + seed), seed, checked: {}, extra_items: old?.extra_items || [] };
+      // Locked (chosen) meals and removed slots are kept; servings/meals changes re-price them.
+      const keep = body.keep_locked === false ? null : (old?.days || []);
+      const data = { start_date: today, ...settings, days: generateDays(p.pools, settings, today, 'w' + seed, keep, p.any), seed, checked: {}, extra_items: old?.extra_items || [] };
       const plan = old ? await ctx.ms.update(old.id, cur => ({ ...cur, ...data })) : await ctx.ms.insert({ module: M, kind: 'plan', ownerId: userId, data });
       return { status: 200, data: await respond(ctx, plan, c, [], { preview: false, reasons: p.reasons }) };
     }
 
-    // Manual swap: days: [{ date, meals: { lunch: 'DISH-105', dinner: 'DISH-101' } }]
+    // Manual choice: days: [{ date, meals: { lunch: 'DISH-105' | null | { dish_id?, locked? } } }]
+    //   'DISH-…' → that dish (locked unless lock:false); null → slot emptied (kept empty on regenerate);
+    //   { locked } → pin / unpin the current dish. Every dish is checked against the safe pool
+    //   (allergy hard filter, diet, budget, has a recipe, never a drink) of any meal.
     if (isPlan && (method === 'PUT' || method === 'PATCH')) {
       if (!userId) return util.unauthorized();
       if (!Array.isArray(body.days) || !body.days.length || body.days.length > 7) return util.bad('days phải là danh sách 1–7 ngày { date, meals: { lunch: dish_id } }');
@@ -366,23 +394,61 @@ export default {
       if (cur.error) return cur.error;
       const plan = structuredClone(cur.plan);
       const p = pools(c.view, slotsFor(plan.meals_per_day));
+      const lockDefault = body.lock !== false;
       for (const d of body.days) {
         const day = plan.days.find(x => x.date === d?.date);
         if (!day) return util.bad(`Ngày ${util.cleanText(d?.date, 12) || '?'} không thuộc thực đơn tuần này (date: YYYY-MM-DD)`);
         if (!d.meals || typeof d.meals !== 'object') return util.bad('meals là bắt buộc');
-        for (const [slot, dishId] of Object.entries(d.meals)) {
+        for (const [slot, val] of Object.entries(d.meals)) {
           if (!(slot in day.meals)) return util.bad(`Bữa ${util.cleanText(slot, 12)} không có trong thực đơn`);
-          const id = util.cleanText(dishId, 32);
-          const cand = (p.pools[slot] || []).find(x => x.dish_id === id);
+          const skip = (on) => { const set = new Set(day.skipped || []); on ? set.add(slot) : set.delete(slot); day.skipped = [...set]; if (!day.skipped.length) delete day.skipped; };
+          if (val === null) { day.meals[slot] = null; skip(true); continue; }
+          const obj = typeof val === 'object' ? val : { dish_id: val };
+          if (obj.dish_id === undefined) {
+            if (typeof obj.locked !== 'boolean') return util.bad('meals.<bữa> là dish_id, null hoặc { locked: true|false }');
+            if (!day.meals[slot]) return util.bad('Bữa này đang trống, chọn món trước khi ghim');
+            day.meals[slot] = { ...day.meals[slot], locked: obj.locked };
+            continue;
+          }
+          const id = util.cleanText(obj.dish_id, 32);
+          const cand = (p.pools[slot] || []).find(x => x.dish_id === id) || p.any.get(id);
           if (!cand) {
             if (!c.dishesById.has(id)) return util.notFound('Không tìm thấy món');
             return { status: 422, data: { error: 'Món không phù hợp hồ sơ của bạn (dị ứng, chế độ ăn, ngân sách hoặc không có công thức nấu)', dish_id: id } };
           }
-          day.meals[slot] = mealOf(cand, slot, plan.servings);
+          day.meals[slot] = mealOf(cand, slot, plan.servings, typeof obj.locked === 'boolean' ? obj.locked : lockDefault);
+          skip(false);
         }
       }
       const saved = await ctx.ms.update(plan.id, x => ({ ...x, days: plan.days }));
       return { status: 200, data: await respond(ctx, saved, c, [], { preview: false }) };
+    }
+
+    // Picker for one meal (M11-S01 "Đổi món" / "+ Thêm món"): the safe, cookable catalogue
+    // (same gate as the plan; drinks never), search q, region, meal (default: the slot; 'all').
+    if (pathname === '/api/v1/meal-plans/weekly/options' && method === 'GET') {
+      const c = await context(ctx);
+      const p = pools(c.view, ALL_SLOTS);
+      if (p.invalid) return util.bad('Hồ sơ khẩu vị chưa hợp lệ');
+      const meal = searchParams.get('meal') || searchParams.get('slot') || 'all';
+      if (meal !== 'all' && !ALL_SLOTS.includes(meal)) return util.bad('meal phải là breakfast | lunch | dinner | all');
+      const region = searchParams.get('region') || '';
+      if (region && !['bac', 'trung', 'nam', 'toan_quoc'].includes(region)) return util.bad('region phải là bac | trung | nam | toan_quoc');
+      const q = norm(util.cleanText(searchParams.get('q'), 60) || '');
+      const limit = Math.min(50, Math.max(1, Number(searchParams.get('limit')) || 20));
+      const offset = Math.max(0, Number(searchParams.get('offset')) || 0);
+      const servings = (await loadPlan(ctx))?.servings || 2;
+      const list = [...(meal === 'all' ? p.any.values() : p.pools[meal] || [])]
+        .filter(x => (!region || x.dish.region === region) && (!q || norm(x.dish.name).includes(q)))
+        .sort((a, b) => (q ? norm(a.dish.name).indexOf(q) - norm(b.dish.name).indexOf(q) : 0) || b.score - a.score || a.dish.name.localeCompare(b.dish.name, 'vi'));
+      const profile = c.view.userProfile || {};
+      return { status: 200, data: {
+        items: list.slice(offset, offset + limit).map(x => ({ dish_id: x.dish_id, name: x.dish.name, region: x.dish.region || null, img_key: x.dish.img_key || null,
+          meal_slots: x.dish.meal_slots || [], calories: Number(x.dish.calories) || 0, prep_minutes: x.dish.prep_minutes ?? null,
+          per_serving_vnd: Math.round(x.price_vnd), cost_vnd: round1000(x.price_vnd * servings), is_demo: !!x.dish.is_demo,
+          vegetarian: (x.dish.diet_flags || []).some(f => f === 'vegetarian' || f === 'vegan') })),
+        total: list.length, offset, limit, meal, region: region || null, q: q || null,
+        applied_allergies: (profile.hard_allergies || []).map(t => ({ tag: t, label: ALLERGY_VI[t] || t })) } };
     }
 
     // Regenerate one day (or one meal of it): POST /meal-plans/weekly/days/:date/regenerate { slot? }
@@ -403,10 +469,12 @@ export default {
       const uses = new Map();
       for (const d of plan.days) for (const m of Object.values(d.meals)) if (m) uses.set(m.dish_id, (uses.get(m.dish_id) || 0) + 1);
       const seed = (plan.seed || 0) + 1;
-      const dayUsed = new Set(Object.entries(day.meals).filter(([s, m]) => m && only && s !== only).map(([, m]) => m.dish_id));
+      const dayUsed = new Set(Object.entries(day.meals).filter(([s, m]) => m && (only ? s !== only : m.locked)).map(([, m]) => m.dish_id));
       let changed = 0;
       for (const slot of only ? [only] : slots) {
         const old = day.meals[slot];
+        if (!only && (old?.locked || (!old && (day.skipped || []).includes(slot)))) continue; // chosen by the user
+        if (only && day.skipped) { day.skipped = day.skipped.filter(x => x !== slot); if (!day.skipped.length) delete day.skipped; }
         const ch = pick(p.pools[slot] || [], { uses, dayUsed, prev: null, target: null, seed: 'r' + seed + date + slot, servings: plan.servings, exclude: old?.dish_id });
         if (!ch) continue;
         if (ch.dish_id !== old?.dish_id) changed++;

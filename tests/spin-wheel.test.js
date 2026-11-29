@@ -33,6 +33,8 @@ test('phone wheel: result hidden while spinning (1.8 s wheelSpin), then Xem quá
   assert.match(block, /P2\.dish\('\$\{id\}'\)/);
   assert.match(block, /P2\.dish\('\$\{id\}','M2-S06'\)/);
   assert.match(block, /QUAY LẠI MÓN KHÁC/);
+  assert.match(block, /near \? `P2\.dish/, 'Xem quán only when a nearby place sells the dish');
+  assert.match(shell, /window\.P2\?\.state\?\.spinPlace/, 'desktop hides Xem quán gần without a nearby place');
   assert.match(runtime, /state\.spinUntil = d\.picked_dish \? Date\.now\(\) \+ 1800 : 0/);
   assert.match(shell, /wheelSpin 1\.8s/);
   assert.ok(fs.readFileSync('ui-design/index.html', 'utf8').includes(block), 'rebuild ui-design/index.html');

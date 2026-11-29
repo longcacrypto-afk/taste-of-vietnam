@@ -2305,7 +2305,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
             <div class="text-xl font-black text-[#FBBF24]">🎉 Món của bạn: ${escHtml(won.name)} (${escHtml(won.price)})</div>
             <div class="text-xs text-[var(--text-muted)] font-normal max-w-sm mx-auto">${escHtml(won.desc)}</div>
             <div class="pt-2 flex items-center justify-center gap-2">
-              <button onclick="setLiveAppTab('places')" class="px-3.5 py-1.5 rounded-xl bg-[#22C55E] text-white font-extrabold text-xs hover:bg-[#16A34A] transition shadow">📍 Xem quán gần (3km)</button>
+              ${!picked || window.P2?.state?.spinPlace ? `<button onclick="setLiveAppTab('places')" class="px-3.5 py-1.5 rounded-xl bg-[#22C55E] text-white font-extrabold text-xs hover:bg-[#16A34A] transition shadow">📍 Xem quán gần (3km)</button>` : '<span class="text-[11px] text-[var(--text-muted)]">Chưa có quán gần bán món này</span>'}
               <button onclick="setLiveAppTab('recipe')" class="px-3.5 py-1.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs font-bold hover:border-[#FBBF24] transition">📖 Xem công thức</button>
             </div>
           </div>

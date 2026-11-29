@@ -2258,6 +2258,7 @@
         const result = await api("/suggestions/" + kind);
         state.spin = result.picked_dish || null;
         state.spinCandidates = Array.isArray(result.candidates) ? result.candidates : [];
+        state.spinPlace = result.picked_dish ? result.nearest_place || null : null;
         if (!state.spin) {
           state.dish = null;
           status((result.reasons || []).map(r => r.message).filter(Boolean).join(" ") || "Chưa có món phù hợp. Không tự nới bộ lọc.");
@@ -2736,10 +2737,14 @@
     text($("#m3-spin-title", root), spinning ? "Đang quay…" : state.spin?.name || "Bấm quay để chọn một món");
     if (names) state.spinPoolText = names.length ? names.length + " món hợp điều kiện của bạn"
       : (reasons || []).map((r) => r.message).filter(Boolean).join(" ") || "Chưa có món hợp điều kiện của bạn.";
-    text($("#m3-spin-sub", root), spinning ? "Kim sẽ dừng ở món được chọn." : picked ? "Xem món, công thức hoặc quán bán món này." : state.spinPoolText || "");
+    // "Xem quán" only when a place near the user sells it (the pool also holds cook-at-home dishes).
+    const near = picked && state.spinPlace;
+    text($("#m3-spin-sub", root), spinning ? "Kim sẽ dừng ở món được chọn." : near
+      ? "Gần nhất: " + state.spinPlace.place_name + (meters(state.spinPlace.distance_m) ? " · " + meters(state.spinPlace.distance_m) : "")
+      : picked ? "Chưa có quán gần bán món này · xem công thức để tự nấu." : state.spinPoolText || "");
     const card = $("#m3-spin-title", root)?.closest(".rounded-2xl");
     const go = card && $("button", card);
-    if (go) { go.classList.toggle("invisible", !picked); click(go, picked ? `P2.dish('${id}','M4-S01')` : ""); }
+    if (go) { go.classList.toggle("invisible", !near); click(go, near ? `P2.dish('${id}','M4-S01')` : ""); }
     let row = $("#m3-spin-actions", root);
     if (card && !row) {
       card.insertAdjacentHTML("afterend", '<div id="m3-spin-actions" class="flex gap-2 justify-center"></div>');
@@ -2755,10 +2760,12 @@
   // </spin-result>
   spinM3Wheel = () => {
     if (state.spinUntil > Date.now()) return;
+    text($("#m3-spin-title"), "Đang quay…");
     return action(
       () => api("/suggestions/spin"),
       (d) => {
         state.spin = d.picked_dish;
+        state.spinPlace = d.picked_dish ? d.nearest_place || null : null;
         state.dish = d.picked_dish?.id;
         // Wheel labels come from the same pool the pick came from.
         if (Array.isArray(d.candidates)) state.cache["spin-pool"] = { status: "success", data: d };
