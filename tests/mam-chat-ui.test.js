@@ -35,11 +35,17 @@ const answer = (q) => ({ reply: `Măm trả lời: ${q}`, kind: 'food_request', 
   options: [{ dish_id: 'DISH-101', dish_name: 'Phở Bò', img_key: '298', price_per_person_vnd: 45000, estimated_group_cost_vnd: 90000, is_sponsored: true,
     place: { place_id: 'PLACE-401', place_name: 'Phở Hà Nội', distance_m: 512.4 } }],
   quick_replies: [{ label: 'Rẻ hơn chút', query: 'Rẻ hơn chút' }] });
+// Guest server: conversations are device-only (list is empty + local), /chat answers with a local id.
+let localSeq = 0;
 const chatServer = (url, init) => {
+  if (url.startsWith('/api/v1/chat/conversations') && (init.method || 'GET') === 'GET') return res({ items: [], next_cursor: null, local: true, idle_hours: 6 });
+  if (url.startsWith('/api/v1/chat/conversations')) return res({ deleted: true });
   if (url === '/api/v1/chat/session' && (init.method || 'GET') === 'GET') return res({ turns: [] });
   if (url === '/api/v1/chat/session') return res({ cleared: true });
-  return res(answer(JSON.parse(init.body).query));
+  const body = JSON.parse(init.body);
+  return res({ ...answer(body.query), conversation: { id: body.conversation_id || `L-test${String(++localSeq).padStart(3, '0')}`, local: true, created: !body.conversation_id } });
 };
+const threadKeys = (storage, sub) => Object.keys(storage.m).filter(k => k.startsWith(`tov_mam_thread_v2:${sub}:`));
 
 test('core: reply text → escaped lines and lists', () => {
   const c = loadCore();
@@ -97,9 +103,13 @@ test('runtime: unlimited back-and-forth — every message kept, input cleared, p
   assert.deepEqual(plain(msgs.filter(m => m.role === 'user').map(m => m.text)), ['Tối nay 2 người 200k', 'Rẻ hơn chút', 'cảm ơn Măm', 'Măm là ai?', 'Đổi món khác']);
   assert.ok(msgs.filter(m => m.role === 'mam').every(m => m.status === 'ok'));
   const posts = calls.filter(c => c.url === '/api/v1/chat');
-  assert.deepEqual(plain(posts.map(c => Object.keys(c.body))), Array(5).fill(['query']), 'API field is query');
-  const saved = JSON.parse(storage.m['tov_mam_thread_v1:gst-1']);
+  assert.deepEqual(plain(posts.map(c => Object.keys(c.body).sort())), [['new_conversation', 'query'], ...Array(4).fill(['conversation_id', 'query'])], 'API field is query; first message opens a conversation');
+  assert.equal(new Set(posts.slice(1).map(c => c.body.conversation_id)).size, 1, 'every follow-up goes to the same conversation');
+  assert.equal(threadKeys(storage, 'gst-1').length, 1);
+  const saved = JSON.parse(storage.m[threadKeys(storage, 'gst-1')[0]]);
   assert.equal(saved.msgs.length, 10);
+  const idx = JSON.parse(storage.m['tov_mam_convs_v1:gst-1']);
+  assert.equal(idx.convs.length, 1); assert.equal(idx.convs[0].title, 'Tối nay 2 người 200k'); assert.equal(idx.active_id, posts[1].body.conversation_id);
   // quick-reply chips only under the latest answer
   const html = chat.threadHtml('mobile');
   assert.equal((html.match(/data-mam-qr/g) || []).length, 1);
@@ -157,18 +167,18 @@ test('runtime: error → bubble with "Thử lại" (thread kept), retry fills th
 
 test('runtime: photos — full image sent once, thumbnail kept on the device, ≤3; consent markup is inline', async () => {
   const { chat, calls, storage } = loadRuntime({ fetchImpl: (url, init) => url === '/api/v1/chat'
-    ? res({ reply: 'Măm thấy 2 thứ', kind: 'vision', ai_label: 'Măm AI', ai_source: 'llm', vision: { type: 'ingredients', needs_confirm: true, items: [{ name_vi: 'Cà chua', qty_estimate: 4, unit: 'quả', allergy: [] }, { name_vi: 'Tôm', allergy: ['tôm'] }] } })
+    ? res({ conversation: { id: 'L-photo01', local: true, created: true }, reply: 'Măm thấy 2 thứ', kind: 'vision', ai_label: 'Măm AI', ai_source: 'llm', vision: { type: 'ingredients', needs_confirm: true, items: [{ name_vi: 'Cà chua', qty_estimate: 4, unit: 'quả', allergy: [] }, { name_vi: 'Tôm', allergy: ['tôm'] }] } })
     : chatServer(url, init) });
   await chat.load();
   chat.state.att.mobile = [{ id: 'a1', full: 'data:image/jpeg;base64,FULLA', thumb: 'data:image/jpeg;base64,THUMBA' }];
   chat.state.drafts.mobile = 'nấu gì?';
   await chat.send('mobile');
   const post = calls.find(c => c.url === '/api/v1/chat');
-  assert.deepEqual(post.body, { query: 'nấu gì?', images: ['data:image/jpeg;base64,FULLA'] });
+  assert.deepEqual(post.body, { new_conversation: true, query: 'nấu gì?', images: ['data:image/jpeg;base64,FULLA'] });
   assert.equal(chat.state.att.mobile.length, 0, 'previews cleared after send');
   const user = chat.state.th.msgs[0];
   assert.deepEqual(plain(user.images), ['data:image/jpeg;base64,THUMBA']);
-  const stored = storage.m['tov_mam_thread_v1:gst-1'];
+  const stored = storage.m[threadKeys(storage, 'gst-1')[0]];
   assert.match(stored, /THUMBA/); assert.doesNotMatch(stored, /FULLA/);
   const html = chat.threadHtml('mobile');
   assert.match(html, /<img src="data:image\/jpeg;base64,THUMBA" alt="Ảnh đã gửi"/);
@@ -179,39 +189,181 @@ test('runtime: photos — full image sent once, thumbnail kept on the device, �
   assert.match(chat.composerHtml('mobile'), /accept="image\/\*" multiple/);
 });
 
-test('runtime: "Cuộc trò chuyện mới" clears server session + device copy; reload restores; server fallback', async () => {
+test('runtime (guest): "+ Cuộc trò chuyện mới" keeps the old one in the history; reload restores the active one; other accounts see nothing', async () => {
   const storage = fakeStorage({ tov_token: jwt('gst-7') });
   const a = loadRuntime({ storage, fetchImpl: chatServer });
   await a.chat.load();
   a.chat.state.drafts.desktop = 'phở'; await a.chat.send('desktop');
-  // reload (new page) with the same device storage: thread restored, no server call needed
+  const first = a.chat.state.activeId;
+  assert.match(first, /^L-/);
+  // reload (new page) with the same device storage: active conversation restored from the device
   const b = loadRuntime({ storage, fetchImpl: chatServer });
   await b.chat.load();
+  assert.equal(b.chat.state.mode, 'guest');
+  assert.equal(b.chat.state.activeId, first);
   assert.equal(b.chat.state.th.msgs.length, 2);
-  assert.equal(b.calls.filter(c => c.url === '/api/v1/chat/session').length, 0);
   await b.chat.newChat();
-  assert.ok(b.calls.some(c => c.url === '/api/v1/chat/session' && c.method === 'DELETE'));
-  assert.equal(b.chat.state.th.msgs.length, 0);
-  assert.equal(storage.m['tov_mam_thread_v1:gst-7'], undefined);
-  // another device: nothing local → GET /chat/session
-  const c = loadRuntime({ storage: fakeStorage({ tov_token: jwt('gst-7') }), fetchImpl: (url, init) => url === '/api/v1/chat/session'
-    ? res({ turns: [{ query: 'bún bò', reply: 'Măm gợi ý bún bò', options: [], at: '2026-11-29T05:00:00Z' }] }) : chatServer(url, init) });
-  await c.chat.load();
-  assert.deepEqual(plain(c.chat.state.th.msgs.map(m => m.text)), ['bún bò', 'Măm gợi ý bún bò']);
+  assert.equal(b.calls.some(c => c.url === '/api/v1/chat/session' && c.method === 'DELETE'), false, 'no server wipe: memory stays global');
+  assert.equal(b.chat.state.th.msgs.length, 0); assert.equal(b.chat.state.activeId, null);
+  b.chat.state.drafts.mobile = 'bún bò'; await b.chat.send('mobile');
+  assert.equal(b.calls.filter(c => c.url === '/api/v1/chat').at(-1).body.new_conversation, true);
+  const second = b.chat.state.activeId;
+  assert.notEqual(second, first);
+  assert.deepEqual(plain(b.chat.state.convs.map(c => c.id)), [second, first]);
+  // open the older one again: its own thread
+  await b.chat.openConversation(first);
+  assert.deepEqual(plain(b.chat.state.th.msgs.map(m => m.text)), ['phở', 'Măm trả lời: phở']);
+  b.chat.state.drawer.mobile = true;
+  const dh = b.chat.drawerHtml('mobile');
+  assert.match(dh, /Hôm nay/); assert.match(dh, /aria-current="true"/); assert.match(dh, /Phở/); assert.match(dh, /Bún bò/);
+  assert.match(dh, /\+ Cuộc trò chuyện mới/); assert.match(dh, /chỉ lưu trên máy này \(tối đa 10/);
+  // rename + delete (thread copy removed from the device)
+  b.chat.state.renameDraft = 'Phở sáng'; await b.chat.renameConv(first);
+  assert.equal(JSON.parse(storage.m['tov_mam_convs_v1:gst-7']).convs.find(c => c.id === first).title, 'Phở sáng');
+  await b.chat.deleteConv(first);
+  assert.equal(storage.m[`tov_mam_thread_v2:gst-7:${first}`], undefined);
+  assert.equal(b.chat.state.activeId, null, 'deleting the open conversation starts an empty one');
+  assert.ok(b.calls.some(c => c.url === `/api/v1/chat/conversations/${first}` && c.method === 'DELETE'), 'server forgets its LLM context');
   // another account on the same device does not see it
-  const d = loadRuntime({ storage: fakeStorage({ ...storage.m, tov_token: jwt('usr-2'), 'tov_mam_thread_v1:gst-7': a.storage.m['tov_mam_thread_v1:gst-7'] || '' }), fetchImpl: chatServer });
+  const d = loadRuntime({ storage: fakeStorage({ ...storage.m, tov_token: jwt('usr-2') }), fetchImpl: chatServer });
   await d.chat.load();
-  assert.equal(d.chat.state.th.msgs.length, 0);
+  assert.equal(d.chat.state.th.msgs.length, 0); assert.equal(d.chat.state.convs.length, 0);
+});
+
+test('runtime (guest): max 10 conversations on the device, 6 h idle → a new empty one, old single thread migrated', async () => {
+  const storage = fakeStorage({ tov_token: jwt('gst-8') });
+  const a = loadRuntime({ storage, fetchImpl: chatServer });
+  await a.chat.load();
+  for (let i = 0; i < 12; i++) { await a.chat.newChat(); a.chat.state.drafts.mobile = `câu ${i}`; await a.chat.send('mobile'); }
+  const idx = JSON.parse(storage.m['tov_mam_convs_v1:gst-8']);
+  assert.equal(idx.convs.length, 10);
+  assert.equal(threadKeys(storage, 'gst-8').length, 10, 'threads of dropped conversations removed too');
+  // 6 h idle
+  idx.convs[0].updated_at = Date.now() - 7 * 3600000; storage.m['tov_mam_convs_v1:gst-8'] = JSON.stringify(idx);
+  const b = loadRuntime({ storage, fetchImpl: chatServer });
+  await b.chat.load();
+  assert.equal(b.chat.state.activeId, null); assert.equal(b.chat.state.th.msgs.length, 0); assert.equal(b.chat.state.convs.length, 10);
+  // the previous version's single thread becomes one conversation
+  const c = loadCore();
+  const th = c.createThread(); c.appendUser(th, { text: 'gọi tôi 0901234567, lẩu thái' }); const p = c.appendPending(th); c.resolve(th, p.id, answer('x'));
+  const st = fakeStorage({ tov_token: jwt('gst-9'), 'tov_mam_thread_v1:gst-9': c.serialize(th) });
+  const m = loadRuntime({ storage: st, fetchImpl: chatServer });
+  await m.chat.load();
+  assert.equal(m.chat.state.th.msgs.length, 2); assert.equal(st.m['tov_mam_thread_v1:gst-9'], undefined);
+  assert.equal(m.chat.state.convs[0].title, 'Gọi tôi, lẩu thái');
+});
+
+// Account server: conversations + 70 messages on the "server", lazy pages of 30.
+function accountServer({ activeAge = 60000 } = {}) {
+  const now = Date.now();
+  const msgs = Array.from({ length: 70 }, (_, i) => ({ seq: i + 1, role: i % 2 ? 'assistant' : 'user', text: `tin ${i + 1}`, images: i === 0 ? 1 : 0, at: new Date(now - activeAge - (70 - i) * 1000).toISOString(),
+    ...(i % 2 ? { kind: 'food_request', ai_label: 'Măm AI', ai_source: 'llm', options: [{ dish_id: 'DISH-101', dish_name: 'Phở Bò', img_key: '298' }], quick_replies: [] } : {}) }));
+  const convs = [
+    { id: 'M3-CONV-AAAAAAAAAAAA', title: 'Tối nay 2 người 200k', updated_at: new Date(now - activeAge).toISOString(), created_at: new Date(now - activeAge - 70000).toISOString(), message_count: 70 },
+    { id: 'M3-CONV-BBBBBBBBBBBB', title: 'Ảnh nguyên liệu', updated_at: new Date(now - 86400000 - 3600000).toISOString(), created_at: new Date(now - 86400000 - 3600000).toISOString(), message_count: 4 },
+    { id: 'M3-CONV-CCCCCCCCCCCC', title: 'Món chay thanh đạm', updated_at: new Date(now - 20 * 86400000).toISOString(), created_at: new Date(now - 20 * 86400000).toISOString(), message_count: 6 }];
+  return (url, init) => {
+    const [path, qs] = url.split('?'); const p = new URLSearchParams(qs || ''); const method = init.method || 'GET';
+    if (path === '/api/v1/chat/conversations' && method === 'GET') return res({ items: convs, next_cursor: null, local: false, active_conversation_id: convs[0].id, idle_hours: 6 });
+    const m = path.match(/^\/api\/v1\/chat\/conversations\/([^/]+)(\/messages)?$/);
+    if (m && m[2]) {
+      const before = p.has('before') ? Number(p.get('before')) : Infinity; const limit = Number(p.get('limit') || 30);
+      const list = m[1] === convs[0].id ? msgs.filter(x => x.seq < before) : [];
+      const page = list.slice(-limit);
+      return res({ conversation: convs.find(c => c.id === m[1]), items: page, has_more: list.length > page.length, next_before: list.length > page.length ? page[0].seq : null });
+    }
+    if (m && method === 'PATCH') { const c = convs.find(x => x.id === m[1]); c.title = JSON.parse(init.body).title; return res({ conversation: c }); }
+    if (m && method === 'DELETE') { convs.splice(convs.findIndex(x => x.id === m[1]), 1); return res({ deleted: true }); }
+    if (path === '/api/v1/chat') { const body = JSON.parse(init.body); return res({ ...answer(body.query), conversation: { id: body.conversation_id || 'M3-CONV-NEWNEWNEWNEW', title: body.query, updated_at: new Date().toISOString(), message_count: 2, created: !body.conversation_id, user_message_id: '71' } }); }
+    return res({});
+  };
+}
+
+test('runtime (account): opens the active conversation (latest 30), older 30 on scroll-to-top, drawer groups, thumbnails per conversation', async () => {
+  const storage = fakeStorage({ tov_token: jwt('usr-5'), 'tov_mam_thumbs_v1:usr-5:M3-CONV-AAAAAAAAAAAA': JSON.stringify({ 1: ['data:image/jpeg;base64,THUMB1'] }) });
+  const { chat, calls } = loadRuntime({ storage, fetchImpl: accountServer() });
+  await chat.load();
+  assert.equal(chat.state.mode, 'account');
+  assert.equal(chat.state.activeId, 'M3-CONV-AAAAAAAAAAAA');
+  assert.equal(chat.state.th.msgs.length, 30); assert.equal(chat.state.th.msgs[0].text, 'tin 41');
+  assert.equal(chat.state.hasMore, true);
+  let html = chat.threadHtml('mobile');
+  assert.match(html, /Xem tin cũ hơn/); assert.doesNotMatch(html, /data-mam-welcome/, 'welcome only at the very beginning');
+  assert.match(html, /💬 Tối nay 2 người 200k/);
+  await chat.loadOlder();
+  assert.equal(chat.state.th.msgs.length, 60); assert.equal(chat.state.th.msgs[0].text, 'tin 11');
+  await chat.loadOlder();
+  assert.equal(chat.state.th.msgs.length, 70); assert.equal(chat.state.hasMore, false);
+  assert.deepEqual(plain(chat.state.th.msgs[0].images), ['data:image/jpeg;base64,THUMB1'], 'thumbnail from the device');
+  assert.match(chat.threadHtml('mobile'), /data-mam-welcome/);
+  assert.deepEqual(plain(calls.filter(c => c.url.includes('/messages')).map(c => c.url.split('?')[1])), ['limit=30', 'limit=30&before=41', 'limit=30&before=11']);
+  // drawer: Hôm nay / Hôm qua / Cũ hơn, active highlighted
+  chat.state.drawer.desktop = true;
+  const dh = chat.drawerHtml('desktop');
+  assert.ok(dh.indexOf('Hôm nay') < dh.indexOf('Hôm qua') && dh.indexOf('Hôm qua') < dh.indexOf('Cũ hơn'));
+  assert.match(dh, /aria-current="true"[^>]*>\s*<div[^>]*>Tối nay 2 người 200k/);
+  assert.match(dh, /Lưu tối đa 50 cuộc trò chuyện trong 90 ngày/);
+  // a message with a photo goes to the open conversation; its thumbnail is kept under the conversation
+  chat.state.att.mobile = [{ id: 'a1', full: 'data:image/jpeg;base64,FULLX', thumb: 'data:image/jpeg;base64,THUMBX' }];
+  await chat.send('mobile');
+  const post = calls.filter(c => c.url === '/api/v1/chat').at(-1);
+  assert.equal(post.body.conversation_id, 'M3-CONV-AAAAAAAAAAAA');
+  assert.deepEqual(JSON.parse(storage.m['tov_mam_thumbs_v1:usr-5:M3-CONV-AAAAAAAAAAAA'])['71'], ['data:image/jpeg;base64,THUMBX']);
+  assert.doesNotMatch(JSON.stringify(storage.m), /FULLX/);
+  // delete → its thumbnails go, an empty conversation is open
+  await chat.deleteConv('M3-CONV-AAAAAAAAAAAA');
+  assert.equal(storage.m['tov_mam_thumbs_v1:usr-5:M3-CONV-AAAAAAAAAAAA'], undefined);
+  assert.equal(chat.state.activeId, null); assert.equal(chat.state.convs.length, 2);
+  // opening another one switches the thread
+  await chat.openConversation('M3-CONV-BBBBBBBBBBBB');
+  assert.equal(chat.state.activeId, 'M3-CONV-BBBBBBBBBBBB');
+  await chat.newChat();
+  chat.state.drafts.mobile = 'xin chào'; await chat.send('mobile');
+  assert.equal(calls.filter(c => c.url === '/api/v1/chat').at(-1).body.new_conversation, true);
+  assert.equal(chat.state.activeId, 'M3-CONV-NEWNEWNEWNEW'); assert.equal(chat.state.convs[0].id, 'M3-CONV-NEWNEWNEWNEW');
+});
+
+test('runtime (account): active conversation idle > 6 h → a new empty one (the old stays in the list)', async () => {
+  const { chat, calls } = loadRuntime({ storage: fakeStorage({ tov_token: jwt('usr-6') }), fetchImpl: accountServer({ activeAge: 7 * 3600000 }) });
+  await chat.load();
+  assert.equal(chat.state.activeId, null); assert.equal(chat.state.th.msgs.length, 0);
+  assert.equal(chat.state.convs.length, 3);
+  assert.equal(calls.filter(c => c.url.includes('/messages')).length, 0);
+});
+
+test('core: conversation grouping, time labels, titles, server messages → thread', () => {
+  const c = loadCore();
+  const now = Date.parse('2026-11-29T15:00:00+07:00');
+  const g = c.groupConversations([{ id: 'a', updated_at: '2026-11-29T08:00:00+07:00' }, { id: 'b', updated_at: '2026-11-28T23:00:00+07:00' },
+    { id: 'c', updated_at: '2026-11-25T10:00:00+07:00' }, { id: 'd', updated_at: '2026-10-01T10:00:00+07:00' }, { id: 'e', updated_at: '2026-11-29T14:00:00+07:00' }], now);
+  assert.deepEqual(plain(g.map(x => [x.label, x.items.map(i => i.id)])), [['Hôm nay', ['e', 'a']], ['Hôm qua', ['b']], ['7 ngày trước', ['c']], ['Cũ hơn', ['d']]]);
+  assert.equal(c.timeLabel('2026-11-29T08:05:00+07:00', now), '08:05');
+  assert.equal(c.timeLabel('2026-10-01T10:00:00+07:00', now), '01/10');
+  assert.equal(c.timeLabel('2025-10-01T10:00:00+07:00', now), '01/10/2025');
+  assert.equal(c.localTitle('', 'fridge', 1), 'Ảnh tủ lạnh');
+  assert.equal(c.localTitle('tôi tên Long, cho 3 người ăn tối nay ở gần chợ Biên Hòa nhé'), 'Tôi, cho 3 người ăn tối nay ở gần chợ…');
+  assert.equal(c.shouldStartNew(now - 6.1 * 3600000, now), true); assert.equal(c.shouldStartNew(now - 5 * 3600000, now), false);
+  const th = c.fromServerMessages([{ seq: 1, role: 'user', text: '', images: 2, at: '2026-11-29T08:00:00+07:00' },
+    { seq: 2, role: 'assistant', text: 'Măm thấy', kind: 'vision', vision: { type: 'ingredients', needs_confirm: true, items: [{ name_vi: 'Cà chua' }] } },
+    { seq: 3, role: 'assistant', text: 'Món nấu được', kind: 'ingredient_dishes', suggestions: [{ dish_id: 'DISH-1', dish_name: 'Canh', matched: ['cà chua'], missing: [], missing_count: 0 }] }]);
+  assert.equal(th.msgs[0].image_count, 2);
+  assert.equal(th.msgs[1].edit.confirmed, true, 'already confirmed earlier');
+  assert.equal(th.msgs[2].suggestions[0].matched, 1);
+  const idx = { convs: [], active_id: null };
+  for (let i = 0; i < 12; i++) c.guestUpsert(idx, { id: 'L-' + i, updated_at: now + i });
+  assert.equal(idx.convs.length, 10); assert.equal(idx.convs[0].id, 'L-11');
 });
 
 test('screen template + shell wiring: M3-S04 renders the thread and composer, desktop panel mounts the same thread', () => {
   const screens = fs.readFileSync(new URL('../ui-design/src/screens_m3_m4_m5_m8.js', import.meta.url), 'utf8');
   const s04 = screens.slice(screens.indexOf("'M3-S04': {"), screens.indexOf("'M3-S05': {"));
   assert.match(s04, /c\.threadHtml\('mobile'\)/); assert.match(s04, /c\.composerHtml\('mobile'\)/);
-  assert.match(s04, /data-mam-act="new"/); assert.doesNotMatch(s04, /anh Long|liveChatReply/);
+  assert.match(s04, /data-mam-act="new"/); assert.match(s04, /data-mam-act="history"/); assert.match(s04, /c\.drawerHtml\('mobile'\)/);
+  assert.doesNotMatch(s04, /anh Long|liveChatReply/);
   const shell = fs.readFileSync(new URL('../ui-design/src/app_shell.html', import.meta.url), 'utf8');
   assert.match(shell, /id="live-chat-messages" data-mam-thread="desktop"/);
   assert.match(shell, /data-mam-composer-slot="desktop"/);
+  assert.match(shell, /data-mam-drawer="desktop"/); assert.match(shell, /☰ Lịch sử/); assert.match(shell, /\+ Cuộc trò chuyện mới/);
   const build = fs.readFileSync(new URL('../ui-design/build.js', import.meta.url), 'utf8');
   assert.match(build, /'mam_chat\.js', 'admin_dish_forms\.js'/, 'bundled before product_runtime');
   // Enter sends, Shift+Enter is a newline, IME composition never sends

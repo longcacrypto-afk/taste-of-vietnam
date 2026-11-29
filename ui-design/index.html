@@ -393,7 +393,7 @@
     </div>
 
     <!-- TAB PANEL 2: TRÒ CHUYỆN AI CHEF MĂM -->
-    <div id="lpanel-chat" class="hidden genui-card p-0 overflow-hidden flex flex-col h-[650px] shadow-lg rounded-3xl">
+    <div id="lpanel-chat" class="hidden genui-card p-0 overflow-hidden flex flex-col h-[650px] shadow-lg rounded-3xl relative">
       <div class="bg-[#18181B] text-white px-5 py-3.5 flex items-center justify-between">
         <div class="flex items-center gap-3">
           <div class="w-10 h-10 rounded-2xl bg-[#FBBF24] text-[#0F172A] font-extrabold flex items-center justify-center text-lg">
@@ -407,8 +407,13 @@
             <div class="text-[11px] text-white/60">Trợ lý đầu bếp thông minh · Am hiểu 600+ món ăn Việt Nam</div>
           </div>
         </div>
-        <button onclick="clearLiveChat()" class="text-xs text-white/60 hover:text-white">Cuộc trò chuyện mới</button>
+        <div class="flex items-center gap-2">
+          <button type="button" data-mam-act="history" data-v="desktop" aria-label="Lịch sử trò chuyện" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold text-white">☰ Lịch sử</button>
+          <button onclick="clearLiveChat()" class="px-2.5 py-1 rounded-lg text-xs text-white/70 hover:text-white hover:bg-white/10">+ Cuộc trò chuyện mới</button>
+        </div>
       </div>
+      <!-- <mam-chat> ☰ Lịch sử drawer (mam_chat.js drawerHtml) -->
+      <div data-mam-drawer="desktop"></div>
 
       <!-- <mam-chat> one thread shared with mobile M3-S04 (ui-design/src/mam_chat.js) -->
       <div id="live-chat-messages" data-mam-thread="desktop" role="log" aria-live="polite" class="flex-1 p-5 overflow-y-auto space-y-4 bg-[var(--bg-elevated)]">
@@ -2989,7 +2994,8 @@ window.SCREENS_M3_M4_M5_M8 = {
             <div class="text-[10px] text-[#64748B]">Trợ lý ẩm thực & quán ngon của riêng bạn</div>
           </div>
           <div class="flex items-center gap-1.5">
-            <button type="button" data-mam-act="new" aria-label="Cuộc trò chuyện mới" title="Cuộc trò chuyện mới" class="w-8 h-8 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#334155]">
+            <button type="button" data-mam-act="history" data-v="mobile" aria-label="Lịch sử trò chuyện" title="☰ Lịch sử" class="w-8 h-8 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#334155] text-sm font-bold">☰</button>
+            <button type="button" data-mam-act="new" aria-label="+ Cuộc trò chuyện mới" title="+ Cuộc trò chuyện mới" class="w-8 h-8 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#334155]">
               ${window.UI_KIT.icon('plus', 'w-3.5 h-3.5')}
             </button>
             <button onclick="goScreen('M3-S05')" aria-label="Phương án đề xuất" class="w-8 h-8 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#334155]">
@@ -2998,6 +3004,7 @@ window.SCREENS_M3_M4_M5_M8 = {
           </div>
         </div>
 
+        ${c ? c.drawerHtml('mobile') : ''}
         ${c ? c.threadHtml('mobile') : `
         <div data-mam-thread="mobile" class="flex-1 space-y-3">
           <div class="flex items-center gap-2">
@@ -6125,7 +6132,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
       return `${hi}! Măm đây. ${meal.charAt(0).toUpperCase() + meal.slice(1)} nay bạn muốn ăn gì? Cho Măm biết mấy người ăn và ngân sách khoảng bao nhiêu để Măm gợi ý sát hơn nhé.`;
     }
     function clearLiveChat() {
-      // New conversation on the server too (turns; a guest's session memory) + the device copy.
+      // "+ Cuộc trò chuyện mới": an empty thread; the old conversation stays in ☰ Lịch sử.
       if (window.MAM_CHAT) window.MAM_CHAT.newChat();
       else fetch('/api/v1/chat/session', { method: 'DELETE' }).catch(() => {});
     }
@@ -8594,10 +8601,12 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
  *
  *   MAM_CHAT.threadHtml(variant) / composerHtml(variant)   markup ('mobile' | 'desktop')
  *   MAM_CHAT.send(variant, {text})                        POST /api/v1/chat {query, images?}
- *   MAM_CHAT.newChat()                                    DELETE /api/v1/chat/session + local copy
+ *   MAM_CHAT.newChat()                                    "+ Cuộc trò chuyện mới" (empty thread; created on the first message)
+ *   MAM_CHAT.drawerHtml(variant) / openConversation(id)   "☰ Lịch sử" drawer: conversations grouped by day, rename, delete
  *   MAM_CHAT.hooks.reply / hooks.reset                    product_runtime keeps M3-S05 in sync
- * The thread is kept per account in localStorage (thumbnails only, never the photo sent) and
- * restored from GET /api/v1/chat/session when the device has none.
+ * Accounts: conversations live on the server (GET /api/v1/chat/conversations, …/:id/messages 30 at a
+ * time, older ones when scrolled to the top); the device keeps the 160 px thumbnails per conversation.
+ * Guests: up to 10 conversations in localStorage only. A conversation idle > 6 h → a new empty one.
  * Pure helpers are in MAM_CHAT_CORE (unit-tested in tests/mam-chat-ui.test.js).
  */
 (function () {
@@ -8608,7 +8617,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   let seq = 0;
   const uid = () => "m" + Date.now().toString(36) + (seq++).toString(36);
-  const money = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v).toLocaleString("vi-VN") + "đ" : "");
+  const money = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.round(Number(v)).toLocaleString("vi-VN") + "đ" : "");
 
   // ── pure core ──────────────────────────────────────────────────────────────
   /** Reply text → safe HTML: one <p> per line, "1) …" / "- …" runs become lists. */
@@ -8730,8 +8739,83 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
   }
   const dataUrlBytes = (u) => { const b = String(u).split(",")[1] || ""; return Math.floor(b.length * 3 / 4) - (b.endsWith("==") ? 2 : b.endsWith("=") ? 1 : 0); };
 
+  // ── conversations (pure) ──
+  const IDLE_MS = 6 * 3600000, GUEST_MAX = 10, PAGE = 30, TITLE_MAX = 40, DEFAULT_TITLE = "Cuộc trò chuyện mới";
+  const VISION_TITLES = { ingredients: "Ảnh nguyên liệu", fridge: "Ảnh tủ lạnh", dish: "Ảnh món ăn", menu: "Ảnh thực đơn", receipt: "Ảnh hoá đơn", other: "Ảnh đã gửi" };
+  /** Same rules as the server (mamConversations.autoTitle): no e-mail / phone / long numbers / stated name, ≤40 chars at a word. */
+  function localTitle(text, visionType = null, images = 0) {
+    let t = String(text || "").replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, " ").replace(/(\+?84|0)(?:[\s.-]?\d){8,10}\b/g, " ").replace(/\d{7,}/g, " ")
+      .replace(/(tên(?:\s+là)?|gọi\s+(?:tôi|mình|em)\s+là)\s+[^\s,.!?]+/giu, " ").replace(/https?:\/\/\S+/g, " ").replace(/[<>{}\[\]`"\\]/g, " ")
+      .replace(/\s+/g, " ").replace(/\s+([,.;:!?])/g, "$1").trim().replace(/^[,.;:!?\-–\s]+|[,;:\-–\s]+$/g, "");
+    if (!t) return images > 0 ? (VISION_TITLES[visionType] || VISION_TITLES.other) : null;
+    if (t.length > TITLE_MAX) { const cut = t.slice(0, TITLE_MAX); const sp = cut.lastIndexOf(" "); t = (sp >= 20 ? cut.slice(0, sp) : cut).replace(/[,.;:\-–\s]+$/, "") + "…"; }
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+  const vnDay = (ts) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ts));
+  const tsOf = (v) => (typeof v === "number" ? v : Date.parse(v) || 0);
+  /** Newest first, grouped Hôm nay / Hôm qua / 7 ngày trước / Cũ hơn (Asia/Ho_Chi_Minh days). */
+  function groupConversations(list, now = Date.now()) {
+    const today = vnDay(now), yest = vnDay(now - 86400000);
+    const groups = [["Hôm nay", []], ["Hôm qua", []], ["7 ngày trước", []], ["Cũ hơn", []]];
+    [...(list || [])].sort((a, b) => tsOf(b.updated_at) - tsOf(a.updated_at)).forEach((c) => {
+      const t = tsOf(c.updated_at), d = vnDay(t);
+      groups[d === today ? 0 : d === yest ? 1 : now - t < 7 * 86400000 ? 2 : 3][1].push(c);
+    });
+    return groups.filter((x) => x[1].length).map(([label, items]) => ({ label, items }));
+  }
+  /** Row time: HH:mm today / yesterday, dd/MM otherwise (+ year when not this year). */
+  function timeLabel(v, now = Date.now()) {
+    const t = tsOf(v);
+    if (!t) return "";
+    const d = vnDay(t);
+    if (d === vnDay(now) || d === vnDay(now - 86400000)) return new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(t));
+    const [y, m, dd] = d.split("-");
+    return `${dd}/${m}${y !== vnDay(now).slice(0, 4) ? "/" + y : ""}`;
+  }
+  /** The active conversation is stale (→ a new empty one) when its last message is older than idleMs. */
+  const shouldStartNew = (lastAt, now = Date.now(), idleMs = IDLE_MS) => Boolean(lastAt) && now - tsOf(lastAt) > idleMs;
+  /** GET …/messages items → thread messages (thumbs: {seq: [160px data URLs]} kept on this device). */
+  function fromServerMessages(items, thumbs = {}) {
+    const th = createThread();
+    const list = Array.isArray(items) ? items : [];
+    list.forEach((m, i) => {
+      if (!m || !Number.isFinite(Number(m.seq))) return;
+      const at = Date.parse(m.at) || Date.now();
+      if (m.role === "user") {
+        const imgs = (thumbs[m.seq] || []).filter((x) => /^data:image\/(jpeg|png|webp);base64,/.test(x));
+        th.msgs.push({ id: "s" + m.seq, seq: Number(m.seq), role: "user", text: String(m.text || ""), images: imgs, image_count: imgs.length ? 0 : Number(m.images) || 0, at });
+      } else {
+        const msg = { id: "s" + m.seq, seq: Number(m.seq), role: "mam", status: "pending", at };
+        th.msgs.push(msg);
+        resolve(th, msg.id, { reply: m.text, kind: m.kind, ai_label: m.ai_label, ai_source: m.ai_source, options: m.options, quick_replies: m.quick_replies,
+          dish_ref: m.dish_ref, suggestions: m.kind === "ingredient_dishes" ? m.suggestions || [] : null, vision: m.vision });
+        msg.restored = true;
+        if (msg.edit) msg.edit.confirmed = list.slice(i + 1).some((x) => x && x.kind === "ingredient_dishes");
+      }
+    });
+    return th;
+  }
+  /** Guest index (device only): upsert + keep the newest GUEST_MAX; returns the dropped ids. */
+  function guestUpsert(index, conv, max = GUEST_MAX) {
+    const convs = (index.convs || []).filter((c) => c.id !== conv.id);
+    const prev = (index.convs || []).find((c) => c.id === conv.id) || {};
+    convs.unshift({ ...prev, ...conv });
+    convs.sort((a, b) => tsOf(b.updated_at) - tsOf(a.updated_at));
+    const dropped = convs.slice(max).map((c) => c.id);
+    index.convs = convs.slice(0, max);
+    if (dropped.includes(index.active_id)) index.active_id = null;
+    return dropped;
+  }
+  const subOf = (key) => String(key || "").split(":").slice(1).join(":") || "anon";
+  const guestIndexKey = (sub) => "tov_mam_convs_v1:" + sub;
+  const threadKey = (sub, id) => "tov_mam_thread_v2:" + sub + ":" + id;
+  const thumbsKey = (sub, id) => "tov_mam_thumbs_v1:" + sub + ":" + id;
+  const newLocalId = () => "L-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
   const core = { formatReply, slimOption, createThread, appendUser, appendPending, resolve, fail, latestReply, serialize, deserialize,
-    fromSessionTurns, storageKey, welcomeText, fitSize, dataUrlBytes, esc, MAX_IMAGES, MAX_MSGS, MAX_BYTES };
+    fromSessionTurns, storageKey, welcomeText, fitSize, dataUrlBytes, esc, MAX_IMAGES, MAX_MSGS, MAX_BYTES,
+    localTitle, groupConversations, timeLabel, shouldStartNew, fromServerMessages, guestUpsert, subOf, guestIndexKey, threadKey, thumbsKey, newLocalId,
+    IDLE_MS, GUEST_MAX, PAGE, DEFAULT_TITLE };
   g.MAM_CHAT_CORE = core;
   if (typeof module === "object" && module && module.exports) module.exports = core;
   if (!g.document || typeof g.document.addEventListener !== "function") return;
@@ -8744,6 +8828,9 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     del(k) { try { g.localStorage.removeItem(k); } catch (_) {} },
   };
   const S = { th: createThread(), key: null, loaded: false, loading: false, busy: false,
+    mode: null, activeId: null, activeMeta: null, convs: [], convCursor: null, convLoaded: false, convLoading: false, listError: null, gidx: null,
+    hasMore: false, before: null, loadingOlder: false, opening: false, openError: null, idleMs: IDLE_MS,
+    drawer: { mobile: false, desktop: false }, renaming: null, renameDraft: "", confirmDel: null,
     drafts: { mobile: "", desktop: "" }, att: { mobile: [], desktop: [] }, menu: { mobile: false, desktop: false },
     consent: { mobile: false, desktop: false }, note: { mobile: "", desktop: "" }, pendingPick: { mobile: null, desktop: null } };
   const VARIANTS = ["mobile", "desktop"];
@@ -8760,16 +8847,35 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
   const isDesk = (v) => v === "desktop";
 
   // ── persistence ──
+  // Accounts: conversations + messages on the server (GET /chat/conversations, …/messages
+  // lazily, 30 at a time); the device keeps only the 160 px thumbnails per conversation.
+  // Guests: everything on the device — an index (≤10 conversations) + one thread per conversation.
   const currentKey = () => storageKey(ls.get("tov_token"));
-  function persist() {
-    if (!S.key) return;
-    let str = serialize(S.th);
-    if (ls.set(S.key, str)) return;
-    // quota: drop the oldest thumbnails first, then old messages
-    const th = deserialize(str) || createThread();
-    th.msgs.forEach((m) => { if (m.images?.length) { m.image_count = m.images.length; m.images = []; } });
-    str = serialize(th);
-    if (!ls.set(S.key, str)) ls.set(S.key, serialize({ msgs: th.msgs.slice(-20) }));
+  const sub = () => subOf(S.key);
+  const jget = (k) => { try { return JSON.parse(ls.get(k) || "null"); } catch (_) { return null; } };
+  function guestIndex() {
+    if (!S.gidx) { const d = jget(guestIndexKey(sub())); S.gidx = d && d.v === 1 && Array.isArray(d.convs) ? d : { v: 1, active_id: null, convs: [] }; }
+    return S.gidx;
+  }
+  const saveGuestIndex = () => ls.set(guestIndexKey(sub()), JSON.stringify(guestIndex()));
+  function dropLocal(id) { ls.del(threadKey(sub(), id)); ls.del(thumbsKey(sub(), id)); }
+  function persistThread(th, id) {
+    if (S.mode !== "guest" || !id) return;
+    const key = threadKey(sub(), id);
+    let str = serialize(th);
+    if (ls.set(key, str)) return;
+    // quota: drop thumbnails first, then old messages
+    const copy = deserialize(str) || createThread();
+    copy.msgs.forEach((m) => { if (m.images?.length) { m.image_count = m.images.length; m.images = []; } });
+    str = serialize(copy);
+    if (!ls.set(key, str)) ls.set(key, serialize({ msgs: copy.msgs.slice(-20) }));
+  }
+  function persist() { persistThread(S.th, S.activeId); }
+  const thumbsOf = (id) => (id && jget(thumbsKey(sub(), id))) || {};
+  function saveThumbs(id, seq, thumbs) {
+    if (!id || seq == null || !thumbs.length) return;
+    const t = thumbsOf(id); t[seq] = thumbs.slice(0, MAX_IMAGES);
+    ls.set(thumbsKey(sub(), id), JSON.stringify(t));
   }
   let loadPromise = null;
   function load() {
@@ -8778,21 +8884,175 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     if (S.loaded && S.key === key) return Promise.resolve();
     return (loadPromise = doLoad(key));
   }
+  function fresh() {
+    Object.assign(S, { th: createThread(), activeId: null, activeMeta: null, hasMore: false, before: null, loadingOlder: false, opening: false });
+    if (S.mode === "guest") { guestIndex().active_id = null; saveGuestIndex(); }
+  }
+  async function fetchList(cursor) {
+    const r = await fetch("/api/v1/chat/conversations" + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""));
+    return r.ok ? r.json() : null;
+  }
   async function doLoad(key) {
-    S.loading = true; S.key = key;
-    const saved = deserialize(ls.get(key) || "");
-    if (saved && saved.msgs.length) S.th = saved;
-    else {
-      S.th = createThread();
-      try {
-        const r = await fetch("/api/v1/chat/session");
-        const d = r.ok ? await r.json() : null;
-        if (d && Array.isArray(d.turns) && S.th.msgs.length === 0) S.th = fromSessionTurns(d.turns);
-        S.key = currentKey(); // a guest token may have been issued by that call
-      } catch (_) {}
+    S.loading = true; S.key = key; S.gidx = null;
+    let d = null;
+    try { d = await fetchList(null); } catch (_) {}
+    S.key = currentKey(); S.gidx = null; // a guest token may have been issued by that call
+    if (d && Number(d.idle_hours) > 0) S.idleMs = Number(d.idle_hours) * 3600000;
+    const now = Date.now();
+    if (d && d.local === false) {
+      S.mode = "account";
+      S.convs = Array.isArray(d.items) ? d.items : []; S.convCursor = d.next_cursor || null; S.convLoaded = true;
+      ls.del(S.key); // the single-thread copy of the previous version
+      const act = S.convs.find((c) => c.id === d.active_conversation_id);
+      if (act && !shouldStartNew(act.updated_at, now, S.idleMs)) await openConversation(act.id, { quiet: true });
+      else fresh();
+    } else {
+      S.mode = "guest";
+      const idx = guestIndex();
+      // the single thread of the previous version becomes one local conversation
+      const old = deserialize(ls.get(S.key) || "");
+      if (old && old.msgs.length && !idx.convs.length) {
+        const id = newLocalId(), first = old.msgs.find((m) => m.role === "user");
+        const at = old.msgs[old.msgs.length - 1].at || now;
+        persistThread(old, id);
+        guestUpsert(idx, { id, title: localTitle(first?.text, null, (first?.images || []).length) || DEFAULT_TITLE, created_at: old.msgs[0].at || now, updated_at: at, message_count: old.msgs.length });
+        idx.active_id = id;
+      }
+      ls.del(S.key);
+      S.convs = idx.convs; S.convCursor = null; S.convLoaded = true;
+      const act = idx.convs.find((c) => c.id === idx.active_id);
+      if (act && !shouldStartNew(act.updated_at, now, S.idleMs)) await openConversation(act.id, { quiet: true });
+      else fresh();
+      saveGuestIndex();
     }
     S.loaded = true; S.loading = false;
     refresh();
+  }
+  /** Open a conversation from the history (switches Măm's context on the next message). */
+  async function openConversation(id, { quiet = false } = {}) {
+    if (!id) return;
+    VARIANTS.forEach((v) => { S.drawer[v] = false; });
+    if (!quiet) hooks.reset.forEach((f) => { try { f(); } catch (_) {} });
+    if (S.mode === "guest") {
+      const idx = guestIndex();
+      const meta = idx.convs.find((c) => c.id === id);
+      if (!meta) return;
+      Object.assign(S, { th: deserialize(ls.get(threadKey(sub(), id)) || "") || createThread(), activeId: id, activeMeta: meta, hasMore: false, before: null, opening: false });
+      idx.active_id = id; saveGuestIndex();
+      return refresh();
+    }
+    const th = createThread();
+    Object.assign(S, { th, activeId: id, activeMeta: S.convs.find((c) => c.id === id) || null, hasMore: false, before: null, opening: true, openError: null });
+    refresh();
+    try {
+      const r = await fetch(`/api/v1/chat/conversations/${encodeURIComponent(id)}/messages?limit=${PAGE}`);
+      const d = r.ok ? await r.json() : null;
+      if (S.th !== th) return;
+      if (!d) { S.opening = false; if (r.status === 404) { S.convs = S.convs.filter((c) => c.id !== id); fresh(); } else S.openError = "Chưa mở được cuộc trò chuyện. Kiểm tra mạng rồi thử lại."; return refresh(); }
+      S.th = fromServerMessages(d.items, thumbsOf(id));
+      Object.assign(S, { activeMeta: d.conversation || S.activeMeta, hasMore: d.has_more === true, before: d.next_before ?? null, opening: false });
+    } catch (_) { if (S.th === th) { S.opening = false; S.openError = "Chưa mở được cuộc trò chuyện. Kiểm tra mạng rồi thử lại."; } }
+    refresh();
+  }
+  /** Scrolled to the top: 30 older messages, the reading position kept. */
+  async function loadOlder() {
+    if (S.mode !== "account" || !S.hasMore || S.loadingOlder || S.opening || !S.activeId) return;
+    const th = S.th, id = S.activeId;
+    S.loadingOlder = true; refresh({ scroll: false, keep: true });
+    try {
+      const r = await fetch(`/api/v1/chat/conversations/${encodeURIComponent(id)}/messages?limit=${PAGE}&before=${encodeURIComponent(S.before)}`);
+      const d = r.ok ? await r.json() : null;
+      if (S.th !== th) return;
+      if (d) {
+        const older = fromServerMessages(d.items, thumbsOf(id)).msgs.filter((m) => !th.msgs.some((x) => x.seq != null && x.seq === m.seq));
+        th.msgs = [...older, ...th.msgs];
+        S.hasMore = d.has_more === true; S.before = d.next_before ?? null;
+      }
+    } catch (_) {}
+    if (S.th === th) { S.loadingOlder = false; refresh({ scroll: false, keep: true }); }
+  }
+  async function loadMoreConvs() {
+    if (S.mode !== "account" || !S.convCursor || S.convLoading) return;
+    S.convLoading = true; refresh({ scroll: false });
+    try {
+      const d = await fetchList(S.convCursor);
+      if (d) { const seen = new Set(S.convs.map((c) => c.id)); S.convs = [...S.convs, ...(d.items || []).filter((c) => !seen.has(c.id))]; S.convCursor = d.next_cursor || null; }
+    } catch (_) {}
+    S.convLoading = false; refresh({ scroll: false });
+  }
+  async function openDrawer(v) {
+    S.drawer[v] = true; S.renaming = null; S.confirmDel = null;
+    refresh({ scroll: false });
+    if (S.mode !== "account") return;
+    S.convLoading = true; refresh({ scroll: false });
+    try { const d = await fetchList(null); if (d && d.local === false) { S.convs = d.items || []; S.convCursor = d.next_cursor || null; S.listError = null; } }
+    catch (_) { S.listError = "Chưa tải được lịch sử."; }
+    S.convLoading = false; refresh({ scroll: false });
+  }
+  async function renameConv(id) {
+    const title = String(S.renameDraft || "").replace(/\s+/g, " ").trim().slice(0, 60);
+    S.renaming = null;
+    if (!title) return refresh({ scroll: false });
+    if (S.mode === "guest") {
+      const c = guestIndex().convs.find((x) => x.id === id);
+      if (c) { c.title = title; c.title_source = "user"; saveGuestIndex(); }
+    } else {
+      try {
+        const r = await fetch(`/api/v1/chat/conversations/${encodeURIComponent(id)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title }) });
+        const d = await r.json().catch(() => null);
+        if (r.ok && d?.conversation) S.convs = S.convs.map((c) => (c.id === id ? { ...c, ...d.conversation } : c));
+        if (S.activeId === id && d?.conversation) S.activeMeta = { ...S.activeMeta, ...d.conversation };
+      } catch (_) {}
+    }
+    if (S.mode === "guest" && S.activeId === id) S.activeMeta = guestIndex().convs.find((x) => x.id === id) || S.activeMeta;
+    refresh({ scroll: false });
+  }
+  async function deleteConv(id) {
+    S.confirmDel = null;
+    if (S.mode === "guest") {
+      const idx = guestIndex();
+      idx.convs = idx.convs.filter((c) => c.id !== id); S.convs = idx.convs;
+      saveGuestIndex();
+      fetch(`/api/v1/chat/conversations/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {}); // forgets its LLM context
+    } else {
+      try {
+        const r = await fetch(`/api/v1/chat/conversations/${encodeURIComponent(id)}`, { method: "DELETE" });
+        if (!r.ok && r.status !== 404) { g.alert?.("Chưa xoá được. Kiểm tra mạng rồi thử lại."); return; }
+      } catch (_) { g.alert?.("Chưa xoá được. Kiểm tra mạng rồi thử lại."); return; }
+      S.convs = S.convs.filter((c) => c.id !== id);
+    }
+    dropLocal(id);
+    if (S.activeId === id) { fresh(); hooks.reset.forEach((f) => { try { f(); } catch (_) {} }); }
+    refresh({ scroll: false });
+  }
+  /** POST /chat answered with its conversation: adopt the id, keep titles / counts / thumbnails. */
+  function adopt(th, conv, payload, d) {
+    const id = conv.id;
+    if (S.th === th && !S.activeId) S.activeId = id;
+    const user = [...th.msgs].reverse().find((m) => m.role === "user");
+    if (S.mode === "guest") {
+      const idx = guestIndex();
+      const prev = idx.convs.find((c) => c.id === id);
+      const first = th.msgs.find((m) => m.role === "user");
+      const meta = { id, title: prev?.title || localTitle(first?.text, d?.vision?.type || null, (first?.images || []).length) || DEFAULT_TITLE, title_source: prev?.title_source || "auto",
+        created_at: prev?.created_at || Date.now(), updated_at: Date.now(), message_count: th.msgs.filter((m) => m.status !== "error").length };
+      const dropped = guestUpsert(idx, meta);
+      dropped.forEach(dropLocal);
+      if (S.th === th) { idx.active_id = id; S.activeMeta = meta; }
+      S.convs = idx.convs; saveGuestIndex();
+      persistThread(th, id);
+      return;
+    }
+    const seq = Number(conv.user_message_id);
+    if (user && Number.isFinite(seq)) {
+      user.seq = seq;
+      const mam = th.msgs[th.msgs.indexOf(user) + 1];
+      if (mam && mam.role === "mam") mam.seq = seq + 1;
+      saveThumbs(id, seq, payload.thumbs || []);
+    }
+    const row = { id, title: conv.title || DEFAULT_TITLE, title_source: conv.title_source, updated_at: conv.updated_at || new Date().toISOString(), created_at: conv.created_at, message_count: conv.message_count || 0 };
+    S.convs = [row, ...S.convs.filter((c) => c.id !== id)];
+    if (S.th === th) S.activeMeta = row;
   }
 
   // ── markup ──
@@ -8892,10 +9152,68 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
       </div>`;
     return `<div class="flex items-center gap-2"><div class="shrink-0 -ml-1" aria-hidden="true">${mascot("w-16 h-20")}</div><div class="flex-1 bg-[#EFF6FF] border border-[#DBEAFE] rounded-2xl rounded-bl-sm p-3 text-[11px] text-[#1E293B] leading-relaxed shadow-sm"><div class="font-extrabold text-xs mb-0.5">${esc(w.hi)}! 👋</div><span data-mam-welcome>${esc(w.text)}</span></div></div>${starters}`;
   }
+  function topHtml(v) {
+    const desk = isDesk(v);
+    const note = (t, role = "status") => `<div role="${role}" class="text-center text-[10px] text-[#64748B] py-1">${t}</div>`;
+    if (S.opening) return note(`<span class="mam-dots align-middle" aria-hidden="true"><i></i><i></i><i></i></span> Đang mở cuộc trò chuyện…`);
+    if (S.openError) return note(`<span class="text-[#BE123C]">${esc(S.openError)}</span> ${btn("open-conv", "↻ Thử lại", S.activeId || "", null, "font-extrabold text-[#B45309]")}`, "alert");
+    let h = "";
+    if (S.loadingOlder) h += note(`<span class="mam-dots align-middle" aria-hidden="true"><i></i><i></i><i></i></span> Đang tải tin cũ…`);
+    else if (S.hasMore) h += `<div class="text-center">${btn("older", "↑ Xem tin cũ hơn", "", null, "px-3 py-1 rounded-full border border-[#E2E8F0] bg-white text-[10px] font-bold text-[#334155] hover:border-[#FBBF24]")}</div>`;
+    if (S.activeId && S.activeMeta) {
+      const when = timeLabel(S.activeMeta.created_at || S.activeMeta.updated_at);
+      h += `<div class="flex justify-center"><span data-mam-conv-title class="max-w-[85%] truncate px-2.5 py-0.5 rounded-full ${desk ? "bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-muted)]" : "bg-[#F8FAFC] border border-[#E2E8F0] text-[#64748B]"} text-[10px] font-semibold">💬 ${esc(S.activeMeta.title || DEFAULT_TITLE)}${when ? " · " + esc(when) : ""}</span></div>`;
+    }
+    return h + (S.hasMore ? "" : welcomeHtml(v));
+  }
   function threadInner(v) {
     const last = latestReply(S.th);
-    return welcomeHtml(v) + S.th.msgs.map((m) => (m.role === "user" ? userBubble(m, v) : mamBubble(m, v)) + (m === last ? chipsRow(m, v) : "")).join("");
+    return topHtml(v) + S.th.msgs.map((m) => (m.role === "user" ? userBubble(m, v) : mamBubble(m, v)) + (m === last ? chipsRow(m, v) : "")).join("");
   }
+  // ── history drawer (☰ Lịch sử) ──
+  function convRow(c, v) {
+    const active = c.id === S.activeId;
+    const title = esc(c.title || DEFAULT_TITLE);
+    if (S.renaming === c.id) return `<li class="px-2 py-1.5 rounded-xl bg-[#FEF9C3] border border-[#FDE68A] space-y-1.5">
+        <input type="text" data-mam-rename-input="${esc(c.id)}" value="${esc(S.renameDraft)}" maxlength="60" aria-label="Tên cuộc trò chuyện" style="outline:none;box-shadow:none" class="w-full px-2 py-1 rounded-lg border border-[#E2E8F0] bg-white text-[11px] text-[#0F172A] focus:outline-none focus:border-[#FBBF24]">
+        <div class="flex gap-1.5 justify-end">${btn("rename-cancel", "Huỷ", c.id, null, smallBtn)}${btn("rename-save", "Lưu", c.id, null, "px-2 py-1 rounded-lg bg-[#FBBF24] text-[10px] font-extrabold text-[#0F172A]")}</div>
+      </li>`;
+    if (S.confirmDel === c.id) return `<li role="alertdialog" aria-label="Xoá cuộc trò chuyện" class="px-2.5 py-2 rounded-xl bg-[#FFF1F2] border border-[#FDA4AF] space-y-1.5">
+        <div class="text-[11px] text-[#0F172A]">Xoá <b>${title}</b>? Tin nhắn và ảnh thu nhỏ của cuộc trò chuyện này sẽ bị xoá, không khôi phục được.</div>
+        <div class="flex gap-1.5 justify-end">${btn("del-cancel", "Huỷ", c.id, null, smallBtn)}${btn("del-yes", "Xoá", c.id, null, "px-2 py-1 rounded-lg bg-[#E11D48] text-[10px] font-extrabold text-white")}</div>
+      </li>`;
+    return `<li class="group flex items-center gap-1 rounded-xl ${active ? "bg-[#FEF3C7] ring-1 ring-[#FBBF24]" : "hover:bg-[#F8FAFC]"}">
+        <button type="button" data-mam-act="open-conv" data-arg="${esc(c.id)}" ${active ? 'aria-current="true"' : ""} class="flex-1 min-w-0 text-left px-2.5 py-2">
+          <div class="text-[11px] ${active ? "font-extrabold" : "font-semibold"} text-[#0F172A] truncate">${title}</div>
+          <div class="text-[10px] text-[#64748B]">${esc(timeLabel(c.updated_at))}${c.message_count ? ` · ${c.message_count} tin` : ""}${active ? ' · <span class="text-[#B45309] font-bold">đang mở</span>' : ""}</div>
+        </button>
+        ${btn("rename", "✎", c.id, null, "w-7 h-7 shrink-0 rounded-lg text-[#64748B] hover:bg-white hover:text-[#0F172A] text-[12px]")}
+        ${btn("del", "🗑", c.id, null, "w-7 h-7 shrink-0 mr-1 rounded-lg text-[#64748B] hover:bg-white text-[11px]")}
+      </li>`.replace(/data-mam-act="rename"/, 'data-mam-act="rename" aria-label="Đổi tên" title="Đổi tên"').replace(/data-mam-act="del"/, 'data-mam-act="del" aria-label="Xoá" title="Xoá"');
+  }
+  function drawerInner(v) {
+    if (!S.drawer[v]) return "";
+    const desk = isDesk(v);
+    const groups = groupConversations(S.convs);
+    const list = groups.length ? groups.map((gr) => `<div><div class="px-2 pt-2 pb-1 text-[10px] font-extrabold uppercase tracking-wide text-[#94A3B8]">${esc(gr.label)}</div><ul class="space-y-1">${gr.items.map((c) => convRow(c, v)).join("")}</ul></div>`).join("")
+      : S.convLoading ? "" : `<div class="px-3 py-6 text-center text-[11px] text-[#64748B]">Chưa có cuộc trò chuyện nào. Nhắn Măm để bắt đầu nhé.</div>`;
+    const more = S.convLoading ? `<div role="status" class="py-2 text-center text-[10px] text-[#64748B]">Đang tải…</div>`
+      : S.convCursor ? `<div class="py-2 text-center">${btn("more-convs", "Xem thêm", "", null, smallBtn)}</div>` : "";
+    const foot = S.mode === "guest" ? `Tài khoản khách: lịch sử chỉ lưu trên máy này (tối đa ${GUEST_MAX} cuộc trò chuyện).` : "Lưu tối đa 50 cuộc trò chuyện trong 90 ngày. Ảnh không được lưu trên máy chủ.";
+    return `<div class="absolute inset-0 ${desk ? "z-30" : "z-50"} flex" data-mam-drawer-open="${v}">
+      <div class="w-[84%] max-w-[320px] h-full bg-white text-[#0F172A] shadow-2xl flex flex-col ${desk ? "rounded-l-3xl" : ""}" role="dialog" aria-modal="true" aria-label="Lịch sử trò chuyện">
+        <div class="flex items-center justify-between px-3 ${desk ? "pt-4" : "pt-10"} pb-2 border-b border-[#F1F5F9]">
+          <div class="font-extrabold text-sm">☰ Lịch sử trò chuyện</div>
+          <button type="button" data-mam-act="drawer-close" data-v="${v}" aria-label="Đóng" class="w-8 h-8 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] text-[#334155] text-xs">✕</button>
+        </div>
+        <div class="p-2">${btn("new", "+ Cuộc trò chuyện mới", "", null, "w-full py-2 rounded-xl bg-[#FBBF24] text-[#0F172A] text-[11px] font-extrabold hover:bg-[#F59E0B]")}</div>
+        <div class="flex-1 overflow-y-auto px-1.5 pb-2" data-mam-conv-list>${S.listError ? `<div role="alert" class="px-2 py-1 text-[10px] text-[#BE123C]">${esc(S.listError)}</div>` : ""}${list}${more}</div>
+        <div class="px-3 py-2 border-t border-[#F1F5F9] text-[9.5px] leading-snug text-[#94A3B8]">${esc(foot)}</div>
+      </div>
+      <button type="button" data-mam-act="drawer-close" data-v="${v}" aria-label="Đóng lịch sử" class="flex-1 h-full bg-[#0F172A]/40 ${desk ? "rounded-r-3xl" : ""}"></button>
+    </div>`;
+  }
+  function drawerHtml(v = "mobile") { return `<div data-mam-drawer="${v}">${drawerInner(v)}</div>`; }
   function threadHtml(v = "mobile") {
     return `<div data-mam-thread="${v}" role="log" aria-live="polite" aria-label="Cuộc trò chuyện với Măm" class="flex-1 space-y-3 pb-1">${threadInner(v)}</div>`;
   }
@@ -8943,14 +9261,23 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     run(); g.requestAnimationFrame?.(run);
   }
   function hydrate(el) { if (typeof g.hydrateImages === "function") { try { g.hydrateImages(el); } catch (_) {} } }
-  function refresh({ scroll = true } = {}) {
+  function refresh({ scroll = true, keep = false } = {}) {
     doc.querySelectorAll("[data-mam-thread]").forEach((el) => {
       const v = el.getAttribute("data-mam-thread");
+      // keep: older messages were added on top — hold the reading position
+      const p = keep ? scrollParent(el) : null, h = p ? p.scrollHeight : 0, top = p ? p.scrollTop : 0;
       el.innerHTML = threadInner(v);
       hydrate(el);
-      if (scroll) toBottom(el);
+      if (p) p.scrollTop = p.scrollHeight - h + top;
+      else if (scroll) toBottom(el);
     });
     doc.querySelectorAll("[data-mam-tray]").forEach((el) => { el.innerHTML = trayHtml(el.getAttribute("data-mam-tray")); });
+    doc.querySelectorAll("[data-mam-drawer]").forEach((el) => {
+      const v = el.getAttribute("data-mam-drawer");
+      const list = el.querySelector("[data-mam-conv-list]"), st = list ? list.scrollTop : 0;
+      el.innerHTML = drawerInner(v);
+      const nl = el.querySelector("[data-mam-conv-list]"); if (nl) nl.scrollTop = st;
+    });
     syncSend();
     const last = latestReply(S.th);
     const badge = doc.querySelector("#lpanel-chat [data-ai-label]");
@@ -8959,7 +9286,8 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
   function syncSend() {
     doc.querySelectorAll('[data-mam-act="send"]').forEach((b) => { b.disabled = !canSend(b.getAttribute("data-v")); });
   }
-  function autosize(t) { t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 128) + "px"; }
+  // a hidden panel (desktop tab not shown yet) measures 0: keep the natural one-row height then
+  function autosize(t) { t.style.height = "auto"; if (t.scrollHeight > 0) t.style.height = Math.min(t.scrollHeight, 128) + "px"; else t.style.height = ""; }
   const input = (v) => doc.querySelector(`[data-mam-input="${v}"]`);
 
   // ── network ──
@@ -8968,24 +9296,35 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     const d = await r.json().catch(() => null);
     return { ok: r.ok, status: r.status, d };
   }
+  /** Where this message goes: the open conversation, or a new one ("+ Cuộc trò chuyện mới" / after 6 h). */
+  const target = () => (S.activeId ? { conversation_id: S.activeId } : { new_conversation: true });
   async function request(pend, payload) {
+    const th = S.th;
+    let thId = S.activeId;
     S.busy = true; refresh(); persist();
     try {
-      const body = {};
+      const body = { ...target() };
       if (payload.text) body.query = payload.text;
       if ((payload.fulls || []).length) body.images = payload.fulls;
       const { ok, status, d } = await postJson("/api/v1/chat", body);
       if (d && (d.reply || d.assistant_message) && (ok || d.kind)) {
-        resolve(S.th, pend.id, d);
-        hooks.reply.forEach((f) => { try { f(d, payload); } catch (_) {} });
+        resolve(th, pend.id, d);
+        if (d.conversation?.id) { thId = d.conversation.id; adopt(th, d.conversation, payload, d); }
+        if (S.th === th) hooks.reply.forEach((f) => { try { f(d, payload); } catch (_) {} });
+      } else if (status === 404 && S.activeId && S.th === th) {
+        // the conversation was deleted elsewhere: continue in a new one
+        S.convs = S.convs.filter((c) => c.id !== S.activeId); S.activeId = null; S.activeMeta = null;
+        fail(th, pend.id, "Cuộc trò chuyện này không còn. Bấm Thử lại để gửi vào cuộc trò chuyện mới.", { text: payload.text, fulls: payload.fulls || [], thumbs: payload.thumbs || [] });
       } else {
         const msg = d?.error ? `Chưa gửi được: ${d.error}` : status >= 500 ? "Máy chủ đang bận, Măm chưa trả lời được." : "Chưa gửi được tin nhắn.";
-        fail(S.th, pend.id, msg, status === 413 || status === 415 ? null : { text: payload.text, fulls: payload.fulls || [] });
+        fail(th, pend.id, msg, status === 413 || status === 415 ? null : { text: payload.text, fulls: payload.fulls || [], thumbs: payload.thumbs || [] });
       }
     } catch (_) {
-      fail(S.th, pend.id, "Mất kết nối, tin nhắn chưa tới Măm.", { text: payload.text, fulls: payload.fulls || [] });
+      fail(th, pend.id, "Mất kết nối, tin nhắn chưa tới Măm.", { text: payload.text, fulls: payload.fulls || [], thumbs: payload.thumbs || [] });
     } finally {
-      S.busy = false; refresh(); persist();
+      S.busy = false;
+      if (S.th !== th && thId) persistThread(th, thId); // the user opened another conversation meanwhile
+      refresh(); persist();
     }
   }
   async function send(v = "mobile", opts = {}) {
@@ -8998,23 +9337,22 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     appendUser(S.th, { text, images: atts.map((a) => a.thumb) });
     const pend = appendPending(S.th);
     if (opts.text == null) { S.drafts[v] = ""; S.att[v] = []; S.menu[v] = false; S.note[v] = ""; if (t) { t.value = ""; autosize(t); } }
-    await request(pend, { text, fulls: atts.map((a) => a.full) });
+    await request(pend, { text, fulls: atts.map((a) => a.full), thumbs: atts.map((a) => a.thumb) });
     const t2 = input(v);
     if (t2 && opts.focus !== false && doc.activeElement !== t2 && !g.matchMedia?.("(pointer: coarse)").matches) t2.focus();
   }
   async function retry(id) {
     const m = S.th.msgs.find((x) => x.id === id);
     if (!m || m.status !== "error" || S.busy || !m.retry) return;
-    const payload = { text: m.retry.text || "", fulls: m.retry.fulls || [] };
+    const payload = { text: m.retry.text || "", fulls: m.retry.fulls || [], thumbs: m.retry.thumbs || [] };
     if (!payload.text && !payload.fulls.length) return;
     Object.assign(m, { status: "pending", error: null });
     await request(m, payload);
   }
+  /** "+ Cuộc trò chuyện mới": an empty thread; the server creates the conversation with the first message. */
   async function newChat() {
-    try { await fetch("/api/v1/chat/session", { method: "DELETE" }); } catch (_) {}
-    S.th = createThread();
-    if (S.key) ls.del(S.key);
-    VARIANTS.forEach((v) => { S.att[v] = []; S.menu[v] = false; S.consent[v] = false; S.note[v] = ""; });
+    fresh();
+    VARIANTS.forEach((v) => { S.att[v] = []; S.menu[v] = false; S.consent[v] = false; S.note[v] = ""; S.drawer[v] = false; });
     hooks.reset.forEach((f) => { try { f(); } catch (_) {} });
     refresh();
   }
@@ -9089,7 +9427,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     const pend = appendPending(S.th);
     S.busy = true; refresh(); persist();
     try {
-      const { ok, d } = await postJson("/api/v1/chat/ingredients", { items: items.map((i) => i.name) });
+      const { ok, d } = await postJson("/api/v1/chat/ingredients", { items: items.map((i) => i.name), ...(S.mode === "account" && S.activeId ? { conversation_id: S.activeId } : {}) });
       if (!ok || !d?.reply) throw new Error(d?.error || "");
       resolve(S.th, pend.id, { ...d, fridge_items: items });
     } catch (e) {
@@ -9148,6 +9486,22 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     if (act === "go") return g.goScreen?.(a);
     if (act === "all") return g.goScreen?.("M3-S05");
     if (act === "new") return newChat();
+    if (act === "history") return S.drawer[v] ? (S.drawer[v] = false, refresh({ scroll: false })) : openDrawer(v);
+    if (act === "drawer-close") { S.drawer[v] = false; S.renaming = null; S.confirmDel = null; return refresh({ scroll: false }); }
+    if (act === "open-conv") { if (!a) return; if (a === S.activeId && !S.openError) { S.drawer[v] = false; return refresh(); } S.openError = null; return openConversation(a); }
+    if (act === "older") return loadOlder();
+    if (act === "more-convs") return loadMoreConvs();
+    if (act === "rename") {
+      S.confirmDel = null; S.renaming = a; S.renameDraft = S.convs.find((c) => c.id === a)?.title || "";
+      refresh({ scroll: false });
+      const inp = doc.querySelector(`[data-mam-drawer="${v}"] [data-mam-rename-input]`); if (inp) { inp.focus(); inp.select?.(); }
+      return;
+    }
+    if (act === "rename-save") return renameConv(a);
+    if (act === "rename-cancel") { S.renaming = null; return refresh({ scroll: false }); }
+    if (act === "del") { S.renaming = null; S.confirmDel = a; return refresh({ scroll: false }); }
+    if (act === "del-yes") return deleteConv(a);
+    if (act === "del-cancel") { S.confirmDel = null; return refresh({ scroll: false }); }
     if (act === "qr") {
       const c = S.th.msgs.find((m) => m.id === a)?.quick_replies?.[Number(a2)];
       if (!c) return;
@@ -9179,12 +9533,25 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     if (t?.matches?.("[data-mam-input]") && e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
       e.preventDefault(); e.stopPropagation();
       send(t.getAttribute("data-mam-input"));
+    } else if (t?.matches?.("[data-mam-rename-input]") && (e.key === "Enter" || e.key === "Escape") && !e.isComposing) {
+      e.preventDefault(); e.stopPropagation();
+      if (e.key === "Enter") { S.renameDraft = t.value; renameConv(t.getAttribute("data-mam-rename-input")); } else { S.renaming = null; refresh({ scroll: false }); }
+    } else if (e.key === "Escape" && (S.drawer.mobile || S.drawer.desktop)) {
+      S.drawer.mobile = S.drawer.desktop = false; S.renaming = null; S.confirmDel = null; refresh({ scroll: false });
     } else if (t?.matches?.("[data-mam-edit-add]") && e.key === "Enter" && !e.isComposing) {
       e.preventDefault(); addEditItem(t.getAttribute("data-mam-edit-add"), t, t.closest("[data-mam-thread]")?.getAttribute("data-mam-thread") || "mobile");
     }
   }, true);
+  // scrolled to the top of the thread → older messages (lazy)
+  doc.addEventListener("scroll", (e) => {
+    const t = e.target;
+    if (!S.hasMore || S.loadingOlder || !t || t.nodeType !== 1) return;
+    if (!(t.matches?.("[data-mam-thread]") || t.querySelector?.("[data-mam-thread]"))) return;
+    if (t.scrollTop < 80) loadOlder();
+  }, true);
   doc.addEventListener("input", (e) => {
     const t = e.target;
+    if (t?.matches?.("[data-mam-rename-input]")) { S.renameDraft = t.value; return; }
     if (!t?.matches?.("[data-mam-input]")) return;
     S.drafts[t.getAttribute("data-mam-input")] = t.value;
     autosize(t); syncSend();
@@ -9214,6 +9581,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
       autosize(t);
     });
     doc.querySelectorAll("[data-mam-tray]:not([data-mam-mounted])").forEach((el) => { el.setAttribute("data-mam-mounted", ""); el.innerHTML = trayHtml(el.getAttribute("data-mam-tray")); });
+    doc.querySelectorAll("[data-mam-drawer]:not([data-mam-mounted])").forEach((el) => { el.setAttribute("data-mam-mounted", ""); el.innerHTML = drawerInner(el.getAttribute("data-mam-drawer")); });
     syncSend();
   }
   let queued = false;
@@ -9224,7 +9592,8 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
   const start = () => { mount(); new MutationObserver(schedule).observe(doc.body, { childList: true, subtree: true }); };
   if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", start); else start();
 
-  g.MAM_CHAT = { core, state: S, hooks, threadHtml, composerHtml, send, retry, newChat, refresh, load, processFile, mount };
+  g.MAM_CHAT = { core, state: S, hooks, threadHtml, composerHtml, drawerHtml, send, retry, newChat, refresh, load, processFile, mount,
+    openConversation, openDrawer, loadOlder, loadMoreConvs, renameConv, deleteConv };
 })();
 
 (function () {

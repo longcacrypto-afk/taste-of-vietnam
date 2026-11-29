@@ -15,6 +15,9 @@ import { mergeFacts, historyFacts, publicMemory, memorySummary, emptyMemory, red
 import { validateImages, llmVision, visionReply, visionAvailable, imageDailyLimit, vnDay, visionModel,
   suggestFromIngredients, ingredientsReply, VISION_OFFLINE_REPLY, VISION_FAILED_REPLY } from '../services/mamVision.js';
 import { buildEatingHistory, buildFoodMap, buildInsights, loadEatingSources } from '../services/eatingHistory.js';
+import { idleMs, isIdle, isConversationId, isGuestConversationId, newGuestConversationId, getOwnConversation, createConversation,
+  appendMessages, listConversations, pruneConversations, paginate, listRow, messagesPage, cleanTitle, LIST_PAGE, MESSAGES_PAGE,
+  GUEST_MAX_CONVERSATIONS, MAX_CONVERSATIONS, MAX_AGE_DAYS } from '../services/mamConversations.js';
 
 const HOUR = 3600000;
 const perUserLimit = () => Math.max(0, Number(process.env.LLM_RATE_PER_HOUR ?? 20));
@@ -117,6 +120,7 @@ async function textChat(ctx, rawQuery) {
     else {
       const guestMem = isGuest(ctx.authUser) && nextMemory ? stripMem(nextMemory) : undefined;
       const next = cur => ({
+        ...(cur || {}),
         ...(guestMem ? { memory: guestMem } : {}),
         // the photo daily cap survives text turns
         ...(cur?.image_day ? { image_day: cur.image_day, image_count: cur.image_count || 0 } : {}),
@@ -193,9 +197,166 @@ async function visionChat(ctx) {
   return { status: 200, data: out };
 }
 
+// ── Conversations (multi-thread chat) ────────────────────────────────────────
+// The chat_session row keeps the ACTIVE conversation's LLM context (`turns`, last MAX_TURNS)
+// + `active_conversation_id` / `active_at`; switching conversation swaps `turns`. Accounts:
+// conversations + messages in M3 'conversation' rows (mamConversations.js). Guests: the
+// conversations are on the device only; the server keeps `guest_ctx[localId] = {turns, at}`
+// (≤ GUEST_MAX_CONVERSATIONS) so a guest's follow-ups stay inside their conversation.
+async function patchSession(ms, userId, fn) {
+  const s = await loadSession(ms, userId);
+  if (s) return ms.update(s.id, cur => fn(cur));
+  try { return await ms.insert({ module: 'M3', kind: 'chat_session', id: sessionId(userId), ownerId: userId, data: fn({}) }); }
+  catch (e) { if (e.status === 409) return ms.update(sessionId(userId), cur => fn(cur)); throw e; }
+}
+const trimGuestCtx = ctxMap => Object.fromEntries(Object.entries(ctxMap || {}).sort((a, b) => String(b[1]?.at || '').localeCompare(String(a[1]?.at || ''))).slice(0, GUEST_MAX_CONVERSATIONS));
+const convMeta = (conv, { created = false, guest = false, id } = {}) => guest
+  ? { id, local: true, created }
+  : { ...listRow(conv), created };
+
+/** Swap the session's LLM context to conversation `id` (no-op when it is already active). */
+async function switchContext(ms, userId, { id, guest, turns }) {
+  await patchSession(ms, userId, cur => {
+    if (cur.active_conversation_id === id) return cur;
+    const next = { ...cur, active_conversation_id: id, turns: turns || [] };
+    if (guest) {
+      const g = { ...(cur.guest_ctx || {}) };
+      if (cur.active_conversation_id && isGuestConversationId(cur.active_conversation_id)) g[cur.active_conversation_id] = { turns: cur.turns || [], at: cur.active_at || new Date().toISOString() };
+      if (!turns) next.turns = g[id]?.turns || [];
+      delete g[id];
+      next.guest_ctx = trimGuestCtx(g);
+    }
+    return next;
+  });
+}
+
+/**
+ * POST /chat: which conversation this message goes to. Explicit conversation_id (own only,
+ * else 404); else the active one unless it is idle > MAM_CONVERSATION_IDLE_HOURS (6 h) or a
+ * reset was asked; else a new one. Returns {id, conv, created, guest} or {error}.
+ */
+async function activateConversation(ctx, now) {
+  const { ms, userId, body, util, authUser } = ctx;
+  if (!userId) return null;
+  const guest = isGuest(authUser);
+  // new_conversation: the client's "+ Cuộc trò chuyện mới" (keeps a guest's session memory, unlike reset)
+  const reset = body.reset === true || body.new_chat === true || body.new_conversation === true;
+  const session = await loadSession(ms, userId);
+  const activeId = session?.active_conversation_id || null;
+  const requested = body.conversation_id;
+  let id = null, conv = null, created = false;
+  if (requested !== undefined && requested !== null && requested !== '') {
+    if (guest) {
+      if (!isGuestConversationId(requested)) return { error: util.bad('conversation_id không hợp lệ') };
+      id = requested;
+    } else {
+      conv = await getOwnConversation(ms, userId, requested);
+      if (!conv) return { error: util.notFound('Không tìm thấy cuộc trò chuyện') };
+      id = conv.id;
+    }
+  } else if (!reset && activeId) {
+    if (guest) { if (isGuestConversationId(activeId) && !(session.active_at && now - Date.parse(session.active_at) > idleMs())) id = activeId; }
+    else { conv = await getOwnConversation(ms, userId, activeId); if (conv && !isIdle(conv, now)) id = conv.id; else conv = null; }
+  }
+  if (!id) {
+    created = true;
+    if (guest) id = newGuestConversationId();
+    else { conv = (await createConversation(ms, userId, { now })).row; id = conv.id; }
+  }
+  if (id !== activeId || created) await switchContext(ms, userId, { id, guest, turns: created ? [] : guest ? null : conv.turns || [] });
+  return { id, conv, created, guest };
+}
+
+/** Store the exchange (accounts) / the guest's context timestamp; adds data.conversation. */
+async function recordExchange(ctx, act, r, { text, images = 0, now }) {
+  const { ms, userId } = ctx;
+  const d = r.data || {};
+  const reply = d.reply || d.assistant_message;
+  const at = new Date(now).toISOString();
+  const session = await loadSession(ms, userId);
+  if (session?.active_conversation_id === act.id) await ms.update(session.id, cur => ({ ...cur, active_at: at }));
+  if (act.guest) { d.conversation = convMeta(null, { guest: true, id: act.id, created: act.created }); return; }
+  let conv = act.conv;
+  if (reply) {
+    conv = await appendMessages(ms, act.id, [
+      { role: 'user', text: text || '', images, at },
+      { role: 'assistant', text: reply, kind: d.kind, ai_label: d.ai_label, ai_source: d.ai_source, at,
+        options: (d.options || []).slice(0, 3).map(optionBrief), quick_replies: d.quick_replies, vision: d.vision?.type ? d.vision : null, dish_ref: d.dish_ref }
+    ], { turns: (session?.active_conversation_id === act.id ? session.turns : undefined), now, visionType: d.vision?.type || null }) || conv;
+  }
+  d.conversation = convMeta(conv, { created: act.created });
+  d.conversation.user_message_id = conv?.next_seq ? String(conv.next_seq - 2) : null;
+}
+
+async function conversationRoutes(ctx) {
+  const { method, pathname, ms, userId, body, util, searchParams, authUser } = ctx;
+  if (!pathname.startsWith('/api/v1/chat/conversations')) return null;
+  if (!userId) return util.unauthorized();
+  const guest = isGuest(authUser);
+  const now = Date.now();
+  const session = await loadSession(ms, userId);
+  const info = { idle_hours: idleMs() / 3600000, max_conversations: guest ? GUEST_MAX_CONVERSATIONS : MAX_CONVERSATIONS, max_age_days: guest ? null : MAX_AGE_DAYS };
+
+  if (pathname === '/api/v1/chat/conversations') {
+    if (method === 'GET') {
+      if (guest) return { status: 200, data: { items: [], next_cursor: null, total: 0, local: true, active_conversation_id: session?.active_conversation_id || null, ...info } };
+      await pruneConversations(ms, userId, { now });
+      const limit = searchParams.has('limit') ? Math.round(util.cleanNumber(searchParams.get('limit'), 1, 50, LIST_PAGE)) : LIST_PAGE;
+      const page = paginate(await listConversations(ms, userId), searchParams.get('cursor') || null, limit);
+      return { status: 200, data: { ...page, local: false, active_conversation_id: session?.active_conversation_id || null, ...info } };
+    }
+    if (method === 'POST') {
+      if (guest) {
+        const id = newGuestConversationId();
+        await switchContext(ms, userId, { id, guest: true, turns: [] });
+        return { status: 201, data: { conversation: { id, local: true, created: true } } };
+      }
+      const { row, pruned } = await createConversation(ms, userId, { now, title: typeof body.title === 'string' ? body.title : null });
+      await switchContext(ms, userId, { id: row.id, guest: false, turns: [] });
+      return { status: 201, data: { conversation: convMeta(row, { created: true }), pruned: pruned.length } };
+    }
+    return null;
+  }
+  const m = pathname.match(/^\/api\/v1\/chat\/conversations\/([^/]+)(\/messages)?$/);
+  if (!m) return null;
+  const id = decodeURIComponent(m[1]);
+  if (guest) {
+    // Device-only conversations: the server only forgets their LLM context.
+    if (method === 'DELETE' && isGuestConversationId(id)) {
+      await patchSession(ms, userId, cur => {
+        const g = { ...(cur.guest_ctx || {}) }; delete g[id];
+        return { ...cur, guest_ctx: g, ...(cur.active_conversation_id === id ? { active_conversation_id: null, turns: [] } : {}) };
+      });
+      return { status: 200, data: { deleted: true, id, local: true } };
+    }
+    return util.notFound('Tài khoản khách: cuộc trò chuyện chỉ lưu trên máy này');
+  }
+  const conv = await getOwnConversation(ms, userId, id);
+  if (!conv) return util.notFound('Không tìm thấy cuộc trò chuyện');
+  if (m[2]) {
+    if (method !== 'GET') return null;
+    const limit = searchParams.has('limit') ? Math.round(util.cleanNumber(searchParams.get('limit'), 1, 100, MESSAGES_PAGE)) : MESSAGES_PAGE;
+    const before = searchParams.has('before') ? Math.round(util.cleanNumber(searchParams.get('before'), 1, 1e9, 1e9)) : null;
+    return { status: 200, data: { conversation: listRow(conv), ...messagesPage(conv.messages, { before, limit }) } };
+  }
+  if (method === 'GET') return { status: 200, data: { conversation: listRow(conv), active: session?.active_conversation_id === conv.id } };
+  if (method === 'PATCH') {
+    const title = cleanTitle(body.title);
+    if (!title) return util.bad('Tên cuộc trò chuyện không được để trống');
+    const row = await ms.update(conv.id, cur => ({ ...cur, title, title_source: 'user' }));
+    return { status: 200, data: { conversation: listRow(row) } };
+  }
+  if (method === 'DELETE') {
+    await ms.remove(conv.id);
+    if (session?.active_conversation_id === conv.id) await ms.update(session.id, cur => ({ ...cur, active_conversation_id: null, turns: [] }));
+    return { status: 200, data: { deleted: true, id: conv.id } };
+  }
+  return null;
+}
+
 export default {
   id: 'M3',
-  personalKinds: ['chat_session', 'memory', 'meal_note'],
+  personalKinds: ['chat_session', 'memory', 'meal_note', 'conversation'],
 
   async routeEarly(ctx) {
     const { method, pathname, ms, userId, body, util, repo, searchParams } = ctx;
@@ -203,9 +364,21 @@ export default {
     if (pathname === '/api/v1/chat' && method === 'POST') {
       if (body.query !== undefined && typeof body.query !== 'string') return util.bad('query phải là chuỗi');
       if (typeof body.query === 'string' && body.query.length > 4 * MAX_QUERY_CHARS) return util.bad(`Câu hỏi tối đa ${MAX_QUERY_CHARS} ký tự`);
-      if (body.images !== undefined && !(Array.isArray(body.images) && body.images.length === 0)) return visionChat(ctx);
-      return textChat(ctx, body.query ?? 'Hôm nay ăn gì?');
+      const withImages = body.images !== undefined && !(Array.isArray(body.images) && body.images.length === 0);
+      if (withImages) { const v = validateImages(body.images); if (!v.ok) return { status: v.status, data: { error: v.error } }; }
+      const now = Date.now();
+      const act = await activateConversation(ctx, now);
+      if (act?.error) return act.error;
+      const r = withImages ? await visionChat(ctx) : await textChat(ctx, body.query ?? 'Hôm nay ăn gì?');
+      if (act && r?.data && (r.status === 200 || r.data.kind === 'vision_limit')) {
+        await recordExchange(ctx, act, r, { text: typeof body.query === 'string' ? cleanQuery(body.query) : (withImages ? '' : 'Hôm nay ăn gì?'),
+          images: withImages ? body.images.length : 0, now });
+      }
+      return r;
     }
+
+    const conv = await conversationRoutes(ctx);
+    if (conv) return conv;
 
     // Confirmed photo ingredients → dishes from the catalogue only (allergy hard filter).
     if (pathname === '/api/v1/chat/ingredients' && method === 'POST') {
@@ -214,8 +387,15 @@ export default {
       const names = raw.slice(0, 30).map(i => util.cleanText(typeof i === 'string' ? i : i?.name, 60)).filter(n => n.length >= 2);
       if (!names.length) return util.bad('Cần ít nhất 1 nguyên liệu');
       const res = suggestFromIngredients(await ctx.view(), names);
-      return { status: 200, data: { kind: 'ingredient_dishes', reply: ingredientsReply(res), ...res, quick_replies: [],
-        ai_source: 'local', ai_label: 'Dữ liệu món của Măm' } };
+      const data = { kind: 'ingredient_dishes', reply: ingredientsReply(res), ...res, quick_replies: [], ai_source: 'local', ai_label: 'Dữ liệu món của Măm' };
+      // Kept in the conversation the photo was in (accounts; guests keep it on the device).
+      const own = body.conversation_id && !isGuest(ctx.authUser) ? await getOwnConversation(ms, userId, body.conversation_id) : null;
+      if (body.conversation_id && !isGuest(ctx.authUser) && !own) return util.notFound('Không tìm thấy cuộc trò chuyện');
+      if (own) {
+        const row = await appendMessages(ms, own.id, [{ role: 'assistant', kind: 'ingredient_dishes', text: data.reply, ai_label: data.ai_label, ai_source: 'local', suggestions: res.suggestions }]);
+        data.conversation = listRow(row);
+      }
+      return { status: 200, data };
     }
 
     if (pathname === '/api/v1/chat/session' && method === 'GET') {
@@ -223,13 +403,14 @@ export default {
       return { status: 200, data: {
         turns: (s?.turns || []).map(t => ({ query: t.query, intent: t.intent, option_dish_ids: t.option_dish_ids, source: t.source, at: t.at,
           reply: t.reply || null, options: t.options || [], kind: t.talk?.kind || null, images: t.images || 0 })),
-        max_turns: MAX_TURNS, llm: { configured: llmHealth().configured, model: llmHealth().model } } };
+        conversation_id: s?.active_conversation_id || null, max_turns: MAX_TURNS, llm: { configured: llmHealth().configured, model: llmHealth().model } } };
     }
     if (pathname === '/api/v1/chat/session' && method === 'DELETE') {
       if (!userId) return util.unauthorized();
       const s = await loadSession(ms, userId);
       // A guest's memory lives in the session, so a new conversation forgets it too.
-      if (s) await ms.update(s.id, cur => ({ ...cur, turns: [], ...(isGuest(ctx.authUser) ? { memory: null } : {}) }));
+      // The conversation itself stays in the history; the next message starts a new one.
+      if (s) await ms.update(s.id, cur => ({ ...cur, turns: [], active_conversation_id: null, ...(isGuest(ctx.authUser) ? { memory: null } : {}) }));
       return { status: 200, data: { cleared: true } };
     }
 

@@ -110,8 +110,8 @@ adds its own `kind`; stated people/budget or a refinement always means `food_req
   only source; "hết dị ứng / xóa dị ứng" relaxes nothing. Memory is soft: defaults for
   party/budget/spice/diet and ranking (dislike −30, skipped −20, like +15, liked dish +10, …).
 - Feedback history (liked/skipped/eaten) is folded in as `history` facts.
-- **Guest = session only**: kept inside the chat session row, gone with "Cuộc trò chuyện mới"
-  (DELETE /chat/session) or after 30 min. Accounts keep it until "Xoá trí nhớ" or account deletion.
+- **Guest = session only**: kept inside the chat session row (shared by the guest's conversations), gone with
+  the legacy DELETE /chat/session / `reset` (the "+ Cuộc trò chuyện mới" button no longer calls it). Accounts keep it until "Xoá trí nhớ" or account deletion.
 - **Consent (decision pending)**: memory is NOT gated on the M1-S10 "Đồng ý cá nhân hóa bằng
   AI" switch yet — the owner has not decided. When decided, gate `saveMemory`/`loadMemory` in
   `src/modules/m3.js` on `profile.pdpd_consent` (one place). Users can always see and clear it.
@@ -167,10 +167,9 @@ for both surfaces (same behaviour, same data):
   eaten). The reply's "1) <dish> tại …" lines are hidden when the same options are shown as cards.
 - Quick-reply chips only under the latest answer; source pill ("Măm AI" / "chế độ offline") per answer.
 - Reply text: escaped, one paragraph per line, "1) …"/"- …" runs as lists.
-- Persistence: `localStorage["tov_mam_thread_v1:<token sub>"]` (per account; thumbnails only, never
-  the photo that was sent); when the device has none it is rebuilt from `GET /chat/session` (turns now
-  keep a PII-redacted `reply` ≤900 chars + option briefs). "Cuộc trò chuyện mới" = DELETE
-  `/chat/session` + the device copy. `MAM_CHAT.hooks.reply` keeps M3-S05 (3 options) in sync.
+- Persistence: superseded by **Nhiều cuộc trò chuyện** below (server conversations for accounts, device-only
+  conversations for guests). `MAM_CHAT.hooks.reply` keeps M3-S05 (3 options) in sync; `hooks.reset` runs on a new
+  or switched conversation.
 - Other hooks from before stay: M1-S10 memory rows, M3-S07 insights, M4-S02 food map (mam_ui.js).
   `MAM_UI.chatChips` is no longer called (chips live in the thread).
 
@@ -220,6 +219,60 @@ server: validateImages (data URL, jpeg|png|webp + magic bytes, ≤3, ≤1.5 MB e
   prompt + 36–62 completion tokens, 0 reasoning ⇒ ≈ 0.00018 USD (≈ 4–5 đ) per image at Google's list
   price (0.10 / 0.40 USD per M tokens); both matched to the catalogue dish.
 
+## Nhiều cuộc trò chuyện (multi-conversation) — `src/services/mamConversations.js`
+Owner spec 29/11: history like ChatGPT inside the existing M3-S04 screen and the desktop chat panel (no new screen).
+- **UI** (`mam_chat.js`): header **☰ Lịch sử** (mobile: ☰ icon next to ＋; desktop: "☰ Lịch sử" + "+ Cuộc trò chuyện mới")
+  opens a drawer over the chat (mobile: covers the phone frame; desktop: inside `#lpanel-chat`): "+ Cuộc trò chuyện mới",
+  conversations newest first grouped **Hôm nay / Hôm qua / 7 ngày trước / Cũ hơn** (Asia/Ho_Chi_Minh days), each row =
+  title + time (HH:mm today/yesterday, dd/MM older) + message count, active row highlighted ("đang mở", `aria-current`),
+  ✎ rename inline (Enter saves, Esc cancels), 🗑 delete with an inline confirm. Tap a row = open it. Esc / backdrop closes.
+  The open conversation shows a small "💬 title · time" chip at the top of the thread.
+- **"+ Cuộc trò chuyện mới"** = an empty thread; nothing is created until the first message (`new_conversation: true`),
+  the old conversation stays in the history. It no longer calls DELETE `/chat/session`.
+- **Auto title** from the first user message: e-mail / phone / ≥7-digit runs / a stated name removed, ≤40 chars cut at a
+  word + "…". A photo-only first message → "Ảnh nguyên liệu" / "Ảnh tủ lạnh" / "Ảnh món ăn" / "Ảnh thực đơn" / "Ảnh hoá đơn" /
+  "Ảnh đã gửi" from the vision type. A user rename (`title_source: 'user'`) is never overwritten. No LLM.
+- **Auto new**: when the active conversation's last message is older than `MAM_CONVERSATION_IDLE_HOURS` (default **6**),
+  opening the chat shows a new empty thread, and a POST /chat without `conversation_id` starts a new conversation (server
+  and client use the same constant; the list response returns `idle_hours`). An explicit `conversation_id` (picked in the
+  history) always continues that conversation.
+- **Lazy load**: opening = `GET …/messages?limit=30` (latest 30); scrolling to the top (or "↑ Xem tin cũ hơn") loads 30
+  older with `before=<seq>`, "Đang tải tin cũ…" meanwhile, reading position kept. The greeting bubble shows only at the
+  real beginning. List = `GET /chat/conversations` (id, title, updated_at, created_at, message_count — no content), 20 per
+  page with `cursor`, "Xem thêm" in the drawer.
+- **Storage (accounts)**: `module_records` (no migration — works in the memory store and Postgres): module `M3`, kind
+  **`conversation`**, id `M3-CONV-<12 hex>`, owner = user, data `{title, title_source, message_count, next_seq,
+  last_message_at, started_at, turns[≤6 LLM context], messages[≤400 {seq, role user|assistant, text (PII + name
+  redacted, ≤900), images (count only), kind, ai_label, ai_source, options[brief: dish/place ids, names, prices],
+  quick_replies, vision {type, needs_confirm, items[name_vi, qty, unit, allergy], summary}, dish_ref, suggestions, at}]}`.
+  **Never** an image, base64 or data URL (`sanitizeMessage` drops any such string). The confirmed-ingredients answer
+  (`POST /chat/ingredients {conversation_id}`) is appended to the same conversation. Kept: **max 50 conversations** and
+  **90 days** since the last message per user — the oldest are pruned when one is created and when the list is read.
+- **Device**: accounts keep only the 160 px thumbnails, `localStorage["tov_mam_thumbs_v1:<sub>:<conversation id>"] =
+  {seq: [thumbs]}`, removed with the conversation. **Guests**: same UI, conversations only on the device —
+  `tov_mam_convs_v1:<sub>` (index ≤ **10**, oldest dropped with its thread) + `tov_mam_thread_v2:<sub>:<L-id>` (≤60
+  messages each, thumbnails inline). The server has no conversation rows for guests (`GET /chat/conversations` →
+  `{items: [], local: true}`); it keeps only the guest's LLM context turns per local id in the session row
+  (`guest_ctx`, ≤10) so follow-ups stay inside their conversation. The single thread of the previous version
+  (`tov_mam_thread_v1:<sub>`) becomes one local conversation for a guest and is dropped for an account.
+- **LLM context**: the `chat_session` row now holds `active_conversation_id`, `active_at` and `turns` = the last
+  `MAX_TURNS` (6) turns of the **active** conversation only; switching conversation swaps `turns` (stored back in the
+  conversation row / `guest_ctx`). Memory (`mamMemory`, M1-S10 facts) stays global across conversations — also a guest's
+  session memory (it is cleared only by the legacy DELETE `/chat/session` / `reset`, or "Xoá trí nhớ").
+- **Privacy**: per-user isolation (another user's id → 404 on every route and on POST /chat); conversations are in
+  `/me/export` (`modules.M3.conversation`) and removed with the account (owner rows).
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/v1/chat/conversations?cursor=&limit=` | 20 per page `{items[{id,title,title_source,updated_at,created_at,message_count}], next_cursor, total, active_conversation_id, local, idle_hours, max_conversations, max_age_days}` (401 anonymous) |
+| POST | `/api/v1/chat/conversations` | `{title?}` → 201 `{conversation}` and makes it active (guest: a local id) |
+| GET | `/api/v1/chat/conversations/:id` | `{conversation, active}` |
+| GET | `/api/v1/chat/conversations/:id/messages?before=<seq>&limit=30` | chronological `{conversation, items[{id, seq, role, text, images, …}], has_more, next_before}` |
+| PATCH | `/api/v1/chat/conversations/:id` | `{title}` (≤60, cleaned; empty → 400) |
+| DELETE | `/api/v1/chat/conversations/:id` | deletes it (active → next message starts a new one); guest: forgets the local id's context |
+| POST | `/api/v1/chat` | + `conversation_id?` / `new_conversation?`; response + `conversation {id, title, updated_at, message_count, created, user_message_id}` (guest: `{id, local: true, created}`) |
+| GET / DELETE | `/api/v1/chat/session` | unchanged shape (turns of the active conversation, + `conversation_id`); DELETE clears the context and the active pointer, the conversation stays in the history |
+
 ## Endpoints
 | Method | Path | Notes |
 |---|---|---|
@@ -247,6 +300,7 @@ server: validateImages (data URL, jpeg|png|webp + magic bytes, ≤3, ≤1.5 MB e
 | `LLM_BREAKER_MS` | `120000` (default) · `LLM_DISABLED=true` forces the local engine |
 | `LLM_VISION_MODEL` | `gemini-2.5-flash-lite` (default) · `LLM_VISION_TIMEOUT_MS` `20000` |
 | `MAM_IMAGE_DAILY_LIMIT` | `10` images per account per day (default) |
+| `MAM_CONVERSATION_IDLE_HOURS` | `6` (default): idle time after which a new conversation starts |
 
 Legacy: with no `LLM_API_KEY` but a `GEMINI_API_KEY`, the same client uses Google's
 OpenAI-compatible endpoint (`generativelanguage.googleapis.com/v1beta/openai`). Dish
@@ -270,10 +324,10 @@ tokens. gemini-2.5-flash: 9.9–14.8 s with malformed JSON / timeouts (531 reaso
 → fell back locally. Default = **gemini-2.5-flash-lite**.
 
 ## Files
-`src/services/llmClient.js` (provider client; per-call `model`/`timeoutMs`) · `src/services/mamAi.js` (orchestrator) · `src/services/mamVision.js` (photos) · `ui-design/src/mam_chat.js` (thread) ·
+`src/services/llmClient.js` (provider client; per-call `model`/`timeoutMs`) · `src/services/mamAi.js` (orchestrator) · `src/services/mamVision.js` (photos) · `src/services/mamConversations.js` (conversations) · `ui-design/src/mam_chat.js` (thread + history drawer) ·
 `src/modules/m3.js` (routes, session, memory, history) · `src/services/mamTalk.js`
 (conversation) · `src/services/mamMemory.js` (memory) · `src/services/eatingHistory.js` ·
-`ui-design/src/mam_ui.js` · `ui-design/src/consumer_mode.js` · tests `tests/mam-chat-ui.test.js`, `tests/mam-vision.test.js`, `tests/postgres/mam-vision.test.js`, `tests/mam-ai.test.js`,
+`ui-design/src/mam_ui.js` · `ui-design/src/consumer_mode.js` · tests `tests/mam-conversations.test.js`, `tests/postgres/mam-conversations.test.js`, `tests/mam-chat-ui.test.js`, `tests/mam-vision.test.js`, `tests/postgres/mam-vision.test.js`, `tests/mam-ai.test.js`,
 `tests/mam-chat.test.js`, `tests/consumer-mode.test.js`, `tests/postgres/mam-ai.test.js`,
 `tests/postgres/mam-memory.test.js`. Also touched: `ui-design/servePages.js` (dev studio
 marker), `ui-design/build.js` (bundle order), `ui-design/src/app_shell.html` (desktop chat). Shared files touched (minimal): `src/services/candidatePipeline.js`

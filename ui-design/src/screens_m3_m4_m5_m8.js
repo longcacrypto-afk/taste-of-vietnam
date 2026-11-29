@@ -452,7 +452,8 @@ window.SCREENS_M3_M4_M5_M8 = {
             <div class="text-[10px] text-[#64748B]">Trợ lý ẩm thực & quán ngon của riêng bạn</div>
           </div>
           <div class="flex items-center gap-1.5">
-            <button type="button" data-mam-act="new" aria-label="Cuộc trò chuyện mới" title="Cuộc trò chuyện mới" class="w-8 h-8 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#334155]">
+            <button type="button" data-mam-act="history" data-v="mobile" aria-label="Lịch sử trò chuyện" title="☰ Lịch sử" class="w-8 h-8 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#334155] text-sm font-bold">☰</button>
+            <button type="button" data-mam-act="new" aria-label="+ Cuộc trò chuyện mới" title="+ Cuộc trò chuyện mới" class="w-8 h-8 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#334155]">
               ${window.UI_KIT.icon('plus', 'w-3.5 h-3.5')}
             </button>
             <button onclick="goScreen('M3-S05')" aria-label="Phương án đề xuất" class="w-8 h-8 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#334155]">
@@ -461,6 +462,7 @@ window.SCREENS_M3_M4_M5_M8 = {
           </div>
         </div>
 
+        ${c ? c.drawerHtml('mobile') : ''}
         ${c ? c.threadHtml('mobile') : `
         <div data-mam-thread="mobile" class="flex-1 space-y-3">
           <div class="flex items-center gap-2">
