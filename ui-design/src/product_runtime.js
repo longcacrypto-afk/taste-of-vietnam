@@ -1005,6 +1005,7 @@
     t.innerHTML = html;
     const root = t.content.firstElementChild;
     if (id === "M3-S01") {
+      window.MAM_UI?.dayGreeting(root); // "Chào buổi sáng," from the real clock (mam_ui.js)
       // Keep the repo's two photo cards + horizontal sponsored card intact.
       const items = d.items || [];
       if (!items.length) return stateHtml(id, "empty");
@@ -1298,6 +1299,7 @@
         const send = $("button", bar);
         if (send) click(send, `event.stopPropagation();(document.getElementById('mam-chat-inp')?.value||'').trim()?LIVE_APP.sendMamChat():goScreen('M3-S05')`);
       }
+      window.MAM_UI?.chatChips(root); // quick replies from the last answer (mam_ui.js)
       // </mam-ai>
     }
     if (id === "M3-S04" || id === "M3-S05") {
@@ -1379,6 +1381,7 @@
             pill.outerHTML = K.tagPill(a.action_label || a.action || "", a.action === "eaten" ? "green" : a.action === "liked" ? "yellow" : "blue");
           root.append(n);
         });
+      window.MAM_UI?.historyInsights(root); // habit insights header (mam_ui.js)
     }
     if (/^M4-/.test(id) || /^M5-/.test(id)) bindPlaces(root, id, d.items || []);
     if (/^M1-/.test(id)) bindProfile(root, id, d || {});
@@ -1569,6 +1572,7 @@
         download.outerHTML =
           '<button onclick="P2.exportData()" class="font-bold text-[#1D4ED8]">Tải về</button>';
       click(root.lastElementChild, "P2.deleteAccount()");
+      window.MAM_UI?.memoryRows(root); // "Măm nhớ gì về tôi" + "Xoá trí nhớ" (mam_ui.js)
       // Meal reminders (M8): the original row shows the saved schedule from M8-S04's API;
       // "Sửa →" opens M8-S04. With the flag off the row stays, marked "sắp có".
       if (!FEATURES.mealReminders)
@@ -1684,6 +1688,7 @@
         });
         frame.dataset.liveMap = JSON.stringify(spec);
       }
+      window.MAM_UI?.foodMap(root, frame); // "Bản đồ của tôi" layer (mam_ui.js)
       // The quick card under the map showed sample text ("Cách 400m · Đang mở · 45.000đ").
       const quick = $('.border-2.border-\\[\\#FBBF24\\]', root);
       if (quick) {
@@ -2591,6 +2596,7 @@
   };
   LIVE_APP.loadToday = () => load("M3-S01", true);
   LIVE_APP.markDishEaten = (id) => P2.feedback("eaten", id);
+  LIVE_APP.resetChat = () => { state.chat = []; state.chatIntent = null; }; // "Cuộc trò chuyện mới" (mam_ui.js)
   LIVE_APP.sendMamChat = async function (prefill) {
     const q = (prefill || $("#mam-chat-inp")?.value || "").trim();
     if (!q) return;
@@ -2603,11 +2609,12 @@
     try {
       const d = await api("/chat", "POST", { query: q });
       appState.liveChatReply =
-        d.assistant_message || "Chưa có câu trả lời. Hãy thử mô tả rõ hơn.";
+        d.reply || d.assistant_message || "Chưa có câu trả lời. Hãy thử mô tả rõ hơn.";
       state.chat = d.options || [];
       state.chatIntent = d.intent || null;
       appState.liveChatOptions = state.chat;
       appState.liveChatSource = d.ai_label ? { source: d.ai_source, label: d.ai_label } : null;
+      appState.liveChatQuickReplies = Array.isArray(d.quick_replies) ? d.quick_replies : null;
     } catch (e) {
       appState.liveChatReply =
         "Chưa gửi được câu hỏi. Kiểm tra mạng rồi thử lại.";

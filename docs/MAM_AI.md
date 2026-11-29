@@ -27,6 +27,13 @@ intent ─► buildCandidates (real DB pool) ─► exclusions / "đổi món" �
 - **Spice**: strictest stated cap wins; children ⇒ 0. Stated vegetarian/vegan is kept.
 - **Budget from the LLM is ignored when the text has no amount** (the model once answered
   1.000.000đ for "ăn gì nhẹ nhàng"). Profile `budget_max` still caps per person.
+- **Missing people / budget → suggest right away with stated defaults** (no follow-up question):
+  party = remembered usual party, else 1; budget = remembered usual budget, else a real
+  profile `budget_max` ≤ 300 000đ, else `DEFAULT_BUDGET_PER_PERSON` = **70 000đ/người**
+  (typical Biên Hòa quán bình dân 50–80k) — never the open 1 000 000đ profile cap. The choice
+  is returned in `assumed` `{party, budget ('memory'|'profile'|'default'), party_size,
+  per_person_budget_vnd, note}` and the note is appended to the reply
+  ("Măm tạm tính 1 người, ~70.000đ/người (mức phổ biến 50–80k) — …").
 
 ### Intent schema (`intent` in the response)
 `party_size, adults, kids_count, has_kids, total_budget_vnd, per_person_budget_vnd,
@@ -65,6 +72,85 @@ Exported by `/me/export` (personal kind) and deleted with the account.
 - Token usage is returned per chat (`llm.usage`) and logged one line per chat
   (`[MamAI] chat tokens=… calls=… intent=… reply=… <ms>`); totals in `/health`.
 
+## Conversation (mamTalk.js)
+Every message gets a `kind`: `greeting · smalltalk · thanks · bye · about · food_question ·
+out_of_scope · food_request`, plus **`intro`**. Local rules always run; the LLM intent JSON
+adds its own `kind`; stated people/budget or a refinement always means `food_request`.
+- **intro** = the user talks about themself and asks for nothing ("tôi tên Long, tôi ghét
+  hành và đang giảm cân"): personal facts found (name, likes/dislikes, notes, diet, spice,
+  habit) and the kind would otherwise be greeting/smalltalk/about/out_of_scope (even when the
+  LLM says out_of_scope) → warm acknowledgement listing exactly what was learned
+  ("Rất vui được biết bạn Long! Măm ghi nhớ rồi: không thích hành, đang giảm cân…"). The LLM
+  talk reply gets `learned` (phrases) and must not add others. A food request that also states
+  facts gets a first line "Măm nhớ rồi: …".
+- Only `food_request` runs the candidate pipeline. Other kinds reply as Măm: templates (never
+  the same template twice in a row for a kind in a session) or the LLM under `validateTalkReply`
+  (no places, prices, links, addresses; numbers only from catalogue dish facts).
+- **Greeting uses the real time of day** (Asia/Ho_Chi_Minh): "chào buổi sáng" at noon is
+  answered "Chào buổi trưa…". `food_question` (calo, cách nấu) answers only from the dish record;
+  unknown dish → "chưa có dữ liệu", nothing guessed.
+- Response adds `kind`, `reply` (= `assistant_message`), `quick_replies[] {label, query? |
+  action ('show_memory'|'open_dish')}`, `dish_ref`, `assumed`, `memory_learned[]`,
+  `memory_persisted`. Follow-ups refine the last *suggestion* turn (a "cảm ơn" in between
+  does not break "rẻ hơn chút").
+
+## Trí nhớ (mamMemory.js)
+- One row per account: module `M3`, kind `memory`, id `M3-MEM-<userId>`, data `{facts[{k, v,
+  t, src ('chat'|'llm'|'history'), n, at}], updated_at, history_cleared_at}`. Max **40 facts**
+  (pinned name/address/diet/spice/party/budget/habit kept; otherwise newest). Dedupe by key;
+  like ↔ dislike of the same thing cancel; a repeated usual party/budget counts up (`n`).
+- Extraction: local rules + the LLM `memory` object (validated). Likes/dislikes are cut at
+  whitespace-delimited joiners (`và, với, nhưng, mà, đang, …`) — `\b` does not work on
+  Vietnamese letters with tones — so "ghét hành và đang giảm cân" → dislike **hành** + note
+  **Đang giảm cân** (LLM notes map onto the same fixed note keys, no duplicates).
+- Never stored: phone, e-mail, address (street words checked with tones and before a name or
+  number — "phở" ≠ "phố", "ăn ít đường" is sugar), payment data; a message with such data
+  teaches no likes. The name never goes to the provider (`[tên]`, replies use `{ten}`).
+- **Allergies are not memory.** The profile hard filter (+ allergies stated in the turn) is the
+  only source; "hết dị ứng / xóa dị ứng" relaxes nothing. Memory is soft: defaults for
+  party/budget/spice/diet and ranking (dislike −30, skipped −20, like +15, liked dish +10, …).
+- Feedback history (liked/skipped/eaten) is folded in as `history` facts.
+- **Guest = session only**: kept inside the chat session row, gone with "Cuộc trò chuyện mới"
+  (DELETE /chat/session) or after 30 min. Accounts keep it until "Xoá trí nhớ" or account deletion.
+- **Consent (decision pending)**: memory is NOT gated on the M1-S10 "Đồng ý cá nhân hóa bằng
+  AI" switch yet — the owner has not decided. When decided, gate `saveMemory`/`loadMemory` in
+  `src/modules/m3.js` on `profile.pdpd_consent` (one place). Users can always see and clear it.
+- "Xoá trí nhớ" (DELETE /chat/memory): facts deleted, meal notes deleted, and a cut-off
+  `history_cleared_at` (exclusive) so older history is no longer used; the raw rows stay in
+  their own screens until the account is deleted. Export (`/me/export` → modules.M3.memory) and
+  account deletion cover the row.
+
+## Lịch sử ăn uống · bản đồ của tôi (eatingHistory.js)
+Computed per user from where the data already lives: core `suggestion_history`, order
+redirects, M13 bookings, **M2 `cook_log`** (recipes branch contract: `{dish_id, servings,
+est_cost_vnd, cost_is_estimate, history_id, cooked_at}`; the history row with `history_id`
+becomes a `cooked` event with party = servings and spend = est cost), M3 `meal_note` (party
+Măm planned when "Đã ăn" is tapped on a chat option). Insights only state a habit with ≥2 data
+points (usual meal times, region, soup/dry, avg spend — marked estimate, eat-out ratio,
+variety, streak).
+
+## Consumer mode vs Studio
+- `ui-design/src/consumer_mode.js` (bundled last, after `product_runtime.js` and `mam_ui.js`):
+  on `/` and `/app` it removes screen codes from visible text, `title/aria-label/placeholder/
+  alt` and `document.title` (`M3-S02 · …`, `(M1-S10)`, `✨ M6-S02`, `(M2)`, `(M4-S06: …)`),
+  hides badges left without words, re-runs after each render (after the runtime's own copy
+  fixes). `onclick="goScreen('M9-…')"` is untouched → admin/merchant screens stay reachable by
+  role through the existing navigation.
+- Studio with codes: `/studio` (needs `STUDIO_PASSWORD`, Basic auth; 404 without it), or
+  `/?studio=1` / `/app?mode=studio` **only when `NODE_ENV !== 'production'`** (servePages.js
+  then adds a `tov-studio-dev` meta tag; in production the flag is ignored).
+
+## UI
+- Desktop Live App chat (`sendLiveChatMessage`): shows `reply`, the "Măm AI"/"chế độ offline"
+  pill per answer (and in the header), options with place + per-person price, server quick-reply
+  chips (+ "Măm nhớ gì về tôi?" shows `/chat/memory`), "Cuộc trò chuyện mới" resets the server
+  session. Welcome = neutral greeting from the real clock (no invented name or weather).
+- Mobile (`ui-design/src/mam_ui.js`, one-line hooks in existing product_runtime blocks):
+  M3-S04 quick-reply chips + "Cuộc trò chuyện mới"; M1-S10 "Măm nhớ gì về tôi" (list) and
+  "Xoá trí nhớ của Măm" (confirm → DELETE); M3-S07 habit insights header; M4-S02 "Bản đồ của
+  tôi" switch (only the user's places from `/me/food-map`; empty → honest line); M3-S01
+  "Chào buổi …," from the real clock.
+
 ## Endpoints
 | Method | Path | Notes |
 |---|---|---|
@@ -72,6 +158,9 @@ Exported by `/me/export` (personal kind) and deleted with the account.
 | GET | `/api/v1/chat/session` | last turns of the caller (empty for anonymous) |
 | DELETE | `/api/v1/chat/session` | clear the conversation (token required) |
 | POST | `/api/v1/suggestions/feedback` | core route, unchanged (eaten/liked/skipped) |
+| GET / DELETE | `/api/v1/chat/memory` | `{persisted, facts[{key,label,count,source,updated_at}], summary, habit_lines, note}` · DELETE clears (token required) |
+| GET | `/api/v1/me/eating-history` | `?limit=1..200` → `{items[], total, insights, cleared_at, sources}` |
+| GET | `/api/v1/me/food-map` | `{items[{place_id,name,lat,lng,visits,orders,bookings,liked,last_at,distance_m}], center, total_visits}` |
 | GET | `/api/v1/suggestions/history` | `?limit=1..100&before=<created_at>`; items add `img_key`, `action_label`, `cooldown_until` (eaten + 72 h); `next_cursor` |
 | GET | `/health` | `llm: {configured, provider, model, base_url, timeout_ms, calls, ok_calls, failed_calls, last_error_code, last_error_at, last_ok_at, last_latency_ms, tokens_used, paused_until}` — never the key |
 
@@ -110,8 +199,12 @@ tokens. gemini-2.5-flash: 9.9–14.8 s with malformed JSON / timeouts (531 reaso
 
 ## Files
 `src/services/llmClient.js` (provider client) · `src/services/mamAi.js` (orchestrator) ·
-`src/modules/m3.js` (routes, session, rate limit, history) · tests `tests/mam-ai.test.js`,
-`tests/postgres/mam-ai.test.js`. Shared files touched (minimal): `src/services/candidatePipeline.js`
+`src/modules/m3.js` (routes, session, memory, history) · `src/services/mamTalk.js`
+(conversation) · `src/services/mamMemory.js` (memory) · `src/services/eatingHistory.js` ·
+`ui-design/src/mam_ui.js` · `ui-design/src/consumer_mode.js` · tests `tests/mam-ai.test.js`,
+`tests/mam-chat.test.js`, `tests/consumer-mode.test.js`, `tests/postgres/mam-ai.test.js`,
+`tests/postgres/mam-memory.test.js`. Also touched: `ui-design/servePages.js` (dev studio
+marker), `ui-design/build.js` (bundle order), `ui-design/src/app_shell.html` (desktop chat). Shared files touched (minimal): `src/services/candidatePipeline.js`
 (`opts.drinks === 'only'`), `server.js` (`/health.llm`), `ui-design/src/product_runtime.js`
 (source pill on M3-S04, "Hỏi Măm…" bar, M3-S04 card pills/info from data, M3-S07 picture/pill),
 `render.yaml` (env vars).
