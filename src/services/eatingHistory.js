@@ -45,7 +45,7 @@ export function buildEatingHistory({ history = [], orders = [], bookings = [], c
   const place = new Map(places.map(p => [p.id, p]));
   const cookByHist = new Map(cookLogs.filter(c => c.history_id).map(c => [c.history_id, c]));
   const orderById = new Map(orders.map(o => [o.id, o]));
-  const after = x => !since || String(x) >= since;
+  const after = x => !since || String(x) > since; // entries at the cut-off instant are cleared too
   const events = [];
   for (const h of history) {
     if (!h?.created_at || !after(h.created_at)) continue;

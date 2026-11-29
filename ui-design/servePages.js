@@ -40,10 +40,14 @@ export function serveUiPage(req, res, pathname) {
     }
   }
   res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-  if (req.method === "HEAD") res.end();
-  else
-    fs.createReadStream(
-      path.join(root, "index.html"),
-    ).pipe(res);
+  if (req.method === "HEAD") return res.end(), true;
+  // Product routes run in consumer mode (ui-design/src/consumer_mode.js hides screen codes).
+  // "/?studio=1" shows the codes only outside production: the page gets a dev marker.
+  if (!isStudio && process.env.NODE_ENV !== "production") {
+    const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+    res.end(html.replace(/<head([^>]*)>/i, '<head$1><meta name="tov-studio-dev" content="1">'));
+    return true;
+  }
+  fs.createReadStream(path.join(root, "index.html")).pipe(res);
   return true;
 }

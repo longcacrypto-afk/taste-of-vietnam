@@ -16,12 +16,18 @@ import { removeVietnameseTones } from './textUtils.js';
 import { chatCompletion, llmAvailable, llmConfig } from './llmClient.js';
 import { classifyLocal, mergeKind, dayPart, addressee, pickTemplate, quickReplies, templateTalk, dishFacts,
   foodQuestionReply, TALK_SYSTEM, validateTalkReply, TALK_KINDS } from './mamTalk.js';
-import { extractLocalFacts, validateLlmMemory, mergeFacts, memoryPrefs, memorySummary, redactName, extractName, emptyMemory } from './mamMemory.js';
+import { extractLocalFacts, validateLlmMemory, mergeFacts, memoryPrefs, memorySummary, redactName, extractName, emptyMemory, PERSONAL_KEY, factPhrase } from './mamMemory.js';
 
 export const MAX_QUERY_CHARS = 500;
 export const MAX_TURNS = 6;
 export const SESSION_TTL_MS = 30 * 60 * 1000;
 export const AI_LABELS = { llm: 'Măm AI', local: 'chế độ offline' };
+/**
+ * No budget stated, none remembered, profile only has the open cap: a typical Biên Hòa
+ * meal (quán bình dân 50–80k/người). Said out loud in `assumed` + the reply note.
+ */
+export const DEFAULT_BUDGET_PER_PERSON = 70000;
+export const DEFAULT_BUDGET_RANGE = [50000, 80000];
 
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snack'];
 const MODES = ['both', 'eat_out', 'cook'];
@@ -393,6 +399,7 @@ export function assumptionNote(assumed, intent, who = 'anh/chị') {
   if (assumed.party) bits.push(assumed.party === 'memory' ? `${intent.party_size} người như mọi khi` : `${intent.party_size} người`);
   if (assumed.budget === 'memory') bits.push(`~${fmt(intent.per_person_budget_vnd)}/người như mức quen thuộc`);
   else if (assumed.budget === 'profile') bits.push(`~${fmt(intent.per_person_budget_vnd)}/người theo hồ sơ khẩu vị`);
+  else if (assumed.budget === 'default') bits.push(`~${fmt(intent.per_person_budget_vnd)}/người (mức phổ biến ${DEFAULT_BUDGET_RANGE.map(v => v / 1000).join('–')}k)`);
   else if (assumed.budget) bits.push('chưa giới hạn ngân sách');
   const missing = [assumed.party && 'số người', assumed.budget && 'ngân sách'].filter(Boolean).join(' hoặc ');
   return `(Măm tạm tính ${bits.join(', ')} — ${who} nói thêm ${missing} để Măm chọn sát hơn nhé.)`;
@@ -511,9 +518,9 @@ const addUsage = (a, u) => {
 const fillName = (text, name) => String(text).replace(/\s*\{ten\}/g, name ? ` ${name}` : '').replace(/\s+([,.!?])/g, '$1').trim();
 
 /** Talk reply (non-request kinds) with the LLM under guards, else a varied template. */
-export async function llmTalk(kind, query, { part, address, hasName, memory, facts, view, fetchImpl }) {
+export async function llmTalk(kind, query, { part, address, hasName, memory, facts, view, fetchImpl, learned = [] }) {
   const payload = { kind, user_message: redactPii(redactName(query)).slice(0, 300), time_of_day: part.hi, meal_now: part.meal,
-    xung_ho: address, has_name: hasName, facts: facts || null };
+    xung_ho: address, has_name: hasName, facts: facts || null, ...(learned.length ? { learned } : {}) };
   const res = await chatCompletion({ json: true, temperature: 0.8, fetchImpl, messages: [
     { role: 'system', content: TALK_SYSTEM + memoryBlock(memory) },
     { role: 'user', content: JSON.stringify(payload) }
@@ -558,7 +565,13 @@ export async function runMamChat(view, rawQuery, { session = null, llmBudget = 2
     if (r.ok) { llm = r.intent; meta.intent = 'llm'; } else meta.intent_error = r.error_code;
   }
   const localKind = classifyLocal(query, { local, dishes: view.dishes || [], lastOptions: previous?.option_dish_ids || [], hasPrevious: Boolean(previous) });
-  const kind = mergeKind(localKind.kind, llm?.kind, local);
+  let kind = mergeKind(localKind.kind, llm?.kind, local);
+  // Self-introduction ("tôi tên Long, tôi ghét hành và đang giảm cân"): personal facts and
+  // no food request → a warm acknowledgement, never "out of scope".
+  const selfFacts = [...extractLocalFacts(query, { kind: 'smalltalk', dishes: view.dishes || [], places: view.places || [] }), ...(llm?.memory || [])]
+    .filter(f => PERSONAL_KEY(f.k));
+  const learnedPhrases = [...new Set(selfFacts.map(factPhrase).filter(Boolean))].slice(0, 4);
+  if (selfFacts.length && ['out_of_scope', 'smalltalk', 'greeting', 'about'].includes(kind)) kind = 'intro';
   const part = dayPart(now);
   if (!useLlm) meta.skipped = llmBudget <= 0 ? 'rate_limited' : (llmConfig().configured ? 'paused' : 'not_configured');
   const newFacts = [];
@@ -582,16 +595,16 @@ export async function runMamChat(view, rawQuery, { session = null, llmBudget = 2
     const facts = kind === 'food_question' ? dishFacts(dish) : null;
     const topic = localKind.topic || 'recipe';
     const tpl = pickTemplate(kind, turns, now);
-    let assistant = kind === 'food_question' ? foodQuestionReply(facts, topic, who) : templateTalk(kind, { part, who, tpl });
+    let assistant = kind === 'food_question' ? foodQuestionReply(facts, topic, who) : templateTalk(kind, { part, who, tpl, learned: learnedPhrases.join(', ') });
     if (useLlm && llmBudget - meta.calls > 0 && llmAvailable()) {
-      const r = await llmTalk(kind, query, { part, address: who.split(' ')[0], hasName: Boolean(prefs.name), memory: summaryLlm, facts, view, fetchImpl });
+      const r = await llmTalk(kind, query, { part, address: who.split(' ')[0], hasName: Boolean(prefs.name), memory: summaryLlm, facts, view, fetchImpl, learned: learnedPhrases });
       meta.calls++; meta.usage = addUsage(meta.usage, r.usage); meta.latency_ms += r.latency_ms || 0;
       if (r.ok) { assistant = fillName(r.reply, prefs.name); meta.reply = 'llm'; } else meta.reply_error = r.error_code;
     }
     return finish({
       query, intent: null, context: { valid: true }, reasons: [], safety_approval_required: false,
       assistant_message: assistant, options: [], follow_up: false,
-      quick_replies: quickReplies(kind, part, { dish }),
+      quick_replies: quickReplies(kind, part, { dish, notes: selfFacts.filter(f => f.k.startsWith('note:')).map(f => f.t) }),
       dish_ref: dish ? { dish_id: dish.id, dish_name: dish.name, has_recipe: Boolean(facts?.steps_count) } : null,
       assumed: null,
       talk: { kind, tpl: kind === 'food_question' ? null : tpl },
@@ -622,7 +635,8 @@ export async function runMamChat(view, rawQuery, { session = null, llmBudget = 2
     if (!statedBudget) {
       assumed.budget = true;
       if (prefs.budget) { intent.per_person_budget_vnd = prefs.budget; assumed.budget = 'memory'; }
-      else if (Number(profile.budget_max) > 0 && Number(profile.budget_max) < 1000000) assumed.budget = 'profile';
+      else if (Number(profile.budget_max) > 0 && Number(profile.budget_max) <= 300000) { intent.per_person_budget_vnd = Number(profile.budget_max); assumed.budget = 'profile'; }
+      else { intent.per_person_budget_vnd = DEFAULT_BUDGET_PER_PERSON; assumed.budget = 'default'; }
     }
     intent.total_budget_vnd = intent.per_person_budget_vnd * intent.party_size;
     if (!local.explicit.spice && !Number.isFinite(llm?.spice_max) && prefs.spice === 0) intent.spice_max = 0;
@@ -638,13 +652,15 @@ export async function runMamChat(view, rawQuery, { session = null, llmBudget = 2
     if (r.ok) { assistant = fillName(r.reply, prefs.name); meta.reply = 'llm'; } else meta.reply_error = r.error_code;
   }
   if (note) assistant = `${assistant}\n${note}`;
+  if (learnedPhrases.length) assistant = `Măm nhớ rồi: ${learnedPhrases.join(', ')}.\n${assistant}`;
   const qr = options.length
-    ? [{ label: 'Rẻ hơn chút', query: 'Rẻ hơn chút' }, { label: 'Đổi món khác', query: 'Đổi món khác' }, ...(assumed.party === true ? [{ label: '2 người', query: '2 người' }] : []), ...(assumed.budget === true ? [{ label: 'Dưới 50k/người', query: 'dưới 50k một người' }] : [])].slice(0, 3)
+    ? [{ label: 'Rẻ hơn chút', query: 'Rẻ hơn chút' }, { label: 'Đổi món khác', query: 'Đổi món khác' }, ...(assumed.party === true ? [{ label: '2 người', query: '2 người' }] : []), ...(assumed.budget === 'default' || assumed.budget === true ? [{ label: 'Dưới 50k/người', query: 'dưới 50k một người' }] : [])].slice(0, 3)
     : [{ label: 'Gần hơn', query: 'Gần hơn' }, { label: 'Đổi món khác', query: 'Đổi món khác' }];
   return finish({
     query, intent, context, reasons, safety_approval_required,
     assistant_message: assistant, options, follow_up: intent.follow_up, quick_replies: qr, dish_ref: null,
-    assumed: assumed.party || assumed.budget ? assumed : null,
+    assumed: assumed.party || assumed.budget ? { ...assumed, party_size: assumed.party ? intent.party_size : undefined,
+      per_person_budget_vnd: assumed.budget ? intent.per_person_budget_vnd : undefined, note: note || null } : null,
     explicit: { party_size: Boolean(statedParty), budget: Boolean(statedBudget), mode: local.explicit.mode || Boolean(llm?.mode) },
     talk: { kind: 'food_request' },
     turn: { query: redactPii(redactName(query)).slice(0, 200), intent: summaryIntent({ ...intent, exclude_dish_ids: undefined }),

@@ -380,7 +380,7 @@
       <div class="flex items-center justify-between">
         <div>
           <h2 class="text-lg font-extrabold tracking-tight">Thực đơn chọn lọc cho buổi trưa hôm nay</h2>
-          <p class="text-xs text-[var(--text-muted)]">Cá nhân hóa theo thời tiết 26°C · Đã loại trừ hải sản &amp; đậu phộng · Tối đa 1/3 vị trí tài trợ</p>
+          <p class="text-xs text-[var(--text-muted)]">Cá nhân hóa theo thời tiết · Lọc theo dị ứng đã khai báo · Tối đa 1/3 vị trí tài trợ</p>
         </div>
         <button onclick="refreshLiveSuggestions()" class="px-3 py-1.5 rounded-xl border border-[var(--border-subtle)] text-xs font-bold hover:border-[#FBBF24] flex items-center gap-1">
           <span>🔄</span> Đổi gợi ý khác
@@ -407,20 +407,20 @@
             <div class="text-[11px] text-white/60">Trợ lý đầu bếp thông minh · Am hiểu 600+ món ăn Việt Nam</div>
           </div>
         </div>
-        <button onclick="clearLiveChat()" class="text-xs text-white/60 hover:text-white">Xóa đoạn chat</button>
+        <button onclick="clearLiveChat()" class="text-xs text-white/60 hover:text-white">Cuộc trò chuyện mới</button>
       </div>
 
       <div id="live-chat-messages" class="flex-1 p-5 overflow-y-auto space-y-4 bg-[var(--bg-elevated)]">
         <div class="flex items-start gap-3">
           <div class="w-8 h-8 rounded-xl bg-[#FBBF24] text-[#0F172A] font-bold flex items-center justify-center shrink-0 text-sm">Măm</div>
           <div class="bg-[var(--bg-card)] border border-[var(--border-subtle)] p-3.5 rounded-2xl max-w-lg text-xs space-y-1.5 shadow-sm">
-            <p class="font-medium text-[var(--text-main)]">Chào anh Long! Hôm nay Biên Hòa 26°C trời mát lành, em có thể gợi ý món nước nóng hổi hoặc công thức nấu tại nhà cho anh nè. Anh đang tìm món cho mấy người ăn và ngân sách khoảng bao nhiêu ạ?</p>
+            <p data-mam-welcome class="font-medium text-[var(--text-main)]">Chào bạn! Măm đây. Hôm nay bạn muốn ăn gì? Cho Măm biết mấy người ăn và ngân sách khoảng bao nhiêu để Măm gợi ý sát hơn nhé.</p>
           </div>
         </div>
       </div>
 
       <!-- Quick Chat Prompts -->
-      <div class="px-4 py-2 bg-[var(--bg-card)] border-t border-[var(--border-subtle)] flex items-center gap-2 overflow-x-auto no-scrollbar text-xs">
+      <div data-mam-chips class="px-4 py-2 bg-[var(--bg-card)] border-t border-[var(--border-subtle)] flex items-center gap-2 overflow-x-auto no-scrollbar text-xs">
         <span class="text-[11px] text-[var(--text-muted)] shrink-0">Hỏi nhanh:</span>
         <button onclick="sendQuickPrompt('Trưa nay 4 người ăn ngân sách 200k có trẻ nhỏ')" class="px-2.5 py-1 rounded-xl bg-[var(--bg-elevated)] hover:bg-[#FBBF24]/20 text-[11px] whitespace-nowrap transition">👨‍👩‍👧‍👦 Trưa 4 người 200k có trẻ nhỏ</button>
         <button onclick="sendQuickPrompt('Tủ lạnh còn trứng và cà chua nấu món gì?')" class="px-2.5 py-1 rounded-xl bg-[var(--bg-elevated)] hover:bg-[#FBBF24]/20 text-[11px] whitespace-nowrap transition">🧊 Tủ lạnh còn trứng và cà chua</button>
@@ -6235,22 +6235,32 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
         const loadEl = document.getElementById(loadId);
         if (loadEl) loadEl.remove();
 
-        const answer = data.assistant_message || data.reply || data.text;
-        if (!data.matched_dishes && Array.isArray(data.options)) data.matched_dishes = data.options.map(o => ({ name: o.dish_name, price_vnd: o.estimated_group_cost_vnd }));
+        // Measured reply (`reply` = assistant_message), source pill, options from the real pool.
+        const answer = data.reply || data.assistant_message || data.text;
+        const opts = Array.isArray(data.options) ? data.options : [];
+        const pill = data.ai_label ? `<span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${data.ai_source === 'llm' ? 'bg-[#22C55E]/15 text-[#15803D]' : 'bg-[var(--bg-elevated)] text-[var(--text-muted)]'}">${escHtml(data.ai_label)}</span>` : '';
+        const money = v => Number.isFinite(Number(v)) ? `${Number(v).toLocaleString('vi-VN')}đ` : '—';
         container.innerHTML += `
           <div class="flex items-start gap-3">
             <div class="w-8 h-8 rounded-xl bg-[#FBBF24] text-[#0F172A] font-bold flex items-center justify-center shrink-0 text-sm">Măm</div>
             <div class="bg-[var(--bg-card)] border border-[var(--border-subtle)] p-3.5 rounded-2xl max-w-lg text-xs space-y-2 shadow-sm text-[var(--text-main)]">
+              ${pill}
               <p class="whitespace-pre-line">${escHtml(answer)}</p>
-              ${data.matched_dishes && data.matched_dishes.length > 0 ? `
+              ${opts.length ? `
                 <div class="pt-2 border-t border-[var(--border-subtle)] space-y-1">
                   <div class="font-bold text-[11px] text-[#B45309]">Món gợi ý phù hợp:</div>
-                  ${data.matched_dishes.map(d => `<div class="p-2 rounded-xl bg-[var(--bg-elevated)] flex justify-between items-center font-semibold"><span>🍲 ${escHtml(d.name)}</span><span class="text-[10px] text-[var(--text-muted)]">${escHtml((d.price_vnd ?? '—').toLocaleString('vi-VN'))}đ</span></div>`).join('')}
+                  ${opts.map(o => `<div class="p-2 rounded-xl bg-[var(--bg-elevated)] flex justify-between items-center gap-2 font-semibold"><span>🍲 ${escHtml(o.dish_name)}${o.place ? ` <span class="font-normal text-[var(--text-muted)]">· ${escHtml(o.place.place_name)}</span>` : ' <span class="font-normal text-[var(--text-muted)]">· tự nấu</span>'}${o.is_sponsored ? ' <span class="text-[10px] text-[#B45309]">Tài trợ</span>' : ''}</span><span class="text-[10px] text-[var(--text-muted)] whitespace-nowrap">${escHtml(money(o.price_per_person_vnd))}/người</span></div>`).join('')}
                 </div>
               ` : ''}
             </div>
           </div>
         `;
+        // Extras (chips, header label) never turn a delivered answer into a send error.
+        try {
+          if (typeof renderLiveChatChips === 'function') renderLiveChatChips(data.quick_replies);
+          const badge = document.querySelector && document.querySelector('#lpanel-chat [data-ai-label]');
+          if (badge && data.ai_label) badge.textContent = data.ai_label;
+        } catch (_) {}
         container.scrollTop = container.scrollHeight;
       } catch (err) {
         const loadEl = document.getElementById(loadId);
@@ -6273,19 +6283,65 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
       }
     }
 
+    // Neutral greeting from the real clock (Asia/Ho_Chi_Minh); no invented name or weather.
+    function mamWelcomeText() {
+      const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
+      const [hi, meal] = h >= 5 && h < 10 ? ['Chào buổi sáng', 'bữa sáng'] : h >= 10 && h < 14 ? ['Chào buổi trưa', 'bữa trưa']
+        : h >= 14 && h < 17 ? ['Chào buổi chiều', 'bữa xế'] : h >= 17 && h < 22 ? ['Chào buổi tối', 'bữa tối'] : ['Khuya rồi', 'bữa khuya nhẹ'];
+      return `${hi}! Măm đây. ${meal.charAt(0).toUpperCase() + meal.slice(1)} nay bạn muốn ăn gì? Cho Măm biết mấy người ăn và ngân sách khoảng bao nhiêu để Măm gợi ý sát hơn nhé.`;
+    }
+    function renderLiveChatChips(list) {
+      const panel = document.getElementById('lpanel-chat');
+      const bar = panel && panel.querySelector('[data-mam-chips]');
+      if (!bar) return;
+      bar.querySelectorAll('[data-mam-chip]').forEach(b => b.remove());
+      (Array.isArray(list) ? list : []).slice(0, 4).reverse().forEach(c => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.setAttribute('data-mam-chip', '1');
+        b.className = 'px-2.5 py-1 rounded-xl bg-[#FBBF24]/20 hover:bg-[#FBBF24]/40 text-[11px] font-bold whitespace-nowrap transition';
+        b.textContent = c.label;
+        b.onclick = () => (c.action === 'show_memory' ? showLiveChatMemory() : c.query && sendQuickPrompt(c.query));
+        bar.querySelector('span')?.after(b);
+      });
+    }
+    async function showLiveChatMemory() {
+      const container = document.getElementById('live-chat-messages');
+      if (!container) return;
+      let html = 'Chưa xem được trí nhớ của Măm. Kiểm tra mạng rồi thử lại.';
+      try {
+        const r = await fetch('/api/v1/chat/memory');
+        const d = await r.json();
+        if (r.ok) {
+          const items = [...(d.facts || []).map(f => f.label), ...(d.habit_lines || [])];
+          html = items.length ? `<div class="font-bold mb-1">Măm đang nhớ về bạn:</div><ul class="list-disc pl-4 space-y-0.5">${items.map(t => `<li>${escHtml(t)}</li>`).join('')}</ul>${d.note ? `<p class="text-[10px] text-[var(--text-muted)] mt-1">${escHtml(d.note)}</p>` : ''}`
+            : escHtml(d.note || 'Măm chưa ghi nhớ gì về bạn. Cứ kể Măm nghe bạn thích hay không ăn được món gì nhé.');
+        }
+      } catch (_) {}
+      container.innerHTML += `<div class="flex items-start gap-3"><div class="w-8 h-8 rounded-xl bg-[#FBBF24] text-[#0F172A] font-bold flex items-center justify-center shrink-0 text-sm">Măm</div><div class="bg-[var(--bg-card)] border border-[var(--border-subtle)] p-3.5 rounded-2xl max-w-lg text-xs shadow-sm text-[var(--text-main)]">${html}</div></div>`;
+      container.scrollTop = container.scrollHeight;
+    }
     function clearLiveChat() {
       const container = document.getElementById('live-chat-messages');
+      // New conversation on the server too (turns; a guest's session memory).
+      fetch('/api/v1/chat/session', { method: 'DELETE' }).catch(() => {});
+      renderLiveChatChips([]);
       if (container) {
         container.innerHTML = `
           <div class="flex items-start gap-3">
             <div class="w-8 h-8 rounded-xl bg-[#FBBF24] text-[#0F172A] font-bold flex items-center justify-center shrink-0 text-sm">Măm</div>
             <div class="bg-[var(--bg-card)] border border-[var(--border-subtle)] p-3.5 rounded-2xl max-w-lg text-xs space-y-1.5 shadow-sm">
-              <p class="font-medium text-[var(--text-main)]">Chào anh Long! Hôm nay anh muốn ăn món gì, cứ nói với Măm nhé!</p>
+              <p data-mam-welcome class="font-medium text-[var(--text-main)]"></p>
             </div>
           </div>
         `;
+        container.querySelector('[data-mam-welcome]').textContent = mamWelcomeText();
       }
     }
+    document.addEventListener('DOMContentLoaded', () => {
+      const w = document.querySelector('#live-chat-messages [data-mam-welcome]');
+      if (w) w.textContent = mamWelcomeText();
+    });
 
     // =========================================================================
     // MINI-GAMES HUB: VÒNG QUAY 3D / RÚT QUẺ ẨM THỰC / MỞ TÚI MÙ (BLIND BOX)
@@ -15137,6 +15193,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     t.innerHTML = html;
     const root = t.content.firstElementChild;
     if (id === "M3-S01") {
+      window.MAM_UI?.dayGreeting(root); // "Chào buổi sáng," from the real clock (mam_ui.js)
       // Keep the repo's two photo cards + horizontal sponsored card intact.
       const items = d.items || [];
       if (!items.length) return stateHtml(id, "empty");
@@ -15426,6 +15483,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
         const send = $("button", bar);
         if (send) click(send, `event.stopPropagation();(document.getElementById('mam-chat-inp')?.value||'').trim()?LIVE_APP.sendMamChat():goScreen('M3-S05')`);
       }
+      window.MAM_UI?.chatChips(root); // quick replies from the last answer (mam_ui.js)
       // </mam-ai>
     }
     if (id === "M3-S04" || id === "M3-S05") {
@@ -15507,6 +15565,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
             pill.outerHTML = K.tagPill(a.action_label || a.action || "", a.action === "eaten" ? "green" : a.action === "liked" ? "yellow" : "blue");
           root.append(n);
         });
+      window.MAM_UI?.historyInsights(root); // habit insights header (mam_ui.js)
     }
     if (/^M4-/.test(id) || /^M5-/.test(id)) bindPlaces(root, id, d.items || []);
     if (/^M1-/.test(id)) bindProfile(root, id, d || {});
@@ -15697,6 +15756,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
         download.outerHTML =
           '<button onclick="P2.exportData()" class="font-bold text-[#1D4ED8]">Tải về</button>';
       click(root.lastElementChild, "P2.deleteAccount()");
+      window.MAM_UI?.memoryRows(root); // "Măm nhớ gì về tôi" + "Xoá trí nhớ" (mam_ui.js)
       // Meal reminders (M8): the original row shows the saved schedule from M8-S04's API;
       // "Sửa →" opens M8-S04. With the flag off the row stays, marked "sắp có".
       if (!FEATURES.mealReminders)
@@ -15812,6 +15872,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
         });
         frame.dataset.liveMap = JSON.stringify(spec);
       }
+      window.MAM_UI?.foodMap(root, frame); // "Bản đồ của tôi" layer (mam_ui.js)
       // The quick card under the map showed sample text ("Cách 400m · Đang mở · 45.000đ").
       const quick = $('.border-2.border-\\[\\#FBBF24\\]', root);
       if (quick) {
@@ -16718,6 +16779,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
   };
   LIVE_APP.loadToday = () => load("M3-S01", true);
   LIVE_APP.markDishEaten = (id) => P2.feedback("eaten", id);
+  LIVE_APP.resetChat = () => { state.chat = []; state.chatIntent = null; }; // "Cuộc trò chuyện mới" (mam_ui.js)
   LIVE_APP.sendMamChat = async function (prefill) {
     const q = (prefill || $("#mam-chat-inp")?.value || "").trim();
     if (!q) return;
@@ -16730,11 +16792,12 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     try {
       const d = await api("/chat", "POST", { query: q });
       appState.liveChatReply =
-        d.assistant_message || "Chưa có câu trả lời. Hãy thử mô tả rõ hơn.";
+        d.reply || d.assistant_message || "Chưa có câu trả lời. Hãy thử mô tả rõ hơn.";
       state.chat = d.options || [];
       state.chatIntent = d.intent || null;
       appState.liveChatOptions = state.chat;
       appState.liveChatSource = d.ai_label ? { source: d.ai_source, label: d.ai_label } : null;
+      appState.liveChatQuickReplies = Array.isArray(d.quick_replies) ? d.quick_replies : null;
     } catch (e) {
       appState.liveChatReply =
         "Chưa gửi được câu hỏi. Kiểm tra mạng rồi thử lại.";
@@ -16888,6 +16951,255 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
   load("M1-S09");
   load(appState.activeScreenId);
   window.P2.polish = polish;
+})();
+
+/* <mam-ui> Măm chat / memory / eating-history hooks for the mobile product screens.
+ * product_runtime.js calls these from its existing bind blocks (no new screens):
+ *   M3-S04 chatChips(root)        quick-reply chips from the last /chat answer
+ *   M1-S10 memoryRows(root)       "Măm nhớ gì về tôi" (GET /chat/memory) + "Xoá trí nhớ" (DELETE)
+ *   M3-S07 historyInsights(root)  habit lines from GET /me/eating-history (≥2 data points only)
+ *   M4-S02 foodMap(root, frame)   "Bản đồ của tôi" toggle layer from GET /me/food-map
+ * Everything shown comes from those APIs; an empty answer shows an honest empty line.
+ */
+(function () {
+  if (!["/", "/app"].includes(location.pathname)) return;
+  const H = window.escHtml || ((s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])));
+  const J = window.escJs || ((s) => String(s ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/\n/g, " "));
+  const S = { mem: null, memOpen: false, memBusy: false, hist: null, map: null, myMap: false };
+  const rerender = (ids) => { if (ids.includes(window.appState?.activeScreenId) && typeof window.renderStage === "function") window.renderStage(); };
+  async function get(path) {
+    const r = await fetch("/api/v1" + path);
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(d.error || "HTTP " + r.status), { status: r.status });
+    return d;
+  }
+  const chipCls = "px-3 py-1.5 rounded-full border border-[#FBBF24] text-[10px] font-bold text-[#1E293B] bg-[#FEF9C3]";
+
+  const MAM_UI = (window.MAM_UI = {
+    state: S,
+    // ── M3-S01 header: greeting from the real clock (Asia/Ho_Chi_Minh) ─────────
+    dayGreeting(root) {
+      const el = [...root.querySelectorAll("div")].find((n) => !n.children.length && /^Chào buổi (sáng|trưa|chiều|tối),$/.test(n.textContent.trim()));
+      if (!el) return;
+      const h = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", hourCycle: "h23" }).format(new Date()));
+      el.textContent = (h >= 5 && h < 10 ? "Chào buổi sáng" : h >= 10 && h < 14 ? "Chào buổi trưa" : h >= 14 && h < 17 ? "Chào buổi chiều" : h >= 17 && h < 22 ? "Chào buổi tối" : "Khuya rồi") + ",";
+    },
+    // ── M3-S04 ──────────────────────────────────────────────────────────────
+    chatChips(root) {
+      const qr = window.appState?.liveChatQuickReplies;
+      const row = root.querySelector(".flex.flex-wrap.gap-1\\.5.justify-center");
+      if (!row || !Array.isArray(qr) || !window.appState.liveChatQuery) return;
+      // Server chips replace the two sample prompts; "Quay món ngẫu nhiên" stays.
+      row.querySelectorAll('button[onclick*="sendMamChat("]').forEach((b) => b.remove());
+      const html = qr.slice(0, 3).map((c) => c.action === "show_memory"
+        ? `<button type="button" data-mam-chip onclick="goScreen('M1-S10')" class="${chipCls}">${H(c.label)}</button>`
+        : `<button type="button" data-mam-chip onclick="window.LIVE_APP && LIVE_APP.sendMamChat('${H(J(c.query || c.label))}')" class="${chipCls}">${H(c.label)}</button>`).join("")
+        + `<button type="button" data-mam-chip data-mam-reset onclick="MAM_UI.newChat()" class="px-3 py-1.5 rounded-full border border-[#E2E8F0] text-[10px] font-bold text-[#64748B] bg-white">Cuộc trò chuyện mới</button>`;
+      row.insertAdjacentHTML("afterbegin", html);
+    },
+    async newChat() {
+      try { await fetch("/api/v1/chat/session", { method: "DELETE" }); } catch (_) {}
+      Object.assign(window.appState, { liveChatQuery: "", liveChatReply: "", liveChatOptions: [], liveChatSource: null, liveChatQuickReplies: null });
+      if (window.LIVE_APP?.resetChat) window.LIVE_APP.resetChat();
+      rerender(["M3-S04", "M3-S05"]);
+    },
+
+    // ── M1-S10 ──────────────────────────────────────────────────────────────
+    memoryRows(root) {
+      if (!S.mem && !S.memBusy) MAM_UI.loadMemory();
+      const box = document.createElement("div");
+      box.className = "bg-[#F8FAFC] rounded-3xl p-4 border border-[#E2E8F0] divide-y divide-[#E2E8F0] space-y-3";
+      box.setAttribute("data-mam-memory", "");
+      const m = S.mem;
+      const count = m && !m.error ? (m.facts || []).length + (m.habit_lines || []).length : null;
+      const sub = !m ? "Đang tải…" : m.error ? "Chưa tải được. Bấm để thử lại." : count ? `${count} điều Măm đang ghi nhớ` : "Măm chưa ghi nhớ gì về bạn";
+      let list = "";
+      if (S.memOpen && m && !m.error) {
+        const items = [...(m.facts || []).map((f) => f.label), ...(m.habit_lines || []).map((l) => "Thói quen: " + l)];
+        list = `<ul class="pt-2 space-y-1 text-[11px] text-[#334155] list-disc pl-4">${items.length ? items.map((t) => `<li>${H(t)}</li>`).join("") : '<li class="list-none -ml-4 text-[#64748B]">Kể Măm nghe bạn thích hay không ăn được món gì, Măm sẽ nhớ cho lần sau.</li>'}</ul>`
+          + (m.note ? `<div class="pt-1 text-[10px] text-[#64748B]">${H(m.note)}</div>` : "")
+          + '<div class="pt-1 text-[10px] text-[#64748B]">Dị ứng chỉ lấy từ Hồ sơ khẩu vị và luôn được lọc tuyệt đối.</div>';
+      }
+      box.innerHTML = `<div class="pt-1"><button type="button" onclick="MAM_UI.toggleMemory()" aria-expanded="${S.memOpen}" class="w-full flex justify-between items-center text-left"><div><b>Măm nhớ gì về tôi</b><div class="text-[10px] text-[#64748B]">${H(sub)}</div></div><span class="font-bold text-[#F59E0B]">${S.memOpen ? "Thu gọn" : "Xem →"}</span></button>${list}</div>`
+        + `<div class="flex justify-between items-center pt-3"><div><b>Xoá trí nhớ của Măm</b><div class="text-[10px] text-[#64748B]">Xoá sở thích Măm đã ghi; lịch sử cũ không còn được dùng để gợi ý</div></div><button type="button" onclick="MAM_UI.clearMemory()" ${count === 0 ? 'disabled style="opacity:.5"' : ""} class="font-bold text-[#BE123C]">Xoá</button></div>`;
+      const del = root.lastElementChild;
+      if (del) del.before(box);
+      else root.append(box);
+    },
+    async loadMemory() {
+      S.memBusy = true;
+      try { S.mem = await get("/chat/memory"); } catch (e) { S.mem = { error: e.message }; }
+      S.memBusy = false;
+      rerender(["M1-S10"]);
+    },
+    toggleMemory() {
+      if (S.mem?.error) { S.mem = null; return MAM_UI.loadMemory(); }
+      S.memOpen = !S.memOpen;
+      rerender(["M1-S10"]);
+    },
+    async clearMemory() {
+      if (!window.confirm("Xoá toàn bộ điều Măm đã ghi nhớ về bạn? Dị ứng trong Hồ sơ khẩu vị vẫn giữ nguyên.")) return;
+      try {
+        const r = await fetch("/api/v1/chat/memory", { method: "DELETE" });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        S.mem = null; S.hist = null; S.map = null; S.memOpen = true;
+        Object.assign(window.appState, { liveChatQuickReplies: null });
+      } catch (_) { window.alert("Chưa xoá được. Kiểm tra mạng rồi thử lại."); }
+      MAM_UI.loadMemory();
+    },
+
+    // ── M3-S07 ──────────────────────────────────────────────────────────────
+    historyInsights(root) {
+      if (!S.hist) {
+        S.hist = { loading: true };
+        get("/me/eating-history?limit=1").then((d) => { S.hist = d; }, () => { S.hist = { error: true }; }).then(() => rerender(["M3-S07"]));
+      }
+      const ins = S.hist.insights;
+      const lines = ins?.lines || [];
+      if (S.hist.loading || S.hist.error || !ins) return;
+      const box = document.createElement("div");
+      box.setAttribute("data-mam-insights", "");
+      box.className = "bg-[#FEF9C3] p-3 rounded-2xl border border-[#FDE68A] space-y-1";
+      box.innerHTML = `<div class="font-extrabold text-[11px]">Thói quen ăn uống của bạn</div>`
+        + (lines.length ? `<ul class="text-[10px] text-[#334155] space-y-0.5">${lines.slice(0, 5).map((l) => `<li>• ${H(l)}</li>`).join("")}</ul>`
+          : `<div class="text-[10px] text-[#64748B]">${ins.meals_total ? `Đã ghi ${ins.meals_total} bữa. Ghi thêm vài bữa để Măm nhận ra thói quen.` : 'Bấm "Đã ăn" sau mỗi bữa để Măm nhận ra thói quen của bạn.'}</div>`);
+      const head = root.firstElementChild;
+      if (head) head.after(box);
+    },
+
+    // ── M4-S02 ──────────────────────────────────────────────────────────────
+    foodMap(root, frame) {
+      if (!frame) return;
+      const items = (S.map?.items || []).filter((p) => Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng)));
+      const bar = document.createElement("div");
+      bar.className = "flex items-center justify-between gap-2";
+      bar.setAttribute("data-mam-foodmap", "");
+      const sub = !S.myMap ? "Quán bạn đã ăn, đặt bàn hoặc đã thích"
+        : !S.map ? "Đang tải…" : S.map.error ? "Chưa tải được bản đồ của bạn." : items.length ? `${items.length} quán · ${S.map.total_visits || 0} lượt ăn` : "Chưa có quán nào trong lịch sử ăn uống của bạn.";
+      bar.innerHTML = `<div class="text-[10px] text-[#64748B]">${H(sub)}</div><button type="button" role="switch" aria-checked="${S.myMap}" onclick="MAM_UI.toggleMyMap()" class="px-3 py-1.5 rounded-full text-[10px] font-bold ${S.myMap ? "bg-[#FBBF24] text-[#0F172A]" : "bg-white border border-[#E2E8F0] text-[#1E293B]"}">Bản đồ của tôi</button>`;
+      frame.before(bar);
+      if (!S.myMap || !items.length) return;
+      // The layer: only the user's own places, in the original pin style.
+      const pins = [...frame.querySelectorAll("button.absolute")];
+      const tpl = pins[pins.length - 1];
+      if (!tpl) return;
+      pins.forEach((n) => n.remove());
+      const slots = ["top-6 left-8", "top-16 right-6", "bottom-10 left-12", "bottom-6 right-10", "top-1/2 left-1/3"];
+      items.slice(0, 20).forEach((p, i) => {
+        const n = tpl.cloneNode(true);
+        n.textContent = p.name + " · " + (p.visits ? p.visits + " lần ăn" : p.bookings ? "đã đặt bàn" : p.orders ? "đã đặt món" : "đã thích");
+        n.setAttribute("onclick", `P2.place('${J(p.place_id)}')`);
+        n.className = n.className.replace(/\b(top|left|bottom|right)-[\w/]+\b/g, "").trim() + " " + slots[i % slots.length];
+        Object.assign(n.dataset, { mapPin: "", lat: p.lat, lng: p.lng });
+        if (i >= 1) n.dataset.mapExtra = "";
+        frame.append(n);
+      });
+      const c = S.map.center;
+      frame.dataset.liveMap = JSON.stringify({ center: c && Number.isFinite(Number(c.lat)) ? { lat: Number(c.lat), lng: Number(c.lng), radius_m: null } : null,
+        pins: items.slice(0, 20).map((p) => ({ id: p.place_id, lat: Number(p.lat), lng: Number(p.lng) })) });
+    },
+    async toggleMyMap() {
+      S.myMap = !S.myMap;
+      if (S.myMap && !S.map) {
+        rerender(["M4-S02"]);
+        try { S.map = await get("/me/food-map"); } catch (e) { S.map = { error: e.message, items: [] }; }
+      }
+      rerender(["M4-S02"]);
+    },
+  });
+})();
+
+/* Consumer mode (owner complaint on M1-S09, 29/11): the product routes "/" and "/app"
+ * must not show design-studio screen codes ("M3-S02 · …", "(M1-S10)", "✨ M6-S02",
+ * "(M2)" in desktop tab labels). The screen templates keep them for the Studio, so this
+ * file — loaded LAST by build.js — strips them from visible text, title/aria-label/
+ * placeholder attributes and document.title on product routes, after the runtime's own
+ * copy fixes (polish) have run. Badges left with no words are hidden.
+ *
+ * Studio (codes visible): /studio (STUDIO_PASSWORD, servePages.js), or "/?studio=1"
+ * only when the server is not in production (servePages.js then adds the tov-studio-dev meta tag).
+ * Navigation is untouched: goScreen('M9-S01') etc. live in onclick attributes, so admin
+ * and merchant screens stay reachable by role exactly as before.
+ */
+(function () {
+  var path = location.pathname;
+  if (path !== "/" && path !== "/app") return;
+  var params = new URLSearchParams(location.search);
+  var devStudio = !!document.querySelector('meta[name="tov-studio-dev"]');
+  if (devStudio && (params.get("studio") === "1" || params.get("mode") === "studio")) return;
+  document.documentElement.setAttribute("data-consumer-mode", "1");
+
+  var ID = "(?:M\\d{1,2}|W)-S\\d{2}[a-z]?";
+  var RULES = [
+    // "(M1-S10)", "[M3-S04 · M3-S05]", "(M6-S02 → M6-S03)"
+    new RegExp("\\s*[(\\[]\\s*" + ID + "(?:\\s*(?:[,/·→&+–—-]|và)\\s*" + ID + ")*\\s*[)\\]]", "g"),
+    // "(M2)", "(M10)" in tab labels
+    /\s*\((?:M\d{1,2}|W)\)/g,
+    // "M3-S02 · Gợi ý", "M6-S02 →", "✨ M6-S02"
+    new RegExp("(^|[\\s>✨·•|(])" + ID + "(?:\\s*(?:[,/&+]|\\.\\.|và)\\s*" + ID + ")*\\s*(?:[·:|–—→-]\\s*)?", "g"),
+  ];
+  var HAS_CODE = new RegExp(ID + "|\\((?:M\\d{1,2}|W)\\)");
+  function clean(s) {
+    var out = s;
+    out = out.replace(RULES[0], "").replace(RULES[1], "").replace(RULES[2], function (_, pre) {
+      return /\s/.test(pre) || pre === "" || pre === "(" ? pre : pre === "✨" ? "" : " ";
+    });
+    return out.replace(/\s{2,}/g, " ").replace(/^\s*[·:|–—-]\s*/, "");
+  }
+  window.TOV_CONSUMER = { clean: clean, hasCode: function (s) { return HAS_CODE.test(String(s || "")); } };
+
+  // Words left? Emoji/punctuation-only remains of a badge ("✨", "·") are hidden.
+  var WORDY = /[\p{L}\p{N}]/u;
+  var ATTRS = ["title", "aria-label", "placeholder", "alt", "data-tooltip"];
+  var SKIP = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, NOSCRIPT: 1, TEMPLATE: 1 };
+
+  function sweep(root) {
+    if (!root) return;
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+    var touched = [];
+    var n;
+    while ((n = walker.nextNode())) {
+      var p = n.parentElement;
+      if (!p || SKIP[p.tagName] || p.isContentEditable) continue;
+      var v = n.nodeValue;
+      if (!v || !HAS_CODE.test(v)) continue;
+      var c = clean(v);
+      if (c !== v) { n.nodeValue = /^\s/.test(v) && !/^\s/.test(c) ? " " + c : c; touched.push(p); }
+    }
+    var els = root.querySelectorAll ? root.querySelectorAll("[title],[aria-label],[placeholder],[alt],[data-tooltip]") : [];
+    for (var i = 0; i < els.length; i++) {
+      for (var j = 0; j < ATTRS.length; j++) {
+        var a = els[i].getAttribute(ATTRS[j]);
+        if (a && HAS_CODE.test(a)) els[i].setAttribute(ATTRS[j], clean(a).trim());
+      }
+    }
+    for (var k = 0; k < touched.length; k++) {
+      var el = touched[k];
+      // Hide only small badge-like elements that lost all their words.
+      if (!WORDY.test(el.textContent || "") && !el.querySelector("img,svg,input,button,select,canvas,video") &&
+          (el.textContent || "").trim().length <= 3) el.style.display = "none";
+    }
+    if (HAS_CODE.test(document.title)) document.title = clean(document.title).trim() || "Hôm nay ăn gì · Taste of Vietnam";
+  }
+
+  var queued = false;
+  var observer = new MutationObserver(function () {
+    if (queued) return;
+    queued = true;
+    // After the runtime's own synchronous / microtask copy fixes on the same render.
+    setTimeout(function () {
+      queued = false;
+      observer.disconnect();
+      try { sweep(document.body); } finally { observe(); }
+    }, 0);
+  });
+  function observe() {
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+  }
+  sweep(document.body);
+  observe();
+  var titleEl = document.querySelector("title");
+  if (titleEl) new MutationObserver(function () { if (HAS_CODE.test(document.title)) document.title = clean(document.title).trim(); }).observe(titleEl, { childList: true });
 })();
 
 </script>

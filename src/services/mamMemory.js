@@ -22,8 +22,12 @@ const cap = s => s.replace(/(^|\s)\p{Ll}/gu, m => m.toUpperCase());
 export function piiLike(text) {
   const t = String(text || '');
   const n = norm(t);
+  // Street words are checked WITH tones and only before a name/number: "phở" is not "phố",
+  // "ăn ít đường" (sugar) is not a street.
   return /@|https?:|www\.|\d{4,}|\d[\d\s.-]{6,}\d/.test(t)
-    || /\b(duong|pho|phuong|quan \d|huyen|so nha|hem|ngo|kiet|chung cu|toa nha|stk|so tai khoan|tai khoan ngan hang|the tin dung|visa|mastercard|momo|zalopay|mat khau|otp|cccd|cmnd|email|gmail|so dien thoai|sdt)\b/.test(n);
+    || /(?:^|\s)(?:đường|phố|phường|quận|huyện|hẻm|ngõ|kiệt|ấp|khu phố)\s+(?:\p{Lu}|\d)/u.test(t)
+    || /\d+\s*(?:đường|phố|hẻm|ngõ|kiệt)(?=\s|$)/iu.test(t)
+    || /\b(so nha|chung cu|toa nha|stk|so tai khoan|tai khoan ngan hang|the tin dung|visa|mastercard|momo|zalopay|mat khau|otp|cccd|cmnd|email|gmail|so dien thoai|sdt|dia chi)\b/.test(n);
 }
 const cleanWord = (s, max = 30) => {
   const v = String(s || '').replace(/[^\p{L}\s]/gu, ' ').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, max).trim();
@@ -75,6 +79,15 @@ const NOTE_RULES = [
   [/\b(gout|gut)\b/, 'gout', 'Bị gout'],
   [/\b(dau da day|bao tu yeu)\b/, 'da_day', 'Dạ dày yếu']
 ];
+// Where a stated like/dislike ends. Whitespace-based: `\b` does not see Vietnamese letters
+// with tones as word characters, so "hành và đang giảm cân" must be cut on " và ".
+const CUT_WORDS = ['và', 'với', 'nhưng', 'mà', 'còn', 'lắm', 'nhất', 'quá', 'nha', 'nhé', 'ạ', 'ghê', 'á', 'đang', 'cũng', 'thì', 'nên', 'vì', 'hay', 'hoặc', 'tôi', 'mình', 'em', 'anh', 'chị', 'tớ', 'tui'];
+export function cutFact(text) {
+  const words = String(text || '').split(/[,;.!?]/)[0].trim().split(/\s+/);
+  const out = [];
+  for (const w of words) { if (out.length && CUT_WORDS.includes(w.toLowerCase())) break; out.push(w); }
+  return out.join(' ');
+}
 const ONE_OFF = /\b(hom nay|toi nay|trua nay|sang nay|chieu nay|bua nay|mai|lan nay|bua toi nay)\b/;
 const SELF = /\b(toi|minh|em|anh|chi|to|tui|nha toi|nha minh|vo toi|chong toi)\b/;
 const NUMW = { mot: 1, hai: 2, ba: 3, bon: 4, nam: 5 };
@@ -102,9 +115,11 @@ export function extractLocalFacts(query, { kind = 'food_request', intent = null,
   if (/\b(thuong|hay|toan|chu yeu|quen)\s+(tu nau|nau o nha|nau an o nha|nau com)\b/.test(n)) add('habit', 'cook', 'Thường tự nấu ở nhà');
   else if (/\b(thuong|hay|toan|chu yeu|quen)\s+(an ngoai|an quan|goi do an|dat do an)\b/.test(n)) add('habit', 'eat_out', 'Thường ăn ngoài / gọi món');
   // Likes / dislikes (with Vietnamese tones kept for display).
-  const like = t.match(/(?:tôi|mình|em|anh|chị|tớ|tui|nhà (?:tôi|mình))\s+(?:rất\s+|cực\s+|cũng\s+|vốn\s+)?(?:thích|mê|khoái|ghiền|nghiện|ưng|ghiền)\s+(?:ăn\s+|uống\s+|món\s+|đồ\s+)?([^,.!?;]{2,40})/u);
+  // A message carrying contact/address data teaches no likes at all (the capture would lose capitals).
+  const piiMsg = piiLike(query);
+  const like = piiMsg ? null : t.match(/(?:tôi|mình|em|anh|chị|tớ|tui|nhà (?:tôi|mình))\s+(?:rất\s+|cực\s+|cũng\s+|vốn\s+)?(?:thích|mê|khoái|ghiền|nghiện|ưng|ghiền)\s+(?:ăn\s+|uống\s+|món\s+|đồ\s+)?([^,.!?;]{2,40})/u);
   if (like) {
-    let v = like[1].split(/\s+(?:và|nhưng|mà|lắm|nhất|quá|nha|nhé|ạ|lắm á|ghê)\b/u)[0];
+    let v = cutFact(like[1]);
     const vn = norm(v);
     if (/^(mon )?(mien|kieu) (bac|trung|nam)/.test(vn)) {
       const r = vn.match(/(bac|trung|nam)/)[1];
@@ -115,9 +130,9 @@ export function extractLocalFacts(query, { kind = 'food_request', intent = null,
       else { v = cleanWord(v); if (v) add(`like:${norm(v)}`, v, `Thích: ${v}`); }
     }
   }
-  const dislike = t.match(/(?:không thích|ghét|không ưa|kỵ|không ăn được|ngán|sợ|dị ứng mùi)\s+(?:ăn\s+|món\s+|vị\s+|mùi\s+|con\s+)?([^,.!?;]{2,30})/u);
+  const dislike = piiMsg ? null : t.match(/(?:không thích|ghét|không ưa|kỵ|không ăn được|ngán|sợ|dị ứng mùi)\s+(?:ăn\s+|món\s+|vị\s+|mùi\s+|con\s+)?([^,.!?;]{2,30})/u);
   if (dislike && !/^\s*(cay|ăn cay)/u.test(dislike[1]) && (SELF.test(n) || /^(không thích|ghét|kỵ)/u.test(t.trim()))) {
-    const v = cleanWord(dislike[1].split(/\s+(?:và|nhưng|mà|lắm|nhất|quá|nha|nhé|ạ)\b/u)[0]);
+    const v = cleanWord(cutFact(dislike[1]));
     if (v) add(`dislike:${norm(v)}`, v, `Không thích: ${v}`);
   }
   // Health / household notes, from a fixed vocabulary (no free text is stored).
@@ -151,7 +166,11 @@ export function validateLlmMemory(raw) {
   for (const v of list(raw.dislikes)) out.push({ k: `dislike:${norm(v)}`, v, t: `Không thích: ${v}`, src: 'llm' });
   for (const v of (Array.isArray(raw.notes) ? raw.notes : []).slice(0, 3)) {
     const s = typeof v === 'string' ? v.replace(/[^\p{L}\s,]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) : '';
-    if (s.length >= 4 && !piiLike(s) && !/di ung/.test(norm(s))) out.push({ k: `note:${norm(s).replace(/\s+/g, '_').slice(0, 24)}`, v: true, t: s.charAt(0).toUpperCase() + s.slice(1).toLowerCase(), src: 'llm' });
+    if (s.length < 4 || piiLike(s) || /di ung/.test(norm(s))) continue;
+    // Same note as a local rule → same key (no "Đang giảm cân" twice).
+    const rule = NOTE_RULES.find(([re]) => re.test(norm(s)));
+    if (rule) out.push({ k: `note:${rule[1]}`, v: true, t: rule[2], src: 'llm' });
+    else out.push({ k: `note:${norm(s).replace(/\s+/g, '_').slice(0, 24)}`, v: true, t: s.charAt(0).toUpperCase() + s.slice(1).toLowerCase(), src: 'llm' });
   }
   if (raw.spice_tolerance === 0) out.push({ k: 'spice', v: 0, t: 'Không ăn được cay', src: 'llm' });
   if (raw.spice_tolerance === 3) out.push({ k: 'spice', v: 3, t: 'Ăn cay giỏi', src: 'llm' });
@@ -203,7 +222,7 @@ export function historyFacts(history = [], since = null) {
   const seen = new Set();
   const counts = { liked: 0, skipped: 0, eaten: 0 };
   for (const h of history) {
-    if (!h?.dish_id || !h.dish_name || (since && String(h.created_at) < since)) continue;
+    if (!h?.dish_id || !h.dish_name || (since && String(h.created_at) <= since)) continue; // cut-off is exclusive
     const k = h.action === 'liked' ? 'dish_liked' : h.action === 'skipped' ? 'dish_skipped' : h.action === 'eaten' ? 'dish_eaten' : null;
     if (!k || seen.has(`${k}:${h.dish_id}`) || counts[h.action] >= 6) continue;
     seen.add(`${k}:${h.dish_id}`);
@@ -258,4 +277,14 @@ export function memorySummary(memory, { forLlm = false, insights = null } = {}) 
 /** Public view for GET /chat/memory and the export. */
 export function publicMemory(memory) {
   return (memory?.facts || []).sort((a, b) => rank(a.k) - rank(b.k)).map(f => ({ key: f.k, label: f.t, count: f.n || 1, source: f.src, updated_at: f.at }));
+}
+
+/** Facts the user said about themself (not usual party/budget from a request, not history). */
+export const PERSONAL_KEY = k => ['name', 'address', 'spice', 'diet', 'habit'].includes(k) || /^(like|dislike|note|place|allergy_note):/.test(k);
+/** "Không thích: hành" → "không thích hành" for an acknowledgement sentence. */
+export function factPhrase(f) {
+  if (f.k === 'name' || f.k === 'address') return null;
+  if (f.k.startsWith('allergy_note:')) return `dị ứng ${f.v}`;
+  const t = String(f.t || '').replace(/:\s*/, ' ');
+  return t.charAt(0).toLowerCase() + t.slice(1);
 }

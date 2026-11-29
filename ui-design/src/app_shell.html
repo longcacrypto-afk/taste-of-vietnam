@@ -380,7 +380,7 @@
       <div class="flex items-center justify-between">
         <div>
           <h2 class="text-lg font-extrabold tracking-tight">Thực đơn chọn lọc cho buổi trưa hôm nay</h2>
-          <p class="text-xs text-[var(--text-muted)]">Cá nhân hóa theo thời tiết 26°C · Đã loại trừ hải sản &amp; đậu phộng · Tối đa 1/3 vị trí tài trợ</p>
+          <p class="text-xs text-[var(--text-muted)]">Cá nhân hóa theo thời tiết · Lọc theo dị ứng đã khai báo · Tối đa 1/3 vị trí tài trợ</p>
         </div>
         <button onclick="refreshLiveSuggestions()" class="px-3 py-1.5 rounded-xl border border-[var(--border-subtle)] text-xs font-bold hover:border-[#FBBF24] flex items-center gap-1">
           <span>🔄</span> Đổi gợi ý khác
@@ -407,20 +407,20 @@
             <div class="text-[11px] text-white/60">Trợ lý đầu bếp thông minh · Am hiểu 600+ món ăn Việt Nam</div>
           </div>
         </div>
-        <button onclick="clearLiveChat()" class="text-xs text-white/60 hover:text-white">Xóa đoạn chat</button>
+        <button onclick="clearLiveChat()" class="text-xs text-white/60 hover:text-white">Cuộc trò chuyện mới</button>
       </div>
 
       <div id="live-chat-messages" class="flex-1 p-5 overflow-y-auto space-y-4 bg-[var(--bg-elevated)]">
         <div class="flex items-start gap-3">
           <div class="w-8 h-8 rounded-xl bg-[#FBBF24] text-[#0F172A] font-bold flex items-center justify-center shrink-0 text-sm">Măm</div>
           <div class="bg-[var(--bg-card)] border border-[var(--border-subtle)] p-3.5 rounded-2xl max-w-lg text-xs space-y-1.5 shadow-sm">
-            <p class="font-medium text-[var(--text-main)]">Chào anh Long! Hôm nay Biên Hòa 26°C trời mát lành, em có thể gợi ý món nước nóng hổi hoặc công thức nấu tại nhà cho anh nè. Anh đang tìm món cho mấy người ăn và ngân sách khoảng bao nhiêu ạ?</p>
+            <p data-mam-welcome class="font-medium text-[var(--text-main)]">Chào bạn! Măm đây. Hôm nay bạn muốn ăn gì? Cho Măm biết mấy người ăn và ngân sách khoảng bao nhiêu để Măm gợi ý sát hơn nhé.</p>
           </div>
         </div>
       </div>
 
       <!-- Quick Chat Prompts -->
-      <div class="px-4 py-2 bg-[var(--bg-card)] border-t border-[var(--border-subtle)] flex items-center gap-2 overflow-x-auto no-scrollbar text-xs">
+      <div data-mam-chips class="px-4 py-2 bg-[var(--bg-card)] border-t border-[var(--border-subtle)] flex items-center gap-2 overflow-x-auto no-scrollbar text-xs">
         <span class="text-[11px] text-[var(--text-muted)] shrink-0">Hỏi nhanh:</span>
         <button onclick="sendQuickPrompt('Trưa nay 4 người ăn ngân sách 200k có trẻ nhỏ')" class="px-2.5 py-1 rounded-xl bg-[var(--bg-elevated)] hover:bg-[#FBBF24]/20 text-[11px] whitespace-nowrap transition">👨‍👩‍👧‍👦 Trưa 4 người 200k có trẻ nhỏ</button>
         <button onclick="sendQuickPrompt('Tủ lạnh còn trứng và cà chua nấu món gì?')" class="px-2.5 py-1 rounded-xl bg-[var(--bg-elevated)] hover:bg-[#FBBF24]/20 text-[11px] whitespace-nowrap transition">🧊 Tủ lạnh còn trứng và cà chua</button>
@@ -2161,22 +2161,32 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
         const loadEl = document.getElementById(loadId);
         if (loadEl) loadEl.remove();
 
-        const answer = data.assistant_message || data.reply || data.text;
-        if (!data.matched_dishes && Array.isArray(data.options)) data.matched_dishes = data.options.map(o => ({ name: o.dish_name, price_vnd: o.estimated_group_cost_vnd }));
+        // Measured reply (`reply` = assistant_message), source pill, options from the real pool.
+        const answer = data.reply || data.assistant_message || data.text;
+        const opts = Array.isArray(data.options) ? data.options : [];
+        const pill = data.ai_label ? `<span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${data.ai_source === 'llm' ? 'bg-[#22C55E]/15 text-[#15803D]' : 'bg-[var(--bg-elevated)] text-[var(--text-muted)]'}">${escHtml(data.ai_label)}</span>` : '';
+        const money = v => Number.isFinite(Number(v)) ? `${Number(v).toLocaleString('vi-VN')}đ` : '—';
         container.innerHTML += `
           <div class="flex items-start gap-3">
             <div class="w-8 h-8 rounded-xl bg-[#FBBF24] text-[#0F172A] font-bold flex items-center justify-center shrink-0 text-sm">Măm</div>
             <div class="bg-[var(--bg-card)] border border-[var(--border-subtle)] p-3.5 rounded-2xl max-w-lg text-xs space-y-2 shadow-sm text-[var(--text-main)]">
+              ${pill}
               <p class="whitespace-pre-line">${escHtml(answer)}</p>
-              ${data.matched_dishes && data.matched_dishes.length > 0 ? `
+              ${opts.length ? `
                 <div class="pt-2 border-t border-[var(--border-subtle)] space-y-1">
                   <div class="font-bold text-[11px] text-[#B45309]">Món gợi ý phù hợp:</div>
-                  ${data.matched_dishes.map(d => `<div class="p-2 rounded-xl bg-[var(--bg-elevated)] flex justify-between items-center font-semibold"><span>🍲 ${escHtml(d.name)}</span><span class="text-[10px] text-[var(--text-muted)]">${escHtml((d.price_vnd ?? '—').toLocaleString('vi-VN'))}đ</span></div>`).join('')}
+                  ${opts.map(o => `<div class="p-2 rounded-xl bg-[var(--bg-elevated)] flex justify-between items-center gap-2 font-semibold"><span>🍲 ${escHtml(o.dish_name)}${o.place ? ` <span class="font-normal text-[var(--text-muted)]">· ${escHtml(o.place.place_name)}</span>` : ' <span class="font-normal text-[var(--text-muted)]">· tự nấu</span>'}${o.is_sponsored ? ' <span class="text-[10px] text-[#B45309]">Tài trợ</span>' : ''}</span><span class="text-[10px] text-[var(--text-muted)] whitespace-nowrap">${escHtml(money(o.price_per_person_vnd))}/người</span></div>`).join('')}
                 </div>
               ` : ''}
             </div>
           </div>
         `;
+        // Extras (chips, header label) never turn a delivered answer into a send error.
+        try {
+          if (typeof renderLiveChatChips === 'function') renderLiveChatChips(data.quick_replies);
+          const badge = document.querySelector && document.querySelector('#lpanel-chat [data-ai-label]');
+          if (badge && data.ai_label) badge.textContent = data.ai_label;
+        } catch (_) {}
         container.scrollTop = container.scrollHeight;
       } catch (err) {
         const loadEl = document.getElementById(loadId);
@@ -2199,19 +2209,65 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
       }
     }
 
+    // Neutral greeting from the real clock (Asia/Ho_Chi_Minh); no invented name or weather.
+    function mamWelcomeText() {
+      const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
+      const [hi, meal] = h >= 5 && h < 10 ? ['Chào buổi sáng', 'bữa sáng'] : h >= 10 && h < 14 ? ['Chào buổi trưa', 'bữa trưa']
+        : h >= 14 && h < 17 ? ['Chào buổi chiều', 'bữa xế'] : h >= 17 && h < 22 ? ['Chào buổi tối', 'bữa tối'] : ['Khuya rồi', 'bữa khuya nhẹ'];
+      return `${hi}! Măm đây. ${meal.charAt(0).toUpperCase() + meal.slice(1)} nay bạn muốn ăn gì? Cho Măm biết mấy người ăn và ngân sách khoảng bao nhiêu để Măm gợi ý sát hơn nhé.`;
+    }
+    function renderLiveChatChips(list) {
+      const panel = document.getElementById('lpanel-chat');
+      const bar = panel && panel.querySelector('[data-mam-chips]');
+      if (!bar) return;
+      bar.querySelectorAll('[data-mam-chip]').forEach(b => b.remove());
+      (Array.isArray(list) ? list : []).slice(0, 4).reverse().forEach(c => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.setAttribute('data-mam-chip', '1');
+        b.className = 'px-2.5 py-1 rounded-xl bg-[#FBBF24]/20 hover:bg-[#FBBF24]/40 text-[11px] font-bold whitespace-nowrap transition';
+        b.textContent = c.label;
+        b.onclick = () => (c.action === 'show_memory' ? showLiveChatMemory() : c.query && sendQuickPrompt(c.query));
+        bar.querySelector('span')?.after(b);
+      });
+    }
+    async function showLiveChatMemory() {
+      const container = document.getElementById('live-chat-messages');
+      if (!container) return;
+      let html = 'Chưa xem được trí nhớ của Măm. Kiểm tra mạng rồi thử lại.';
+      try {
+        const r = await fetch('/api/v1/chat/memory');
+        const d = await r.json();
+        if (r.ok) {
+          const items = [...(d.facts || []).map(f => f.label), ...(d.habit_lines || [])];
+          html = items.length ? `<div class="font-bold mb-1">Măm đang nhớ về bạn:</div><ul class="list-disc pl-4 space-y-0.5">${items.map(t => `<li>${escHtml(t)}</li>`).join('')}</ul>${d.note ? `<p class="text-[10px] text-[var(--text-muted)] mt-1">${escHtml(d.note)}</p>` : ''}`
+            : escHtml(d.note || 'Măm chưa ghi nhớ gì về bạn. Cứ kể Măm nghe bạn thích hay không ăn được món gì nhé.');
+        }
+      } catch (_) {}
+      container.innerHTML += `<div class="flex items-start gap-3"><div class="w-8 h-8 rounded-xl bg-[#FBBF24] text-[#0F172A] font-bold flex items-center justify-center shrink-0 text-sm">Măm</div><div class="bg-[var(--bg-card)] border border-[var(--border-subtle)] p-3.5 rounded-2xl max-w-lg text-xs shadow-sm text-[var(--text-main)]">${html}</div></div>`;
+      container.scrollTop = container.scrollHeight;
+    }
     function clearLiveChat() {
       const container = document.getElementById('live-chat-messages');
+      // New conversation on the server too (turns; a guest's session memory).
+      fetch('/api/v1/chat/session', { method: 'DELETE' }).catch(() => {});
+      renderLiveChatChips([]);
       if (container) {
         container.innerHTML = `
           <div class="flex items-start gap-3">
             <div class="w-8 h-8 rounded-xl bg-[#FBBF24] text-[#0F172A] font-bold flex items-center justify-center shrink-0 text-sm">Măm</div>
             <div class="bg-[var(--bg-card)] border border-[var(--border-subtle)] p-3.5 rounded-2xl max-w-lg text-xs space-y-1.5 shadow-sm">
-              <p class="font-medium text-[var(--text-main)]">Chào anh Long! Hôm nay anh muốn ăn món gì, cứ nói với Măm nhé!</p>
+              <p data-mam-welcome class="font-medium text-[var(--text-main)]"></p>
             </div>
           </div>
         `;
+        container.querySelector('[data-mam-welcome]').textContent = mamWelcomeText();
       }
     }
+    document.addEventListener('DOMContentLoaded', () => {
+      const w = document.querySelector('#live-chat-messages [data-mam-welcome]');
+      if (w) w.textContent = mamWelcomeText();
+    });
 
     // =========================================================================
     // MINI-GAMES HUB: VÒNG QUAY 3D / RÚT QUẺ ẨM THỰC / MỞ TÚI MÙ (BLIND BOX)
