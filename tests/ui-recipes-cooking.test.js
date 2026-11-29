@@ -83,7 +83,7 @@ test('recipes_cooking: eat-at query only for a HH:MM value', () => {
 });
 
 test('recipes_cooking: wiring — bundle order, loader, delegation, finish POSTs /cooked', () => {
-  assert.match(build, /\.\.\.liveFiles, 'recipes_cooking\.js', 'product_runtime\.js'\]/);
+  assert.match(build, /\.\.\.liveFiles, 'recipes_cooking\.js', 'product_runtime\.js'[\],]/);
   assert.match(runtime, /"cook:" \+ selected\(\)/);
   assert.match(runtime, /"\/recipe" \+ window\.TOV_COOK\.query\(sv\)/);
   assert.match(runtime, /window\.TOV_COOK\.bind\(id, root, d, cookHelpers\(\)\)/);
