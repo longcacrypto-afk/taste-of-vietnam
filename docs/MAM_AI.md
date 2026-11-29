@@ -140,22 +140,92 @@ variety, streak).
   `/?studio=1` / `/app?mode=studio` **only when `NODE_ENV !== 'production'`** (servePages.js
   then adds a `tov-studio-dev` meta tag; in production the flag is ignored).
 
-## UI
-- Desktop Live App chat (`sendLiveChatMessage`): shows `reply`, the "Măm AI"/"chế độ offline"
-  pill per answer (and in the header), options with place + per-person price, server quick-reply
-  chips (+ "Măm nhớ gì về tôi?" shows `/chat/memory`), "Cuộc trò chuyện mới" resets the server
-  session. Welcome = neutral greeting from the real clock (no invented name or weather).
-- Mobile (`ui-design/src/mam_ui.js`, one-line hooks in existing product_runtime blocks):
-  M3-S04 quick-reply chips + "Cuộc trò chuyện mới"; M1-S10 "Măm nhớ gì về tôi" (list) and
-  "Xoá trí nhớ của Măm" (confirm → DELETE); M3-S07 habit insights header; M4-S02 "Bản đồ của
-  tôi" switch (only the user's places from `/me/food-map`; empty → honest line); M3-S01
-  "Chào buổi …," from the real clock.
+## UI — chat thread (mam_chat.js, branch `feat/mam-chat-ui`)
+Owner complaint (29/11): "chỉ nhắn được 1 tin, khung chat cứ cố định, nội dung hiện xong xoá".
+Root cause: mobile M3-S04 rendered ONE speech bubble from `appState.liveChatReply` and the input
+`value` from `appState.liveChatQuery`; every send overwrote both and reset `state.chat = []`, so the
+previous question/answer and the option cards disappeared, the input re-filled with the old question
+(not cleared) and anything typed while Măm answered was wiped by the next re-render; `\n` collapsed
+into one line. Desktop (`sendLiveChatMessage`) appended bubbles but lost everything on reload, had a
+one-line input, options without actions, and the "Măm" avatar overflowed its 32 px box.
+
+Now one module, `ui-design/src/mam_chat.js` (bundled first in the runtime script), owns ONE thread
+for both surfaces (same behaviour, same data):
+- Mobile M3-S04 template = header (+ "Cuộc trò chuyện mới" ＋ button) → `MAM_CHAT.threadHtml('mobile')`
+  → sticky composer `MAM_CHAT.composerHtml('mobile')` (the former "Hỏi Măm bất cứ điều gì…" bar).
+  Măm keeps the mascot + sky-blue bubble; the "AI Suggestions" cards are inside Măm's answer.
+- Desktop `#live-chat-messages[data-mam-thread="desktop"]` + `[data-mam-composer-slot="desktop"]`;
+  `sendLiveChatMessage / sendQuickPrompt / clearLiveChat` delegate to `MAM_CHAT`.
+- Every user and Măm message is kept (max 60 on the device), scrolls to the newest, unlimited turns.
+  Typing indicator "Măm đang soạn…"; input cleared on send and re-enabled; Enter sends, Shift+Enter =
+  newline, IME composition never sends; auto-growing textarea; send disabled while empty / in flight
+  (one request at a time). Error → red bubble with "↻ Thử lại" (same bubble is retried, nothing wiped;
+  413/415 have no retry). The draft and previews survive any re-render of the screen (events are
+  delegated on `document`, the thread is re-mounted by a MutationObserver).
+- Option cards: picture, dish, place · distance or "Tự nấu", per-person + group price, **Tài trợ**
+  pill, actions **Thích** (feedback liked) · **Đổi món** (sends "Đổi món khác") · **Đã ăn** (feedback
+  eaten). The reply's "1) <dish> tại …" lines are hidden when the same options are shown as cards.
+- Quick-reply chips only under the latest answer; source pill ("Măm AI" / "chế độ offline") per answer.
+- Reply text: escaped, one paragraph per line, "1) …"/"- …" runs as lists.
+- Persistence: `localStorage["tov_mam_thread_v1:<token sub>"]` (per account; thumbnails only, never
+  the photo that was sent); when the device has none it is rebuilt from `GET /chat/session` (turns now
+  keep a PII-redacted `reply` ≤900 chars + option briefs). "Cuộc trò chuyện mới" = DELETE
+  `/chat/session` + the device copy. `MAM_CHAT.hooks.reply` keeps M3-S05 (3 options) in sync.
+- Other hooks from before stay: M1-S10 memory rows, M3-S07 insights, M4-S02 food map (mam_ui.js).
+  `MAM_UI.chatChips` is no longer called (chips live in the thread).
+
+## Ảnh trong chat (vision) — `src/services/mamVision.js`
+```
+📎/＋ → first time: inline consent (ảnh chỉ dùng để nhận diện, gửi tới nhà cung cấp AI, không lưu trên
+máy chủ) → localStorage tov_mam_photo_consent → "Chụp ảnh" (accept=image/* capture=environment) |
+"Chọn ảnh" (gallery, multiple) → ≤3 previews with ✕ → client: decode (EXIF orientation), canvas
+≤1024 px, JPEG 0.8 (0.6 / 768 px if >1.5 MB) = EXIF/GPS stripped, + 160 px thumbnail for the bubble
+→ POST /api/v1/chat {query?, images:[data:image/jpeg;base64,…]}
+server: validateImages (data URL, jpeg|png|webp + magic bytes, ≤3, ≤1.5 MB each: 400/413/415)
+  → token required (guest ok, 401 anonymous) → LLM_RATE_PER_HOUR (1 call) → daily cap
+  MAM_IMAGE_DAILY_LIMIT (default 10 images / account / Asia/Ho_Chi_Minh day, in the session row; 429
+  kind vision_limit with a Măm reply) → LLM vision (OpenAI `image_url` parts, model LLM_VISION_MODEL,
+  default gemini-2.5-flash-lite, LLM_VISION_TIMEOUT_MS default 20000, json_object)
+  → parseVisionJson (strip fences, flatten raw newlines/tabs, outer-object fallback) → validateVision
+  ({type: ingredients|fridge|dish|menu|receipt|other, items[{name_vi, qty_estimate, unit}],
+  dish_guess, summary}; unknown type → other; names cleaned/deduped, no prices/links; units from the
+  M18 list; confidence fields ignored; summary dropped if it has money/contact/address)
+```
+- **ingredients / fridge** → editable chips (✕, "Thêm nguyên liệu…", **Xác nhận (n)**); items that hit
+  the profile's hard allergies are marked ⚠️ (never silently dropped). Nothing is suggested before
+  confirmation. **Xác nhận** → `POST /api/v1/chat/ingredients {items:[names]}` → dishes from the
+  catalogue only: `buildCandidates` (mode cook, all meal slots: allergy hard filter, diet, safety),
+  never drinks, re-checked against dish `allergen_tags` and ingredient-level allergens
+  (`allergenLexicon`), ranked by coverage of recipe ingredients (tone-aware matching: "sỏi" ≠ "sợi"),
+  "Có 2/3 nguyên liệu · thiếu: …"; tap = recipe. Then **🧊 Lưu n nguyên liệu vào tủ lạnh** →
+  `POST /api/v1/fridge/inventory` per item (M18 contract; qty/unit from the photo, default 1 phần,
+  ngăn mát, default expiry of M18).
+- **dish** → `matchCatalogueDish` (exact / contained name, ≥0.6 word overlap; never a new dish):
+  "Trông giống món X" + calories only from the dish record ("khoảng N kcal/suất; ảnh không đo được cỡ
+  phần") + allergy warning + "Xem công thức"; not in the catalogue → "Măm không chắc", no number.
+- **menu / receipt / other** → short honest reply (what it sees; no prices, places or amounts read).
+- **text + photo**: the text goes to the model as data (PII/name redacted). **No LLM** (no key,
+  disabled, breaker open) → "Nhận diện ảnh cần Măm AI trực tuyến…" (no fake detection); with text,
+  the text part is still answered by the normal chat below that line. Model failure / unusable JSON →
+  "Măm chưa đọc được ảnh này…" (`kind: vision_failed`).
+- **Never stored / never logged**: the session turn keeps only the redacted text, `images: n`,
+  `vision_type`, the reply; one log line `[MamAI] vision images=n type=… tokens=… ms`. The guards of
+  the text chat are unchanged (LLM never picks places/prices, allergies hard filter, drinks only on
+  request, memory soft).
+- Response: `{kind: 'vision'|'vision_failed'|'vision_unavailable'|'vision_limit', reply, vision:{type,
+  items[{name_vi, qty_estimate, unit, allergy[]}], needs_confirm, summary} | {status}, dish_ref,
+  quick_replies, options: [], ai_label, llm:{vision, model, usage, latency_ms, rate_limit},
+  images_today:{used, limit}}`.
+- Live check (29/11, CometAPI, gemini-2.5-flash-lite, two 1024 px dish photos): 1.5–2.1 s, ~1 580
+  prompt + 36–62 completion tokens, 0 reasoning ⇒ ≈ 0.00018 USD (≈ 4–5 đ) per image at Google's list
+  price (0.10 / 0.40 USD per M tokens); both matched to the catalogue dish.
 
 ## Endpoints
 | Method | Path | Notes |
 |---|---|---|
-| POST | `/api/v1/chat` | `{query, reset?}` → `{intent, options[], assistant_message, ai_source ('llm'\|'local'), ai_label ('Măm AI'\|'chế độ offline'), llm:{intent, reply, model, usage, latency_ms, calls, intent_error?, reply_error?, skipped?, rate_limit}, follow_up, session_turns, reasons, context}` (taken over from the core router via `routeEarly` in `src/modules/m3.js`) |
-| GET | `/api/v1/chat/session` | last turns of the caller (empty for anonymous) |
+| POST | `/api/v1/chat` | `{query, reset?, images?[≤3 data URLs]}` (images → vision, see above) → `{intent, options[], assistant_message, ai_source ('llm'\|'local'), ai_label ('Măm AI'\|'chế độ offline'), llm:{intent, reply, model, usage, latency_ms, calls, intent_error?, reply_error?, skipped?, rate_limit}, follow_up, session_turns, reasons, context}` (taken over from the core router via `routeEarly` in `src/modules/m3.js`) |
+| GET | `/api/v1/chat/session` | last turns of the caller (empty for anonymous): `query, reply, options[brief], kind, images, intent, at` |
+| POST | `/api/v1/chat/ingredients` | `{items:[names]}` → `{reply, suggestions[{dish_id, dish_name, img_key, coverage_pct, matched[], missing[], missing_count, prep_minutes, calories, has_recipe}], applied_allergies}` (catalogue only; token required) |
 | DELETE | `/api/v1/chat/session` | clear the conversation (token required) |
 | POST | `/api/v1/suggestions/feedback` | core route, unchanged (eaten/liked/skipped) |
 | GET / DELETE | `/api/v1/chat/memory` | `{persisted, facts[{key,label,count,source,updated_at}], summary, habit_lines, note}` · DELETE clears (token required) |
@@ -175,6 +245,8 @@ variety, streak).
 | `LLM_RATE_PER_HOUR` | `20` (default) · `LLM_ANON_RATE_PER_HOUR` `20` |
 | `LLM_REASONING_EFFORT` | unset (sent only if set; flash-lite rejects `none` with 400) |
 | `LLM_BREAKER_MS` | `120000` (default) · `LLM_DISABLED=true` forces the local engine |
+| `LLM_VISION_MODEL` | `gemini-2.5-flash-lite` (default) · `LLM_VISION_TIMEOUT_MS` `20000` |
+| `MAM_IMAGE_DAILY_LIMIT` | `10` images per account per day (default) |
 
 Legacy: with no `LLM_API_KEY` but a `GEMINI_API_KEY`, the same client uses Google's
 OpenAI-compatible endpoint (`generativelanguage.googleapis.com/v1beta/openai`). Dish
@@ -198,10 +270,10 @@ tokens. gemini-2.5-flash: 9.9–14.8 s with malformed JSON / timeouts (531 reaso
 → fell back locally. Default = **gemini-2.5-flash-lite**.
 
 ## Files
-`src/services/llmClient.js` (provider client) · `src/services/mamAi.js` (orchestrator) ·
+`src/services/llmClient.js` (provider client; per-call `model`/`timeoutMs`) · `src/services/mamAi.js` (orchestrator) · `src/services/mamVision.js` (photos) · `ui-design/src/mam_chat.js` (thread) ·
 `src/modules/m3.js` (routes, session, memory, history) · `src/services/mamTalk.js`
 (conversation) · `src/services/mamMemory.js` (memory) · `src/services/eatingHistory.js` ·
-`ui-design/src/mam_ui.js` · `ui-design/src/consumer_mode.js` · tests `tests/mam-ai.test.js`,
+`ui-design/src/mam_ui.js` · `ui-design/src/consumer_mode.js` · tests `tests/mam-chat-ui.test.js`, `tests/mam-vision.test.js`, `tests/postgres/mam-vision.test.js`, `tests/mam-ai.test.js`,
 `tests/mam-chat.test.js`, `tests/consumer-mode.test.js`, `tests/postgres/mam-ai.test.js`,
 `tests/postgres/mam-memory.test.js`. Also touched: `ui-design/servePages.js` (dev studio
 marker), `ui-design/build.js` (bundle order), `ui-design/src/app_shell.html` (desktop chat). Shared files touched (minimal): `src/services/candidatePipeline.js`

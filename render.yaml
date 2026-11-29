@@ -30,6 +30,11 @@ services:
         value: "8000"
       - key: LLM_RATE_PER_HOUR
         value: "20"
+      # Măm photo recognition in the chat (docs/MAM_AI.md "Ảnh trong chat")
+      - key: LLM_VISION_MODEL
+        value: gemini-2.5-flash-lite
+      - key: MAM_IMAGE_DAILY_LIMIT
+        value: "10"
       - key: JWT_SECRET
         generateValue: true   # Render generates a random secret once
       - key: PAYOS_CHECKSUM_KEY

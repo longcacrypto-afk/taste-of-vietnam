@@ -40,7 +40,7 @@ const liveDir = path.join(srcDir, 'live');
 const liveFiles = fs.existsSync(liveDir)
   ? fs.readdirSync(liveDir).filter(f => f.endsWith('.js')).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).map(f => path.join('live', f))
   : [];
-const runtimeFiles = ['admin_dish_forms.js', 'admin_place_forms.js', 'admin_rbac_audit.js', 'admin_forms.js', 'live_modules.js', ...liveFiles, 'recipes_cooking.js', 'product_runtime.js', 'mam_ui.js', 'consumer_mode.js'];
+const runtimeFiles = ['mam_chat.js', 'admin_dish_forms.js', 'admin_place_forms.js', 'admin_rbac_audit.js', 'admin_forms.js', 'live_modules.js', ...liveFiles, 'recipes_cooking.js', 'product_runtime.js', 'mam_ui.js', 'consumer_mode.js'];
 
 const bundled = shellHtml
   .replace('/*__IMAGES_DATA_PLACEHOLDER__*/ {}', JSON.stringify(imagesMap))

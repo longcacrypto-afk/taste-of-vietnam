@@ -343,6 +343,7 @@ test('UI: M3-S04 shows a small source pill; M3-S07 binds picture and action pill
   const fs = await import('node:fs');
   const rt = fs.readFileSync(new URL('../ui-design/src/product_runtime.js', import.meta.url), 'utf8');
   assert.match(rt, /appState\.liveChatSource = d\.ai_label \? \{ source: d\.ai_source, label: d\.ai_label \} : null;/);
-  assert.match(rt, /data-mam-source/);
+  const chat = fs.readFileSync(new URL('../ui-design/src/mam_chat.js', import.meta.url), 'utf8');
+  assert.match(chat, /m\.ai_label \? `<span class="px-1\.5 py-0\.5 rounded-full/, 'source pill on every Măm answer');
   assert.match(rt, /K\.tagPill\(a\.action_label/);
 });

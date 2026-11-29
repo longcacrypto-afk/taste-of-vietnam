@@ -101,18 +101,19 @@ export function stripFences(text) {
  * POST {base}/chat/completions. messages: [{role, content}]. json: request a JSON object.
  * Empty content (e.g. a thinking model that spent all tokens reasoning) is a failure.
  */
-export async function chatCompletion({ messages, json = false, maxTokens, temperature = 0.2, fetchImpl, env = process.env } = {}) {
+export async function chatCompletion({ messages, json = false, maxTokens, temperature = 0.2, fetchImpl, env = process.env, model, timeoutMs } = {}) {
   const c = llmConfig(env);
   if (!c.configured) return { ok: false, error_code: c.disabled ? 'disabled' : 'not_configured' };
   if (status.breaker_until > Date.now()) return { ok: false, error_code: 'paused_' + (status.last_error_code || 'error') };
   const f = fetchImpl || globalThis.fetch;
   status.calls++;
   const started = Date.now();
-  const body = { model: c.model, messages, temperature, max_tokens: maxTokens || c.maxTokens };
+  // model / timeoutMs: per-call overrides (vision uses LLM_VISION_MODEL and a longer timeout).
+  const body = { model: model || c.model, messages, temperature, max_tokens: maxTokens || c.maxTokens };
   if (json) body.response_format = { type: 'json_object' };
   if (c.reasoningEffort) body.reasoning_effort = c.reasoningEffort;
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), c.timeoutMs);
+  const timer = setTimeout(() => ctrl.abort(), Math.min(60000, Math.max(500, Number(timeoutMs) || c.timeoutMs)));
   let res, data;
   try {
     res = await f(`${c.baseUrl}/chat/completions`, {
@@ -147,6 +148,6 @@ export async function chatCompletion({ messages, json = false, maxTokens, temper
   status.ok_calls++;
   status.last_ok_at = new Date().toISOString();
   status.last_latency_ms = latency;
-  return { ok: true, content: stripFences(content), usage, model: data?.model || c.model, latency_ms: latency,
+  return { ok: true, content: stripFences(content), usage, model: data?.model || model || c.model, latency_ms: latency,
     finish_reason: data?.choices?.[0]?.finish_reason || null };
 }

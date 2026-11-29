@@ -9,9 +9,11 @@
 // timestamps of LLM calls in the last hour (rate limit). Anonymous callers get no
 // context and share one hourly LLM bucket.
 // =============================================================================
-import { runMamChat, MAX_TURNS, MAX_QUERY_CHARS } from '../services/mamAi.js';
+import { runMamChat, MAX_TURNS, MAX_QUERY_CHARS, cleanQuery, redactPii, AI_LABELS } from '../services/mamAi.js';
 import { llmHealth } from '../services/llmClient.js';
-import { mergeFacts, historyFacts, publicMemory, memorySummary, emptyMemory } from '../services/mamMemory.js';
+import { mergeFacts, historyFacts, publicMemory, memorySummary, emptyMemory, redactName } from '../services/mamMemory.js';
+import { validateImages, llmVision, visionReply, visionAvailable, imageDailyLimit, vnDay, visionModel,
+  suggestFromIngredients, ingredientsReply, VISION_OFFLINE_REPLY, VISION_FAILED_REPLY } from '../services/mamVision.js';
 import { buildEatingHistory, buildFoodMap, buildInsights, loadEatingSources } from '../services/eatingHistory.js';
 
 const HOUR = 3600000;
@@ -55,6 +57,142 @@ async function eating(ctx, since) {
   return { src, events, dishes, places };
 }
 
+/** Short, PII-redacted copy of what Măm answered (thread restore across devices). */
+const optionBrief = o => ({ dish_id: o.dish_id, dish_name: o.dish_name, img_key: o.img_key ?? null, category: o.category ?? null,
+  place_id: o.place?.place_id ?? null, place_name: o.place?.place_name ?? null, distance_m: o.place ? Math.round(o.place.distance_m) : null,
+  price_per_person_vnd: o.price_per_person_vnd ?? null, estimated_group_cost_vnd: o.estimated_group_cost_vnd ?? null,
+  is_sponsored: o.is_sponsored === true, prep_minutes: o.prep_minutes ?? null });
+const replyBrief = t => redactPii(String(t || '')).slice(0, 900);
+
+async function saveTurn(ctx, session, turn, { calls = 0, tokens = 0, guestMem, reset = false, images = 0, now = Date.now() } = {}) {
+  const { ms, userId } = ctx;
+  const day = vnDay(now);
+  const next = cur => ({
+    ...(cur || {}),
+    ...(guestMem ? { memory: guestMem } : {}),
+    turns: [...(cur?.turns || []), turn].slice(-MAX_TURNS),
+    llm_calls: [...(cur?.llm_calls || []).filter(t => now - t < HOUR), ...Array.from({ length: calls }, () => now)],
+    tokens_total: (cur?.tokens_total || 0) + tokens,
+    ...(images ? { image_day: day, image_count: (cur?.image_day === day ? cur.image_count || 0 : 0) + images } : {})
+  });
+  const base = cur => (reset ? { ...cur, turns: [], ...(guestMem !== undefined ? { memory: guestMem } : {}) } : cur);
+  if (session) await ms.update(session.id, cur => next(base(cur)));
+  else {
+    try { await ms.insert({ module: 'M3', kind: 'chat_session', id: sessionId(userId), ownerId: userId, data: next(null) }); }
+    catch (e) { if (e.status === 409) await ms.update(sessionId(userId), cur => next(cur)); else throw e; }
+  }
+}
+
+async function textChat(ctx, rawQuery) {
+  const { ms, userId, body } = ctx;
+    ctx.store.analyticsEvents && (ctx.store.analyticsEvents.chat_query = (ctx.store.analyticsEvents.chat_query || 0) + 1);
+    const now = Date.now();
+    let session = await loadSession(ms, userId);
+    if (body.reset === true || body.new_chat === true) session = session ? { ...session, turns: [], ...(isGuest(ctx.authUser) ? { memory: null } : {}) } : null;
+    // Rate limit: LLM calls in the last hour.
+    let left;
+    if (userId) left = perUserLimit() - (session?.llm_calls || []).filter(t => now - t < HOUR).length;
+    else {
+      while (anonCalls.length && now - anonCalls[0] >= HOUR) anonCalls.shift();
+      left = anonLimit() - anonCalls.length;
+    }
+    const budget = Math.max(0, Math.min(2, left));
+    const view = await ctx.view();
+    // Long-term memory (+ what the feedback history says) and habit insights.
+    let memory = await loadMemory(ms, ctx.authUser, session);
+    let insights = null;
+    if (userId) {
+      const since = memory?.history_cleared_at || null;
+      const hf = historyFacts(view.suggestionHistory || [], since);
+      if (hf.length) memory = mergeFacts(memory || emptyMemory(), hf, now);
+      try { insights = buildInsights((await eating(ctx, since)).events, { now }); } catch { insights = null; }
+    }
+    const result = await runMamChat(view, rawQuery, { session, llmBudget: budget, now, memory, insights });
+    const nextMemory = result.memory ? { ...result.memory, history_cleared_at: memory?.history_cleared_at || null } : memory;
+    if (userId && nextMemory) await saveMemory(ms, ctx.authUser, nextMemory);
+    const calls = Array.from({ length: result.llm.calls }, () => now);
+    result.turn.reply = replyBrief(result.reply);
+    result.turn.options = (result.options || []).slice(0, 3).map(optionBrief);
+    if (!userId) anonCalls.push(...calls);
+    else {
+      const guestMem = isGuest(ctx.authUser) && nextMemory ? stripMem(nextMemory) : undefined;
+      const next = cur => ({
+        ...(guestMem ? { memory: guestMem } : {}),
+        // the photo daily cap survives text turns
+        ...(cur?.image_day ? { image_day: cur.image_day, image_count: cur.image_count || 0 } : {}),
+        turns: [...(cur?.turns || []), result.turn].slice(-MAX_TURNS),
+        llm_calls: [...(cur?.llm_calls || []).filter(t => now - t < HOUR), ...calls],
+        tokens_total: (cur?.tokens_total || 0) + (result.llm.usage?.total_tokens || 0)
+      });
+      if (session) await ms.update(session.id, cur => next(body.reset === true || body.new_chat === true ? { ...cur, turns: [], memory: guestMem } : cur));
+      else {
+        try { await ms.insert({ module: 'M3', kind: 'chat_session', id: sessionId(userId), ownerId: userId, data: next(null) }); }
+        catch (e) { if (e.status === 409) await ms.update(sessionId(userId), cur => next(cur)); else throw e; }
+      }
+    }
+    if (result.llm.usage) console.log(`[MamAI] chat tokens=${result.llm.usage.total_tokens} calls=${result.llm.calls} intent=${result.llm.intent} reply=${result.llm.reply} ${result.llm.latency_ms}ms`);
+    const { turn, query, memory: _m, explicit: _e, talk: _t, ...data } = result;
+    data.memory_persisted = Boolean(userId && !isGuest(ctx.authUser));
+    data.session_turns = userId ? Math.min(MAX_TURNS, ((session?.turns || []).length) + 1) : 0;
+    data.llm.rate_limit = { per_hour: userId ? perUserLimit() : anonLimit(), remaining: Math.max(0, left - result.llm.calls) };
+    return { status: result.context.valid ? 200 : 400, data };
+}
+
+/**
+ * POST /chat with images: vision for signed-in users and guests (a token is required: the
+ * daily cap is per account). Never stored, never logged; counts toward LLM_RATE_PER_HOUR.
+ */
+async function visionChat(ctx) {
+  const { ms, userId, body, util } = ctx;
+  const v = validateImages(body.images);
+  if (!v.ok) return { status: v.status, data: { error: v.error } };
+  if (!userId) return util.unauthorized();
+  const now = Date.now();
+  const text = cleanQuery(body.query || '');
+  const reset = body.reset === true || body.new_chat === true;
+  let session = await loadSession(ms, userId);
+  if (reset && session) session = { ...session, turns: [] };
+  const n = v.images.length;
+  const base = { options: [], quick_replies: [], dish_ref: null, assumed: null, intent: null, follow_up: false, context: { valid: true }, reasons: [] };
+  const limit = imageDailyLimit();
+  const used = session?.image_day === vnDay(now) ? session.image_count || 0 : 0;
+  if (!visionAvailable()) {
+    if (text) {
+      const r = await textChat(ctx, text);
+      r.data.reply = r.data.assistant_message = `${VISION_OFFLINE_REPLY}\n${r.data.reply}`;
+      r.data.vision = { status: 'offline' };
+      return r;
+    }
+    return { status: 200, data: { ...base, kind: 'vision_unavailable', reply: VISION_OFFLINE_REPLY, assistant_message: VISION_OFFLINE_REPLY,
+      vision: { status: 'offline' }, ai_source: 'local', ai_label: AI_LABELS.local } };
+  }
+  const left = perUserLimit() - (session?.llm_calls || []).filter(t => now - t < HOUR).length;
+  if (left <= 0) {
+    const reply = 'Giờ này Măm đã xem nhiều yêu cầu của bạn rồi. Đợi ít phút rồi gửi lại ảnh, hoặc gõ tên nguyên liệu để Măm giúp ngay nhé.';
+    return { status: 429, data: { ...base, error: reply, kind: 'vision_limit', reply, assistant_message: reply, vision: { status: 'rate_limited' }, ai_source: 'local', ai_label: AI_LABELS.local } };
+  }
+  if (used + n > limit) {
+    const reply = `Hôm nay bạn đã dùng ${used}/${limit} lượt nhận diện ảnh${used < limit ? ` (còn ${limit - used}, tin này có ${n} ảnh)` : ''}. Ngày mai Măm xem tiếp được; bây giờ bạn gõ tên nguyên liệu để Măm giúp nhé.`;
+    return { status: 429, data: { ...base, error: reply, kind: 'vision_limit', reply, assistant_message: reply, vision: { status: 'daily_limit', used, limit }, ai_source: 'local', ai_label: AI_LABELS.local } };
+  }
+  const r = await llmVision(v.images, text ? redactPii(redactName(text)) : '');
+  const view = await ctx.view();
+  let out;
+  if (r.ok) out = { ...base, kind: 'vision', ...visionReply(r.vision, view) };
+  else out = { ...base, kind: 'vision_failed', reply: VISION_FAILED_REPLY, vision: { status: 'failed' } };
+  out.assistant_message = out.reply;
+  out.ai_source = 'llm'; out.ai_label = AI_LABELS.llm;
+  out.llm = { vision: true, model: r.model || visionModel(), usage: r.usage || null, latency_ms: r.latency_ms ?? null, calls: 1,
+    ...(r.ok ? {} : { vision_error: r.error_code }), rate_limit: { per_hour: perUserLimit(), remaining: Math.max(0, left - 1) } };
+  out.images_today = { used: used + n, limit };
+  // Only text facts are kept: the redacted message, the photo type and the item names (never the image).
+  await saveTurn(ctx, session, { query: text ? redactPii(redactName(text)).slice(0, 200) : '[ảnh]', images: n, intent: null, exclude_dish_ids: [],
+    option_dish_ids: [], talk: { kind: 'vision' }, vision_type: r.ok ? r.vision.type : null, reply: replyBrief(out.reply), source: 'llm', at: new Date(now).toISOString() },
+    { calls: 1, tokens: r.usage?.total_tokens || 0, images: n, now, reset });
+  console.log(`[MamAI] vision images=${n} type=${r.ok ? r.vision.type : 'error:' + r.error_code} tokens=${r.usage?.total_tokens ?? 0} ${r.latency_ms ?? 0}ms`);
+  return { status: 200, data: out };
+}
+
 export default {
   id: 'M3',
   personalKinds: ['chat_session', 'memory', 'meal_note'],
@@ -65,59 +203,26 @@ export default {
     if (pathname === '/api/v1/chat' && method === 'POST') {
       if (body.query !== undefined && typeof body.query !== 'string') return util.bad('query phải là chuỗi');
       if (typeof body.query === 'string' && body.query.length > 4 * MAX_QUERY_CHARS) return util.bad(`Câu hỏi tối đa ${MAX_QUERY_CHARS} ký tự`);
-      ctx.store.analyticsEvents && (ctx.store.analyticsEvents.chat_query = (ctx.store.analyticsEvents.chat_query || 0) + 1);
-      const now = Date.now();
-      let session = await loadSession(ms, userId);
-      if (body.reset === true || body.new_chat === true) session = session ? { ...session, turns: [], ...(isGuest(ctx.authUser) ? { memory: null } : {}) } : null;
-      // Rate limit: LLM calls in the last hour.
-      let left;
-      if (userId) left = perUserLimit() - (session?.llm_calls || []).filter(t => now - t < HOUR).length;
-      else {
-        while (anonCalls.length && now - anonCalls[0] >= HOUR) anonCalls.shift();
-        left = anonLimit() - anonCalls.length;
-      }
-      const budget = Math.max(0, Math.min(2, left));
-      const view = await ctx.view();
-      // Long-term memory (+ what the feedback history says) and habit insights.
-      let memory = await loadMemory(ms, ctx.authUser, session);
-      let insights = null;
-      if (userId) {
-        const since = memory?.history_cleared_at || null;
-        const hf = historyFacts(view.suggestionHistory || [], since);
-        if (hf.length) memory = mergeFacts(memory || emptyMemory(), hf, now);
-        try { insights = buildInsights((await eating(ctx, since)).events, { now }); } catch { insights = null; }
-      }
-      const result = await runMamChat(view, body.query ?? 'Hôm nay ăn gì?', { session, llmBudget: budget, now, memory, insights });
-      const nextMemory = result.memory ? { ...result.memory, history_cleared_at: memory?.history_cleared_at || null } : memory;
-      if (userId && nextMemory) await saveMemory(ms, ctx.authUser, nextMemory);
-      const calls = Array.from({ length: result.llm.calls }, () => now);
-      if (!userId) anonCalls.push(...calls);
-      else {
-        const guestMem = isGuest(ctx.authUser) && nextMemory ? stripMem(nextMemory) : undefined;
-        const next = cur => ({
-          ...(guestMem ? { memory: guestMem } : {}),
-          turns: [...(cur?.turns || []), result.turn].slice(-MAX_TURNS),
-          llm_calls: [...(cur?.llm_calls || []).filter(t => now - t < HOUR), ...calls],
-          tokens_total: (cur?.tokens_total || 0) + (result.llm.usage?.total_tokens || 0)
-        });
-        if (session) await ms.update(session.id, cur => next(body.reset === true || body.new_chat === true ? { ...cur, turns: [], memory: guestMem } : cur));
-        else {
-          try { await ms.insert({ module: 'M3', kind: 'chat_session', id: sessionId(userId), ownerId: userId, data: next(null) }); }
-          catch (e) { if (e.status === 409) await ms.update(sessionId(userId), cur => next(cur)); else throw e; }
-        }
-      }
-      if (result.llm.usage) console.log(`[MamAI] chat tokens=${result.llm.usage.total_tokens} calls=${result.llm.calls} intent=${result.llm.intent} reply=${result.llm.reply} ${result.llm.latency_ms}ms`);
-      const { turn, query, memory: _m, explicit: _e, talk: _t, ...data } = result;
-      data.memory_persisted = Boolean(userId && !isGuest(ctx.authUser));
-      data.session_turns = userId ? Math.min(MAX_TURNS, ((session?.turns || []).length) + 1) : 0;
-      data.llm.rate_limit = { per_hour: userId ? perUserLimit() : anonLimit(), remaining: Math.max(0, left - result.llm.calls) };
-      return { status: result.context.valid ? 200 : 400, data };
+      if (body.images !== undefined && !(Array.isArray(body.images) && body.images.length === 0)) return visionChat(ctx);
+      return textChat(ctx, body.query ?? 'Hôm nay ăn gì?');
+    }
+
+    // Confirmed photo ingredients → dishes from the catalogue only (allergy hard filter).
+    if (pathname === '/api/v1/chat/ingredients' && method === 'POST') {
+      const raw = Array.isArray(body.items) ? body.items : null;
+      if (!raw) return util.bad('items phải là danh sách nguyên liệu');
+      const names = raw.slice(0, 30).map(i => util.cleanText(typeof i === 'string' ? i : i?.name, 60)).filter(n => n.length >= 2);
+      if (!names.length) return util.bad('Cần ít nhất 1 nguyên liệu');
+      const res = suggestFromIngredients(await ctx.view(), names);
+      return { status: 200, data: { kind: 'ingredient_dishes', reply: ingredientsReply(res), ...res, quick_replies: [],
+        ai_source: 'local', ai_label: 'Dữ liệu món của Măm' } };
     }
 
     if (pathname === '/api/v1/chat/session' && method === 'GET') {
       const s = await loadSession(ms, userId);
       return { status: 200, data: {
-        turns: (s?.turns || []).map(t => ({ query: t.query, intent: t.intent, option_dish_ids: t.option_dish_ids, source: t.source, at: t.at })),
+        turns: (s?.turns || []).map(t => ({ query: t.query, intent: t.intent, option_dish_ids: t.option_dish_ids, source: t.source, at: t.at,
+          reply: t.reply || null, options: t.options || [], kind: t.talk?.kind || null, images: t.images || 0 })),
         max_turns: MAX_TURNS, llm: { configured: llmHealth().configured, model: llmHealth().model } } };
     }
     if (pathname === '/api/v1/chat/session' && method === 'DELETE') {

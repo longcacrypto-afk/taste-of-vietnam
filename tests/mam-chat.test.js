@@ -298,12 +298,14 @@ test('eating history: sources merged, insights need ≥2 data points, food map c
 test('UI wiring: chips / memory rows / insights / food-map hooks in the existing blocks; desktop chat shows reply, pill, chips, reset; no invented welcome', async () => {
   const fs = await import('node:fs');
   const rt = fs.readFileSync(new URL('../ui-design/src/product_runtime.js', import.meta.url), 'utf8');
-  for (const h of ['MAM_UI?.chatChips(root)', 'MAM_UI?.memoryRows(root)', 'MAM_UI?.historyInsights(root)', 'MAM_UI?.foodMap(root, frame)', 'liveChatQuickReplies']) assert.ok(rt.includes(h), h);
+  for (const h of ['MAM_CHAT.hooks.reply.push', 'MAM_UI?.memoryRows(root)', 'MAM_UI?.historyInsights(root)', 'MAM_UI?.foodMap(root, frame)', 'liveChatQuickReplies']) assert.ok(rt.includes(h), h);
   const ui = fs.readFileSync(new URL('../ui-design/src/mam_ui.js', import.meta.url), 'utf8');
   for (const p of ['"/chat/memory"', '"/api/v1/chat/memory", { method: "DELETE" }', '"/me/eating-history?limit=1"', '"/me/food-map"', '"/api/v1/chat/session", { method: "DELETE" }']) assert.ok(ui.includes(p), p);
   const shell = fs.readFileSync(new URL('../ui-design/src/app_shell.html', import.meta.url), 'utf8');
-  const fn = shell.slice(shell.indexOf('async function sendLiveChatMessage'), shell.indexOf('function sendQuickPrompt'));
-  for (const p of ['data.reply', 'data.ai_label', 'renderLiveChatChips(data.quick_replies)']) assert.ok(fn.includes(p), p);
+  const fn = shell.slice(shell.indexOf('function sendLiveChatMessage'), shell.indexOf('function sendQuickPrompt'));
+  assert.ok(fn.includes("MAM_CHAT.send('desktop')"), 'desktop chat = the shared thread');
+  const chat = fs.readFileSync(new URL('../ui-design/src/mam_chat.js', import.meta.url), 'utf8');
+  for (const p of ['d.reply || d.assistant_message', 'd.ai_label', 'd.quick_replies', 'chipsRow(m, v)', '"/api/v1/chat/memory"']) assert.ok(chat.includes(p), p);
   const chatPanel = shell.slice(shell.indexOf('id="lpanel-chat"'), shell.indexOf('id="lpanel-wheel"'));
   assert.doesNotMatch(chatPanel, /anh Long|26°C/);
   assert.match(shell, /function clearLiveChat\(\) \{[\s\S]*?\/api\/v1\/chat\/session', \{ method: 'DELETE' \}/);

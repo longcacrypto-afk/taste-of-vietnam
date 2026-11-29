@@ -1287,21 +1287,8 @@
           : `P2.dish('${J(o.dish_id)}','M2-S06')`);
       });
     }
-    if (id === "M3-S04") {
-      // <mam-ai> Small source pill: "Măm AI" when the LLM answered, "chế độ offline" otherwise.
-      const src = appState.liveChatSource, head = $(".bg-\\[\\#EFF6FF\\] > .font-extrabold", root);
-      if (src && head && appState.liveChatQuery)
-        head.insertAdjacentHTML("beforeend", ` <span data-mam-source="${H(src.source)}" title="${src.source === "llm" ? "Câu trả lời do Măm AI viết từ dữ liệu quán thật" : "Măm trả lời bằng bộ phân tích trên máy chủ (không dùng AI)"}" class="ml-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold align-middle ${src.source === "llm" ? "bg-[#DCFCE7] text-[#15803D]" : "bg-[#F1F5F9] text-[#64748B]"}">${H(src.label)}</span>`);
-      // "Hỏi Măm bất cứ điều gì…" bar: tap focuses the chat input; send asks Măm.
-      const bar = $$(".rounded-full.shadow-inner", root).pop();
-      if (bar) {
-        click(bar, `document.getElementById('mam-chat-inp')?.focus()`);
-        const send = $("button", bar);
-        if (send) click(send, `event.stopPropagation();(document.getElementById('mam-chat-inp')?.value||'').trim()?LIVE_APP.sendMamChat():goScreen('M3-S05')`);
-      }
-      window.MAM_UI?.chatChips(root); // quick replies from the last answer (mam_ui.js)
-      // </mam-ai>
-    }
+    // <mam-chat> M3-S04 is the chat thread (ui-design/src/mam_chat.js): source pill per answer,
+    // quick replies under the latest answer, option cards inside Măm's bubble.
     if (id === "M3-S04" || id === "M3-S05") {
       const list = $$(".space-y-2", root).find(
         (n) => n.querySelectorAll(':scope > [onclick*="M2-S04"]').length >= 2,
@@ -2596,32 +2583,27 @@
   };
   LIVE_APP.loadToday = () => load("M3-S01", true);
   LIVE_APP.markDishEaten = (id) => P2.feedback("eaten", id);
-  LIVE_APP.resetChat = () => { state.chat = []; state.chatIntent = null; }; // "Cuộc trò chuyện mới" (mam_ui.js)
-  LIVE_APP.sendMamChat = async function (prefill) {
-    const q = (prefill || $("#mam-chat-inp")?.value || "").trim();
-    if (!q) return;
-    appState.liveChatQuery = q;
-    appState.liveChatReply = "Đang tìm món phù hợp…";
-    state.chat = [];
-    state.chatIntent = null;
-    appState.liveChatSource = null;
-    paint();
-    try {
-      const d = await api("/chat", "POST", { query: q });
-      appState.liveChatReply =
-        d.reply || d.assistant_message || "Chưa có câu trả lời. Hãy thử mô tả rõ hơn.";
-      state.chat = d.options || [];
+  LIVE_APP.resetChat = () => { state.chat = []; state.chatIntent = null; }; // "Cuộc trò chuyện mới" (mam_chat.js)
+  // <mam-chat> The thread lives in mam_chat.js; every answer also feeds M3-S05 (3 options).
+  const onMamReply = (d) => {
+    appState.liveChatReply = d.reply || d.assistant_message || "";
+    if (Array.isArray(d.options) && d.options.length) {
+      state.chat = d.options;
       state.chatIntent = d.intent || null;
       appState.liveChatOptions = state.chat;
-      appState.liveChatSource = d.ai_label ? { source: d.ai_source, label: d.ai_label } : null;
-      appState.liveChatQuickReplies = Array.isArray(d.quick_replies) ? d.quick_replies : null;
-    } catch (e) {
-      appState.liveChatReply =
-        "Chưa gửi được câu hỏi. Kiểm tra mạng rồi thử lại.";
-      retryWrite = () => LIVE_APP.sendMamChat(q);
-      status(appState.liveChatReply, true);
     }
-    if (["M3-S04", "M3-S05"].includes(appState.activeScreenId)) paint();
+    appState.liveChatSource = d.ai_label ? { source: d.ai_source, label: d.ai_label } : null;
+    appState.liveChatQuickReplies = Array.isArray(d.quick_replies) ? d.quick_replies : null;
+  };
+  if (window.MAM_CHAT) {
+    MAM_CHAT.hooks.reply.push((d, p) => { appState.liveChatQuery = p.text || ""; onMamReply(d); });
+    MAM_CHAT.hooks.reset.push(() => { LIVE_APP.resetChat(); Object.assign(appState, { liveChatQuery: "", liveChatReply: "", liveChatOptions: [], liveChatSource: null, liveChatQuickReplies: null }); });
+  }
+  LIVE_APP.sendMamChat = async function (prefill) {
+    if (window.MAM_CHAT) return MAM_CHAT.send("mobile", prefill ? { text: String(prefill) } : {});
+    const q = (prefill || $("#mam-chat-inp")?.value || "").trim();
+    if (!q) return;
+    try { onMamReply(await api("/chat", "POST", { query: q })); } catch (e) { status("Chưa gửi được câu hỏi. Kiểm tra mạng rồi thử lại.", true); }
   };
   spinM3Wheel = () =>
     action(
