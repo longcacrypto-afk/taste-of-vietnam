@@ -9,8 +9,11 @@
 // the ingredient (nước mắm/mắm nêm → fish, tôm → shrimp+shellfish, mắm tôm/ruốc →
 // shrimp_paste+shrimp+shellfish, nước tương/xì dầu → soy+gluten, dầu hào → shellfish).
 // DEMO ONLY: every row is flagged is_demo and is removed with the real-data load
-// (docs/DEMO_CATALOG.md). No recipe steps/amounts were invented, so these dishes are
-// not offered as "tự nấu" (home-cook) options.
+// (docs/DEMO_CATALOG.md). The `ingredients` here are main ingredient NAMES only. Recipes
+// (amounts, steps, times, estimated market cost, sources) come from
+// src/data/demoRecipesData.js (scripts/research-recipes.mjs, docs/RECIPES_COOKING.md) and are
+// merged in by src/data/demoCatalog.js; rows without one show "Chưa có công thức".
+// allergen_tags include the flags the recipe build ADDED (demo-recipes-allergen-changes.csv).
 // =============================================================================
 export const DEMO_CATALOG_ROWS = [
   {"id": "DISH-D001", "category": "dish", "name": "Bún chả Hà Nội", "region": "bac", "description": "Chả viên và thịt ba chỉ nướng than hoa, ăn cùng bún tươi, rau sống và bát nước mắm chua ngọt có đu đủ xanh.", "ingredients": ["Bún tươi", "Thịt ba chỉ nướng", "Chả viên nướng", "Nước mắm chua ngọt", "Đu đủ cà rốt ngâm", "Rau sống"], "meal_slots": ["lunch", "dinner"], "is_soup": false, "spice_level": 1, "allergen_tags": ["shellfish", "fish"], "diet_flags": [], "price_min_vnd": 40000, "price_max_vnd": 60000, "ref_price": 50000, "price_basis": "source", "price_source_url": "https://vnexpress.net/4-quan-bun-cha-lau-doi-nhat-ha-noi-4040027.html", "calories": 550, "weather_fit": ["any"], "tags": [], "source_url": "https://vnexpress.net/doi-song-cooking-cach-lam-bun-cha-chuan-vi-ha-noi-4218318.html"},

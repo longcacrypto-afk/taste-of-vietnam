@@ -24,11 +24,11 @@ const ALIASES = {
   'muỗng cà phê': 'muỗng cà phê', 'thìa cà phê': 'muỗng cà phê', 'muỗng nhỏ': 'muỗng cà phê', 'thìa nhỏ': 'muỗng cà phê', tsp: 'muỗng cà phê', 'muỗng café': 'muỗng cà phê',
   trái: 'quả', quả: 'quả', củ: 'củ', cây: 'cây', tép: 'tép', nhánh: 'nhánh', lá: 'lá', bó: 'bó', miếng: 'miếng', con: 'con',
   chén: 'chén', bát: 'bát', gói: 'gói', nhúm: 'nhúm', 'vừa đủ': 'vừa đủ', ít: 'vừa đủ', 'tùy thích': 'vừa đủ', 'tuỳ thích': 'vừa đủ', 'tùy khẩu vị': 'vừa đủ',
-  cái: 'cái', khúc: 'khúc', lát: 'lát', viên: 'viên', ổ: 'ổ', tai: 'tai', ly: 'ly', cốc: 'ly', hộp: 'hộp', lon: 'lon', bịch: 'gói', túi: 'gói', nắm: 'nắm'
+  cái: 'cái', khúc: 'khúc', lát: 'lát', viên: 'viên', ổ: 'ổ', tai: 'tai', ly: 'ly', cốc: 'ly', giọt: 'giọt', hộp: 'hộp', lon: 'lon', bịch: 'gói', túi: 'gói', nắm: 'nắm'
 };
 export const KITCHEN_UNITS = [...new Set(Object.values(ALIASES))];
 const HALF = new Set(['quả', 'củ', 'chén', 'bát', 'bó', 'cây', 'khúc', 'nhánh', 'ly', 'hộp', 'nắm']);
-const WHOLE = new Set(['tép', 'lá', 'miếng', 'lát', 'con', 'cái', 'gói', 'viên', 'tai', 'ổ', 'lon', 'nhúm']);
+const WHOLE = new Set(['giọt', 'tép', 'lá', 'miếng', 'lát', 'con', 'cái', 'gói', 'viên', 'tai', 'ổ', 'lon', 'nhúm']);
 const lc = (s) => String(s ?? '').normalize('NFC').trim().toLowerCase();
 
 /** Canonical unit; amount null/≤0 or a "to taste" unit → {amount:null, unit:'vừa đủ'}. */

@@ -767,6 +767,19 @@
           ),
       ];
     }
+    // <recipes-cooking> M2-S06 (Tự nấu) / M2-S07 (Cooking Mode): dish detail + scaled recipe
+    // (GET /dishes/:id/recipe, docs/RECIPES_COOKING.md); an unfinished cook resumes with its servings.
+    if ((id === "M2-S06" || id === "M2-S07") && window.TOV_COOK) {
+      if (id === "M2-S07") appState.servings = window.TOV_COOK.servingsFor(selected(), appState.servings || 2);
+      const sv = appState.servings || 2, dish = encodeURIComponent(selected());
+      return [
+        "cook:" + selected() + ":" + sv + ":" + window.TOV_COOK.key(),
+        async () => {
+          const [d, recipe] = await Promise.all([api("/dishes/" + dish + "?servings=" + sv), api("/dishes/" + dish + "/recipe" + window.TOV_COOK.query(sv))]);
+          return { ...d, recipe };
+        },
+      ];
+    }
     if (/^M2-S0[4-7]$/.test(id) || id === "M3-S06")
       return [
         "dish:" + selected() + ":" + appState.servings,
@@ -870,7 +883,7 @@
       const data = await get();
       if (!data || typeof data !== "object" ||
           (/^(dishes:|places:|today$|saved$|history$)/.test(key) && !Array.isArray(data.items)) ||
-          ((key.startsWith("dish:") || key.startsWith("why:")) && !data.id) ||
+          ((key.startsWith("dish:") || key.startsWith("why:") || key.startsWith("cook:")) && !data.id) ||
           (key === "regions" && !REGIONS.every((g) => Number.isInteger(data.counts?.[g]))) ||
           (key === "spin-pool" && !Array.isArray(data.candidates)) ||
           (key === "admin" && !Array.isArray(data.ocr_queue)))
@@ -952,7 +965,8 @@
     el.insertAdjacentHTML("afterend", DISH_DEMO_PILL);
   }
   // Ingredient quantity: demo rows carry names only, so no "undefined" amount is shown.
-  const qty = (a) => { const v = a.scaled_amount ?? a.amount; return v == null || v === "" || Number.isNaN(Number(v)) ? "" : v + " " + (a.unit || ""); };
+  // Prefers the recipe's kitchen-rounded display amount ("380g", "½ quả", "vừa đủ").
+  const qty = (a) => { if (a.display) return a.display; const v = a.scaled_amount ?? a.amount; return v == null || v === "" || Number.isNaN(Number(v)) ? "" : v + " " + (a.unit || ""); };
   function cardFill(node, d) {
     img($("img", node), d.img_key);
     const name = $('b,[class*="font-extrabold"]', node);
@@ -980,6 +994,11 @@
         label.style.fontWeight = "800";
       }
     });
+  }
+  function cookHelpers() {
+    return { H, K, $, $$, img, text, money, api, action, status, paint, goScreen: (id) => goScreen(id),
+      reload: () => P2.reload(), invalidate: (keys) => keys.forEach((k) => delete state.cache[k]),
+      allergyVi: ALLERGY_VI, appState };
   }
   function mobile(id, html, d) {
     const t = document.createElement("template");
@@ -1126,11 +1145,13 @@
           d.description || "Chưa có mô tả món.",
         );
         const heroBadges = $$(".absolute.bottom-7 > span > span", root);
-        text(heroBadges[0], (d.prep_minutes ?? "—") + " phút");
+        // <recipes-cooking> Total time = the recipe's critical path (recipe_time_min) when there is one.
+        const totalMin = d.recipe_time_min ?? d.prep_minutes;
+        text(heroBadges[0], d.has_recipe === false ? "Chưa có công thức" : (totalMin ?? "—") + " phút");
         text(heroBadges[1], d.difficulty || "Chưa rõ độ khó");
         const meta = $(".grid-cols-3", root);
         if (meta) {
-          meta.children[0].innerHTML = `<div><b>${H(d.prep_minutes || "—")} phút</b><div class="text-[9px] text-[#64748B]">Thời gian nấu</div></div>`;
+          meta.children[0].innerHTML = `<div><b>${H(totalMin || "—")} phút</b><div class="text-[9px] text-[#64748B]">${d.recipe_time_min != null ? "Tổng thời gian" : "Thời gian nấu"}</div></div>`;
           text(
             $(".font-extrabold", meta.children[2]),
             (d.scaled_calories_total ?? d.calories ?? "—") + " kcal",
@@ -1159,7 +1180,7 @@
             img($("img", step), d.img_key);
             const duration = $(".flex-1 > span", step);
             if (duration) duration.textContent = (a.duration_min ?? "—") + " phút";
-          } else step.innerHTML = "<p>Chưa có cách nấu cho món này.</p>";
+          } else step.innerHTML = "<p>Chưa có công thức cho món này.</p>";
         }
         $$("button", root).forEach((b) => {
           if (
@@ -1182,7 +1203,9 @@
         const macro = $(".text-\\[9px\\].font-bold", root);
         text(macro, "Ước tính theo dữ liệu món");
       }
-      if (id === "M2-S06") {
+      if ((id === "M2-S06" || id === "M2-S07") && window.TOV_COOK && d.recipe) {
+        window.TOV_COOK.bind(id, root, d, cookHelpers());
+      } else if (id === "M2-S06") {
         const grid = $(".grid-cols-2", root),
           tpl = grid.firstElementChild.cloneNode(true);
         rows(grid, tpl, d.scaled_ingredients || [], (n, a) => {
@@ -1193,7 +1216,7 @@
         // No market cost recorded (demo catalogue rows): say so instead of "0đ".
         text($("b", root), d.market_cost_base == null ? "Chưa có giá đi chợ" : money(d.scaled_market_cost_vnd));
       }
-      if (id === "M2-S07") {
+      else if (id === "M2-S07") {
         const holder = root.children[2],
           first = holder.firstElementChild.cloneNode(true),
           other = (holder.children[1] || holder.firstElementChild).cloneNode(true);
@@ -2547,6 +2570,7 @@
       widenPreview(id);
       return;
     }
+    if (appState.activeScreenId === "M2-S07" && id !== "M2-S07") window.TOV_COOK?.leave();
     originalGo(id);
     if (id === "M1-S08") loadAreas();
     if (id === "M1-S10") loadMealSchedule(true);
