@@ -308,3 +308,11 @@ test('UI wiring: chips / memory rows / insights / food-map hooks in the existing
   assert.doesNotMatch(chatPanel, /anh Long|26°C/);
   assert.match(shell, /function clearLiveChat\(\) \{[\s\S]*?\/api\/v1\/chat\/session', \{ method: 'DELETE' \}/);
 });
+
+test('mergeKind: LLM cannot turn a plain greeting into a food request', async () => {
+  const { mergeKind } = await import('../src/services/mamTalk.js');
+  const assert = (await import('node:assert/strict')).default;
+  assert.equal(mergeKind('greeting', 'food_request', {}), 'greeting');
+  assert.equal(mergeKind('thanks', 'food_request', {}), 'thanks');
+  assert.equal(mergeKind('greeting', 'food_request', { explicit: { party_size: 2 } }), 'food_request');
+});

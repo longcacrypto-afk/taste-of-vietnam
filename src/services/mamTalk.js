@@ -98,6 +98,8 @@ export function classifyLocal(query, { local = null, dishes = [], lastOptions = 
 export function mergeKind(localKind, llmKind, local) {
   const explicitInfo = Boolean(local?.explicit?.party_size || local?.explicit?.budget) || Object.keys(local?.refine || {}).length > 0;
   if (explicitInfo) return 'food_request';
+  // A clear local greeting/thanks/bye/about is never upgraded to a dish request by the LLM.
+  if (['greeting', 'thanks', 'bye', 'about'].includes(localKind) && llmKind === 'food_request') return localKind;
   if (TALK_KINDS.includes(llmKind)) return llmKind;
   return localKind;
 }
