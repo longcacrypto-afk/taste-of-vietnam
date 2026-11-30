@@ -225,3 +225,12 @@ test('Phần 4: W-S01 top nav (only way to W-S05) is shown on product routes des
   assert.match(read('app_shell.html'), /body\.pwa-mobile-mode \.hidden\.md\\:flex \{ display: flex !important;/);
   assert.match(read('screens_web_m6_m7.js'), /<nav class="hidden md:flex[^]*?goScreen\('W-S05'\)/);
 });
+
+test('Phần 4: phones keep the desktop-design screens\' own nav (M6/M7/M9/M10/M17 sub-screens reachable)', () => {
+  const shell = read('app_shell.html');
+  const i = shell.indexOf('@media (max-width: 768px) {\n      body.pwa-mobile-mode #main-screens #stage-container aside:has(nav)');
+  assert.ok(i > 0);
+  const block = shell.slice(i, shell.indexOf('\n    }\n', i));
+  assert.match(block, /aside:has\(nav\) \{ display: block !important;/);
+  assert.match(block, /aside:has\(nav\) nav \{ display: flex !important; flex-wrap: nowrap !important;/);
+});
