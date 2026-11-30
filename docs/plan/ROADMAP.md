@@ -1,6 +1,6 @@
 # Roadmap & tiến độ triển khai — Taste of Vietnam
 
-Cập nhật: 2026-11-30 14:20 (UTC+07:00). Prod `main` = `af7e408`. Quy tắc và cách chạy: `AGENTS.md`.
+Cập nhật: 2026-11-30 15:10 (UTC+07:00). Prod `main` = `6cce139`. Quy tắc và cách chạy: `AGENTS.md`.
 
 ## 1. Đã xong và đang chạy trên prod
 | Ngày | Hạng mục | Commit | Tài liệu |
@@ -26,6 +26,7 @@ Cập nhật: 2026-11-30 14:20 (UTC+07:00). Prod `main` = `af7e408`. Quy tắc v
 | 2026-11-30 | Backlog-2: món thiếu chi phí đi chợ — migration 016 điền `market_cost_base` DISH-101..112 từ seed.js (prod DISH-110 hết NULL); đường tủ lạnh cho món chưa có giá qua với nhãn "chưa có giá đi chợ" | 0cda42f | docs/RECIPES_COOKING.md |
 | 2026-11-30 | Backlog-2: đơn vị "lon" (+ củ, trái, nhánh, lát phía server) — một danh sách `units` trong GET /fridge/inventory | b5305c9 | docs/MAM_AI.md |
 | 2026-11-30 | Backlog-2: chip "🧊 Dùng đồ trong tủ" trong Măm chat (M3-S04) — tủ lạnh M18 → món catalogue, ưu tiên đồ sắp hết hạn, LLM chỉ giải thích | af7e408, deploy dep-dc6i39nf3r2c73a67thg | docs/MAM_AI.md |
+| 2026-11-30 | M11 mâm cơm: trưa/tối = Món mặn + canh + rau (bật/tắt, thêm/bớt vị trí, tráng miệng), sáng = món đơn; chi phí không đoán giá; đi chợ gộp cả mâm; dữ liệu cũ migrate mềm | 6cce139 | docs/LIVE_MODULES.md |
 
 ## 2. Việc tiếp theo (lịch Hark đã TẠM DỪNG 2026-11-30 11:50 — bàn giao cho agent khác, xem docs/plan/HANDOFF.md)
 | Giờ | Việc | Chi tiết |
@@ -36,11 +37,10 @@ Agent khác muốn nhận một phần trên: ghi vào mục "Đang làm" và pu
 
 ## 3. Đang làm
 (ghi: tên agent/người — phần — branch — thời điểm bắt đầu)
-- Đang làm: M11 mâm cơm nhiều món — Hark subagent — wip/m11-mam-com — 2026-11-30 14:30 (UTC+07:00)
 
 ## 4. Backlog (chưa lên lịch)
 - Tính năng AI (docs/AI_FEATURES_RESEARCH.md): ~~dùng đồ sắp hết hạn~~ (xong 30/11, cả chip M3-S04 + câu giải thích AI); hỏi khi nấu/thay thế nguyên liệu; ảnh món → tên + khoảng calo; hóa đơn chợ → tủ lạnh; thực đơn tuần theo ngân sách; chụp menu → dịch; quét mã vạch; ảnh nhãn → cảnh báo dị ứng.
-- Ảnh món trong bảng chọn món M11; emoji riêng cho ô vòng quay desktop.
+- M11 mâm: catalogue chỉ có 1 món rau nấu được (Rau muống xào tỏi) nên lặp mỗi bữa — cần thêm món rau/gỏi có công thức + giá; ảnh món trong bảng chọn món M11; emoji riêng cho ô vòng quay desktop.
 - Pill "Dữ liệu demo" trên thẻ Explore desktop; nút lọc "Toàn quốc" trên desktop; tab dưới sáng nhầm "Saved" ở M4.
 - Thử micro thật trên điện thoại (mới thử giả lập).
 - Đăng nhập Phone/Zalo/Apple (cần thông tin ngoài). Flutter đóng băng.

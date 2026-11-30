@@ -2,7 +2,7 @@
 
 Chủ dự án hết credit Hark tháng này; các lịch tự động của Hark (Phần 4, Tủ lạnh AI) đã **tạm dừng**. Agent mới nhận toàn bộ việc dưới đây. Đọc `AGENTS.md` trước, rồi `docs/plan/ROADMAP.md` và `docs/plan/APP_NAV_PLAN.md`.
 
-Baseline: `main` = `feat/live-modules` = commit có file này (prod af7e408). Prod https://taste-of-vietnam.onrender.com đang chạy `792642a` (file docs sau đó không cần deploy). Test gần nhất (30/11 13:50): `npm test` 564/564, `npm run test:db` 187/187.
+Baseline: `main` = `feat/live-modules` = commit có file này (prod 6cce139). Prod https://taste-of-vietnam.onrender.com đang chạy `792642a` (file docs sau đó không cần deploy). Test gần nhất (30/11 13:50): `npm test` 564/564, `npm run test:db` 187/187.
 
 ## Thứ tự việc
 ### 1. Phần 3 — khung web-app desktop (XONG 2026-11-30, xem APP_NAV_PLAN Trạng thái)
@@ -30,6 +30,12 @@ Baseline: `main` = `feat/live-modules` = commit có file này (prod af7e408). Pr
 - Đơn vị: `UNITS` (src/modules/m18.js) có lon/chai/hộp/củ/trái/nhánh/lát, trả trong `GET /fridge/inventory` `units`; UI M18 dùng danh sách server (fallback cùng nội dung); `VISION_UNITS` thêm lon.
 - Chip "🧊 Dùng đồ trong tủ" (mam_chat.js: hàng gợi ý đầu + sau mỗi trả lời) gửi "Dùng đồ trong tủ lạnh" → `isFridgeIntent` (src/services/fridgeChat.js; hoặc body.intent='use_fridge') → `fridgePicks`/`rankFridgeDishes` (m18.js, cùng logic "Sắp hết hạn") → thẻ món (kind `fridge_dishes`, `suggestions`) + 1 câu LLM giải thích (kiểm: không món khác/giá/link; lỗi → câu code). Không token/tủ trống: `fridge_empty` + chip "🧊 Mở Tủ lạnh". LLM live prod: 1 lần OK (475 token).
 - Ảnh: work/backlog-2-shots/ (430 + 1400 local, prod_*_430).
+
+### 3d. M11 mâm cơm — XONG 2026-11-30 15:10 (prod 6cce139, deploy dep-dc6ifnuc6qcc73cc8jgg; npm test 583/583, test:db 188/188)
+- Plan lưu `day.trays[slot] = [{ pos, role, meal|null, off? }]`; `day.meals[slot]` (món đầu mâm) + `day.skipped` giữ cho code cũ (`syncDay`). Plan cũ không có trays → `legacyTray` khi đọc (món một tô giữ nguyên 1 món, món mặn/canh vào đúng vị trí, bữa đã bỏ trống giữ tắt).
+- Vai trò: `roleOf` (src/modules/m11_mam.js) — `dish.meal_role` nếu có, không thì quy tắc tên (chè/flan → tráng miệng; canh/súp → canh; phở/bún/mì/hủ tiếu/bánh*/xôi/cơm/cháo/miến → món đơn; rau/gỏi/nộm/dưa → rau; kho/chiên/nướng/rim/xào/chả/nem + thịt/cá/tôm/trứng/đậu → mặn; còn lại món đơn). Không migration (không cần cột).
+- Gợi ý: cùng cổng an toàn (dị ứng/chế độ ăn/không đồ uống), giờ `allow_unpriced_recipe` (món chưa có giá chỉ khi không còn món có giá, hoặc user chọn); không trùng món trong bữa, tránh trùng trong ngày, ít dùng trong tuần trước; một bữa tối đa 1 canh/1 món đơn, ≤6 món.
+- Còn: chỉ 1 món rau nấu được trong catalogue → Rau muống xào tỏi lặp; desktop vẫn là cột ~960px của web-app (thẻ ngày nhiều dòng), tab Live App cũ 'mealplan' đã đổi sang lưới 2–3 cột.
 
 ### 4. Backlog và quyết định chờ chủ dự án: `docs/plan/ROADMAP.md` mục 4–5.
 

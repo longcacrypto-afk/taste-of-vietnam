@@ -90,6 +90,10 @@ Xóa toàn bộ demo khi nạp dữ liệu thật: `DELETE FROM module_records W
 
 Còn mở (cần quyết định): cooldown 72h hay 3 ngày; endpoint cũ `POST /community/recipes/:id/tip` (1 bước) còn giữ; nhắm mục tiêu theo bữa/thời tiết của M7 chưa áp vào recommender; M6 OCR độ tin thấp chưa vào hàng chờ M9-S05; merchant↔place của core chưa có (M6 dùng record `membership`; yêu cầu nhận quán được super_admin duyệt/từ chối trong M9-S04 qua `/merchant/admin/claims`, duyệt = tạo membership owner; xóa tài khoản xóa membership của user). M13: mỗi slot giữ `holds {booking_id: owner_id}`, xóa tài khoản trả bàn lại.
 
+## M11 Thực đơn tuần — mâm cơm nhiều món (30/11/2026)
+
+Trưa/Tối là mâm: Món mặn + Món canh + Món rau (vị trí bật/tắt, "+ Thêm món": Tráng miệng/Món mặn/Món rau/Món đơn; "−" bớt), Sáng là 1 món đơn. Mỗi vị trí: Đổi (bảng chọn lọc theo vai trò `role=`), 🎲, 📌, ✕. API `POST /api/v1/meal-plans/weekly/days/:date/meals/:slot { action: set|lock|unlock|off|on|suggest|add|remove, pos, dish_id, role }`; GET trả `days[].slots[].positions[]`, `cost_vnd`, `unpriced_count`. Món chưa có giá: "chưa có giá đi chợ", không cộng vào tổng. Chi tiết: docs/plan/HANDOFF.md 3d.
+
 ## M11 Thực đơn tuần — người dùng tự chọn món (29/11/2026)
 
 Trước: thực đơn chỉ sinh ngẫu nhiên. Giờ mỗi bữa trên M11-S01 (điện thoại, dòng dưới thẻ ngày) và tab desktop "Thực đơn tuần" có:
