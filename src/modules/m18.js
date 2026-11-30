@@ -64,15 +64,24 @@ const seed = () => [
 
 const norm = s => removeVietnameseTones(s);
 // Words too generic to match on their own ("thịt", "cá"...): we need the next word too.
-const GENERIC = new Set(['thit', 'ca', 'rau', 'nuoc', 'banh', 'hanh', 'sua', 'mi', 'bun', 'la', 'hat', 'bot', 'dau', 'trai', 'cu', 'nam', 'xuc', 'bo', 'cha', 'gio', 'pho', 'com']);
+// "trứng" too: "Trứng gà ta" must not match "Trứng cút" / "Trứng vịt lộn"; a plain "Trứng" in
+// the fridge, or a recipe line that is just "Trứng", still pairs with any egg (EGG_SOLO).
+const GENERIC = new Set(['thit', 'ca', 'rau', 'nuoc', 'banh', 'hanh', 'sua', 'mi', 'bun', 'la', 'hat', 'bot', 'dau', 'trai', 'cu', 'nam', 'xuc', 'bo', 'cha', 'gio', 'pho', 'com', 'trung']);
+const EGG_SOLO = 'trung';
 function itemKeys(name) {
   const w = norm(name).split(' ').filter(Boolean);
   const keys = [];
   if (w.length >= 2) keys.push(w[0] + ' ' + w[1]);
-  if (w[0] && !GENERIC.has(w[0])) keys.push(w[0]);
+  if (w[0] && (!GENERIC.has(w[0]) || (w.length === 1 && w[0] === EGG_SOLO))) keys.push(w[0]);
   return keys;
 }
 const hasWords = (text, key) => (' ' + norm(text) + ' ').includes(' ' + key + ' ');
+/** Fridge item ↔ one recipe ingredient line. */
+function itemMatchesIng(itemName, ing) {
+  if (itemKeys(itemName).some(k => hasWords(ing, k))) return true;
+  const w = norm(itemName).split(' ').filter(Boolean);
+  return w[0] === EGG_SOLO && norm(ing).trim() === EGG_SOLO;
+}
 
 /** Item as returned to the UI: contract fields + computed expiry fields. */
 function view(r, now = Date.now()) {
@@ -128,7 +137,7 @@ const PLAIN_DIETS = ['balanced', 'normal', 'none'];
 const dietOk = (d, profile) => !profile?.diet_mode || PLAIN_DIETS.includes(profile.diet_mode)
   || (Array.isArray(d.diet_flags) && (d.diet_flags.includes(profile.diet_mode) || (profile.diet_mode === 'vegetarian' && d.diet_flags.includes('vegan'))));
 const dishIngs = d => (d.ingredients || []).map(i => (typeof i === 'string' ? i : i.name)).filter(Boolean);
-const usesItem = (it, ings) => itemKeys(it.name).some(k => ings.some(g => hasWords(g, k)));
+const usesItem = (it, ings) => ings.some(g => itemMatchesIng(it.name, g));
 
 /** Catalogue dishes whose ingredients use fridge items: allergy-safe, diet-safe, never a drink, expiring items first. */
 async function suggest(repo, profile, items, limit = 3) {
@@ -137,7 +146,7 @@ async function suggest(repo, profile, items, limit = 3) {
   const out = [];
   for (const d of dishes) {
     const ings = (d.ingredients || []).map(i => (typeof i === 'string' ? i : i.name)).filter(Boolean);
-    const matched = live.filter(it => itemKeys(it.name).some(k => ings.some(g => hasWords(g, k))));
+    const matched = live.filter(it => usesItem(it, ings));
     if (!matched.length) continue;
     const soon = matched.filter(m => m.is_expiring_soon);
     out.push({ dish_id: d.id, name: d.name, img_key: d.img_key || null, calories: d.calories ?? null, prep_minutes: d.prep_minutes ?? null,

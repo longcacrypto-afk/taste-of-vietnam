@@ -217,3 +217,15 @@ test('UI M18-S01: "Sắp hết hạn – nấu ngay" block — dish rows open th
   assert.match(src, /\$\{useSoonBlock\(ctx, d, "m"\)\}/);
   assert.match(src, /\$\{useSoonBlock\(ctx, d, "d"\)\}/);
 });
+
+test('M18: eggs pair by kind — "Trứng gà ta" matches "Trứng gà" / plain "Trứng", not "Trứng cút" or "Hột vịt lộn"', async () => {
+  const store = createInitialStore();
+  const base = store.dishes.find(d => d.id === 'DISH-102');
+  const mk = (id, ing) => ({ ...structuredClone(base), id, name: id, allergen_tags: ['egg'], ingredients: [{ name: ing, amount: 1, unit: 'quả' }] });
+  store.dishes.push(mk('DISH-EGG-GA', 'Trứng gà'), mk('DISH-EGG-PLAIN', 'Trứng'), mk('DISH-EGG-CUT', 'Trứng cút'), mk('DISH-EGG-LON', 'Hột vịt lộn'));
+  const a = await guest(store);
+  const sug = await api(store, a, 'GET', '/api/v1/fridge/suggestions?limit=12');
+  const ids = sug.data.items.filter(s => s.matched.includes('Trứng gà ta')).map(s => s.dish_id);
+  assert.ok(ids.includes('DISH-EGG-GA') && ids.includes('DISH-EGG-PLAIN'), ids.join());
+  assert.ok(!ids.includes('DISH-EGG-CUT') && !ids.includes('DISH-EGG-LON') && !ids.includes('DISH-111'), ids.join());
+});
