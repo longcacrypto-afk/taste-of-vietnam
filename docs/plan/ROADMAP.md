@@ -1,6 +1,6 @@
 # Roadmap & tiến độ triển khai — Taste of Vietnam
 
-Cập nhật: 2026-11-30 11:50 (UTC+07:00). Prod `main` = `792642a`. Quy tắc và cách chạy: `AGENTS.md`.
+Cập nhật: 2026-11-30 11:50 (UTC+07:00). Prod `main` = `876bd56`. Quy tắc và cách chạy: `AGENTS.md`.
 
 ## 1. Đã xong và đang chạy trên prod
 | Ngày | Hạng mục | Commit | Tài liệu |
@@ -17,19 +17,18 @@ Cập nhật: 2026-11-30 11:50 (UTC+07:00). Prod `main` = `792642a`. Quy tắc v
 | 2026-11-29 | Phần 2: Quán gần đủ quán, Xem thêm, Toàn quốc, lọc dị ứng desktop | 584d080 | docs/plan/APP_NAV_PLAN.md |
 | 2026-11-29 | Vòng quay app/web thống nhất; voice Măm (mic vi-VN + đọc trả lời) | 66baf57 | docs/MAM_AI.md |
 | 2026-11-29 | Thực đơn tuần: chọn/ghim/xóa món từng bữa | 792642a | docs/LIVE_MODULES.md |
+| 2026-11-30 | Phần 4: bố cục rộng desktop, crawl 99/99 màn ở 1400px + 430px | 876bd56 | docs/plan/CRAWL_101.md |
 | 2026-11-30 | Phần 3: khung web-app desktop (thanh bên theo vai, /app/* + Back, lưới 18 tab chỉ ở /studio) | xem APP_NAV_PLAN | docs/plan/APP_NAV_PLAN.md |
 
 ## 2. Việc tiếp theo (lịch Hark đã TẠM DỪNG 2026-11-30 11:50 — bàn giao cho agent khác, xem docs/plan/HANDOFF.md)
 | Giờ | Việc | Chi tiết |
 |---|---|---|
-| 14:00 | Phần 4: bố cục rộng desktop + crawl đủ 101 màn ở 1400px/430px | docs/plan/APP_NAV_PLAN.md |
 | 16:30 | Tủ lạnh M18: chụp ảnh → AI nhận dạng nguyên liệu → sửa → xác nhận → lưu | dùng src/services/mamVision.js |
 
 Agent khác muốn nhận một phần trên: ghi vào mục "Đang làm" và push trước, để lịch tự động bỏ qua.
 
 ## 3. Đang làm
 (ghi: tên agent/người — phần — branch — thời điểm bắt đầu)
-- Hark (subagent) — Phần 4: bố cục rộng desktop + crawl 101 màn — wip/p4-wide → feat/live-modules — bắt đầu 2026-11-30 12:05 +07
 
 ## 4. Backlog (chưa lên lịch)
 - Tính năng AI (docs/AI_FEATURES_RESEARCH.md): dùng đồ sắp hết hạn; hỏi khi nấu/thay thế nguyên liệu; ảnh món → tên + khoảng calo; hóa đơn chợ → tủ lạnh; thực đơn tuần theo ngân sách; chụp menu → dịch; quét mã vạch; ảnh nhãn → cảnh báo dị ứng.

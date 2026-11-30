@@ -10,7 +10,7 @@ Baseline: `main` = `feat/live-modules` = commit có file này. Prod https://tast
 - Bỏ lưới 18 tab desktop khỏi route sản phẩm; chuyển vào `/studio` (gated bằng `STUDIO_PASSWORD`, hiện chưa đặt trên Render nên `/studio` 404 là đúng).
 - Đường dẫn thật + nút Back trình duyệt: server trả `index.html` cho `/app/*` (vd `/app/mon/DISH-D001`), history.pushState theo màn.
 - Mobile <1024px giữ nguyên. Test tự động cho định tuyến và thanh bên theo vai.
-### 2. Phần 4 — bố cục rộng + rà 101 màn (chưa làm)
+### 2. Phần 4 — XONG 2026-11-30 (876bd56, deploy dep-dc6gqbkipgvc73ctvgp0; 99/99 màn đạt, docs/plan/CRAWL_101.md). Còn: chữ mẫu "Anh Long" nháy lúc mới tải trên prod — bản sửa ở branch wip/p4-bootpending làm đỏ test #524 (Explore strict M2 query), chưa merge. Spec gốc bên dưới để tham khảo.
 - Desktop: lưới món nhiều cột, bản đồ cạnh danh sách quán, Măm chat cột giữa, Profile 2 cột; màn khác trong cột ~960px.
 - Crawl đủ 101 màn (ID trong `ui-design/src/screens_*.js`) ở 1400px và 430px: không lỗi trang, không hiện mã màn, tới được từ menu theo vai (dùng `scripts/app-nav-bfs.cjs` làm gốc). Lưu ý 5 màn chỉ mở sau thao tác: M3-S07, M5-S05, M8-S02, W-S04, M20-S02.
 - Sửa tồn đọng: tab dưới sáng nhầm "Saved" ở M4; pill "Dữ liệu demo" + nút lọc "Toàn quốc" trên Explore desktop; subtitle M4-S02 "PostGIS Geo Search"; hàng Tiện ích phải cuộn mới thấy ở 430px.
