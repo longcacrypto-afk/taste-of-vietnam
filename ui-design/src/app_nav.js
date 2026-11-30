@@ -56,7 +56,7 @@
   const GROUP_TITLE = { account: "Tài khoản", merchant: "Quản lý quán", admin: "Quản trị" };
 
   const api = (window.APP_NAV = { UTILITIES, SUBLINKS, MERCHANT_ROLES, ADMIN_ROLES, profileEntries, role: undefined });
-  if (typeof location === "undefined" || !["/", "/app"].includes(location.pathname)) return;
+  if (typeof location === "undefined" || !(location.pathname === "/" || location.pathname === "/app" || location.pathname.startsWith("/app/"))) return;
 
   const H = window.escHtml || ((s) => String(s ?? ""));
   let checking = null, checkedFor = null;

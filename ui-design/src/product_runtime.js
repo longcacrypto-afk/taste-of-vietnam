@@ -3,7 +3,7 @@
  * those same screen templates/components to API data and real user actions.
  */
 (function () {
-  if (!["/", "/app"].includes(location.pathname)) return;
+  if (!(location.pathname === "/" || location.pathname === "/app" || location.pathname.startsWith("/app/"))) return;
   document.body.classList.add("product-mode");
   document.title = "Hôm nay ăn gì · Taste of Vietnam";
   const H = window.escHtml,

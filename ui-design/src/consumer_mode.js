@@ -12,7 +12,7 @@
  */
 (function () {
   var path = location.pathname;
-  if (path !== "/" && path !== "/app") return;
+  if (path !== "/" && path !== "/app" && path.indexOf("/app/") !== 0) return; // /app/* = real app URLs (web_shell.js)
   var params = new URLSearchParams(location.search);
   var devStudio = !!document.querySelector('meta[name="tov-studio-dev"]');
   if (devStudio && (params.get("studio") === "1" || params.get("mode") === "studio")) return;

@@ -7,7 +7,7 @@
  * Everything shown comes from those APIs; an empty answer shows an honest empty line.
  */
 (function () {
-  if (!["/", "/app"].includes(location.pathname)) return;
+  if (!(location.pathname === "/" || location.pathname === "/app" || location.pathname.startsWith("/app/"))) return;
   const H = window.escHtml || ((s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])));
   const J = window.escJs || ((s) => String(s ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/\n/g, " "));
   const S = { mem: null, memOpen: false, memBusy: false, hist: null, map: null, myMap: false };

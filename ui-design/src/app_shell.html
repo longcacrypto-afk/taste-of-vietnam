@@ -118,6 +118,21 @@
       padding-top: env(safe-area-inset-top);
       padding-bottom: env(safe-area-inset-bottom);
     }
+    /* ── Web-app shell on wide screens (>=1024px) on product routes: left sidebar
+       (web_shell.js #web-shell-nav) + the same app screens in the content column.
+       The phone's 5-tab bottom bar is replaced by the sidebar. Phones (<1024px) unchanged. ── */
+    #web-shell-nav { display: none; }
+    body.web-app-mode { background: #F8FAFC !important; }
+    body.web-app-mode #web-shell-nav {
+      display: flex; flex-direction: column; position: fixed; left: 0; top: 0; bottom: 0;
+      width: 248px; z-index: 40; background: #FFFFFF; border-right: 1px solid #E2E8F0;
+    }
+    body.web-app-mode #main-screens { padding-left: 248px !important; background: #F8FAFC; }
+    body.web-app-mode .phone-frame {
+      max-width: 760px !important;
+      border-left: 1px solid #E2E8F0 !important; border-right: 1px solid #E2E8F0 !important;
+    }
+    body.web-app-mode .phone-frame > nav { display: none !important; }
     #pwa-drawer-btn { display: none; }
     body.pwa-mobile-mode #pwa-drawer-btn {
       display: flex;
@@ -4607,9 +4622,16 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
 
     (function initPwaMobileMode() {
       const params = new URLSearchParams(window.location.search);
-      const isAppRoute = window.location.pathname === '/app' || params.get('mode') === 'app';
-      const isMobileScreen = window.innerWidth <= 768 && params.get('studio') !== '1';
-      if (isAppRoute || isMobileScreen) {
+      // Product routes ("/", "/app", "/app/*") always run the app: phones get the phone layout,
+      // wide screens (>=1024px) the web-app shell (web_shell.js: left sidebar + the same screens).
+      // The old 18-tab Live App grid and the design studio live only on /studio (STUDIO_PASSWORD),
+      // or "/?studio=1" outside production (servePages.js adds the tov-studio-dev meta tag).
+      const p = window.location.pathname;
+      const isProductRoute = p === '/' || p === '/app' || p.startsWith('/app/');
+      const devStudio = !!document.querySelector('meta[name="tov-studio-dev"]') && params.get('studio') === '1';
+      const isAppRoute = (isProductRoute && !devStudio) || params.get('mode') === 'app';
+      if (isAppRoute && window.innerWidth >= 1024) document.body.classList.add('web-app-mode');
+      if (isAppRoute) {
         document.body.classList.add('pwa-mobile-mode');
         window.appState.canvasMode = 'single';
         window.appState.activeScreenId = window.appState.activeScreenId || 'M3-S01';
