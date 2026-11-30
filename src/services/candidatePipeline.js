@@ -16,6 +16,7 @@ export const REJECTION_MESSAGES = {
   invalid_context: 'Điều kiện lựa chọn không hợp lệ.',
   insufficient_candidates: 'Không đủ 3 món phù hợp; không tự nới điều kiện.'
 };
+export const UNPRICED_LABEL = 'chưa có giá đi chợ';
 const finite = value => (typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')) && Number.isFinite(Number(value));
 const number = (value, fallback) => value === undefined ? fallback : finite(value) ? Number(value) : NaN;
 const MODES = ['both', 'eat_out', 'cook'];
@@ -97,23 +98,30 @@ export function buildCandidates(store, opts = {}, { now = Date.now(), placePredi
       && Number.isFinite(Date.parse(h.created_at)) && Date.parse(h.created_at) > now - 72 * 3600000)) { reject('cooldown'); continue; }
     const places = context.mode === 'cook' ? [] : eligiblePlaces(store, dish.id, context, now, placePredicate);
     const recipe = Array.isArray(dish.ingredients) && dish.ingredients.length > 0 && dish.ingredients.every(i => i && typeof i.name === 'string' && i.name.trim())
-      && Array.isArray(dish.steps) && dish.steps.length > 0 && dish.steps.every(s => s && (s.title || s.text)) && finite(dish.base_servings) && Number(dish.base_servings) > 0
-      && finite(dish.market_cost_base) && Number(dish.market_cost_base) >= 0;
-    const canCook = context.mode !== 'eat_out' && recipe;
+      && Array.isArray(dish.steps) && dish.steps.length > 0 && dish.steps.every(s => s && (s.title || s.text)) && finite(dish.base_servings) && Number(dish.base_servings) > 0;
+    const costKnown = finite(dish.market_cost_base) && Number(dish.market_cost_base) >= 0;
+    // A recipe without a market cost (not enough ingredient prices to estimate one) is only
+    // cookable when the caller opts in (fridge/"use what I have" paths, where no budget applies);
+    // it is then labelled "chưa có giá đi chợ" and never priced. Budget-driven paths (Today,
+    // chat with a budget, weekly menu) keep requiring a cost. docs/RECIPES_COOKING.md.
+    const canCook = context.mode !== 'eat_out' && recipe && (costKnown || opts.allow_unpriced_recipe === true);
     if (!places.length && !canCook) { reject('mode'); continue; }
     const withinBudget = price => price >= context.budget_min && price <= context.budget_max;
     const affordablePlaces = places.filter(p => withinBudget(p.price_vnd));
-    const recipePrice = canCook ? Number(dish.market_cost_base) / Number(dish.base_servings) : null;
+    const recipePrice = canCook && costKnown ? Number(dish.market_cost_base) / Number(dish.base_servings) : null;
     const place = affordablePlaces[0] || null;
-    if (!place && !(canCook && withinBudget(recipePrice))) { reject('budget'); continue; }
+    const unpriced = canCook && !costKnown;
+    if (!place && !(canCook && (unpriced || withinBudget(recipePrice)))) { reject('budget'); continue; }
     const unitPrice = place ? place.price_vnd : recipePrice;
     let score = 50;
     if ((profile.regions || []).includes(dish.region)) score += 20;
     if ((dish.weather_fit || []).includes(store.weather?.condition)) score += 15;
     if (Number(dish.spice_level) === profile.spice_level) score += 10;
     if (place) score += 15;
+    if (!place && unpriced) score -= 10;
     candidates.push({ dish, dish_id: dish.id, price_vnd: unitPrice, nearest_place: place,
-      open_places: affordablePlaces, option_type: place ? 'verified_restaurant' : 'home_recipe', score });
+      open_places: affordablePlaces, option_type: place ? 'verified_restaurant' : 'home_recipe', score,
+      ...(!place && unpriced ? { market_cost_known: false, market_cost_label: UNPRICED_LABEL } : {}) });
   }
   candidates.sort((a, b) => b.score - a.score || a.dish_id.localeCompare(b.dish_id));
   const reasons = Object.entries(excluded).map(([code, count]) => ({ code, count, message: REJECTION_MESSAGES[code] }));

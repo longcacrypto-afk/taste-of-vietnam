@@ -8,7 +8,8 @@
 // (GS1 prefix 893 = Việt Nam). Camera decoding / OCR is not available: the user types
 // (or a scanner app pastes) the 13 digits; the server validates the check digit.
 import { isDishSafeForUser } from '../services/recommender.js';
-import { buildCandidates } from '../services/candidatePipeline.js';
+import { buildCandidates, UNPRICED_LABEL } from '../services/candidatePipeline.js';
+const hasCost = d => d.market_cost_base !== null && d.market_cost_base !== undefined && d.market_cost_base !== '' && Number.isFinite(Number(d.market_cost_base));
 import { removeVietnameseTones } from '../services/textUtils.js';
 import { validateImages, llmVision, visionAvailable, visionModel, photoQuota, chargePhotos, fridgeItemsFromVision,
   FRIDGE_MAX_IMAGES, VISION_OFFLINE_REPLY, ALLERGY_VI } from '../services/mamVision.js';
@@ -169,7 +170,7 @@ export async function useSoon(ctx, items, limit = 4) {
   const view = await ctx.view();
   const seen = new Map();
   for (const slot of ['breakfast', 'lunch', 'dinner', 'snack']) {
-    const r = buildCandidates({ ...view, suggestionHistory: [] }, { mode: 'cook', meal_slot: slot, budget_min: 0, budget_max: 100000000 });
+    const r = buildCandidates({ ...view, suggestionHistory: [] }, { mode: 'cook', meal_slot: slot, budget_min: 0, budget_max: 100000000, allow_unpriced_recipe: true });
     for (const c of r.candidates) if (!seen.has(c.dish_id ?? c.dish.id)) seen.set(c.dish_id ?? c.dish.id, c.dish);
   }
   const live = items.filter(i => !i.is_expired);
@@ -181,7 +182,8 @@ export async function useSoon(ctx, items, limit = 4) {
     const matched = live.filter(it => usesItem(it, ings));
     out.items.push({ dish_id: d.id, name: d.name, img_key: d.img_key || null, calories: d.calories ?? null, prep_minutes: d.prep_minutes ?? null,
       uses_expiring: used.map(i => i.name), uses_expiring_count: used.length, matched: matched.map(i => i.name),
-      missing_count: Math.max(0, ings.length - matched.length), has_recipe: true, ...(d.is_demo === true ? { is_demo: true } : {}) });
+      missing_count: Math.max(0, ings.length - matched.length), has_recipe: true,
+      ...(hasCost(d) ? {} : { market_cost_known: false, market_cost_label: UNPRICED_LABEL }), ...(d.is_demo === true ? { is_demo: true } : {}) });
   }
   out.items.sort((a, b) => b.uses_expiring_count - a.uses_expiring_count || b.matched.length - a.matched.length
     || a.missing_count - b.missing_count || (a.prep_minutes ?? 999) - (b.prep_minutes ?? 999) || a.dish_id.localeCompare(b.dish_id));

@@ -50,3 +50,18 @@ test('011 fills empty display fields from the original catalogue, keeps edits an
   await db.query(sql);
   assert.equal((await db.query(`SELECT description FROM dishes WHERE id='DISH-102'`)).rows[0].description, 'Mô tả của quản trị');
 });
+
+test('016 backfills market_cost_base for DISH-1xx only where NULL (servings default 2 → seed servings)', { skip }, async () => {
+  const sql16 = fs.readFileSync(path.join(here, '../../src/db/migrations/016_market_cost_backfill.sql'), 'utf8');
+  const seed = createInitialStore();
+  await db.query(`UPDATE dishes SET market_cost_base = NULL, base_servings = 2 WHERE id IN ('DISH-110', 'DISH-101')`);
+  await db.query(`UPDATE dishes SET market_cost_base = 12345 WHERE id = 'DISH-102'`);
+  await db.query(sql16);
+  await db.query(sql16);
+  const r = Object.fromEntries((await db.query(`SELECT id, market_cost_base, base_servings FROM dishes WHERE id IN ('DISH-110','DISH-101','DISH-102')`)).rows.map(x => [x.id, x]));
+  const s110 = seed.dishes.find(d => d.id === 'DISH-110');
+  assert.equal(r['DISH-110'].market_cost_base, s110.market_cost_base);
+  assert.equal(r['DISH-110'].base_servings, s110.base_servings);
+  assert.equal(r['DISH-101'].market_cost_base, seed.dishes.find(d => d.id === 'DISH-101').market_cost_base);
+  assert.equal(r['DISH-102'].market_cost_base, 12345, 'edited cost kept');
+});

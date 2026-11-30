@@ -203,7 +203,7 @@ export function suggestFromIngredients(view, names, { limit = 3 } = {}) {
   const allergies = userAllergies(view);
   const seen = new Map();
   for (const slot of ['breakfast', 'lunch', 'dinner', 'snack']) {
-    const r = buildCandidates({ ...view, suggestionHistory: [] }, { mode: 'cook', meal_slot: slot, budget_min: 0, budget_max: 100000000 });
+    const r = buildCandidates({ ...view, suggestionHistory: [] }, { mode: 'cook', meal_slot: slot, budget_min: 0, budget_max: 100000000, allow_unpriced_recipe: true });
     for (const c of r.candidates) if (!seen.has(c.dish_id) && c.dish && c.dish.category !== 'drink') seen.set(c.dish_id, c.dish);
   }
   const out = [];
