@@ -17,15 +17,15 @@
   // shows a "chưa mở / sắp có" state; flip its flag (or return data from its hook)
   // to switch it on. Flags only enable code paths that already exist below.
   const FEATURES = (window.TOV_FEATURES = {
-    placeFilters: false, // M4-S01 chips "Dưới 50k / Máy lạnh / Giao hàng"
-    mealReminders: false, // M1-S10 "Lịch nhắc bữa ăn" → M8-S04 (M8 frozen)
-    adsModeration: false, // M9-S07 "Kiểm duyệt Ads M7" (M7 frozen)
-    adminMetrics: false, // M9 latency/accuracy/safety figures (no metrics source)
+    placeFilters: true, // M4-S01 chips "Dưới 50k / Máy lạnh / Giao hàng" → GET /places?max_price&has_ac&delivery
+    mealReminders: true, // M1-S10 "Lịch nhắc bữa ăn" ← GET /me/meal-schedule (M8-S04, live)
+    adsModeration: true, // M9-S07 "Kiểm duyệt Ads M7" ← GET /admin/ads + POST /admin/ads/:id/moderate (M7 live)
+    adminMetrics: true, // M9 p95/NLU/safety figures ← /analytics/overview + /analytics/ai-performance (M10 live, super_admin)
     phoneLogin: false, // M1-S01 phone/OTP card + desktop login phone fields (SMS not set up)
     zaloLogin: false, // M1-S01 "Zalo" button (no Zalo login)
     appleLogin: false, // M1-S01 "Apple" button (no Apple login)
-    searchFilters: false, // M2-S02 chip row "Dưới 55k / Món nước / Ẩn Hải sản"
-    collections: false, // M2-S08 per-card collection chip "N món"
+    searchFilters: true, // M2-S02 chips "Dưới 55k / Món nước / Ẩn Hải sản" → GET /dishes?budget_max&soup&exclude_seafood
+    collections: true, // M2-S08 per-card collection chip "N món" (GET /me/collections dish_count)
     liveMap: true, // M4-S02 / M5-S03: real Leaflet map in the original frame (m7)
     // M5-S02: partners the server redirect allowlist accepts (src/services/redirectService.js).
     orderPartners: ["grabfood", "shopeefood"],
@@ -52,13 +52,16 @@
     el.removeAttribute("onclick");
     if (el.tagName === "BUTTON") el.disabled = true;
   }
-  // Frozen modules with real wiring would register here (module → true). None today.
-  const FROZEN_LIVE = {};
+  // Frozen modules with real wiring would register here (module → true).
+  // <live-modules> Modules registered through window.TOV_LIVE (ui-design/src/live/*.js)
+  // go live automatically unless TOV_FEATURES.liveModules === false.
+  const FROZEN_LIVE = Object.fromEntries(Object.keys((window.TOV_LIVE || {}).modules || {}).map((m) => [m, true]));
   const moduleOf = (id) => String(id).split("-")[0];
   function frozenMode(id) {
     if (/^M[1-59]-/.test(id)) return "core";
     if (!FEATURES.frozenPreview) return "off";
-    const m = (FEATURES.frozenModules || {})[moduleOf(id)] || "off";
+    let m = (FEATURES.frozenModules || {})[moduleOf(id)] || "off";
+    if (m === "preview" && FROZEN_LIVE[moduleOf(id)] && FEATURES.liveModules !== false) m = "live";
     return m === "live" && !FROZEN_LIVE[moduleOf(id)] ? "preview" : m;
   }
   // API paths owned by frozen modules (payments, orders, merchant, bookings, ...). The
@@ -123,7 +126,11 @@
     stories: ["M14", "M15"], translator: ["M16"], insights: ["M17"], analytics: ["M10"],
     notifications: ["M8"], fridge: ["M18"], health: ["M19"], community: ["M20"],
   };
-  const tabMode = (tab) => (FROZEN_TABS[tab] || []).some((m) => frozenMode(m + "-S01") === "preview") ? "preview" : "off";
+  const tabMode = (tab) => {
+    const mods = FROZEN_TABS[tab] || [];
+    if (mods.length && mods.every((m) => frozenMode(m + "-S01") === "live")) return "live";
+    return mods.some((m) => ["preview", "live"].includes(frozenMode(m + "-S01"))) ? "preview" : "off";
+  };
   // </m5-frozen>
   // <m6-wording> Owner decision 26/11 "Sửa cho đúng thực tế": copy that claims more than
   // the code does is reworded (words only, same element/place/style). Allergy copy says
@@ -177,6 +184,8 @@
   const reword = (s) => WORDING.reduce((t, [re, to]) => t.replace(re, to), s);
   // </m6-wording>
   const REGIONS = ["bac", "trung", "nam"];
+  // M2-S03 cards: the three original region cards + one "Toàn quốc" card (region=toan_quoc).
+  const REGION_CARDS = [...REGIONS, "toan_quoc"];
   // Segment under the pointer after the original 1560deg wheelSpin (4 turns + 120deg).
   const WHEEL_LAND = 4;
   const meters = (m) => (Number.isFinite(m) ? Math.round(m) + "m" : null);
@@ -210,10 +219,67 @@
     }[openStatus(p)] || "Hỏi quán để xác nhận";
     return [meters(p?.distance_m), label].filter(Boolean).join(" · ");
   }
+  // Quán gần "all" scope: the place's first dish on sale (its signature row in the menu
+  // data), named. Real menu rows only.
+  function cheapestLine(menu) {
+    const on = (menu || []).filter((x) => x.available !== false && Number.isFinite(Number(x.price)));
+    if (!on.length) return "Chưa có giá";
+    const m = on[0];
+    return money(m.price) + (m.name ? " · " + m.name : "");
+  }
   function menuPrice(menu, dishId) {
     const m = (menu || []).find((x) => x.dish_id === dishId);
     return m ? money(m.price) + (m.name ? " · " + m.name : "") : "Chưa có giá";
   }
+  // <core-filters> Filter chips of M2-S02 and M4-S01, keyed by the original design label.
+  // Each chip is a query parameter the server filters on (src/services/dishContract.js,
+  // src/services/placeQuery.js); the UI never filters or guesses on its own.
+  const SEARCH_CHIPS = { "Dưới 55k": "budget_max=55000", "Món nước": "soup=true", "🚫 Ẩn Hải sản": "exclude_seafood=true" };
+  const PLACE_CHIPS = { "Dưới 50k": "max_price=50000", "Máy lạnh": "has_ac=true", "Giao hàng": "delivery=true" };
+  const chipLabel = (t) => String(t || "").replace(SOON, "").replace(/\s*✓\s*$/, "").trim();
+  function chipQuery(map, active) {
+    return Object.keys(map)
+      .filter((k) => (active || []).includes(k))
+      .map((k) => "&" + map[k])
+      .join("");
+  }
+  function bindChip(chip, map, active, fn) {
+    const label = chipLabel(chip.textContent);
+    if (!map[label]) return false;
+    const on = (active || []).includes(label);
+    chip.textContent = label + (on ? " ✓" : "");
+    chip.setAttribute("role", "button");
+    chip.setAttribute("aria-pressed", String(on));
+    chip.style.cursor = "pointer";
+    click(chip, `P2.${fn}('${J(label)}')`);
+    return true;
+  }
+  // M2-S08: "<collection> · N món" for the first of the user's collections holding the dish
+  // (N = server dish_count); title lists every collection it is in. null → plain "Đã lưu".
+  function collectionChip(collections, dishId) {
+    const mine = (collections || []).filter((c) => (c.dish_ids || []).includes(dishId));
+    if (!mine.length) return null;
+    const n = Number.isInteger(mine[0].dish_count) ? mine[0].dish_count : (mine[0].dish_ids || []).length;
+    return {
+      text: mine[0].name + " · " + n + " món" + (mine.length > 1 ? " +" + (mine.length - 1) : ""),
+      title: "Trong bộ sưu tập: " + mine.map((c) => c.name).join(", "),
+    };
+  }
+  // <unsave> M2-S08: un-save removes the dish from every own collection that holds it,
+  // through the documented DELETE /me/collections/:id/dishes/:dishId (docs/M2_API.md);
+  // never DELETE /me/collections/:id, which deletes a whole collection.
+  function savedRemovals(collections, dishId) {
+    return (collections || [])
+      .filter((c) => (c.dish_ids || []).includes(dishId))
+      .map((c) => "/me/collections/" + encodeURIComponent(c.id) + "/dishes/" + encodeURIComponent(dishId));
+  }
+  // </unsave>
+  // "N quán bị ẩn" line under the M4-S01 list, from the server's filtered_out count.
+  function placeFilterNote(d) {
+    const n = Number(d?.filtered_out) || 0;
+    return n > 0 ? "Bộ lọc đang ẩn " + n + " quán (chưa ghi nhận đủ thông tin hoặc không khớp). Bỏ chọn để xem tất cả." : "";
+  }
+  // </core-filters>
   function hoursNote(p) {
     return {
       open: "Quán đang mở theo giờ đã xác minh",
@@ -222,8 +288,12 @@
     }[openStatus(p)] || "Giờ mở chưa xác minh";
   }
   function weatherPill(w) {
-    // live_weather comes from the server weather hook (null until a provider is set).
-    return w?.label ? { text: (w.emoji || "🌡️") + " " + w.label, live: true } : { text: "🌤️ Thời tiết" + SOON, live: false };
+    // live_weather comes from the server weather hook (null when there is no real reading).
+    // A reading for the default area (no location chosen yet) names that area.
+    return w?.label ? { text: (w.emoji || "🌡️") + " " + w.label + weatherArea(w), live: true } : { text: "🌤️ Thời tiết" + SOON, live: false };
+  }
+  function weatherArea(w) {
+    return w?.location?.source === "default" && w.location.name ? " · " + w.location.name : "";
   }
   function whyText(d) {
     const s = d?.suggestion,
@@ -276,42 +346,6 @@
     };
   }
   // </core-static-controls>
-  // <unsave-and-timers> M2-S08: un-save removes the dish from every own collection that
-  // holds it, through the documented DELETE /me/collections/:id/dishes/:dishId (docs/M2_API.md).
-  function savedRemovals(collections, dishId) {
-    return (collections || [])
-      .filter((c) => (c.dish_ids || []).includes(dishId))
-      .map((c) => "/me/collections/" + encodeURIComponent(c.id) + "/dishes/" + encodeURIComponent(dishId));
-  }
-  // M2-S07: one client-side countdown per cooking step, from that step's own duration_min.
-  // No positive duration in the data → no timer (never a made-up time).
-  function stepTimer(min) {
-    const m = Number(min);
-    if (min === null || min === "" || !Number.isFinite(m) || m <= 0) return null;
-    const ms = Math.round(m * 60000);
-    return { total: ms, left: ms, endsAt: null };
-  }
-  function timerLeft(t, now) {
-    return t.endsAt == null ? t.left : Math.max(0, t.endsAt - now);
-  }
-  // Tap: start → pause → resume …; a finished timer resets to its full duration.
-  function timerToggle(t, now) {
-    const left = timerLeft(t, now);
-    if (left <= 0) return { ...t, left: t.total, endsAt: null };
-    return t.endsAt == null ? { ...t, left, endsAt: now + left } : { ...t, left, endsAt: null };
-  }
-  function clock(ms) {
-    const s = Math.ceil(ms / 1000);
-    return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
-  }
-  function timerLabel(t, now) {
-    if (!t) return "⏱️ Chưa có thời gian";
-    const left = timerLeft(t, now);
-    if (left <= 0) return "⏱️ 00:00 Hết giờ";
-    if (t.endsAt != null) return "⏱️ " + clock(left) + " Đang đếm";
-    return "⏱️ " + clock(left) + (left < t.total ? " Tạm dừng" : " · Bấm để hẹn giờ");
-  }
-  // </unsave-and-timers>
   // </m2-real-data>
   // <m3-controls> Pure helpers for controls added inside existing screens.
   const near = (a, b) => Math.abs(Number(a) - Number(b)) < 0.0005;
@@ -324,6 +358,7 @@
     return { list, saved };
   }
   const AUDIT_ROLES = ["ops_admin", "super_admin"];
+  const ADS_ROLES = ["ops_admin", "super_admin"]; // adminPolicy permission "ads"
   function activityBars(totals, now = new Date()) {
     const days = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
     const max = Math.max(1, ...totals.map((t) => t.count));
@@ -388,7 +423,7 @@
     // Desktop Live App header + "Cá nhân hóa theo thời tiết …" line: live_weather hook only.
     const w = appState.liveToday?.live_weather;
     const badge = document.getElementById("live-weather-badge");
-    const want = w?.label ? (w.emoji || "🌡️") + " " + w.label : WEATHER_SOON;
+    const want = w?.label ? (w.emoji || "🌡️") + " " + w.label + weatherArea(w) : WEATHER_SOON;
     if (badge && badge.textContent !== want) {
       badge.textContent = want;
       badge.title = w?.label ? "Nguồn: " + (w.source || "nhà cung cấp thời tiết") : "Chưa lấy được thời tiết thật.";
@@ -562,12 +597,17 @@
     query: "",
     region: "",
     meal: "", // meal chip filter on M2-S01 (GET /dishes?meal_slot=)
+    searchChips: [], // M2-S02 active SEARCH_CHIPS labels (server-side filters)
+    placeChips: [], // M4-S01 active PLACE_CHIPS labels (server-side filters)
+    // Quán gần scope: "dish" = places selling the selected dish (GET /places?dish_id),
+    // "all" = every place nearby (GET /places). Set on entry to M4/M5 (see nextPlaceScope).
+    placeScope: "dish",
+    placeScopeNext: null, // P2.dish(id, 'M4-…') asks for the dish scope explicitly
     chat: [],
     chatIntent: null, // intent of the last /chat answer (M3-S05 subtitle)
     phone: "",
     otp: "",
     order: null,
-    timers: {}, // M2-S07 step timers, "dishId:stepIndex" → stepTimer() state
   };
   const request = window.fetch.bind(window);
   window.M9_AUTH_FETCH = request;
@@ -695,7 +735,30 @@
       state.dish || window.appState.liveToday?.items?.[0]?.dish_id || "DISH-101"
     );
   }
+  // <places-scope> Quán gần opened on its own (Tiện ích, Home, web, bottom links) lists every
+  // place nearby; opened from a dish (dish detail, Măm, a suggestion card) keeps the dish
+  // filter. Moving inside M4/M5 keeps the scope that was chosen on entry.
+  const DISH_CONTEXT = /^(M2-S0[4-7]|M3-S0[2-6])$/;
+  function nextPlaceScope(prev, id, current, pending) {
+    if (!/^M[45]-/.test(id)) return current;
+    if (pending) return pending;
+    if (/^M[45]-/.test(prev || "")) return current;
+    return id.startsWith("M5-") || DISH_CONTEXT.test(prev || "") ? "dish" : "all";
+  }
+  const placesAll = () => state.placeScope === "all";
+  function placesKey() {
+    return "places:" + (placesAll() ? "all" : selected());
+  }
+  function placesPath(extra = "") {
+    return placesAll() ? "/places" + (extra ? "?" + extra.slice(1) : "") : "/places?dish_id=" + encodeURIComponent(selected()) + extra;
+  }
+  // </places-scope>
   function config(id) {
+    if (!/^M[1-59]-/.test(id) && frozenMode(id) === "live") {
+      const L = window.TOV_LIVE?.screen(id);
+      if (!L || !L.load) return null;
+      return ["live:" + id + (L.key ? ":" + L.key(liveCtx()) : ""), () => L.load(liveCtx())];
+    }
     if (/^M1-S(0[3-9]|10)$/.test(id))
       return ["profile", () => api("/me/profile")];
     if (id === "M2-S03")
@@ -704,9 +767,14 @@
         async () => {
           // Count per region from the API totals, independent of the active Explore filter.
           const r = await Promise.all(
-            REGIONS.map((g) => api("/dishes?limit=1&region=" + g)),
+            REGION_CARDS.map((g) => api("/dishes?limit=" + (g === "toan_quoc" ? 10 : 1) + "&region=" + g)),
           );
-          return { counts: Object.fromEntries(REGIONS.map((g, i) => [g, r[i].total])) };
+          return {
+            counts: Object.fromEntries(REGION_CARDS.map((g, i) => [g, r[i].total])),
+            // Picture of the "Toàn quốc" card: a dish photo of that region not already on one of
+            // the three original cards, else the app's generic dish illustration (298).
+            cover: { toan_quoc: (r[3].items || []).map((a) => a.img_key).find((k) => k && !["034", "310", "304"].includes(k)) || "298" },
+          };
         },
       ];
     if (id === "M3-S02")
@@ -730,17 +798,36 @@
         },
       ];
     if (id === "M3-S03") return ["spin-pool", () => api("/suggestions/spin")];
-    if (["M2-S01", "M2-S02"].includes(id))
+    if (["M2-S01", "M2-S02"].includes(id)) {
+      // <core-filters> Search chips apply on M2-S02 only (server-side GET /dishes params).
+      const chips = id === "M2-S02" && FEATURES.searchFilters ? chipQuery(SEARCH_CHIPS, state.searchChips) : "";
       return [
-        "dishes:" + state.query + ":" + state.region + ":" + state.meal,
-        () =>
+        "dishes:" + state.query + ":" + state.region + ":" + state.meal + chips,
+        // page: "Xem thêm" (P2.more) asks for page 2, 3… of the same query.
+        (page = 1) =>
           api(
             "/dishes?q=" +
               encodeURIComponent(state.query) +
               (state.region ? "&region=" + encodeURIComponent(state.region) : "") +
-              (state.meal ? "&meal_slot=" + encodeURIComponent(state.meal) : ""),
+              (state.meal ? "&meal_slot=" + encodeURIComponent(state.meal) : "") +
+              chips +
+              (page > 1 ? "&page=" + page : ""),
           ),
       ];
+    }
+    // <recipes-cooking> M2-S06 (Tự nấu) / M2-S07 (Cooking Mode): dish detail + scaled recipe
+    // (GET /dishes/:id/recipe, docs/RECIPES_COOKING.md); an unfinished cook resumes with its servings.
+    if ((id === "M2-S06" || id === "M2-S07") && window.TOV_COOK) {
+      if (id === "M2-S07") appState.servings = window.TOV_COOK.servingsFor(selected(), appState.servings || 2);
+      const sv = appState.servings || 2, dish = encodeURIComponent(selected());
+      return [
+        "cook:" + selected() + ":" + sv + ":" + window.TOV_COOK.key(),
+        async () => {
+          const [d, recipe] = await Promise.all([api("/dishes/" + dish + "?servings=" + sv), api("/dishes/" + dish + "/recipe" + window.TOV_COOK.query(sv))]);
+          return { ...d, recipe };
+        },
+      ];
+    }
     if (/^M2-S0[4-7]$/.test(id) || id === "M3-S06")
       return [
         "dish:" + selected() + ":" + appState.servings,
@@ -764,17 +851,20 @@
             items: await Promise.all(
               ids.map((id) => api("/dishes/" + encodeURIComponent(id))),
             ),
-            collections: d.collections || [], // P2.unsave needs which collections hold a dish
+            collections: d.collections || [], // M2-S08 per-card collection chip
           };
         },
       ];
     if (id === "M3-S01") return ["today", () => api("/suggestions/today")];
     if (id === "M3-S07") return ["history", () => api("/suggestions/history")];
+    // <core-filters> M4-S01 chips → server-side GET /places params, under their own cache
+    // key; every other M4/M5 screen keeps the unfiltered list.
+    if (id === "M4-S01" && FEATURES.placeFilters && state.placeChips.length) {
+      const chips = chipQuery(PLACE_CHIPS, state.placeChips);
+      return [placesKey() + ":" + chips, () => api(placesPath(chips))];
+    }
     if (/^M[45]-/.test(id))
-      return [
-        "places:" + selected(),
-        () => api("/places?dish_id=" + encodeURIComponent(selected())),
-      ];
+      return [placesKey(), () => api(placesPath())];
     if (/^M9-/.test(id))
       return [
         "admin",
@@ -789,11 +879,33 @@
                   "&to=" + encodeURIComponent(day + "T23:59:59.999+07:00"))).total,
               })),
             );
+          // Live sources for the shared admin chrome and M9-S07; a failed or forbidden read
+          // leaves that part in its honest "no access / no data" state, never a sample figure.
+          const soft = (p) => api(p).catch((e) => ({ __error: e.status || 0 }));
+          const [overview, ai, ads] = await Promise.all([
+            FEATURES.adminMetrics && identity.role === "super_admin" && liveApi("/analytics/overview") ? soft("/analytics/overview?days=7") : null,
+            FEATURES.adminMetrics && identity.role === "super_admin" && liveApi("/analytics/ai-performance") ? soft("/analytics/ai-performance") : null,
+            FEATURES.adsModeration && ADS_ROLES.includes(identity.role) && liveApi("/ads/campaigns") ? soft("/admin/ads") : null, // M7 must be live
+          ]);
+          const metrics = overview && ai && !overview.__error && !ai.__error ? {
+            p95_ms: overview.suggestion_latency?.p95_ms ?? null,
+            latency_samples: overview.suggestion_latency?.samples ?? 0,
+            sla_ms: overview.suggestion_latency?.sla_ms ?? null,
+            nlu_accuracy_pct: ai.nlu?.accuracy_pct ?? null,
+            nlu_cases: ai.nlu?.cases ?? 0,
+            nlu_history: Array.isArray(ai.history) ? ai.history : [],
+            allergy_violation_pct: ai.safety?.allergy_violation_pct ?? null,
+            audit_items: ai.safety?.items ?? 0,
+            ran_at: ai.ran_at || null,
+            is_demo: !!(overview.is_demo || ai.is_demo),
+          } : null;
           return {
             ...d,
             catalog: d.catalog || [],
             actor_role: identity.role,
             activity,
+            metrics,
+            ads: ads && !ads.__error && Array.isArray(ads.items) ? ads : null,
           };
         },
       ];
@@ -816,8 +928,8 @@
       const data = await get();
       if (!data || typeof data !== "object" ||
           (/^(dishes:|places:|today$|saved$|history$)/.test(key) && !Array.isArray(data.items)) ||
-          ((key.startsWith("dish:") || key.startsWith("why:")) && !data.id) ||
-          (key === "regions" && !REGIONS.every((g) => Number.isInteger(data.counts?.[g]))) ||
+          ((key.startsWith("dish:") || key.startsWith("why:") || key.startsWith("cook:")) && !data.id) ||
+          (key === "regions" && !REGION_CARDS.every((g) => Number.isInteger(data.counts?.[g]))) ||
           (key === "spin-pool" && !Array.isArray(data.candidates)) ||
           (key === "admin" && !Array.isArray(data.ocr_queue)))
         throw new Error("Dữ liệu chưa hợp lệ. Vui lòng thử lại.");
@@ -827,6 +939,28 @@
       state.cache[key] = { status: "error", error: e };
     }
     if (config(appState.activeScreenId)?.[0] === key) paint();
+  }
+  // M1-S10 reminder row: words only from GET /me/meal-schedule (M8 settings).
+  function reminderCopy(d) {
+    const slots = [d.lunch_enabled !== false ? d.lunch : null, d.dinner_enabled !== false ? d.dinner : null].filter(Boolean);
+    if (!d.meal_suggestions || !(d.max_per_day > 0) || !slots.length)
+      return { title: "Lịch nhắc bữa ăn (đang tắt)", sub: "Chưa bật nhắc bữa · tối đa " + (d.hard_cap_per_day ?? 2) + " thông báo/ngày" };
+    return { title: "Lịch nhắc bữa ăn (" + slots.join(" & ") + ")", sub: "Tối đa " + d.max_per_day + " thông báo/ngày · trong ứng dụng" };
+  }
+  // A core screen reads a live module's API only while that module is live (m5-frozen guard).
+  const liveApi = (p) => !frozenApi("/api/v1" + p.split("?")[0]);
+  async function loadMealSchedule(force = false) {
+    if (!FEATURES.mealReminders || !liveApi("/me/meal-schedule")) return;
+    if (!force && state.cache.mealSchedule?.status === "success") return;
+    state.cache.mealSchedule = { status: "loading" };
+    try {
+      const data = await api("/me/meal-schedule");
+      if (!data || typeof data.max_per_day !== "number") throw new Error("Dữ liệu chưa hợp lệ.");
+      state.cache.mealSchedule = { status: "success", data };
+    } catch (e) {
+      state.cache.mealSchedule = { status: "error", error: e };
+    }
+    if (appState.activeScreenId === "M1-S10") paint();
   }
   async function loadAreas(force = false) {
     if (!force && state.cache.areas?.status === "success") return;
@@ -854,8 +988,32 @@
       const first = t.content.firstElementChild?.firstElementChild;
       if (first && first.matches(".flex.items-center.justify-between.pb-1")) header = first.outerHTML;
     } catch (_) {}
-    if (!header) header = K.mobileHeader(({M1:"Hồ sơ khẩu vị",M2:"Khám phá món ngon",M3:"Gợi ý bữa ăn",M4:"Quán quanh bạn",M5:"Thưởng thức",M9:"Quản trị nội dung"})[id.split("-")[0]], "", "M3-S01");
+    if (!header) header = K.mobileHeader(({M1:"Hồ sơ khẩu vị",M2:"Khám phá món ngon",M3:"Gợi ý bữa ăn",M4:"Quán quanh bạn",M5:"Thưởng thức",M9:"Quản trị nội dung"})[id.split("-")[0]] || (typeof ALL_SCREENS !== "undefined" && ALL_SCREENS[id]?.module) || (typeof ALL_SCREENS !== "undefined" && ALL_SCREENS[id]?.title) || id, "", "M3-S01");
     return `<div class="p-4 space-y-3.5 bg-white text-[#0F172A] text-xs">${header}${card}</div>`;
+  }
+  // Repainting a screen rebuilds its nodes; keep the reader where they were in the list.
+  function scrollSpot() {
+    const stage = $("#stage-container");
+    const outer = [];
+    for (let n = stage; n; n = n.parentElement) if (n.scrollTop > 0) outer.push([n, n.scrollTop]);
+    const se = document.scrollingElement;
+    if (se && se.scrollTop > 0) outer.push([se, se.scrollTop]);
+    const inner = stage ? $$(".overflow-y-auto", stage).map((n) => n.scrollTop) : [];
+    return () => {
+      outer.forEach(([n, t]) => (n.scrollTop = t));
+      const now = $("#stage-container");
+      if (now) $$(".overflow-y-auto", now).forEach((n, i) => { if (inner[i]) n.scrollTop = inner[i]; });
+    };
+  }
+  // "Xem thêm" under a paged dish list (M2-S01 / M2-S02): next page of the same query.
+  function moreButton(after, id, d) {
+    if (!after || !Number.isInteger(d?.total)) return;
+    const shown = (d.items || []).length;
+    const busy = state.cache[config(id)?.[0]]?.more;
+    const html = shown < d.total
+      ? `<button type="button" data-more onclick="P2.more('${id}')" ${busy ? "disabled" : ""} class="w-full py-3 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] font-extrabold text-[#0F172A]">${busy ? "Đang tải…" : "Xem thêm món"} <span class="font-semibold text-[#64748B]">(${shown}/${d.total})</span></button>`
+      : shown > 20 ? `<p data-more-end class="text-center text-[10px] text-[#64748B]">Đã hiện hết ${d.total} món</p>` : "";
+    if (html) after.insertAdjacentHTML("afterend", html);
   }
   function rows(parent, template, items, bind) {
     parent.innerHTML = "";
@@ -868,9 +1026,21 @@
   function clearAfter(root, count) {
     [...root.children].slice(count).forEach((n) => n.remove());
   }
+  // Demo catalogue rows (is_demo from the API): the existing "Dữ liệu demo" pill next to
+  // the dish name. Inline style (same look as DEMO_PILL) so no screen selector picks it up.
+  const DISH_DEMO_PILL='<span data-demo-pill style="display:inline-block;margin:2px 0 0 4px;padding:1px 8px;border-radius:9999px;background:#E0F2FE;color:#075985;font-size:10px;font-weight:800;line-height:1.5;white-space:nowrap;vertical-align:middle">Dữ liệu demo</span>';
+  function demoPillAfter(el, d) {
+    if (!el || d?.is_demo !== true || el.parentElement?.querySelector(":scope > [data-demo-pill]")) return;
+    el.insertAdjacentHTML("afterend", DISH_DEMO_PILL);
+  }
+  // Ingredient quantity: demo rows carry names only, so no "undefined" amount is shown.
+  // Prefers the recipe's kitchen-rounded display amount ("380g", "½ quả", "vừa đủ").
+  const qty = (a) => { if (a.display) return a.display; const v = a.scaled_amount ?? a.amount; return v == null || v === "" || Number.isNaN(Number(v)) ? "" : v + " " + (a.unit || ""); };
   function cardFill(node, d) {
     img($("img", node), d.img_key);
-    text($('b,[class*="font-extrabold"]', node), d.name || d.dish_name);
+    const name = $('b,[class*="font-extrabold"]', node);
+    text(name, d.name || d.dish_name);
+    demoPillAfter(name, d);
     click(node, `P2.dish('${J(d.id || d.dish_id)}')`);
   }
   function bindMealChips(root, showActive) {
@@ -894,11 +1064,17 @@
       }
     });
   }
+  function cookHelpers() {
+    return { H, K, $, $$, img, text, money, api, action, status, paint, goScreen: (id) => goScreen(id),
+      reload: () => P2.reload(), invalidate: (keys) => keys.forEach((k) => delete state.cache[k]),
+      allergyVi: ALLERGY_VI, appState };
+  }
   function mobile(id, html, d) {
     const t = document.createElement("template");
     t.innerHTML = html;
     const root = t.content.firstElementChild;
     if (id === "M3-S01") {
+      window.MAM_UI?.dayGreeting(root); // "Chào buổi sáng," from the real clock (mam_ui.js)
       // Keep the repo's two photo cards + horizontal sponsored card intact.
       const items = d.items || [];
       if (!items.length) return stateHtml(id, "empty");
@@ -917,6 +1093,7 @@
           return;
         }
         img($("img", node), a.img_key);
+        demoPillAfter($('b,[class*="font-extrabold"]', node), a);
         $$('[onclick*="M2-S04"]', node).forEach((n) =>
           click(n, `P2.dish('${J(a.dish_id)}')`),
         );
@@ -964,15 +1141,18 @@
               money(a.ref_price) + " · " + a.calories + " kcal",
             );
           });
+        moreButton(small || featured, id, d);
       }
       if (id === "M2-S02") {
         const bar = root.children[1];
         bar.innerHTML = `<form onsubmit="event.preventDefault();P2.search(this.query.value)" class="flex gap-2 w-full"><label for="p2-search" class="sr-only">Tìm món</label><input id="p2-search" name="query" value="${H(state.query)}" class="bg-transparent min-w-0 flex-1" placeholder="Tìm món, nguyên liệu…"><button class="font-extrabold">Tìm</button></form>`;
-        // Original filter chips stay in place, marked "sắp có" (no ✓: nothing is applied).
+        // Original filter chips stay in place. On: each toggles its GET /dishes parameter
+        // (✓ only while applied). Off: marked "sắp có" (no ✓: nothing is applied).
         const chipRow = root.children[2];
-        if (!FEATURES.searchFilters && chipRow)
+        if (chipRow)
           $$(":scope > span", chipRow).forEach((chip) => {
-            chip.textContent = chip.textContent.replace(/\s*✓\s*$/, "") + SOON;
+            if (FEATURES.searchFilters && bindChip(chip, SEARCH_CHIPS, state.searchChips, "searchChip")) return;
+            chip.textContent = chipLabel(chip.textContent) + SOON;
             soon(chip, "Bộ lọc tìm kiếm chưa hoạt động.");
           });
         const tpl = $('[onclick*="M2-S04"]', root);
@@ -988,6 +1168,7 @@
               text($(".text-\\[10px\\]", n), a.calories + " kcal");
               text($('[class*="D97736"]', n), money(a.ref_price));
             });
+          if (items.length) moreButton(holder, id, d);
         }
       }
       if (id === "M2-S08") {
@@ -998,11 +1179,18 @@
           rows(grid, tpl, items, (n, a) => {
             cardFill(n, a);
             text($(".font-extrabold", n), a.name);
-            // The design's collection chip ("6 món") stays; collections view is not wired.
+            // The design's collection chip ("6 món"): the user's real collection that holds
+            // this dish and its dish_count from GET /me/collections (flag off: "sắp có").
             $$("span", n).forEach((x) => {
-              if (!/món/.test(x.textContent) || FEATURES.collections) return;
-              text(x, "Bộ sưu tập" + SOON);
-              soon(x, "Nhóm món theo bộ sưu tập chưa mở.");
+              if (!/món/.test(x.textContent)) return;
+              if (!FEATURES.collections) {
+                text(x, "Bộ sưu tập" + SOON);
+                return soon(x, "Nhóm món theo bộ sưu tập chưa mở.");
+              }
+              const chip = collectionChip(d.collections, a.id) || { text: "Đã lưu", title: "Món đã lưu" };
+              text(x, chip.text);
+              x.title = chip.title;
+              Object.assign(x.style, { display: "inline-block", maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" });
             });
             // Small real control inside the existing card: un-save this dish.
             const off = document.createElement("button");
@@ -1017,8 +1205,21 @@
     }
     if (id === "M2-S03") {
       // Only the three region cards; the header's buttons are not region cards.
+      // A fourth card for the dishes of every region (toan_quoc), copied from the last
+      // original card; the three original cards stay as they are.
+      const cards = $$('[onclick*="M2-S04"]', root);
+      if (cards.length === REGIONS.length && Number.isInteger(d.counts?.toan_quoc)) {
+        const extra = cards[cards.length - 1].cloneNode(true);
+        text($("b", extra), "Món Phổ Biến Toàn Quốc");
+        if (d.cover?.toan_quoc) img($("img", extra), d.cover.toan_quoc);
+        extra.dataset.region = "toan_quoc";
+        cards[cards.length - 1].after(extra);
+      }
       $$('[onclick*="M2-S04"]', root).forEach((n, i) => {
-        const reg = REGIONS[i];
+        const reg = REGION_CARDS[i];
+        // The original stylesheet shrinks img[data-img="034"] to the 36px logo; keep the photo.
+        const pic = $('img[data-img="034"]', n);
+        if (pic) img(pic, "034");
         const overlay=$(".absolute.inset-0",n);if(overlay)overlay.style.backgroundColor="rgba(0,0,0,0.7)";
         click(n, `P2.region('${reg}')`);
         const pill = $("span", n);
@@ -1028,6 +1229,7 @@
     if (/^M2-S0[4-7]$/.test(id) || id === "M3-S02") {
       const title = $("h3", root);
       text(title, d.name);
+      demoPillAfter(title, d);
       const hero = $("img", root);
       img(hero, d.img_key);
       if (id === "M2-S04") {
@@ -1036,11 +1238,13 @@
           d.description || "Chưa có mô tả món.",
         );
         const heroBadges = $$(".absolute.bottom-7 > span > span", root);
-        text(heroBadges[0], (d.prep_minutes ?? "—") + " phút");
+        // <recipes-cooking> Total time = the recipe's critical path (recipe_time_min) when there is one.
+        const totalMin = d.recipe_time_min ?? d.prep_minutes;
+        text(heroBadges[0], d.has_recipe === false ? "Chưa có công thức" : (totalMin ?? "—") + " phút");
         text(heroBadges[1], d.difficulty || "Chưa rõ độ khó");
         const meta = $(".grid-cols-3", root);
         if (meta) {
-          meta.children[0].innerHTML = `<div><b>${H(d.prep_minutes || "—")} phút</b><div class="text-[9px] text-[#64748B]">Thời gian nấu</div></div>`;
+          meta.children[0].innerHTML = `<div><b>${H(totalMin || "—")} phút</b><div class="text-[9px] text-[#64748B]">${d.recipe_time_min != null ? "Tổng thời gian" : "Thời gian nấu"}</div></div>`;
           text(
             $(".font-extrabold", meta.children[2]),
             (d.scaled_calories_total ?? d.calories ?? "—") + " kcal",
@@ -1056,10 +1260,7 @@
             (n, a) => {
               img($("img", n), a.img_key);
               text($(".font-extrabold", n), a.name);
-              text(
-                $(".text-\\[9px\\]", n),
-                (a.scaled_amount ?? a.amount) + " " + a.unit,
-              );
+              text($(".text-\\[9px\\]", n), qty(a));
             },
           );
         }
@@ -1072,7 +1273,7 @@
             img($("img", step), d.img_key);
             const duration = $(".flex-1 > span", step);
             if (duration) duration.textContent = (a.duration_min ?? "—") + " phút";
-          } else step.innerHTML = "<p>Chưa có cách nấu cho món này.</p>";
+          } else step.innerHTML = "<p>Chưa có công thức cho món này.</p>";
         }
         $$("button", root).forEach((b) => {
           if (
@@ -1095,24 +1296,23 @@
         const macro = $(".text-\\[9px\\].font-bold", root);
         text(macro, "Ước tính theo dữ liệu món");
       }
-      if (id === "M2-S06") {
+      if ((id === "M2-S06" || id === "M2-S07") && window.TOV_COOK && d.recipe) {
+        window.TOV_COOK.bind(id, root, d, cookHelpers());
+      } else if (id === "M2-S06") {
         const grid = $(".grid-cols-2", root),
           tpl = grid.firstElementChild.cloneNode(true);
         rows(grid, tpl, d.scaled_ingredients || [], (n, a) => {
           img($("img", n), a.img_key);
           text($("b", n), a.name);
-          text(
-            $(".font-extrabold", n),
-            (a.scaled_amount ?? a.amount) + " " + a.unit,
-          );
+          text($(".font-extrabold", n), qty(a));
         });
-        text($("b", root), money(d.scaled_market_cost_vnd));
+        // No market cost recorded (demo catalogue rows): say so instead of "0đ".
+        text($("b", root), d.market_cost_base == null ? "Chưa có giá đi chợ" : money(d.scaled_market_cost_vnd));
       }
-      if (id === "M2-S07") {
+      else if (id === "M2-S07") {
         const holder = root.children[2],
           first = holder.firstElementChild.cloneNode(true),
-          other = (holder.children[1] || holder.firstElementChild).cloneNode(true),
-          pillTpl = $$(".flex-1 span", first).find((x) => x.textContent.includes("Đang đếm"));
+          other = (holder.children[1] || holder.firstElementChild).cloneNode(true);
         holder.innerHTML = "";
         (d.steps || []).forEach((a, i) => {
           const n = (i === 0 ? first : other).cloneNode(true);
@@ -1120,25 +1320,10 @@
           text($(".flex-1 > .font-extrabold", n), a.title);
           text($(".flex-1 > p", n), a.text);
           img($("img", n), d.img_key);
-          // The design's clock pill ("⏱️ 05:00 Đang đếm") is the timer control, one per step
-          // ("Bấm vào đồng hồ ở từng bước"): steps whose template has none get a copy of it.
-          let pill = $$(".flex-1 span", n).find((x) => x.textContent.includes("Đang đếm"));
-          if (!pill && pillTpl) $(".flex-1", n)?.append((pill = pillTpl.cloneNode(true)));
-          if (pill) {
-            const key = d.id + ":" + i,
-              t = stepTimer(a.duration_min);
-            if (t && !state.timers[key]) state.timers[key] = { ...t, label: "Bước " + (i + 1) + " · " + (a.title || "") };
-            text(pill, timerLabel(t ? state.timers[key] : null, Date.now()));
-            if (t) {
-              pill.setAttribute("data-step-timer", key);
-              pill.setAttribute("role", "button");
-              pill.setAttribute("tabindex", "0");
-              pill.setAttribute("aria-label", "Hẹn giờ bước " + (i + 1) + ": bấm để bắt đầu, tạm dừng hoặc tiếp tục");
-              pill.style.cursor = "pointer";
-              click(pill, `P2.timer('${J(key)}')`);
-              pill.setAttribute("onkeydown", `if(event.key==='Enter'||event.key===' '){event.preventDefault();P2.timer('${J(key)}')}`);
-            } else soon(pill, "Bước này chưa có thời gian nấu trong dữ liệu món.");
-          }
+          $$(".flex-1 span", n).forEach((x) => {
+            if (x.textContent.includes("Đang đếm"))
+              text(x, "⏱️ " + (a.duration_min || 0) + " phút");
+          });
           holder.append(n);
         });
         click(root.lastElementChild, `P2.feedback('eaten')`);
@@ -1194,6 +1379,8 @@
           : `P2.dish('${J(o.dish_id)}','M2-S06')`);
       });
     }
+    // <mam-chat> M3-S04 is the chat thread (ui-design/src/mam_chat.js): source pill per answer,
+    // quick replies under the latest answer, option cards inside Măm's bubble.
     if (id === "M3-S04" || id === "M3-S05") {
       const list = $$(".space-y-2", root).find(
         (n) => n.querySelectorAll(':scope > [onclick*="M2-S04"]').length >= 2,
@@ -1207,7 +1394,17 @@
           rows(list, tpl, state.chat, (n, a) => {
             cardFill(n, a);
             text($(".font-extrabold", n), a.dish_name || a.name);
-            text($(".text-\\[10px\\]", n), a.explanation || "");
+            // <mam-ai> Pills and the info line come from the option (tags, Tài trợ, prep, place,
+            // total); the design sample ("Healthy", "20 phút · 2 người · 45.000đ") never stays.
+            const pills = $(".flex.gap-1", n), info = $("div.text-\\[10px\\]", n);
+            if (pills) pills.innerHTML = [...(a.is_sponsored ? [K.tagPill("Tài trợ", "orange")] : []),
+              ...(a.tags || []).slice(0, a.is_sponsored ? 1 : 2).map((t, i) => K.tagPill(H(t), i ? "blue" : "yellow"))].join("");
+            if (info) info.innerHTML = (Number.isFinite(a.prep_minutes) && a.prep_minutes > 0 && !a.place
+              ? `<span class="inline-flex items-center gap-0.5">${K.icon("clock", "w-3 h-3")} ${a.prep_minutes} phút</span>` : "")
+              + `<span class="truncate">${a.place ? H(a.place.place_name) + (meters(a.place.distance_m) ? " · " + meters(a.place.distance_m) : "") : "Tự nấu"}`
+              + (a.estimated_group_cost_vnd > 0 ? " · Tổng ~" + money(a.estimated_group_cost_vnd) : "") + "</span>";
+            if (a.place?.place_id) click(n, `P2.dish('${J(a.dish_id)}','M4-S03');P2.place('${J(a.place.place_id)}')`);
+            // </mam-ai>
           });
       }
     }
@@ -1217,18 +1414,7 @@
       $$("#m3-wheel-svg text", root)
         .filter((t) => t.textContent.trim() !== "QUAY")
         .forEach((t, i) => text(t, labels[i] || ""));
-      text(
-        $("#m3-spin-title", root),
-        state.spin?.name || "Bấm quay để chọn một món",
-      );
-      text(
-        $("#m3-spin-sub", root),
-        state.spin
-          ? "Xem công thức hoặc quán bán món này."
-          : names.length
-            ? names.length + " món hợp điều kiện của bạn"
-            : (d.reasons || []).map((r) => r.message).filter(Boolean).join(" ") || "Chưa có món hợp điều kiện của bạn.",
-      );
+      paintSpinResult(root, names, d.reasons);
     }
     if (id === "M3-S06") {
       $$("button", root)
@@ -1248,13 +1434,22 @@
       else
         (d.items || []).forEach((a) => {
           const n = tpl.cloneNode(true);
-          text($(".font-extrabold", n), a.dish_name);
+          text($(".font-extrabold", n), a.dish_name + (a.price_vnd ? " (" + money(a.price_vnd) + ")" : ""));
           text(
             $(".text-\\[10px\\]", n),
-            new Date(a.created_at).toLocaleDateString("vi-VN"),
+            new Date(a.created_at).toLocaleDateString("vi-VN") +
+              (a.place_name ? " · " + a.place_name : "") +
+              (a.cooldown_until ? " · Không gợi ý lại đến " + new Date(a.cooldown_until).toLocaleDateString("vi-VN") : ""),
           );
+          // <mam-ai> picture and pill come from the entry, not the design sample.
+          const pic = $("img", n);
+          if (pic) { if (a.img_key) img(pic, a.img_key); else { pic.removeAttribute("data-img"); pic.removeAttribute("src"); } }
+          const pill = n.lastElementChild;
+          if (pill && pill.tagName === "SPAN")
+            pill.outerHTML = K.tagPill(a.action_label || a.action || "", a.action === "eaten" ? "green" : a.action === "liked" ? "yellow" : "blue");
           root.append(n);
         });
+      window.MAM_UI?.historyInsights(root); // habit insights header (mam_ui.js)
     }
     if (/^M4-/.test(id) || /^M5-/.test(id)) bindPlaces(root, id, d.items || []);
     if (/^M1-/.test(id)) bindProfile(root, id, d || {});
@@ -1445,12 +1640,28 @@
         download.outerHTML =
           '<button onclick="P2.exportData()" class="font-bold text-[#1D4ED8]">Tải về</button>';
       click(root.lastElementChild, "P2.deleteAccount()");
-      // Meal reminders live in the frozen M8 module: keep the row, mark it "sắp có".
+      window.MAM_UI?.memoryRows(root); // "Măm nhớ gì về tôi" + "Xoá trí nhớ" (mam_ui.js)
+      // Meal reminders (M8): the original row shows the saved schedule from M8-S04's API;
+      // "Sửa →" opens M8-S04. With the flag off the row stays, marked "sắp có".
       if (!FEATURES.mealReminders)
         $$('[onclick*="M8-"]', root).forEach((n) => {
           text(n, "Sắp có");
           soon(n, "Lịch nhắc bữa ăn chưa mở trong bản này.");
         });
+      else {
+        const edit = $('[onclick*="M8-S04"]', root);
+        const row = edit?.parentElement, title = row && $("b", row), sub = row && $(".text-\\[10px\\]", row);
+        const sch = state.cache.mealSchedule;
+        if (title && sub) {
+          if (sch?.status === "success") {
+            const m = reminderCopy(sch.data);
+            text(title, m.title); text(sub, m.sub);
+          } else {
+            text(title, "Lịch nhắc bữa ăn");
+            text(sub, sch?.status === "error" ? "Chưa tải được lịch nhắc." : "Đang tải lịch nhắc…");
+          }
+        }
+      }
     }
   }
   // <m5-confirm>
@@ -1481,7 +1692,9 @@
   }
   function bindPlaces(root, id, items) {
     const place = items.find((p) => p.id === state.place) || items[0];
-    if (!place) {
+    // <core-filters> An empty filtered M4-S01 list keeps the screen (and its chips) so the
+    // filter can be turned off again; the list itself shows the empty card.
+    if (!place && !(id === "M4-S01" && state.placeChips.length)) {
       clearAfter(root, 1);
       root.insertAdjacentHTML("beforeend", stateHtml(id, "empty", true));
       return;
@@ -1496,19 +1709,32 @@
         text($(".font-extrabold", n), p.name);
         text($(".text-\\[10px\\]", n), placeLine(p));
         // Price of this dish's own menu row, named, so a combo is not read as a single bowl.
-        text($('[class*="D97736"]', n), menuPrice(p.menu, selected()));
+        text($('[class*="D97736"]', n), placesAll() ? cheapestLine(p.menu) : menuPrice(p.menu, selected()));
         click(n, `P2.place('${J(p.id)}')`);
       });
+      // Which list this is: every place nearby, or only those selling the chosen dish
+      // (with a link back to every place).
+      const dishName = !placesAll() && (knownDishName(selected()) || "món đã chọn");
+      holder.insertAdjacentHTML(
+        "beforebegin",
+        placesAll()
+          ? `<p data-place-scope="all" class="text-[10px] text-[#64748B]">Tất cả quán quanh bạn${items.length ? " · " + items.length + " quán" : ""}</p>`
+          : `<p data-place-scope="dish" class="text-[10px] text-[#64748B]">Quán có bán ${H(dishName)} · <button type="button" onclick="P2.allPlaces()" class="font-extrabold text-[#16A34A] underline">Xem tất cả quán</button></p>`,
+      );
+      if (!items.length) holder.innerHTML = stateHtml(id, "empty", true);
+      const note = FEATURES.placeFilters && state.placeChips.length ? placeFilterNote(state.cache[config(id)[0]]?.data) : "";
+      if (note) holder.insertAdjacentHTML("afterend", `<p data-place-filter-note role="status" class="text-[10px] text-[#64748B]">${H(note)}</p>`);
       const openChip = $(".overflow-x-auto > span", root);
       if (openChip) openChip.textContent = openChipText(items);
       // Longer real labels must not wrap: the original row scrolls sideways.
       $$(".overflow-x-auto > span", root).forEach((chip) => (chip.style.whiteSpace = "nowrap"));
-      // The other original filter chips are not wired yet: keep them, marked "sắp có".
-      if (!FEATURES.placeFilters)
-        $$(".overflow-x-auto > span", root).slice(1).forEach((chip) => {
-          if (!chip.textContent.includes(SOON)) chip.textContent += SOON;
-          soon(chip, "Bộ lọc này chưa hoạt động.");
-        });
+      // The other original chips toggle a GET /places filter (✓ while applied); with the
+      // flag off they stay in place, marked "sắp có".
+      $$(".overflow-x-auto > span", root).slice(1).forEach((chip) => {
+        if (FEATURES.placeFilters && bindChip(chip, PLACE_CHIPS, state.placeChips, "placeChip")) return;
+        if (!chip.textContent.includes(SOON)) chip.textContent += SOON;
+        soon(chip, "Bộ lọc này chưa hoạt động.");
+      });
     }
     if (id === "M4-S02") {
       const pins = $$("button.absolute", root);
@@ -1527,7 +1753,7 @@
       // <m7-live> Every other real place with coordinates gets a pin in the original white
       // pin style; these exist only on the live map (dropped again if the map falls back).
       const frame = pins[0]?.parentElement;
-      const spec = FEATURES.liveMap && frame && mapSpec(state.cache["places:" + selected()]?.data?.center, items);
+      const spec = FEATURES.liveMap && frame && mapSpec(state.cache[placesKey()]?.data?.center, items);
       if (spec) {
         const tpl = pins[pins.length - 1];
         items.slice(pins.length).filter(hasCoords).forEach((p) => {
@@ -1539,12 +1765,13 @@
         });
         frame.dataset.liveMap = JSON.stringify(spec);
       }
+      window.MAM_UI?.foodMap(root, frame); // "Bản đồ của tôi" layer (mam_ui.js)
       // The quick card under the map showed sample text ("Cách 400m · Đang mở · 45.000đ").
       const quick = $('.border-2.border-\\[\\#FBBF24\\]', root);
       if (quick) {
         img($("img", quick), place.img_key);
         text($(".font-extrabold", quick), place.name);
-        text($(".text-\\[10px\\]", quick), placeLine(place) + " · " + menuPrice(place.menu, selected()).split(" · ")[0]);
+        text($(".text-\\[10px\\]", quick), placeLine(place) + " · " + (placesAll() ? cheapestLine(place.menu) : menuPrice(place.menu, selected())).split(" · ")[0]);
         click(quick, `P2.place('${J(place.id)}')`);
       }
       const note = document.createElement("p");
@@ -1646,7 +1873,7 @@
       // <m7-live> The route picture becomes a real map of you + this place (no route is drawn:
       // there is no routing service; the two buttons below open Google Maps for directions).
       const pic = $('img[data-img]', root);
-      const spec = FEATURES.liveMap && pic && mapSpec(state.cache["places:" + selected()]?.data?.center, [place]);
+      const spec = FEATURES.liveMap && pic && mapSpec(state.cache[placesKey()]?.data?.center, [place]);
       if (spec) {
         const frame = document.createElement("div");
         frame.className = "relative w-full h-44 rounded-2xl overflow-hidden border border-[#E2E8F0]";
@@ -1688,6 +1915,68 @@
       else soon(b, "Chưa có lượt đặt món, gọi điện hay chỉ đường để xác nhận.");
     }
   }
+  // <core-flags> Admin metrics (M10) and ad moderation (M7) for the M9 shell.
+  const DEMO_PILL='<span data-demo-pill class="inline-block px-2 py-0.5 rounded-full bg-[#E0F2FE] text-[#075985] text-[10px] font-extrabold">Dữ liệu demo</span>';
+  const fmtPct=(v)=>v===null||v===undefined?"—":String(v).replace(".",",")+"%";
+  const fmtSec=(ms)=>ms===null||ms===undefined?"chưa có dữ liệu":(ms/1000).toFixed(2).replace(".",",")+"s";
+  function nluLine(line,M,noMetrics) {
+    const head=line.firstElementChild, title=head?.firstElementChild, value=head?.lastElementChild;
+    const svg=$("svg",line);
+    if(!M) {
+      // No figures for this role: same frame, no sample curve.
+      text(title,"Độ chính xác NLU tiếng Việt"); text(value,noMetrics); line.style.opacity="0.6";
+      if(svg) $$("path,circle",svg).forEach(n=>n.remove());
+      return;
+    }
+    text(title,"Độ chính xác NLU tiếng Việt ("+M.nlu_cases+" câu chuẩn)");
+    text(value,fmtPct(M.nlu_accuracy_pct)+" Accuracy");
+    line.title=M.ran_at?"Lần chạy benchmark gần nhất: "+new Date(M.ran_at).toLocaleString("vi-VN",{timeZone:"Asia/Ho_Chi_Minh",hour12:false}):"";
+    // Same chart frame; the curve is the stored benchmark runs (oldest → newest).
+    if(!svg) return;
+    const pts=(M.nlu_history||[]).filter(h=>Number.isFinite(h.accuracy_pct));
+    const xy=pts.map((h,i)=>[pts.length>1?Math.round(i*320/(pts.length-1)):320,Math.round(80-h.accuracy_pct*0.7)]);
+    const [area,curve]=$$("path",svg);
+    $$("circle",svg).forEach(c=>c.remove());
+    if(!xy.length) { area?.remove(); curve?.remove(); return; }
+    const d="M"+xy.map(p=>p.join(",")).join(" L");
+    curve?.setAttribute("d",d);
+    if(area) area.setAttribute("d",d+" L"+xy[xy.length-1][0]+",85 L"+xy[0][0]+",85 Z");
+    const stroke=curve?.getAttribute("stroke")||"#F59E0B";
+    xy.forEach(([x,y],i)=>svg.insertAdjacentHTML("beforeend",'<circle cx="'+x+'" cy="'+y+'" r="4" fill="#FFFFFF" stroke="'+stroke+'" stroke-width="2.5"><title>'+H(fmtPct(pts[i].accuracy_pct))+'</title></circle>'));
+  }
+  const AD_STATUS={pending_review:["⏳ Chờ duyệt","yellow"],active:["● Đang chạy","green"],paused:["⏸ Tạm dừng","purple"],rejected:["✕ Đã từ chối","rose"],draft:["✎ Bản nháp","blue"]};
+  function bindAdsModeration(content,d) {
+    const tpl=content.firstElementChild?.cloneNode(true);
+    if(!d.ads) {
+      content.innerHTML=ADS_ROLES.includes(d.actor_role)?stateHtml("M9-S07","error",true):'<p class="p-4 text-center text-[#64748B]">Vai trò này không kiểm duyệt quảng cáo (cần Ops Admin hoặc Super Admin).</p>';
+      return;
+    }
+    if(!tpl||!d.ads.items.length) { content.innerHTML=stateHtml("M9-S07","empty",true); return; }
+    rows(content,tpl,d.ads.items,(n,a)=>{
+      img($("img",n),a.img_key);
+      const head=$(".flex.items-center.gap-2",n), b=$("b",head), pill=b?.nextElementSibling;
+      text(b,"Chiến dịch: "+a.title+(a.price_vnd?" ("+money(a.price_vnd)+")":""));
+      if(pill) { pill.outerHTML=K.tagPill(a.ready?"✔ Đạt tiêu chí kiểm duyệt":"✕ Chưa đạt tiêu chí",a.ready?"green":"rose")+" "+K.tagPill((AD_STATUS[a.status]||[a.status])[0],(AD_STATUS[a.status]||[,"blue"])[1]); }
+      const line=$(".text-\\[11px\\]",n);
+      text(line,[...a.checks.map(c=>(c.ok?"✔ ":"✕ ")+c.label),"✔ Trần hiển thị ≤ "+(d.ads.serving_rules?.max_sponsored_ratio||"1/3")+" slot (áp khi phân phối)"].join(" · "));
+      line.insertAdjacentHTML("afterend",'<div class="text-[10px] text-[#94A3B8] mt-0.5">'+H([a.dish_name,a.place_name,a.id].filter(Boolean).join(" · "))+'</div>');
+      const btn=$("button",n), safe=J(a.id);
+      // Small controls inside the original card: a reason box and the other decisions.
+      const wrap=document.createElement("div"); wrap.className="flex flex-wrap items-center gap-2";
+      btn.replaceWith(wrap);
+      wrap.insertAdjacentHTML("beforeend",'<input data-ad-reason="'+H(a.id)+'" maxlength="200" placeholder="Lý do (bắt buộc khi từ chối/tạm dừng)" aria-label="Lý do kiểm duyệt '+H(a.title)+'" class="px-3 py-2 rounded-full border border-[#E2E8F0] text-[11px] w-56" />');
+      // The original approve button stays on every card; it acts only when it can.
+      btn.setAttribute("onclick","P2.moderateAd('"+safe+"','active')");
+      btn.disabled=a.status==="active"||!a.ready;
+      if(a.status==="active") btn.title="Chiến dịch đang chạy.";
+      else if(!a.ready) btn.title="Chưa đạt tiêu chí kiểm duyệt: "+a.checks.filter(c=>!c.ok).map(c=>c.label).join("; ");
+      if(btn.disabled) btn.style.opacity="0.5";
+      wrap.append(btn);
+      if(a.status==="pending_review"||a.status==="paused") wrap.insertAdjacentHTML("beforeend",'<button onclick="P2.moderateAd(\''+safe+'\',\'rejected\')" class="px-4 py-2.5 rounded-full bg-white border border-[#FECDD3] text-[#BE123C] font-extrabold">✕ Từ chối</button>');
+      if(a.status==="active") wrap.insertAdjacentHTML("beforeend",'<button onclick="P2.moderateAd(\''+safe+'\',\'paused\')" class="px-4 py-2.5 rounded-full bg-white border border-[#E2E8F0] text-[#0F172A] font-extrabold">⏸ Tạm dừng chạy</button>');
+    });
+    if(d.ads.is_demo) content.insertAdjacentHTML("afterbegin",'<div>'+DEMO_PILL+'</div>');
+  }
   function bindAdmin(root, id, d) {
     const workspace=root.lastElementChild, content=workspace.lastElementChild;
     const queue=(d.ocr_queue||[]).filter(a=>a.status==="pending_review");
@@ -1722,11 +2011,16 @@
       for(const span of $$("span",b)) if(span.children.length===0) span.textContent=span.textContent.replace(/\(542\)/g,"("+(d.total_dishes??0)+")");
     });
     const guard=$("aside > div:last-child > div:last-child",root);
+    const M=d.metrics, noMetrics=d.actor_role==="super_admin"?"chưa tải được số đo":"chỉ Super Admin xem được";
     if(guard && !FEATURES.adminMetrics) guard.innerHTML='<b class="text-[#4ADE80] block">Lá Safety Guard</b>Thống kê vi phạm dị ứng'+SOON;
+    else if(guard) guard.innerHTML='<b class="text-[#4ADE80] block">Lá Safety Guard</b>'+(M
+      ? H(fmtPct(M.allergy_violation_pct))+" vi phạm dị ứng cứng trên "+H(Number(M.audit_items||0).toLocaleString("vi-VN"))+" món gợi ý kiểm thử gần nhất."
+      : "Thống kê vi phạm dị ứng: "+H(noMetrics)+".");
     const title=$("h3",workspace);
     if(title) title.textContent=title.textContent.replace(/542 Món/g,(d.total_dishes??0)+" Món").replace(/5 Báo cáo/g,reports.length+" Báo cáo");
     $$("span",workspace.firstElementChild).filter(n=>/LiteLLM/.test(n.textContent)).forEach(n=>{
-      if(FEATURES.adminMetrics) return;
+      // Measured: suggestion_shown latency (M10 events), not an LLM gateway figure.
+      if(FEATURES.adminMetrics) { n.textContent="● p95 gợi ý: "+(M?fmtSec(M.p95_ms):noMetrics); n.title="p95 độ trễ gợi ý 7 ngày (sự kiện suggestion_shown)"; return; }
       n.textContent="● Độ trễ AI p95"+SOON; soon(n,"Chưa đo độ trễ AI thật.");
     });
     if(id==="M9-S01") {
@@ -1744,12 +2038,17 @@
         text($("span",head),"Thao tác quản trị 7 ngày qua (Audit log)");
         const pill=head.lastElementChild;
         if(pill && pill!==head.firstElementChild && !FEATURES.adminMetrics){text(pill,"Realtime p95"+SOON);soon(pill,"Chưa đo độ trễ thật.");}
+        else if(pill && pill!==head.firstElementChild) {
+          text(pill,M?"p95 gợi ý 7 ngày · "+fmtSec(M.p95_ms):"p95 · "+noMetrics);
+          pill.title=M?(M.latency_samples+" lượt gợi ý đo được"+(M.sla_ms?" · SLA "+fmtSec(M.sla_ms):"")):"";
+          if(M?.is_demo) pill.insertAdjacentHTML("beforebegin",DEMO_PILL);
+        }
         const [oldBars,line]=[...chart.children].slice(1);
         if(line && !FEATURES.adminMetrics){
           const value=$(".flex.justify-between > :last-child",line)||$("span:last-child",line);
           text(value,"Chưa có số liệu"+SOON);
           soon(line,"Chưa có bộ đo độ chính xác LLM.");
-        }
+        } else if(line) nluLine(line,M,noMetrics);
         if(!d.activity) {
           // Same slot, honest state: this role cannot read the audit log.
           oldBars?.insertAdjacentHTML("afterend",'<p class="p-4 text-center text-[#64748B]">Vai trò này không xem được audit log.</p>');
@@ -1770,10 +2069,13 @@
         const code=n.getAttribute("onclick")||"";
         if(code.includes("M9-S07")) {
           if(!FEATURES.adsModeration){text($(".text-\\[10px\\]",n),"Chưa mở (M7 đang đóng băng)");soon(n,"Kiểm duyệt quảng cáo chưa mở.");}
+          else if(d.ads) text($(".text-\\[10px\\]",n),d.ads.pending_review+" chiến dịch chờ duyệt · "+d.ads.total+" chiến dịch");
+          else if(!ADS_ROLES.includes(d.actor_role)) text($(".text-\\[10px\\]",n),"Chỉ Ops Admin / Super Admin kiểm duyệt quảng cáo");
         }
         else text($(".text-\\[10px\\]",n),code.includes("M9-S05")?queue.length:reports.length);
       });
     }
+    if(id==="M9-S07" && FEATURES.adsModeration) bindAdsModeration(content,d);
     if(id==="M9-S02") {
       const tbody=$("tbody",content), tpl=tbody.firstElementChild.cloneNode(true);
       // "Vector DB" column stays; status shown only from a real has_embedding flag.
@@ -1800,7 +2102,7 @@
         text($(".font-extrabold",cards[0]),a.name);
         text($(".text-\\[\\#64748B\\]",cards[0]),(a.calories??"—")+" kcal");
         text($(".font-extrabold",cards[1]),(a.ingredients||[]).length+" Nhóm Nguyên liệu");
-        text($(".text-\\[\\#64748B\\]",cards[1]),(a.ingredients||[]).map(x=>x.name+" "+x.amount+x.unit).join(" · "));
+        text($(".text-\\[\\#64748B\\]",cards[1]),(a.ingredients||[]).map(x=>x.amount==null?x.name:x.name+" "+x.amount+(x.unit||"")).join(" · "));
         text($(".font-extrabold",cards[2]),(a.steps||[]).length+" Bước Nấu Có Timer");
         text($(".text-\\[\\#64748B\\]",cards[2]),(a.steps||[]).map(x=>x.title).join(" · "));
       }
@@ -1932,6 +2234,7 @@
     });
     hydrateImages(root);
     window.M9Forms?.mount(root, appState.activeScreenId, state.cache.admin?.data);
+    window.APP_NAV?.mount?.(root, appState.activeScreenId); // <app-nav> Tiện ích + role rows (app_nav.js)
     mountLiveMaps(root); // <m7-live>
   }
   const desktopLoginRequired = TOV_AUTH.renderLoginRequired;
@@ -1950,27 +2253,6 @@
     if (intro) intro.textContent = (status === 403 ? "Tài khoản hiện tại không có quyền xem mục này." : "Mục này cần đăng nhập.") + " Đăng nhập bằng tài khoản đã được cấp quyền.";
     if (box) box.insertAdjacentHTML("beforeend", `<button type="button" onclick="P2.google()" class="w-full py-2 rounded-xl bg-[#FBBF24] text-[#0F172A] font-extrabold" ${state.google?.enabled && state.google?.ready ? "" : "disabled"}>${state.google?.enabled ? "Google" : "Google · Sắp có"}</button>`);
   };
-  // M2-S07: one loop updates every visible step clock; it stops when no timer runs.
-  let timerLoop = null;
-  function tickTimers() {
-    clearTimeout(timerLoop);
-    const now = Date.now();
-    let running = false;
-    for (const [key, t] of Object.entries(state.timers)) {
-      if (t.endsAt == null) continue;
-      if (timerLeft(t, now) > 0) running = true;
-      else {
-        state.timers[key] = { ...t, left: 0, endsAt: null };
-        status("Hết giờ: " + t.label);
-        navigator.vibrate?.(400);
-      }
-    }
-    $$("[data-step-timer]").forEach((el) => {
-      const t = state.timers[el.getAttribute("data-step-timer")];
-      if (t) el.textContent = timerLabel(t, now);
-    });
-    if (running) timerLoop = setTimeout(tickTimers, 250);
-  }
   window.P2 = {
     async google() {
       if(!state.google?.enabled || !window.google?.accounts?.id) return;
@@ -1992,6 +2274,8 @@
       try {
         const result = await api("/suggestions/" + kind);
         state.spin = result.picked_dish || null;
+        state.spinCandidates = Array.isArray(result.candidates) ? result.candidates : [];
+        state.spinPlace = result.picked_dish ? result.nearest_place || null : null;
         if (!state.spin) {
           state.dish = null;
           status((result.reasons || []).map(r => r.message).filter(Boolean).join(" ") || "Chưa có món phù hợp. Không tự nới bộ lọc.");
@@ -2009,6 +2293,7 @@
     },
     dish(id, target = "M2-S04") {
       state.dish = id;
+      if (/^M4-/.test(target)) state.placeScopeNext = "dish";
       if(target !== "M5-S01") state.place = null;
       appState.servings = 2;
       goScreen(target);
@@ -2016,6 +2301,50 @@
     place(id) {
       state.place = id;
       goScreen("M4-S03");
+    },
+    // <places-scope> "Xem tất cả quán" on a dish-filtered M4-S01 list.
+    allPlaces() {
+      state.placeScope = "all";
+      state.place = null;
+      goScreen("M4-S01");
+    },
+    // "Xem thêm" on M2-S01 / M2-S02: append the next page to the cached list.
+    async more(id) {
+      const cfg = config(id), c = cfg && state.cache[cfg[0]];
+      if (!c || c.status !== "success" || c.more) return;
+      const d = c.data;
+      if (!(d.items.length < d.total)) return;
+      c.more = true;
+      const keep = scrollSpot();
+      paint();
+      keep();
+      try {
+        const n = await cfg[1]((d.page || 1) + 1);
+        if (!Array.isArray(n?.items)) throw new Error("Dữ liệu chưa hợp lệ.");
+        const seen = new Set(d.items.map((a) => a.id));
+        c.data = { ...d, ...n, items: [...d.items, ...n.items.filter((a) => !seen.has(a.id))] };
+      } catch (e) {
+        status("Chưa tải thêm được. Kiểm tra mạng rồi thử lại.");
+      }
+      c.more = false;
+      if (config(appState.activeScreenId)?.[0] === cfg[0]) {
+        const back = scrollSpot();
+        paint();
+        back();
+      }
+    },
+    // <core-filters> M2-S02 / M4-S01 chip toggles: a new loader key → fresh server query.
+    searchChip(label) {
+      if (!SEARCH_CHIPS[label]) return;
+      const a = state.searchChips;
+      state.searchChips = a.includes(label) ? a.filter((k) => k !== label) : [...a, label];
+      goScreen("M2-S02");
+    },
+    placeChip(label) {
+      if (!PLACE_CHIPS[label]) return;
+      const a = state.placeChips;
+      state.placeChips = a.includes(label) ? a.filter((k) => k !== label) : [...a, label];
+      goScreen("M4-S01");
     },
     search(q) {
       state.query = q;
@@ -2125,13 +2454,6 @@
         },
       );
     },
-    timer(key) {
-      // M2-S07: start / pause / resume one step's countdown (client-side only).
-      const t = state.timers[key];
-      if (!t) return;
-      state.timers[key] = timerToggle(t, Date.now());
-      tickTimers();
-    },
     feedback(type, id = selected(), place_id = null) {
       action(
         () =>
@@ -2146,9 +2468,9 @@
     report() {
       if (!confirm("Xác nhận gửi báo cáo về quán này?")) return;
       const p =
-        state.cache["places:" + selected()]?.data.items.find(
+        state.cache[placesKey()]?.data.items.find(
           (p) => p.id === state.place,
-        ) || state.cache["places:" + selected()]?.data.items[0];
+        ) || state.cache[placesKey()]?.data.items[0];
       const radios=$$("#stage-container input[name=r]");
       const reason=["closed","wrong_price","wrong_location"][radios.findIndex(r=>r.checked)]||"other";
       action(
@@ -2160,7 +2482,7 @@
       );
     },
     order(partner) {
-      const items = state.cache["places:" + selected()]?.data.items || [],
+      const items = state.cache[placesKey()]?.data.items || [],
         p = items.find((p) => p.id === state.place) || items[0];
       if (!p) return status("Chưa chọn được quán.");
       const dishId=selected();
@@ -2185,7 +2507,7 @@
       );
     },
     call() {
-      const items = state.cache["places:" + selected()]?.data.items || [],
+      const items = state.cache[placesKey()]?.data.items || [],
         p = items.find((p) => p.id === state.place) || items[0];
       if (!/^\+?[\d\s-]+$/.test(p?.phone || ""))
         return status("Chưa có số điện thoại hợp lệ.");
@@ -2254,6 +2576,14 @@
           },
         );
     },
+    moderateAd(id, decision) {
+      const box=document.querySelector('[data-ad-reason="'+CSS.escape(id)+'"]');
+      const typed=(box?.value||"").trim();
+      if(decision!=="active" && !typed) { status("Hãy nhập lý do trước khi "+(decision==="rejected"?"từ chối":"tạm dừng")+" chiến dịch."); box?.focus(); return; }
+      const reason=typed||"Đạt các tiêu chí kiểm duyệt M9-S07";
+      action(()=>api("/admin/ads/"+encodeURIComponent(id)+"/moderate","POST",{decision,reason}),
+        ()=>{delete state.cache.admin;goScreen("M9-S07");status(decision==="active"?"Đã phê duyệt chiến dịch.":decision==="rejected"?"Đã từ chối chiến dịch.":"Đã tạm dừng chiến dịch.");});
+    },
     approvePlace(id, version) {
       if(!confirm("Duyệt dựa trên bằng chứng đã lưu? Thao tác này không mở lại quán đang tạm dừng.")) return;
       action(()=>api("/admin/places/"+encodeURIComponent(id)+"/approve","POST",{version,reason:"Duyệt hồ sơ theo bằng chứng đã lưu"}),
@@ -2288,13 +2618,52 @@
         );
     },
   };
+  // <live-modules> Context handed to ui-design/src/live/*.js and the live render path.
+  function liveCtx() {
+    return {
+      api, H, J, $, $$, K, money, img, text, click, status, action, state, appState, polish,
+      goScreen: (id) => goScreen(id),
+      reload(id = appState.activeScreenId) {
+        const cfg = config(id);
+        if (cfg) delete state.cache[cfg[0]];
+        load(id, true);
+      },
+      dom(html) {
+        const t = document.createElement("template");
+        t.innerHTML = String(html || "");
+        return t.content.firstElementChild;
+      },
+      out: (root) => (root && root.outerHTML) || "",
+      demoPill: () => '<span data-demo-pill class="inline-block px-2 py-0.5 rounded-full bg-[#E0F2FE] text-[#075985] text-[10px] font-extrabold">Dữ liệu demo</span>',
+      stateHtml: (id, s, err) => stateHtml(id, s, true, err),
+    };
+  }
+  function liveRender(id, original) {
+    const L = window.TOV_LIVE?.screen(id);
+    if (!L) return original();
+    const cfg = config(id), entry = cfg ? state.cache[cfg[0]] : null;
+    if (cfg && entry?.status !== "success") return stateHtml(id, entry?.status || "loading", false, entry?.error);
+    if (!L.bind) return original();
+    try {
+      const out = L.bind(original(), entry?.data, liveCtx());
+      return typeof out === "string" ? out : (out?.outerHTML || original());
+    } catch (e) {
+      console.error(e);
+      return stateHtml(id, "error", false, e);
+    }
+  }
   // <m5-frozen> Frozen screens keep their original templates; on product routes they are
   // shown through an inert preview wrapper (label + no handlers, links or submits).
   window.P2.frozenNotice = () => status("Tính năng này chưa mở trong bản hiện tại. Màn này là bản xem trước thiết kế.");
   Object.entries(ALL_SCREENS).forEach(([id, scr]) => {
     if (/^M[1-59]-/.test(id)) return;
     const original = scr.render;
-    scr.render = () => (frozenMode(id) === "preview" ? frozenPreviewHtml(id, original(), ALL_SCREENS) : original());
+    originals[id] = original;
+    scr.render = () => {
+      const mode = frozenMode(id);
+      if (mode === "live") return liveRender(id, original);
+      return mode === "preview" ? frozenPreviewHtml(id, original(), ALL_SCREENS) : original();
+    };
   });
   // Bind only core designs. The frozen modules keep their templates (preview above).
   Object.entries(ALL_SCREENS).forEach(([id, scr]) => {
@@ -2313,7 +2682,10 @@
     // Same as the M9 admin shell (admin_forms.js): a desktop design is not squeezed
     // into the 480px phone preview at desktop widths; phones keep the original layout.
     if (ALL_SCREENS[id]?.platform !== "desktop" || window.innerWidth <= 768) return;
-    const pv = $("#stage-container [data-frozen-preview]"), frame = pv?.closest(".phone-frame");
+    // Frozen preview wrapper, or a live (opened) frozen-module desktop screen.
+    const pv = $("#stage-container [data-frozen-preview]") ||
+      (!/^M[1-59]-/.test(id) && frozenMode(id) === "live" ? $("#stage-container .phone-frame > *") : null);
+    const frame = pv?.closest(".phone-frame");
     if (frame) frame.style.setProperty("max-width", "100%", "important");
     const aside = pv && $("aside", pv);
     if (aside && $("nav", aside)) aside.style.setProperty("display", "flex", "important");
@@ -2325,12 +2697,31 @@
       if (!ALL_SCREENS[id] || frozenMode(id) === "off")
         return status("Tính năng này chưa mở trong bản hiện tại.");
       originalGo(id);
+      if (frozenMode(id) === "live") load(id);
       polish($("#stage-container"));
       widenPreview(id);
       return;
     }
+    if (appState.activeScreenId === "M2-S07" && id !== "M2-S07") window.TOV_COOK?.leave();
+    // <places-scope> every place vs the dish's places, decided on entry to M4/M5.
+    if (/^M[45]-/.test(id)) {
+      state.placeScope = nextPlaceScope(appState.activeScreenId, id, state.placeScope, state.placeScopeNext);
+      state.placeScopeNext = null;
+      // Ordering needs a dish this place sells: from the "every place" list, pick it on the
+      // place's own menu first.
+      if (id === "M5-S01" && placesAll() && appState.activeScreenId === "M4-S03") {
+        const p = (state.cache[placesKey()]?.data?.items || []).find((x) => x.id === state.place);
+        if (p && !(p.menu || []).some((m) => m.dish_id === selected() && m.available !== false)) {
+          originalGo("M4-S04");
+          load("M4-S04");
+          polish($("#stage-container"));
+          return status("Chọn món trong thực đơn của quán để đặt món.");
+        }
+      }
+    }
     originalGo(id);
     if (id === "M1-S08") loadAreas();
+    if (id === "M1-S10") loadMealSchedule(true);
     load(id);
     polish($("#stage-container"));
   };
@@ -2348,42 +2739,79 @@
   };
   LIVE_APP.loadToday = () => load("M3-S01", true);
   LIVE_APP.markDishEaten = (id) => P2.feedback("eaten", id);
-  LIVE_APP.sendMamChat = async function (prefill) {
-    const q = (prefill || $("#mam-chat-inp")?.value || "").trim();
-    if (!q) return;
-    appState.liveChatQuery = q;
-    appState.liveChatReply = "Đang tìm món phù hợp…";
-    state.chat = [];
-    state.chatIntent = null;
-    paint();
-    try {
-      const d = await api("/chat", "POST", { query: q });
-      appState.liveChatReply =
-        d.assistant_message || "Chưa có câu trả lời. Hãy thử mô tả rõ hơn.";
-      state.chat = d.options || [];
+  LIVE_APP.resetChat = () => { state.chat = []; state.chatIntent = null; }; // "Cuộc trò chuyện mới" (mam_chat.js)
+  // <mam-chat> The thread lives in mam_chat.js; every answer also feeds M3-S05 (3 options).
+  const onMamReply = (d) => {
+    appState.liveChatReply = d.reply || d.assistant_message || "";
+    if (Array.isArray(d.options) && d.options.length) {
+      state.chat = d.options;
       state.chatIntent = d.intent || null;
       appState.liveChatOptions = state.chat;
-    } catch (e) {
-      appState.liveChatReply =
-        "Chưa gửi được câu hỏi. Kiểm tra mạng rồi thử lại.";
-      retryWrite = () => LIVE_APP.sendMamChat(q);
-      status(appState.liveChatReply, true);
     }
-    if (["M3-S04", "M3-S05"].includes(appState.activeScreenId)) paint();
+    appState.liveChatSource = d.ai_label ? { source: d.ai_source, label: d.ai_label } : null;
+    appState.liveChatQuickReplies = Array.isArray(d.quick_replies) ? d.quick_replies : null;
   };
-  spinM3Wheel = () =>
-    action(
+  if (window.MAM_CHAT) {
+    MAM_CHAT.hooks.reply.push((d, p) => { appState.liveChatQuery = p.text || ""; onMamReply(d); });
+    MAM_CHAT.hooks.reset.push(() => { LIVE_APP.resetChat(); Object.assign(appState, { liveChatQuery: "", liveChatReply: "", liveChatOptions: [], liveChatSource: null, liveChatQuickReplies: null }); });
+  }
+  LIVE_APP.sendMamChat = async function (prefill) {
+    if (window.MAM_CHAT) return MAM_CHAT.send("mobile", prefill ? { text: String(prefill) } : {});
+    const q = (prefill || $("#mam-chat-inp")?.value || "").trim();
+    if (!q) return;
+    try { onMamReply(await api("/chat", "POST", { query: q })); } catch (e) { status("Chưa gửi được câu hỏi. Kiểm tra mạng rồi thử lại.", true); }
+  };
+  // <spin-result> The result card only names the pick once the wheel has stopped (1.8s
+  // wheelSpin), so the text never runs ahead of the pointer. Actions open the picked dish.
+  function paintSpinResult(root = document, names, reasons) {
+    const spinning = state.spinUntil > Date.now(), picked = !spinning && state.spin;
+    const id = picked ? J(state.spin.id || state.spin.dish_id) : "";
+    text($("#m3-spin-title", root), spinning ? "Đang quay…" : state.spin?.name || "Bấm quay để chọn một món");
+    if (names) state.spinPoolText = names.length ? names.length + " món hợp điều kiện của bạn"
+      : (reasons || []).map((r) => r.message).filter(Boolean).join(" ") || "Chưa có món hợp điều kiện của bạn.";
+    // "Xem quán" only when a place near the user sells it (the pool also holds cook-at-home dishes).
+    const near = picked && state.spinPlace;
+    text($("#m3-spin-sub", root), spinning ? "Kim sẽ dừng ở món được chọn." : near
+      ? "Gần nhất: " + state.spinPlace.place_name + (meters(state.spinPlace.distance_m) ? " · " + meters(state.spinPlace.distance_m) : "")
+      : picked ? "Chưa có quán gần bán món này · xem công thức để tự nấu." : state.spinPoolText || "");
+    const card = $("#m3-spin-title", root)?.closest(".rounded-2xl");
+    const go = card && $("button", card);
+    if (go) { go.classList.toggle("invisible", !near); click(go, near ? `P2.dish('${id}','M4-S01')` : ""); }
+    let row = $("#m3-spin-actions", root);
+    if (card && !row) {
+      card.insertAdjacentHTML("afterend", '<div id="m3-spin-actions" class="flex gap-2 justify-center"></div>');
+      row = $("#m3-spin-actions", root);
+    }
+    if (row) row.innerHTML = picked
+      ? `<button type="button" onclick="P2.dish('${id}')" class="px-3 py-1.5 rounded-full border border-[#E2E8F0] bg-white font-bold">Xem món</button>`
+        + `<button type="button" onclick="P2.dish('${id}','M2-S06')" class="px-3 py-1.5 rounded-full border border-[#E2E8F0] bg-white font-bold">Xem công thức</button>`
+      : "";
+    const spinBtn = $('button[onclick^="spinM3Wheel"] span:last-child', root);
+    if (spinBtn) spinBtn.textContent = spinning ? "ĐANG QUAY…" : picked ? "QUAY LẠI MÓN KHÁC" : "BẤM ĐỂ QUAY MÓN NGẪU NHIÊN";
+  }
+  // </spin-result>
+  spinM3Wheel = () => {
+    if (state.spinUntil > Date.now()) return;
+    text($("#m3-spin-title"), "Đang quay…");
+    return action(
       () => api("/suggestions/spin"),
       (d) => {
         state.spin = d.picked_dish;
+        state.spinPlace = d.picked_dish ? d.nearest_place || null : null;
         state.dish = d.picked_dish?.id;
         // Wheel labels come from the same pool the pick came from.
         if (Array.isArray(d.candidates)) state.cache["spin-pool"] = { status: "success", data: d };
+        state.spinUntil = d.picked_dish ? Date.now() + 1800 : 0;
         paint();
         const wheel = $("#m3-wheel-svg");
-        if (wheel) wheel.classList.add("wheel-spinning");
+        if (wheel && d.picked_dish) wheel.classList.add("wheel-spinning");
+        if (d.picked_dish) setTimeout(() => { if (appState.activeScreenId === "M3-S03") paintSpinResult(); }, 1850);
       },
     );
+  };
+  // Desktop wheel (startLiveSpin): same /suggestions/spin pool; the pick sits on slice 0,
+  // which the desktop spin stops under its pointer.
+  LIVE_APP.wheelLabels = (names, picked) => wheelLabels(names, picked, 8, 0);
   // Keep the original blind-box layout, but do not promise a nonexistent voucher.
   text($("#view-subgame-blindbox > div:first-child > div:last-child"),
     "Chọn 1 trong 3 túi để nhận gợi ý món theo điều kiện bữa ăn đã chọn.");
@@ -2416,12 +2844,25 @@
   // Their original loaders and actions call frozen APIs (vouchers, polls, VietQR...):
   // replaced so nothing is fetched or written; the preview shows the module's designs.
   const frozenNoop = () => {};
-  ["loadLiveMealPlan", "renderLivePoll", "loadLiveBooking", "loadLiveStories", "loadLiveTranslator",
-   "loadLiveInsights", "loadLiveAnalytics", "loadLiveNotifications", "loadLiveFridge", "loadLiveHealth",
-   "loadLiveCommunity"].forEach((f) => { if (typeof window[f] === "function") window[f] = frozenNoop; });
-  ["voteLivePoll", "openLiveVietQrModal", "confirmLivePayment", "submitLiveBooking", "stampPassport",
-   "scanLiveFridgeItem", "syncLiveWearable", "tipLiveRecipe", "saveLiveNotifications"].forEach((f) => {
-    if (typeof window[f] === "function") window[f] = () => window.P2.frozenNotice();
+  // Legacy desktop functions → their Live App tab. A live tab keeps (or replaces, via the
+  // module's fns) its functions; a preview tab gets the inert stand-ins.
+  const LEGACY_FN_TAB = {
+    "loadLiveMealPlan": "mealplan", "renderLivePoll": "poll", "loadLiveBooking": "booking", "loadLiveStories": "stories",
+    "loadLiveTranslator": "translator", "loadLiveInsights": "insights", "loadLiveAnalytics": "analytics",
+    "loadLiveNotifications": "notifications", "loadLiveFridge": "fridge", "loadLiveHealth": "health", "loadLiveCommunity": "community",
+    "voteLivePoll": "poll", "openLiveVietQrModal": "merchant", "confirmLivePayment": "merchant", "submitLiveBooking": "booking",
+    "stampPassport": "stories", "scanLiveFridgeItem": "fridge", "syncLiveWearable": "health", "tipLiveRecipe": "community",
+    "saveLiveNotifications": "notifications",
+  };
+  Object.entries(LEGACY_FN_TAB).forEach(([f, tab]) => {
+    if (tabMode(tab) === "live" || typeof window[f] !== "function") return;
+    window[f] = f.startsWith("load") || f === "renderLivePoll" ? frozenNoop : () => window.P2.frozenNotice();
+  });
+  Object.values(window.TOV_LIVE?.modules || {}).forEach((m) => {
+    if (frozenMode(m.id + "-S01") !== "live") return;
+    Object.entries(m.fns || {}).forEach(([f, fn]) => { window[f] = (...a) => fn(liveCtx(), ...a); });
+    window.P2.live = window.P2.live || {};
+    window.P2.live[m.id] = Object.fromEntries(Object.entries(m.actions || {}).map(([k, fn]) => [k, (...a) => fn(liveCtx(), ...a)]));
   });
   function previewPanel(tab) {
     const panel = document.getElementById("lpanel-" + tab);
@@ -2449,7 +2890,10 @@
     setLiveAppTab = function (tab) {
       if (FROZEN_TABS[tab] && tabMode(tab) === "off") return status("Tính năng này chưa mở trong bản hiện tại.");
       originalTab(tab);
-      if (FROZEN_TABS[tab]) previewPanel(tab);
+      if (FROZEN_TABS[tab] && tabMode(tab) === "live") {
+        const T = window.TOV_LIVE?.tab(tab), panel = document.getElementById("lpanel-" + tab);
+        if (T?.mount && panel) Promise.resolve(T.mount(panel, liveCtx())).catch(() => status("Chưa tải được. Kiểm tra mạng rồi thử lại."));
+      } else if (FROZEN_TABS[tab]) previewPanel(tab);
     };
   }
   $$("[data-ai-badge]").forEach((n) => n.remove());

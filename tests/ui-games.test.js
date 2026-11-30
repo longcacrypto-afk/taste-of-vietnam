@@ -73,7 +73,7 @@ test('existing game animations display only the server dish; product never uses 
   await context.startLiveSpin();
   await context.drawFoodFortune();
   await context.openBlindBox(0);
-  assert.deepEqual(calls,['game','fortune','blind-box']);
+  assert.deepEqual(calls,['spin','fortune','blind-box']); // desktop wheel shares the phone M3-S03 pool
   for (const id of ['live-spin-title','fortune-card-result','blindbox-reveal']) {
     assert.match(element(id).innerHTML,/Món fixture từ máy chủ/);
     assert.doesNotMatch(element(id).innerHTML,/undefined|GRAB50|GIAM50/);
@@ -85,7 +85,7 @@ test('empty game API never runs a local animation fallback and permits retry on 
   await context.startLiveSpin();
   await context.drawFoodFortune();
   await context.openBlindBox(0);
-  assert.deepEqual(calls,['game','fortune','blind-box']);
+  assert.deepEqual(calls,['spin','fortune','blind-box']); // desktop wheel shares the phone M3-S03 pool
   for (const id of ['live-spin-title','fortune-card-result','blindbox-reveal'])
     assert.match(element(id).textContent,/Chưa có món phù hợp/);
   assert.equal(element('btn-spin-live').disabled,false);

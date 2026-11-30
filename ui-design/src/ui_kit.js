@@ -372,8 +372,10 @@ window.UI_KIT = {
       { id: 'M10-S02', label: 'Phễu Chuyển đổi', icon: 'sliders' },
       { id: 'M10-S03', label: 'Độ chính xác AI (94%)', icon: 'sparkles' },
       { id: 'M10-S04', label: 'Conversion Đối tác', icon: 'pin' },
+      { id: 'M10-S05', label: 'Hiệu quả Quảng cáo', icon: 'megaphone' },
       { id: 'M10-S06', label: 'Live Events (14)', icon: 'clock' },
-      { id: 'M17-S01', label: 'B2G Du lịch & Brand', icon: 'globe' }
+      { id: 'M17-S01', label: 'B2G Du lịch & Brand', icon: 'globe' },
+      { id: 'M17-S02', label: 'Chiến dịch Thương hiệu', icon: 'star' }
     ];
 
     return `

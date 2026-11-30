@@ -32,8 +32,9 @@ import { requestOtp, verifyOtp, createGuest, authenticate, deleteUser, scopeStor
 import { getRepository } from '../db/repository.js';
 import { handleFrozenRoute } from './frozenRoutes.js';
 import { handleDishRoutes } from './dishRoutes.js';
-import { currentWeather } from '../services/weatherProvider.js';
+import { weatherForProfile } from '../services/weatherProvider.js';
 import { areasFromPlaces } from '../services/areas.js';
+import { handleModuleRoute, exportModuleData, deleteModuleData } from '../modules/index.js';
 
 // User-supplied text: drop HTML tags and stray angle brackets / control chars, trim, cap length.
 // (The UI also escapes on output; this keeps stored data clean for other clients like Flutter.)
@@ -127,6 +128,19 @@ export async function handleApiRequest(store, method, pathname, searchParams, bo
   const userId = authUser ? authUser.id : null;
   // The caller's taste profile; anonymous reads use the shared default profile.
   const profile = authUser ? authUser.profile : store.userProfile;
+  const moduleCtx = {
+    repo, store, authUser, userId, profile, method, pathname, searchParams, body,
+    view: () => buildView(repo, store, authUser),
+    util: {
+      cleanText, cleanNumber, cleanList,
+      unauthorized: () => UNAUTHORIZED,
+      bad: error => ({ status: 400, data: { error } }),
+      notFound: (error = 'Không tìm thấy') => ({ status: 404, data: { error } }),
+      forbidden: (error = 'Không có quyền') => ({ status: 403, data: { error } })
+    }
+  };
+  const early = await handleModuleRoute(moduleCtx, 'early');
+  if (early) return early;
 
   // ====================================================================
   // MODULE M1: ACCOUNT, AUTH, ONBOARDING & TASTE PROFILE (M1-S01 .. M1-S10)
@@ -179,6 +193,7 @@ export async function handleApiRequest(store, method, pathname, searchParams, bo
     suggestionCache.invalidateUser(authUser.id);
     const deleted = await deleteUser(repo, authUser.id);
     if (!deleted) return {status:409,data:{error:'Không thể xóa quản trị viên cấp cao cuối cùng'}};
+    await deleteModuleData(repo, authUser.id, authUser);
 
     return {
       status: 200,
@@ -195,7 +210,8 @@ export async function handleApiRequest(store, method, pathname, searchParams, bo
     if (!authUser) return UNAUTHORIZED;
     return { status: 200, data: {
       export_format: 'JSON', exported_at: new Date().toISOString(),
-      ...(await repo.exportUserData(userId))
+      ...(await repo.exportUserData(userId)),
+      modules: await exportModuleData(repo, userId)
     } };
   }
 
@@ -253,10 +269,10 @@ export async function handleApiRequest(store, method, pathname, searchParams, bo
   // ====================================================================
   if (pathname === '/api/v1/suggestions/today' && method === 'GET') {
     bump(store, 'suggestion_shown');
-    // live_weather: real reading for the user's saved location (null when the provider
-    // has none). It is also the only weather the ranking sees; no seeded weather.
-    // Only for a location the user chose/shared: the default seed point is not "their" weather.
-    const live_weather = locationChosen(profile) ? await currentWeather({ lat: profile.lat, lng: profile.lng }) : null;
+    // live_weather: real Open-Meteo reading (null when there is none) at the location the
+    // user chose/shared, else at the default area Biên Hòa (live_weather.location says which).
+    // It is also the only weather the ranking sees; no seeded weather.
+    const live_weather = await weatherForProfile(profile, { chosen: locationChosen(profile) });
     const view = await buildView(repo, store, authUser, { weather: live_weather });
     const opts = Object.fromEntries(['radius_m', 'mode', 'meal_slot', 'diet_mode', 'budget_min', 'budget_max', 'spice_max'].filter(k => searchParams.has(k)).map(k => [k, searchParams.get(k)]));
     // Hash every gate input, catalogue and history so approval/menu/profile changes
@@ -279,7 +295,7 @@ export async function handleApiRequest(store, method, pathname, searchParams, bo
 
   // Three existing decision animations share the same safe pool; never fake loot/vouchers.
   if (['/api/v1/suggestions/spin', '/api/v1/suggestions/game', '/api/v1/suggestions/fortune', '/api/v1/suggestions/blind-box'].includes(pathname) && method === 'GET') {
-    const weather = locationChosen(profile) ? await currentWeather({ lat: profile.lat, lng: profile.lng }) : null;
+    const weather = await weatherForProfile(profile, { chosen: locationChosen(profile) });
     const view = await buildView(repo, store, authUser, { weather });
     const opts = Object.fromEntries(['radius_m', 'mode', 'meal_slot', 'diet_mode', 'budget_min', 'budget_max', 'spice_max'].filter(k => searchParams.has(k)).map(k => [k, searchParams.get(k)]));
     const result = buildCandidates(view, opts);
@@ -350,7 +366,11 @@ export async function handleApiRequest(store, method, pathname, searchParams, bo
     const explicit = searchParams.has('lat') || searchParams.has('lng');
     const center = (explicit || locationChosen(profile)) && validCoordinates(query.lat, query.lng)
       ? { lat: query.lat, lng: query.lng, radius_m: query.radiusM } : null;
-    return { status: 200, data: { total: items.length, items, center } };
+    // filters: the M4-S01 chips applied server-side (has_ac / delivery / max_price);
+    // filtered_out: how many places the same search returns without them.
+    const active = Object.keys(query.filters);
+    const filtered_out = active.length ? (await repo.findPlacesNear({ ...query, filters: {} })).length - items.length : 0;
+    return { status: 200, data: { total: items.length, items, center, filters: query.filters, filtered_out } };
   }
 
   const placeMatch = pathname.match(/^\/api\/v1\/places\/([^/]+)$/);
@@ -688,6 +708,12 @@ export async function handleApiRequest(store, method, pathname, searchParams, bo
     if (!updated) return {status:403,data:{error:'Quyền quản trị đã thay đổi'}};
     return { status: 200, data: updated };
   }
+
+  // ====================================================================
+  // LIVE MODULES (src/modules/*) — run before the legacy frozen routes
+  // ====================================================================
+  const live = await handleModuleRoute(moduleCtx, 'late');
+  if (live) return live;
 
   // ====================================================================
   // FROZEN MODULES (M6, M10–M19) & SYSTEM ROUTES

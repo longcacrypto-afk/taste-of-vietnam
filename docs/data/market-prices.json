@@ -1,0 +1,927 @@
+{
+ "note": "Bảng giá chợ THAM KHẢO để ƯỚC TÍNH chi phí đi chợ cho công thức demo. per_kg lấy từ câu trích (quote) ở source_url; piece_g (khối lượng 1 quả/củ/tép…) là ước tính bếp. Không phải giá thật tại một cửa hàng.",
+ "generated_at": "2026-11-28T07:39:13.888Z",
+ "items": [
+  {
+   "key": "ba_chi",
+   "term": "thịt ba chỉ heo",
+   "match": [
+    "thịt ba chỉ",
+    "ba chỉ",
+    "ba rọi",
+    "thịt ba rọi",
+    "thịt ba chỉ quay",
+    "heo quay"
+   ],
+   "quote": "Hiện mỗi kg ba chỉ heo phổ biến 140.000-150.000 đồng, thấp hơn 10.000-20.000 đồng so với những tháng trước.",
+   "source_url": "https://vnexpress.net/nhieu-hang-hoa-giam-gia-5105629.html",
+   "as_of": "2026-11",
+   "per_kg": 140000
+  },
+  {
+   "key": "pork",
+   "term": "thịt heo nạc vai",
+   "match": [
+    "thịt nạc",
+    "nạc vai",
+    "nạc dăm",
+    "thịt heo",
+    "thịt lợn",
+    "thịt xay",
+    "thịt băm",
+    "thịt nạc vai",
+    "thịt vai",
+    "giò sống",
+    "thịt heo xay",
+    "thịt lợn xay",
+    "thịt nạc dăm"
+   ],
+   "quote": "Thịt vai bán ra ở mức 145.000 đồng/kg",
+   "source_url": "https://dantri.com.vn/kinh-doanh/gia-xang-dien-giam-vi-sao-thit-heo-ban-le-van-neo-cao-20261113205952091.htm",
+   "as_of": "2026-11",
+   "per_kg": 145000
+  },
+  {
+   "key": "suon",
+   "term": "sườn non heo",
+   "match": [
+    "sườn non",
+    "sườn heo",
+    "sườn",
+    "sườn cốt lết",
+    "sườn sụn"
+   ],
+   "quote": "Ba rọi rút sườn và sườn non loại 1 vẫn ở mức khoảng 180.000 đồng một kg",
+   "source_url": "https://vnexpress.net/heo-hoi-rot-gia-sau-thit-ngoai-cho-van-dat-5135101.html",
+   "as_of": "2026-11",
+   "per_kg": 180000
+  },
+  {
+   "key": "gio_heo",
+   "term": "giò heo chân giò",
+   "match": [
+    "giò heo",
+    "chân giò",
+    "móng giò",
+    "thịt chân giò"
+   ],
+   "quote": "Chân giò trước 110.000 – 150.000 VNĐ/kg",
+   "source_url": "https://kingfoodmart.com/bai-viet/gia-chan-gio-hom-nay-bao-nhieu-1kg",
+   "as_of": "2026-11",
+   "per_kg": 110000
+  },
+  {
+   "key": "duck",
+   "term": "vịt nguyên con",
+   "match": [
+    "vịt",
+    "ngan",
+    "thịt vịt",
+    "thịt ngan"
+   ],
+   "quote": "trọng lượng từ 1.7kg đến 2.8kg giá chỉ 66.000đ/kg",
+   "source_url": "https://phanphoithucpham.com.vn/cung-cap-vit-nguyen-con-tu-17kg-den-3kg-gia-si-re.html",
+   "as_of": "2026-11",
+   "per_kg": 66000
+  },
+  {
+   "key": "shrimp",
+   "term": "tôm thẻ tươi",
+   "match": [
+    "tôm",
+    "tôm tươi",
+    "tôm sú",
+    "tôm thẻ",
+    "tôm đất",
+    "tôm càng",
+    "tôm bạc"
+   ],
+   "quote": "THE20 Tôm thẻ (20 con/kg) tại ao | 20 | 195.000 đ/KG Cà Mau",
+   "source_url": "https://tepbac.com/gia-thuy-san/gia-loai/tom-the-chan-trang",
+   "as_of": "2026-11",
+   "per_kg": 195000
+  },
+  {
+   "key": "dried_shrimp",
+   "term": "tôm khô",
+   "match": [
+    "tôm khô",
+    "tôm nõn"
+   ],
+   "quote": "tôm khô loại ngon 700.000 đồng/kg",
+   "source_url": "https://tuoitre.vn/gia-ca-dau-ngay-luon-dong-co-gia-tom-kho-loai-ngon-700000-dong-kg-100261116084802049.htm",
+   "as_of": "2026-11",
+   "per_kg": 700000
+  },
+  {
+   "key": "squid",
+   "term": "mực ống tươi",
+   "match": [
+    "mực",
+    "mực ống",
+    "mực nang",
+    "mực lá",
+    "râu mực"
+   ],
+   "quote": "Mực ống | 200.000 – 350.000 | Phụ thuộc kích cỡ và nguồn đánh bắt",
+   "source_url": "https://kingfoodmart.com/bai-viet/gia-muc-hom-nay",
+   "as_of": "2026-11",
+   "per_kg": 200000
+  },
+  {
+   "key": "crab",
+   "term": "cua đồng",
+   "match": [
+    "cua đồng",
+    "cua",
+    "gạch cua",
+    "riêu cua"
+   ],
+   "quote": "Thực Phẩm Nhanh: Cua đồng sống loại 1kg, giá 120.500 đồng/kg.",
+   "source_url": "https://www.vuacuadong.com/cua-%C4%91%E1%BB%93ng-gi%C3%A1-bao-nhi%E1%BB%81u-1kg",
+   "as_of": "2026-11",
+   "per_kg": 120500
+  },
+  {
+   "key": "fish",
+   "term": "cá lóc",
+   "match": [
+    "cá lóc",
+    "cá quả",
+    "cá",
+    "cá basa",
+    "cá rô",
+    "cá phi lê",
+    "phi lê cá",
+    "cá thu",
+    "cá chép",
+    "cá diêu hồng"
+   ],
+   "quote": "mức giá cho loại Cá Lóc nuôi kích cỡ 1 kg/con bán tại chợ hiện là 93.000đ đồng/kg",
+   "source_url": "https://tapdoangreenbio.vn/gia-thuy-san/ca/loc-nuoi-tai-cho/",
+   "as_of": "2026-11",
+   "per_kg": 93000
+  },
+  {
+   "key": "eel",
+   "term": "lươn đồng",
+   "match": [
+    "lươn",
+    "lươn đồng"
+   ],
+   "quote": "130.000đ / 1kg",
+   "source_url": "https://dacsantaybac.vn/san-pham/luon-dong",
+   "as_of": "2026-11",
+   "per_kg": 130000
+  },
+  {
+   "key": "snail",
+   "term": "ốc bươu",
+   "match": [
+    "ốc",
+    "ốc bươu",
+    "ốc len",
+    "ốc nhồi",
+    "hến",
+    "nghêu",
+    "ngao"
+   ],
+   "quote": "Thịt ốc bươu vàng có lẫn trứng được bán tại một số chợ, siêu thị ở Cần Thơ dưới tên gọi “ốc lộn xộn”, “ốc bươu lai” hoặc “ốc bươu thịt”, với giá khoảng 70.000-80.000 đồng/kg.",
+   "source_url": "https://tuoitre.vn/video/ho-bien-oc-buou-vang-thanh-oc-lon-xon-oc-buou-thit-ban-o-cho-sieu-thi-204415.htm",
+   "as_of": "2026-11",
+   "per_kg": 70000
+  },
+  {
+   "key": "liver",
+   "term": "gan heo",
+   "match": [
+    "gan heo",
+    "gan lợn",
+    "gan",
+    "lòng heo",
+    "lòng lợn",
+    "lòng",
+    "dồi",
+    "tim heo"
+   ],
+   "quote": "Giá gan heo tươi dao động từ [60.000] đến [120.000] VNĐ/kg tùy theo chất lượng và nguồn gốc.",
+   "source_url": "https://xaydungso.vn/blog/thanh-phan-dinh-duong-co-trong-gan-heo-bao-nhieu-1kg-va-cong-dung-cua-no-vi-cb.html",
+   "as_of": "2026-11",
+   "per_kg": 60000
+  },
+  {
+   "key": "egg",
+   "term": "trứng gà",
+   "match": [
+    "trứng gà",
+    "trứng",
+    "lòng đỏ trứng",
+    "lòng đỏ trứng gà",
+    "lòng trắng trứng"
+   ],
+   "piece_g": 55,
+   "piece_g_is_estimate": true,
+   "quote": "trứng gà 38.700 đồng/10 quả",
+   "source_url": "https://kinhtechungkhoan.vn/cung-300000-dong-di-cho-truyen-thong-hay-sieu-thi-mua-duoc-nhieu-thuc-pham-hon",
+   "as_of": "2026-11",
+   "per_unit": {
+    "unit": "quả",
+    "vnd": 3870
+   }
+  },
+  {
+   "key": "duck_egg",
+   "term": "trứng vịt",
+   "match": [
+    "trứng vịt",
+    "hột vịt",
+    "hột vịt lộn",
+    "trứng vịt lộn"
+   ],
+   "piece_g": 70,
+   "piece_g_is_estimate": true,
+   "quote": "Trứng vịt V.Farm hộp 10 quả được niêm yết 37.000 đồng",
+   "source_url": "https://www.vietnam.vn/gia-ca-dau-ngay-trung-thit-gia-cam-binh-on-thot-not-tuoi-tang-gia-manh",
+   "as_of": "2026-11",
+   "per_unit": {
+    "unit": "quả",
+    "vnd": 3700
+   }
+  },
+  {
+   "key": "lap_xuong",
+   "term": "lạp xưởng",
+   "match": [
+    "lạp xưởng",
+    "lạp sườn"
+   ],
+   "quote": "Lạp Xưởng Tươi Đức Việt 500G 129.900 ₫ -33% 86.900 ₫",
+   "source_url": "https://www.lottemart.vn/vi-nsg/category/lap-xuong-c578",
+   "as_of": "2026-11",
+   "per_kg": 173800
+  },
+  {
+   "key": "gio_lua",
+   "term": "giò lụa chả lụa",
+   "match": [
+    "giò lụa",
+    "chả lụa",
+    "chả",
+    "chả bò",
+    "chả heo",
+    "chả cá",
+    "nem chua",
+    "chả quế"
+   ],
+   "quote": "Giò lụa Đức Bình giá 270.000 đ/kg, đã gồm VAT.",
+   "source_url": "https://giochaducbinh.vn/gia-gio-lua/",
+   "as_of": "2026-11",
+   "per_kg": 270000
+  },
+  {
+   "key": "pho",
+   "term": "bánh phở tươi",
+   "match": [
+    "bánh phở",
+    "bánh phở tươi",
+    "hủ tiếu",
+    "bánh canh",
+    "sợi bánh canh",
+    "bánh đa",
+    "mì quảng",
+    "sợi mì quảng",
+    "bánh ướt",
+    "sợi cao lầu"
+   ],
+   "quote": "14.040đ / kg",
+   "source_url": "https://chodeli.com/san-pham/banh-pho-bac-x5ry1k/",
+   "as_of": "2026-11",
+   "per_kg": 14040
+  },
+  {
+   "key": "rice",
+   "term": "gạo tẻ",
+   "match": [
+    "gạo",
+    "gạo tẻ",
+    "gạo tấm",
+    "gạo thơm",
+    "cơm",
+    "cơm nguội",
+    "cơm trắng"
+   ],
+   "quote": "Chị Nhung chọn mua hai túi gạo ST25 với giá 125.000 đồng/túi 5kg",
+   "source_url": "https://dantri.com.vn/kinh-doanh/gao-st25-giam-gia-sau-tai-sieu-thi-dip-cuoi-nam-co-noi-mua-1-tang-1-20261127201657502.htm",
+   "as_of": "2026-11",
+   "per_kg": 25000
+  },
+  {
+   "key": "sticky_rice",
+   "term": "gạo nếp",
+   "match": [
+    "gạo nếp",
+    "nếp",
+    "nếp cái",
+    "nếp cẩm",
+    "nếp cái hoa vàng",
+    "nếp than"
+   ],
+   "quote": "gạo nếp cái hoa vàng từ 27.000 - 35.000 đồng/kg",
+   "source_url": "https://thanhnien.vn/giam-chi-phi-phai-keo-gia-hang-hoa-di-xuong-185261102213506866.htm",
+   "as_of": "2026-11",
+   "per_kg": 27000
+  },
+  {
+   "key": "glass_noodle",
+   "term": "miến dong",
+   "match": [
+    "miến",
+    "miến dong",
+    "miến dong riềng",
+    "bún tàu"
+   ],
+   "quote": "Giá bán cho thương lái mua buôn là 90.000 đồng một kg, bán lẻ là 100.000 đồng một kg.",
+   "source_url": "https://vnexpress.net/thoi-su/lai-toi-500-trieu-dong-tu-nghe-lam-mien-dong-phia-den-3582448.html",
+   "as_of": "2026-11",
+   "per_kg": 100000
+  },
+  {
+   "key": "rice_paper",
+   "term": "bánh tráng",
+   "match": [
+    "bánh tráng",
+    "bánh tráng phơi sương",
+    "bánh đa nem",
+    "bánh tráng cuốn"
+   ],
+   "quote": "1kg bánh tráng dày (phơi sương, bánh tráng nướng) 55.000 đ",
+   "source_url": "https://sosanhgia.co/tag/banh-trang-phoi-suong-ti/",
+   "as_of": "2026-11",
+   "per_kg": 55000
+  },
+  {
+   "key": "bread",
+   "term": "bánh mì ổ",
+   "match": [
+    "bánh mì",
+    "ổ bánh mì",
+    "bánh mì que"
+   ],
+   "piece_g": 80,
+   "piece_g_is_estimate": true,
+   "quote": "trước đây ông chỉ phải trả 15.000 đồng/ổ, nay giá đã lên 25.000 đồng.",
+   "source_url": "https://tienphong.vn/gia-dien-va-xang-dau-ha-nhiet-sao-hang-an-khong-giam-du-chi-1000-dong-post1891139.tpo",
+   "as_of": "2026-11",
+   "per_unit": {
+    "unit": "ổ",
+    "vnd": 15000
+   }
+  },
+  {
+   "key": "shallot",
+   "term": "hành tím",
+   "match": [
+    "hành tím",
+    "hành khô",
+    "hành củ",
+    "hành phi",
+    "hành tím băm"
+   ],
+   "piece_g": 10,
+   "piece_g_is_estimate": true,
+   "quote": "Bách Hóa Xanh bán túi 200g với giá 20.800 đồng",
+   "source_url": "https://dantri.com.vn/kinh-doanh/nguoi-di-cho-bat-ngo-vi-hanh-tim-nay-mac-hon-toi-cham-moc-100000-dongkg-20261114180701755.htm",
+   "as_of": "2026-11",
+   "per_kg": 104000
+  },
+  {
+   "key": "garlic",
+   "term": "tỏi",
+   "match": [
+    "tỏi",
+    "tỏi băm",
+    "tép tỏi",
+    "tỏi ta"
+   ],
+   "piece_g": 4,
+   "piece_g_is_estimate": true,
+   "quote": "Tỏi cô đơn Lý Sơn | 200.000 – 1.000.000 | VND/kg",
+   "source_url": "https://airnano.vn/gia-toi/",
+   "as_of": "2026-11",
+   "per_kg": 200000
+  },
+  {
+   "key": "scallion",
+   "term": "hành lá",
+   "match": [
+    "hành lá",
+    "hành hoa",
+    "hành boa rô",
+    "hẹ",
+    "lá hẹ"
+   ],
+   "piece_g": 15,
+   "piece_g_is_estimate": true,
+   "quote": "giá hành hương đã giảm mạnh 10.000 đồng, xuống còn 30.000 đồng/bó",
+   "source_url": "https://tuoitre.vn/gia-hanh-la-giam-tung-ngay-nhieu-loai-rau-xanh-ha-nhiet-tai-tphcm-100261125134831714.htm",
+   "as_of": "2026-11",
+   "per_unit": {
+    "unit": "bó",
+    "vnd": 30000
+   }
+  },
+  {
+   "key": "onion",
+   "term": "hành tây",
+   "match": [
+    "hành tây"
+   ],
+   "piece_g": 150,
+   "piece_g_is_estimate": true,
+   "quote": "Hành tây - 1kg (sỉ) 24,500₫",
+   "source_url": "https://fsf.com.vn/products/chi-giao-hcm-hanh-tay-1kg",
+   "as_of": "2026-11",
+   "per_kg": 24500
+  },
+  {
+   "key": "carrot",
+   "term": "cà rốt",
+   "match": [
+    "cà rốt"
+   ],
+   "piece_g": 150,
+   "piece_g_is_estimate": true,
+   "quote": "Cà rốt nhập khẩu có giá 9.000-11.000 đồng/kg",
+   "source_url": "https://dantri.com.vn/kinh-doanh/gia-rau-xanh-o-tphcm-giam-manh-nhieu-loai-giam-den-60-20261123133704427.htm",
+   "as_of": "2026-11",
+   "per_kg": 9000
+  },
+  {
+   "key": "tomato",
+   "term": "cà chua",
+   "match": [
+    "cà chua",
+    "cà chua bi"
+   ],
+   "piece_g": 100,
+   "piece_g_is_estimate": true,
+   "quote": "Đáng chú ý, cà chua tăng 25% lên 25.000 đồng/kg",
+   "source_url": "https://tuoitre.vn/gia-ca-dau-ngay-chanh-hut-hang-xuat-khau-ca-chua-da-lat-tang-gia-tro-lai-100261118070703408.htm",
+   "as_of": "2026-11",
+   "per_kg": 25000
+  },
+  {
+   "key": "ginger",
+   "term": "gừng",
+   "match": [
+    "gừng",
+    "gừng tươi",
+    "riềng",
+    "nghệ",
+    "nghệ tươi"
+   ],
+   "piece_g": 30,
+   "piece_g_is_estimate": true,
+   "quote": "Gừng trâu tươi 20.000đ-30.000đ/kg",
+   "source_url": "https://vnfoodpharmco.com/gia-gung-hom-nay/",
+   "as_of": "2026-11",
+   "per_kg": 20000
+  },
+  {
+   "key": "lemongrass",
+   "term": "sả cây",
+   "match": [
+    "sả",
+    "sả cây",
+    "sả băm"
+   ],
+   "piece_g": 30,
+   "piece_g_is_estimate": true,
+   "quote": "16.000đ / kg",
+   "source_url": "https://chodeli.com/san-pham/sa-cay-zszslu/",
+   "as_of": "2026-11",
+   "per_kg": 16000
+  },
+  {
+   "key": "chili",
+   "term": "ớt tươi",
+   "match": [
+    "ớt",
+    "ớt tươi",
+    "ớt hiểm",
+    "ớt sừng",
+    "ớt chỉ thiên",
+    "ớt đỏ",
+    "ớt băm"
+   ],
+   "piece_g": 8,
+   "piece_g_is_estimate": true,
+   "quote": "Giá ớt tăng cao, có loại bán lẻ lên tới 240.000 đồng/kg, khiến những trái ớt vốn thường được người bán rau tặng kèm khi đi chợ nay cũng phải mua riêng.",
+   "source_url": "https://dantri.com.vn/kinh-doanh/gia-ot-tang-manh-nguoi-di-cho-khong-con-duoc-tang-kem-mien-phi-20261015214913614.htm",
+   "as_of": "2026-11",
+   "per_kg": 240000
+  },
+  {
+   "key": "radish",
+   "term": "củ cải trắng",
+   "match": [
+    "củ cải",
+    "củ cải trắng",
+    "su hào",
+    "su su",
+    "củ sắn",
+    "củ đậu",
+    "bí đao",
+    "bí xanh"
+   ],
+   "piece_g": 400,
+   "piece_g_is_estimate": true,
+   "quote": "15.000đ / kg",
+   "source_url": "https://chodeli.com/san-pham/cu-cai-trang-zey5e7/",
+   "as_of": "2026-11",
+   "per_kg": 15000
+  },
+  {
+   "key": "herbs",
+   "term": "rau thơm",
+   "match": [
+    "rau thơm",
+    "rau răm",
+    "rau sống",
+    "rau mùi",
+    "ngò",
+    "ngò rí",
+    "ngò gai",
+    "húng quế",
+    "rau húng",
+    "tía tô",
+    "kinh giới",
+    "lá lốt",
+    "rau kinh giới",
+    "thì là",
+    "lá chanh",
+    "lá é",
+    "lá bạc hà"
+   ],
+   "piece_g": 50,
+   "piece_g_is_estimate": true,
+   "quote": "các loại rau thơm, rau mùi khoảng 20.000 đồng/kg",
+   "source_url": "https://www.kinhtemoi24h.net/gia-ca-dau-ngay-sau-thoi-gian-tang-nong-gia-rau-cu-bat-dau-ha-nhiet-245217.html",
+   "as_of": "2026-11",
+   "per_kg": 20000
+  },
+  {
+   "key": "lettuce",
+   "term": "xà lách",
+   "match": [
+    "xà lách",
+    "rau muống",
+    "rau đay",
+    "cải",
+    "rau cải",
+    "cải thảo",
+    "bắp cải",
+    "rau ngót",
+    "mồng tơi",
+    "rau má",
+    "bắp chuối",
+    "hoa chuối",
+    "cải bẹ xanh",
+    "rau dền"
+   ],
+   "piece_g": 300,
+   "piece_g_is_estimate": true,
+   "quote": "cải thảo 15.000 đồng/kg, xà lách từ 12.000 - 18.000 đồng/kg",
+   "source_url": "https://www.vietnam.vn/gia-hanh-la-giam-tung-ngay-nhieu-loai-rau-xanh-ha-nhiet-tai-tp-hcm",
+   "as_of": "2026-11",
+   "per_kg": 12000
+  },
+  {
+   "key": "papaya",
+   "term": "đu đủ xanh",
+   "match": [
+    "đu đủ",
+    "đu đủ xanh",
+    "xoài xanh",
+    "xoài"
+   ],
+   "piece_g": 500,
+   "piece_g_is_estimate": true,
+   "quote": "Đu đủ xanh (nấu ăn) | 8.000 – 12.000 VNĐ/kg",
+   "source_url": "https://kingfoodmart.com/bai-viet/gia-du-du-hom-nay",
+   "as_of": "2026-11",
+   "per_kg": 8000
+  },
+  {
+   "key": "cucumber",
+   "term": "dưa leo",
+   "match": [
+    "dưa leo",
+    "dưa chuột",
+    "khổ qua",
+    "mướp đắng"
+   ],
+   "piece_g": 200,
+   "piece_g_is_estimate": true,
+   "quote": "dưa leo 24.900 đồng/kg",
+   "source_url": "https://doanhnhan.congly.vn/thuc-pham-24h-ngay-7-11-thit-heo-ca-va-rau-xanh-dang-co-gia-bao-nhieu.html",
+   "as_of": "2026-11",
+   "per_kg": 24900
+  },
+  {
+   "key": "shiitake",
+   "term": "nấm hương khô",
+   "match": [
+    "nấm hương",
+    "nấm hương khô",
+    "nấm đông cô",
+    "mộc nhĩ",
+    "nấm mèo",
+    "nấm tuyết"
+   ],
+   "quote": "320.000 đ/kg",
+   "source_url": "https://kimhungmarket.com/nam-huong-kho-3",
+   "as_of": "2026-11",
+   "per_kg": 320000
+  },
+  {
+   "key": "mushroom",
+   "term": "nấm rơm",
+   "match": [
+    "nấm rơm",
+    "nấm",
+    "nấm bào ngư",
+    "nấm đùi gà",
+    "nấm kim châm",
+    "nấm linh chi"
+   ],
+   "quote": "Cụ thể, nấm rơm được nhiều người ưa chuộng neo ở mức 14.000 đồng/lạng (tương đương 140.000 đồng/kg).",
+   "source_url": "https://tuoitre.vn/gia-ca-dau-ngay-rau-xanh-bot-dat-do-nam-rom-gia-cao-can-tho-lo-binh-on-thi-truong-100261112064743162.htm",
+   "as_of": "2026-11",
+   "per_kg": 140000
+  },
+  {
+   "key": "sweet_potato",
+   "term": "khoai lang",
+   "match": [
+    "khoai lang",
+    "khoai môn",
+    "khoai sọ",
+    "khoai mì",
+    "sắn",
+    "khoai tây",
+    "củ sen"
+   ],
+   "piece_g": 200,
+   "piece_g_is_estimate": true,
+   "quote": "Khoai lang tím | 15.000 – 17.000 đồng/kg | 25.000 – 28.000 đồng/kg | 5.000 – 8.000 đồng/kg",
+   "source_url": "https://kamereo.vn/blog/vi/gia-khoai-lang-hom-nay/",
+   "as_of": "2026-11",
+   "per_kg": 25000
+  },
+  {
+   "key": "corn",
+   "term": "bắp ngô ngọt",
+   "match": [
+    "bắp",
+    "bắp mỹ",
+    "ngô",
+    "ngô ngọt",
+    "bắp nếp",
+    "hạt bắp",
+    "bắp ngọt"
+   ],
+   "piece_g": 300,
+   "piece_g_is_estimate": true,
+   "quote": "20.500 ₫ /kg",
+   "source_url": "https://gatefood.vn/san-pham/trai-bap-ngot-loai-1kg/",
+   "as_of": "2026-11",
+   "per_kg": 20500
+  },
+  {
+   "key": "mung_bean",
+   "term": "đậu xanh cà vỏ",
+   "match": [
+    "đậu xanh",
+    "đậu xanh cà vỏ",
+    "đậu xanh tách vỏ",
+    "đậu đỏ",
+    "đậu đen",
+    "đậu trắng",
+    "hạt sen",
+    "đậu ván"
+   ],
+   "quote": "Đậu xanh cà vỏ | khoảng 65.000 – 75.000 | VNĐ/kg",
+   "source_url": "https://nongsandungha.com/dau-xanh-bao-nhieu-1kg/",
+   "as_of": "2026-11",
+   "per_kg": 65000
+  },
+  {
+   "key": "peanut",
+   "term": "đậu phộng",
+   "match": [
+    "đậu phộng",
+    "lạc",
+    "đậu phộng rang",
+    "lạc rang",
+    "mè",
+    "vừng"
+   ],
+   "quote": "Giá đậu phộng tại Bách Hóa Xanh | 48.000đ/kg",
+   "source_url": "https://vnfoodpharmco.com/gia-dau-phong/",
+   "as_of": "2026-11",
+   "per_kg": 48000
+  },
+  {
+   "key": "pineapple",
+   "term": "quả dứa thơm",
+   "match": [
+    "thơm",
+    "dứa",
+    "quả dứa",
+    "trái thơm"
+   ],
+   "piece_g": 1000,
+   "piece_g_is_estimate": true,
+   "quote": "Dứa thường tại vườn | 10.000 – 13.000 VNĐ/kg",
+   "source_url": "https://kingfoodmart.com/bai-viet/gia-dua-hom-nay",
+   "as_of": "2026-11",
+   "per_kg": 10000
+  },
+  {
+   "key": "sugar",
+   "term": "đường cát trắng",
+   "match": [
+    "đường",
+    "đường cát",
+    "đường trắng",
+    "đường phèn",
+    "đường vàng",
+    "đường nâu",
+    "đường thốt nốt",
+    "đường mía",
+    "đường đen"
+   ],
+   "quote": "Giá đường cát trắng thông dụng thường dao động trong khoảng từ 22.000đ đến 28.000đ cho mỗi túi 1kg",
+   "source_url": "https://www.giaohangninjavan.com/1kg-duong-gia-bao-nhieu/",
+   "as_of": "2026-11",
+   "per_kg": 22000
+  },
+  {
+   "key": "fish_sauce",
+   "term": "nước mắm",
+   "match": [
+    "nước mắm",
+    "nước mắm ngon",
+    "nước mắm nguyên chất",
+    "mắm nêm",
+    "mắm cá",
+    "mắm tôm",
+    "mắm ruốc",
+    "mắm",
+    "nước tương",
+    "xì dầu",
+    "dầu hào",
+    "tương"
+   ],
+   "quote": "Nước mắm 69.231 đ/lít 45.000 đ · 650 ml · giảm giá",
+   "source_url": "https://pen.vn/di-cho",
+   "as_of": "2026-11",
+   "per_kg": 69231
+  },
+  {
+   "key": "oil",
+   "term": "dầu ăn",
+   "match": [
+    "dầu ăn",
+    "dầu",
+    "dầu thực vật",
+    "mỡ",
+    "mỡ heo",
+    "mỡ lợn",
+    "mỡ gà",
+    "mỡ hành",
+    "dầu điều",
+    "dầu màu điều"
+   ],
+   "quote": "Co.op Online 39.100 đ/lít",
+   "source_url": "https://chobua.com/gia/dau-an-1l",
+   "as_of": "2026-11",
+   "per_kg": 39100
+  },
+  {
+   "key": "salt",
+   "term": "muối",
+   "match": [
+    "muối",
+    "muối hạt",
+    "muối ăn",
+    "muối tôm",
+    "hạt nêm",
+    "bột ngọt",
+    "mì chính",
+    "bột canh",
+    "tiêu",
+    "hạt tiêu",
+    "tiêu xay"
+   ],
+   "quote": "Muối biển tinh sấy Iốt Co.op Select 1kg 6,200 ₫",
+   "source_url": "https://cooponline.vn/c/muoi",
+   "as_of": "2026-11",
+   "per_kg": 6200
+  },
+  {
+   "key": "condensed_milk",
+   "term": "sữa đặc",
+   "match": [
+    "sữa đặc",
+    "sữa đặc có đường"
+   ],
+   "quote": "Sữa đặc cao cấp Dutch Lady lon 380g 31,000₫",
+   "source_url": "https://sieuthigialac.com.vn/collections/sua-dac",
+   "as_of": "2026-11",
+   "per_kg": 81579
+  },
+  {
+   "key": "coconut_water",
+   "term": "nước dừa tươi",
+   "match": [
+    "nước dừa",
+    "nước dừa tươi"
+   ],
+   "piece_g": 300,
+   "piece_g_is_estimate": true,
+   "quote": "Nước dừa tươi Cocoxim hộp 330ml 16.000 đ",
+   "source_url": "https://sosanhgia.vn/thuong-hieu/cocoxim/",
+   "as_of": "2026-11",
+   "per_kg": 48485
+  },
+  {
+   "key": "coffee",
+   "term": "cà phê bột",
+   "match": [
+    "cà phê",
+    "cà phê bột",
+    "cà phê phin",
+    "bột cà phê",
+    "cà phê nguyên chất"
+   ],
+   "quote": "Café C1-cà Phê Bột 500 G 325.000₫",
+   "source_url": "https://www.vanduc.vn/spr-278226cat31-Ca-phe-bot.html",
+   "as_of": "2026-11",
+   "per_kg": 650000
+  },
+  {
+   "key": "tea",
+   "term": "trà",
+   "match": [
+    "trà",
+    "lá trà",
+    "trà xanh",
+    "trà đen",
+    "chè xanh",
+    "trà túi lọc",
+    "trà lài",
+    "trà Thái Nguyên"
+   ],
+   "quote": "Trà Bắc Truyền Thống: Giá 200.000 VNĐ/kg",
+   "source_url": "https://thuantrathainguyen.com/blogs/news/bang-gia-tra-bac-thai-nguyen-2025-so-sanh-chi-tiet-cac-loai-tra-chat",
+   "as_of": "2026-11",
+   "per_kg": 200000
+  },
+  {
+   "key": "water",
+   "match": [
+    "nước",
+    "nước lọc",
+    "nước sôi",
+    "nước lạnh",
+    "nước nóng",
+    "nước ấm",
+    "nước đun sôi",
+    "đá",
+    "đá viên",
+    "nước đá",
+    "nước sạch"
+   ],
+   "per_kg": 0,
+   "basis": "Nước/đá: không tính tiền"
+  }
+ ],
+ "not_found": [
+  "xuong",
+  "beef",
+  "chicken",
+  "quail_egg",
+  "bun",
+  "rice_flour",
+  "tapioca",
+  "flour",
+  "lime",
+  "bean_sprout",
+  "tofu",
+  "pandan",
+  "milk",
+  "coconut_milk"
+ ]
+}
