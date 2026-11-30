@@ -164,3 +164,23 @@ test('bundle: web_shell.js is in index.html; the 18-tab Live App grid is not on 
   // needs the dev marker (non-production) or /studio.
   assert.match(shell, /const isAppRoute = \(isProductRoute && !devStudio\)/);
 });
+
+test('Phần 4: sidebar role group lights exactly one row (M6-S02 ≠ M6-S01)', async () => {
+  const b = boot({ role: 'merchant' });
+  await new Promise((r) => setTimeout(r, 10));
+  for (const [screen, want] of [['M6-S02', 'M6-S02'], ['M6-S01', 'M6-S01'], ['M6-S05', 'M6-S02'], ['M7-S03', 'M7-S01']]) {
+    b.win.appState.activeScreenId = screen;
+    b.win.WEB_SHELL.renderNav();
+    const lit = [...b.nav.innerHTML.matchAll(/data-web-nav="([^"]+)"\s+aria-current="page"/g)].map((m) => m[1]).filter((x) => /^M[67]-/.test(x));
+    assert.deepEqual(lit, [want], screen);
+  }
+});
+
+test('Phần 4: home (M3-S01) loading shows a skeleton, no back button / "Gợi ý bữa ăn" header', () => {
+  const src = read('product_runtime.js');
+  const i = src.indexOf('if (id === "M3-S01") {\n      const sk');
+  assert.ok(i > 0 && i < src.indexOf('// Reuse the screen\'s own original header'), 'M3-S01 branch before the generic header');
+  const branch = src.slice(i, src.indexOf('// Reuse the screen\'s own original header'));
+  assert.match(branch, /data-home-loading/);
+  assert.doesNotMatch(branch, /mobileHeader|Gợi ý bữa ăn/);
+});

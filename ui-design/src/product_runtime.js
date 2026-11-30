@@ -971,6 +971,15 @@
     const needsLogin = s === "error" && (err?.status === 401 || err?.status === 403);
     const card = `<div class="p-5 rounded-3xl bg-[#F8FAFC] border border-[#E2E8F0] text-center space-y-3" role="${s === "loading" ? "status" : "alert"}">${K.mascotSVG("mam", "w-20 h-24 mx-auto")}<div class="font-extrabold">${msg}</div>${s === "error" ? `<button onclick="P2.reload()" class="w-full py-3 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold">Thử lại</button>${needsLogin ? `<button onclick="goScreen('M1-S01')" class="w-full py-2 rounded-full bg-white border border-[#E2E8F0]">Đăng nhập</button>` : ""}` : ""}</div>`;
     if (nested) return card;
+    // Home (M3-S01) is the root screen: no back button and no "Gợi ý bữa ăn" sub-header while
+    // /suggestions/today loads — a skeleton of the home layout (the design's own Loading state).
+    if (id === "M3-S01") {
+      const sk = (c) => `<div class="${c} rounded-2xl bg-[#F1F5F9] animate-pulse"></div>`;
+      const body = s === "loading"
+        ? `<div data-home-loading class="space-y-3.5" role="status" aria-label="Đang tải gợi ý hôm nay">${sk("h-10 w-1/2")}${sk("h-12 !rounded-full")}${sk("h-36 !rounded-3xl")}<div class="grid grid-cols-2 gap-3">${sk("h-32")}${sk("h-32")}</div>${sk("h-20")}<span class="sr-only">Đang tải…</span></div>`
+        : card;
+      return `<div class="p-4 space-y-3.5 bg-white text-[#0F172A] text-xs">${body}</div>`;
+    }
     // Reuse the screen's own original header (title, subtitle, back target).
     let header = "";
     try {

@@ -16651,6 +16651,15 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     const needsLogin = s === "error" && (err?.status === 401 || err?.status === 403);
     const card = `<div class="p-5 rounded-3xl bg-[#F8FAFC] border border-[#E2E8F0] text-center space-y-3" role="${s === "loading" ? "status" : "alert"}">${K.mascotSVG("mam", "w-20 h-24 mx-auto")}<div class="font-extrabold">${msg}</div>${s === "error" ? `<button onclick="P2.reload()" class="w-full py-3 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold">Thử lại</button>${needsLogin ? `<button onclick="goScreen('M1-S01')" class="w-full py-2 rounded-full bg-white border border-[#E2E8F0]">Đăng nhập</button>` : ""}` : ""}</div>`;
     if (nested) return card;
+    // Home (M3-S01) is the root screen: no back button and no "Gợi ý bữa ăn" sub-header while
+    // /suggestions/today loads — a skeleton of the home layout (the design's own Loading state).
+    if (id === "M3-S01") {
+      const sk = (c) => `<div class="${c} rounded-2xl bg-[#F1F5F9] animate-pulse"></div>`;
+      const body = s === "loading"
+        ? `<div data-home-loading class="space-y-3.5" role="status" aria-label="Đang tải gợi ý hôm nay">${sk("h-10 w-1/2")}${sk("h-12 !rounded-full")}${sk("h-36 !rounded-3xl")}<div class="grid grid-cols-2 gap-3">${sk("h-32")}${sk("h-32")}</div>${sk("h-20")}<span class="sr-only">Đang tải…</span></div>`
+        : card;
+      return `<div class="p-4 space-y-3.5 bg-white text-[#0F172A] text-xs">${body}</div>`;
+    }
     // Reuse the screen's own original header (title, subtitle, back target).
     let header = "";
     try {
@@ -19097,7 +19106,10 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     for (const g of ["merchant", "admin"]) {
       if (!groups[g]) continue;
       html += `<div class="pt-4 pb-1 px-3 text-[10px] font-extrabold uppercase tracking-wide text-[#94A3B8]" data-web-nav-role="${g}">${H(ROLE_GROUP[g].label)}</div>`;
-      html += groups[g].map((e) => item(e.id, clean(e.label), ROLE_GROUP[g].icon, e.id.split("-")[0] === id.split("-")[0])).join("");
+      // One row lit: the exact screen, else the first row of the same module (M6-S03 → "Tổng quan").
+      const mod = id.split("-")[0];
+      const lit = groups[g].find((e) => e.id === id) || groups[g].find((e) => e.id.split("-")[0] === mod);
+      html += groups[g].map((e) => item(e.id, clean(e.label), ROLE_GROUP[g].icon, e === lit)).join("");
     }
     html += `</div>`;
     if (groups.account) html += `<div class="p-3 border-t border-[#F1F5F9]">${item("M1-S01", "Đăng nhập", "user", id === "M1-S01")}</div>`;

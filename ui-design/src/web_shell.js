@@ -174,7 +174,10 @@
     for (const g of ["merchant", "admin"]) {
       if (!groups[g]) continue;
       html += `<div class="pt-4 pb-1 px-3 text-[10px] font-extrabold uppercase tracking-wide text-[#94A3B8]" data-web-nav-role="${g}">${H(ROLE_GROUP[g].label)}</div>`;
-      html += groups[g].map((e) => item(e.id, clean(e.label), ROLE_GROUP[g].icon, e.id.split("-")[0] === id.split("-")[0])).join("");
+      // One row lit: the exact screen, else the first row of the same module (M6-S03 → "Tổng quan").
+      const mod = id.split("-")[0];
+      const lit = groups[g].find((e) => e.id === id) || groups[g].find((e) => e.id.split("-")[0] === mod);
+      html += groups[g].map((e) => item(e.id, clean(e.label), ROLE_GROUP[g].icon, e === lit)).join("");
     }
     html += `</div>`;
     if (groups.account) html += `<div class="p-3 border-t border-[#F1F5F9]">${item("M1-S01", "Đăng nhập", "user", id === "M1-S01")}</div>`;
