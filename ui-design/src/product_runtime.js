@@ -907,6 +907,7 @@
       ];
     return null;
   }
+  if (window.appState) window.appState.bootPending = false; // app_shell.html drew an empty frame until now (no design sample text)
   let originalStage = renderStage,
     originalGo = goScreen;
   function paint() {

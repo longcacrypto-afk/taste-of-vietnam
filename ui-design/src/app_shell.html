@@ -1595,7 +1595,10 @@
       if (pill) pill.textContent = `${activeScr.id} · ${activeScr.title}`;
 
       if (document.body.classList.contains('pwa-mobile-mode')) {
-        stage.innerHTML = wrapMobileFrame(activeScr, activeScr.render(), true);
+        // Product routes: until product_runtime.js takes over, draw an empty frame, not the design
+        // template (its sample text, e.g. "Chào buổi sáng, Anh Long", flashed on first load).
+        const body = window.appState.bootPending ? '<div data-boot class="p-4 bg-white min-h-full"></div>' : activeScr.render();
+        stage.innerHTML = wrapMobileFrame(activeScr, body, true);
         return;
       }
 
@@ -4679,6 +4682,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
         document.body.classList.add('pwa-mobile-mode');
         window.appState.canvasMode = 'single';
         window.appState.activeScreenId = window.appState.activeScreenId || 'M3-S01';
+        window.appState.bootPending = true; // cleared by product_runtime.js before its first paint
         const live = document.getElementById('main-liveapp');
         const screens = document.getElementById('main-screens');
         if (live) live.classList.add('hidden');

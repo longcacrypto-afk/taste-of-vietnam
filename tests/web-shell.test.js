@@ -234,3 +234,11 @@ test('Phần 4: phones keep the desktop-design screens\' own nav (M6/M7/M9/M10/M
   assert.match(block, /aside:has\(nav\) \{ display: block !important;/);
   assert.match(block, /aside:has\(nav\) nav \{ display: flex !important; flex-wrap: nowrap !important;/);
 });
+
+test('Phần 4: first paint on product routes is an empty frame, never the design sample ("Anh Long")', () => {
+  const shell = read('app_shell.html');
+  assert.match(shell, /window\.appState\.bootPending = true;/);
+  assert.match(shell, /const body = window\.appState\.bootPending \? '<div data-boot/);
+  const rt = read('product_runtime.js');
+  assert.ok(rt.indexOf('window.appState.bootPending = false;') > 0 && rt.indexOf('window.appState.bootPending = false;') < rt.indexOf('let originalStage = renderStage'));
+});
