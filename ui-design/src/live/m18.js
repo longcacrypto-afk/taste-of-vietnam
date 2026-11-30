@@ -142,6 +142,24 @@
   const suggestionChips = (ctx, list) => (list || []).map((s) =>
     `<button type="button" onclick="P2.dish('${ctx.J(s.dish_id)}')" class="w-full text-left p-2 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] text-[10px] text-[#78350F]">🍲 <b>${ctx.H(s.name)}</b> · dùng ${ctx.H(s.matched.join(", "))}${s.uses_expiring.length ? ` <span class="text-[#DC2626] font-bold">(${ctx.H(s.uses_expiring.join(", "))} sắp hết hạn)</span>` : ""}</button>`).join("");
 
+  // "Sắp hết hạn – nấu ngay": server ranks catalogue dishes (same allergy/diet/no-drink gate, has a
+  // recipe) by how many fridge items expiring within 2 days they use. Hidden when nothing expires soon.
+  function useSoonBlock(ctx, d, scope) {
+    const u = d.use_soon;
+    if (!u || !u.expiring?.length) return "";
+    const H = ctx.H, names = u.expiring.map((e) => e.name).join(", ");
+    const rows = (u.items || []).map((s) => `<div data-use-soon-dish="${H(s.dish_id)}" class="p-2 rounded-xl bg-white border border-[#FECACA] space-y-1">
+        <div class="flex items-center justify-between gap-2"><b class="text-[11px] text-[#0F172A] min-w-0 truncate">🍲 ${H(s.name)}</b>${s.prep_minutes ? `<span class="text-[9px] text-[#64748B] shrink-0">⏱ ${H(s.prep_minutes)} phút</span>` : ""}</div>
+        <div class="text-[10px] text-[#991B1B]">Dùng ${H(s.uses_expiring_count)} đồ sắp hết hạn: ${H(s.uses_expiring.join(", "))}${s.missing_count ? ` <span class="text-[#64748B]">· thiếu ${H(s.missing_count)} nguyên liệu</span>` : ` <span class="text-[#15803D]">· đủ nguyên liệu</span>`}</div>
+        <div class="flex gap-1.5"><button type="button" onclick="P2.dish('${ctx.J(s.dish_id)}')" class="px-2.5 py-1 rounded-lg border border-[#E2E8F0] bg-white text-[10px] font-bold text-[#0F172A]">Xem món</button>
+          <button type="button" onclick="P2.dish('${ctx.J(s.dish_id)}','M2-S06')" class="px-2.5 py-1 rounded-lg bg-[#DC2626] text-white text-[10px] font-extrabold">Nấu ngay · công thức</button></div></div>`).join("");
+    return `<div data-fridge-use-soon class="p-3 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] space-y-2">
+      <div class="text-[11px] font-extrabold text-[#DC2626]">⏰ Sắp hết hạn – nấu ngay</div>
+      <div class="text-[10px] text-[#7F1D1D]">Trong 2 ngày tới: ${H(names)}${d.applied_allergies?.length ? " · đã lọc theo dị ứng của bạn" : ""}</div>
+      ${rows ? `<div class="space-y-1.5 ${scope === "d" ? "md:grid md:grid-cols-2 md:gap-2 md:space-y-0" : "lg:grid lg:grid-cols-2 lg:gap-2 lg:space-y-0"}">${rows}</div>` : `<div class="text-[10px] text-[#64748B]">Chưa có món trong danh mục dùng được các nguyên liệu này.</div>`}
+    </div>`;
+  }
+
   function scanBox(ctx, scope) {
     // Shared EAN-13 result block (mobile M18-S02 is dark, desktop light)
     const sc = S.scan;
@@ -205,6 +223,7 @@
         ${Object.entries(labels).map(([k, l]) => `<button onclick="loadLiveFridge('${k}')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition shrink-0 ${f === k ? "bg-[#18181B] text-white" : "bg-[var(--bg-card)] text-[var(--text-muted)] border border-[var(--border-subtle)]"}">${H(l)}</button>`).join("")}
         <button onclick="P2.live.M18.add('d')" class="ml-auto px-3 py-1.5 rounded-xl text-xs font-extrabold bg-[#FBBF24] text-[#18181B] shrink-0">＋ Thêm nguyên liệu</button>
       </div>
+      ${useSoonBlock(ctx, d, "d")}
       <div class="space-y-1">${photoButton(ctx, d, "d")}</div>${photoPanel(ctx, "d")}
       ${S.adding === "d" || S.editing?.scope === "d" ? itemForm(ctx, S.editing?.scope === "d" ? S.editing.item : null, "d") : ""}
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -253,7 +272,7 @@
           // compartment chips + add / scan controls (small added controls)
           const chips = [["all", "Tất cả", d.total_items], ...Object.entries(COMP).map(([k, l]) => [k, l, d.by_compartment[k]])]
             .map(([k, l, n]) => `<button type="button" onclick="P2.live.M18.filter('${k}')" class="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full border text-[10px] font-bold ${S.filter === k ? "bg-[#18181B] text-white border-[#18181B]" : "bg-white border-[#E2E8F0]"}">${ctx.H(l)} ${ctx.H(n)}</button>`).join("");
-          alert.insertAdjacentHTML("afterend", `<div class="flex gap-1.5 overflow-x-auto pb-1" data-fridge-chips>${chips}</div>
+          alert.insertAdjacentHTML("afterend", `${useSoonBlock(ctx, d, "m")}<div class="flex gap-1.5 overflow-x-auto pb-1" data-fridge-chips>${chips}</div>
             <div class="flex gap-1.5"><button type="button" onclick="P2.live.M18.add('m')" class="flex-1 py-1.5 rounded-xl border border-[#E2E8F0] bg-white font-bold text-[11px]">＋ Thêm nguyên liệu</button>
             <button type="button" onclick="goScreen('M18-S02')" class="flex-1 py-1.5 rounded-xl border border-[#E2E8F0] bg-white font-bold text-[11px]">📷 Quét mã vạch</button></div>
             ${photoButton(ctx, d, "m")}${photoPanel(ctx, "m")}
@@ -407,6 +426,7 @@
       },
     },
     photo: { photoBodies, photoErrorText, PHOTO_MAX, photoColsCls, photoColsHead },
+    useSoonBlock,
     fns: {
       loadLiveFridge(ctx, filter) { if (filter) S.dFilter = filter; return renderDesktop(ctx); },
       scanLiveFridgeItem(ctx) { S.dScan = !S.dScan; S.scan = null; S.scanErr = ""; return renderDesktop(ctx); },

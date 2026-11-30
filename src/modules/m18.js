@@ -8,6 +8,7 @@
 // (GS1 prefix 893 = Việt Nam). Camera decoding / OCR is not available: the user types
 // (or a scanner app pastes) the 13 digits; the server validates the check digit.
 import { isDishSafeForUser } from '../services/recommender.js';
+import { buildCandidates } from '../services/candidatePipeline.js';
 import { removeVietnameseTones } from '../services/textUtils.js';
 import { validateImages, llmVision, visionAvailable, visionModel, photoQuota, chargePhotos, fridgeItemsFromVision,
   FRIDGE_MAX_IMAGES, VISION_OFFLINE_REPLY, ALLERGY_VI } from '../services/mamVision.js';
@@ -122,9 +123,16 @@ async function ensureFridge(ms, userId) {
   }
 }
 
-/** Catalogue dishes whose ingredients use fridge items, allergy-safe, expiring items first. */
+const PLAIN_DIETS = ['balanced', 'normal', 'none'];
+/** Same diet rule as the shared candidate gate (vegan counts as vegetarian). */
+const dietOk = (d, profile) => !profile?.diet_mode || PLAIN_DIETS.includes(profile.diet_mode)
+  || (Array.isArray(d.diet_flags) && (d.diet_flags.includes(profile.diet_mode) || (profile.diet_mode === 'vegetarian' && d.diet_flags.includes('vegan'))));
+const dishIngs = d => (d.ingredients || []).map(i => (typeof i === 'string' ? i : i.name)).filter(Boolean);
+const usesItem = (it, ings) => itemKeys(it.name).some(k => ings.some(g => hasWords(g, k)));
+
+/** Catalogue dishes whose ingredients use fridge items: allergy-safe, diet-safe, never a drink, expiring items first. */
 async function suggest(repo, profile, items, limit = 3) {
-  const dishes = (await repo.listDishes()).filter(d => isDishSafeForUser(d, profile || {}));
+  const dishes = (await repo.listDishes()).filter(d => d.category !== 'drink' && isDishSafeForUser(d, profile || {}) && dietOk(d, profile));
   const live = items.filter(i => !i.is_expired);
   const out = [];
   for (const d of dishes) {
@@ -138,6 +146,38 @@ async function suggest(repo, profile, items, limit = 3) {
   }
   out.sort((a, b) => b.score - a.score || a.missing_count - b.missing_count || a.dish_id.localeCompare(b.dish_id));
   return out.slice(0, limit);
+}
+
+// "Sắp hết hạn – nấu ngay" (M18-S01, docs/AI_FEATURES_RESEARCH.md §5.2), code only, no LLM:
+// fridge items that expire within 2 days (not yet expired) → cookable catalogue dishes from the
+// shared candidate gate (allergy hard filter, diet, safety, no drinks, has a recipe), ranked by how
+// many of those items each dish uses, then by fridge items used, fewer missing ingredients, prep time.
+export const USE_SOON_DAYS = 2;
+export async function useSoon(ctx, items, limit = 4) {
+  const soon = items.filter(i => !i.is_expired && i.hours_left <= USE_SOON_DAYS * 24);
+  const out = { threshold_days: USE_SOON_DAYS, expiring: soon.map(i => ({ id: i.id, name: i.name, hours_left: i.hours_left, expires_in_days: i.expires_in_days })), items: [] };
+  if (!soon.length) return out;
+  const view = await ctx.view();
+  const seen = new Map();
+  for (const slot of ['breakfast', 'lunch', 'dinner', 'snack']) {
+    const r = buildCandidates({ ...view, suggestionHistory: [] }, { mode: 'cook', meal_slot: slot, budget_min: 0, budget_max: 100000000 });
+    for (const c of r.candidates) if (!seen.has(c.dish_id ?? c.dish.id)) seen.set(c.dish_id ?? c.dish.id, c.dish);
+  }
+  const live = items.filter(i => !i.is_expired);
+  for (const d of seen.values()) {
+    if (d.category === 'drink') continue;
+    const ings = dishIngs(d);
+    const used = soon.filter(it => usesItem(it, ings));
+    if (!used.length) continue;
+    const matched = live.filter(it => usesItem(it, ings));
+    out.items.push({ dish_id: d.id, name: d.name, img_key: d.img_key || null, calories: d.calories ?? null, prep_minutes: d.prep_minutes ?? null,
+      uses_expiring: used.map(i => i.name), uses_expiring_count: used.length, matched: matched.map(i => i.name),
+      missing_count: Math.max(0, ings.length - matched.length), has_recipe: true, ...(d.is_demo === true ? { is_demo: true } : {}) });
+  }
+  out.items.sort((a, b) => b.uses_expiring_count - a.uses_expiring_count || b.matched.length - a.matched.length
+    || a.missing_count - b.missing_count || (a.prep_minutes ?? 999) - (b.prep_minutes ?? 999) || a.dish_id.localeCompare(b.dish_id));
+  out.items = out.items.slice(0, limit);
+  return out;
 }
 
 async function inventory(ctx) {
@@ -208,11 +248,12 @@ export default {
       const items = comp && comp !== 'all' ? all.filter(i => i.compartment === comp) : all;
       const expiring = all.filter(i => i.is_expiring_soon);
       const suggestions = await suggest(repo, profile, all);
+      const use_soon = await useSoon(ctx, all);
       return { status: 200, data: {
         total_items: all.length, items, inventory: items, expiring_soon_count: expiring.length,
         expiring: expiring.map(i => ({ id: i.id, name: i.name, expires_in_days: i.expires_in_days, hours_left: i.hours_left, is_expired: i.is_expired })),
         by_compartment: Object.fromEntries(Object.keys(COMPARTMENTS).map(k => [k, all.filter(i => i.compartment === k).length])),
-        compartments: COMPARTMENTS, soon_threshold_hours: 48, suggestion: suggestions[0] || null,
+        compartments: COMPARTMENTS, soon_threshold_hours: 48, suggestion: use_soon.items[0] || suggestions[0] || null, use_soon,
         applied_allergies: [...(profile?.hard_allergies || [])], is_demo: all.some(i => i.is_demo),
         photo_ai: await photoStatus(ms, userId) } };
     }

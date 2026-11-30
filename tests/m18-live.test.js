@@ -148,3 +148,72 @@ test('UI: M18/M19/M20 live files register every screen and replace the desktop t
     assert.doesNotMatch(src, /9240|8934567890123|2,330|Chef Hưng/);
   }
 });
+
+test('M18-S01 "Sắp hết hạn – nấu ngay": items expiring ≤2 days → cookable catalogue dishes ranked by expiring items used; allergy/diet/no-drink gate; no LLM', async () => {
+  const store = createInitialStore();
+  // A drink that would use the eggs: must never be a pick.
+  const base = store.dishes.find(d => d.id === 'DISH-102');
+  store.dishes.push({ ...structuredClone(base), id: 'DISH-DRINK-T', name: 'Sữa trứng thử', category: 'drink', ingredients: [{ name: 'Trứng gà', amount: 2, unit: 'quả' }, { name: 'Đậu hũ non', amount: 1, unit: 'miếng' }] });
+  const a = await guest(store);
+  const realFetch = globalThis.fetch; let llmCalls = 0;
+  globalThis.fetch = async (...x) => { llmCalls++; return realFetch(...x); };
+  try {
+    const inv = await api(store, a, 'GET', '/api/v1/fridge/inventory');
+    const u = inv.data.use_soon;
+    assert.equal(u.threshold_days, 2);
+    const soonNames = inv.data.items.filter(i => !i.is_expired && i.hours_left <= 48).map(i => i.name);
+    assert.deepEqual(u.expiring.map(e => e.name).sort(), soonNames.sort());
+    assert.ok(!u.expiring.some(e => e.name === 'Thịt bò phi lê'), '14-day item is not "sắp hết hạn"');
+    assert.ok(u.items.length > 0);
+    for (const s of u.items) {
+      const d = store.dishes.find(x => x.id === s.dish_id);
+      assert.ok(d, 'catalogue dish only');
+      assert.notEqual(d.category, 'drink');
+      assert.ok(s.uses_expiring.length > 0 && s.uses_expiring.every(n => soonNames.includes(n)));
+      assert.equal(s.uses_expiring_count, s.uses_expiring.length);
+      assert.ok(Array.isArray(d.steps) && d.steps.length > 0, 'has a recipe to open');
+    }
+    for (let i = 1; i < u.items.length; i++) assert.ok(u.items[i - 1].uses_expiring_count >= u.items[i].uses_expiring_count, 'ranked by expiring items used');
+    assert.ok(!u.items.some(s => s.dish_id === 'DISH-DRINK-T'));
+    assert.equal(inv.data.suggestion.dish_id, u.items[0].dish_id, '"Nấu Ngay" opens the top expiring-first pick');
+    // A dish using two expiring items outranks one-item dishes.
+    store.dishes.push({ ...structuredClone(base), id: 'DISH-TWO-T', name: 'Đậu hũ sốt trứng thử', category: 'dish', allergen_tags: ['egg', 'soy'], ingredients: [{ name: 'Đậu hũ non', amount: 2, unit: 'miếng' }, { name: 'Trứng gà ta', amount: 2, unit: 'quả' }] });
+    const two = (await api(store, a, 'GET', '/api/v1/fridge/inventory')).data.use_soon;
+    assert.equal(two.items[0].dish_id, 'DISH-TWO-T');
+    assert.equal(two.items[0].uses_expiring_count, 2);
+    // Allergy hard filter: egg allergy removes it (and every egg dish).
+    await handleApiRequest(store, 'PUT', '/api/v1/me/profile', q(), { hard_allergies: ['egg'] }, a.headers);
+    const safe = (await api(store, a, 'GET', '/api/v1/fridge/inventory')).data.use_soon;
+    for (const s of safe.items) assert.ok(!store.dishes.find(x => x.id === s.dish_id).allergen_tags.includes('egg'), s.dish_id);
+    // Diet: vegetarian keeps only dishes flagged vegetarian/vegan (none of the meat/fish picks).
+    await handleApiRequest(store, 'PUT', '/api/v1/me/profile', q(), { hard_allergies: [], diet_mode: 'vegetarian' }, a.headers);
+    const veg = (await api(store, a, 'GET', '/api/v1/fridge/inventory')).data.use_soon;
+    for (const s of veg.items) { const f = store.dishes.find(x => x.id === s.dish_id).diet_flags || []; assert.ok(f.includes('vegetarian') || f.includes('vegan'), s.dish_id); }
+    const sug = await api(store, a, 'GET', '/api/v1/fridge/suggestions');
+    for (const s of sug.data.items) { const d = store.dishes.find(x => x.id === s.dish_id); assert.notEqual(d.category, 'drink'); }
+    assert.equal(llmCalls, 0, 'no LLM call');
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test('UI M18-S01: "Sắp hết hạn – nấu ngay" block — dish rows open the dish and its recipe, hidden when nothing expires, honest empty text', async () => {
+  const fs = await import('node:fs');
+  const vm = await import('node:vm');
+  const window = {};
+  const ctx = vm.createContext({ window, document: {}, console });
+  vm.runInContext(fs.readFileSync('ui-design/src/live_modules.js', 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync('ui-design/src/live/m18.js', 'utf8'), ctx);
+  const B = window.TOV_LIVE.modules.M18.useSoonBlock;
+  const c = { H: s => String(s ?? '').replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`), J: s => String(s) };
+  assert.equal(B(c, { use_soon: { expiring: [], items: [] } }, 'm'), '');
+  const html = B(c, { applied_allergies: ['egg'], use_soon: { expiring: [{ name: 'Đậu hũ non' }], items: [{ dish_id: 'DISH-106', name: 'Bún riêu <b>', uses_expiring: ['Đậu hũ non'], uses_expiring_count: 1, missing_count: 2, prep_minutes: 30 }] } }, 'm');
+  assert.match(html, /Sắp hết hạn – nấu ngay/);
+  assert.match(html, /P2\.dish\('DISH-106'\)/);
+  assert.match(html, /P2\.dish\('DISH-106','M2-S06'\)/);
+  assert.match(html, /Dùng 1 đồ sắp hết hạn: Đậu hũ non/);
+  assert.match(html, /đã lọc theo dị ứng/);
+  assert.doesNotMatch(html, /<b>'/);
+  assert.match(B(c, { use_soon: { expiring: [{ name: 'Cá' }], items: [] } }, 'd'), /Chưa có món trong danh mục dùng được/);
+  const src = fs.readFileSync('ui-design/src/live/m18.js', 'utf8');
+  assert.match(src, /\$\{useSoonBlock\(ctx, d, "m"\)\}/);
+  assert.match(src, /\$\{useSoonBlock\(ctx, d, "d"\)\}/);
+});
