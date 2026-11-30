@@ -134,7 +134,7 @@ test('the BFS is not vacuous: without the app_nav.js entries the module screens 
 
 test('app_nav.js is bundled after the runtime and mounted on every phone paint', () => {
   const build = fs.readFileSync('ui-design/build.js', 'utf8');
-  assert.match(build, /'mam_ui\.js', 'app_nav\.js', 'consumer_mode\.js'/);
+  assert.match(build, /'mam_ui\.js', 'app_nav\.js', 'web_shell\.js', 'consumer_mode\.js'/);
   assert.match(runtime, /window\.APP_NAV\?\.mount\?\.\(root, appState\.activeScreenId\)/);
   const html = fs.readFileSync('ui-design/index.html', 'utf8');
   assert.ok(html.includes(read('app_nav.js')), 'index.html rebuilt with app_nav.js');

@@ -56,7 +56,7 @@ test('consumer_mode.js strips every screen code the templates show, keeps the wo
 test('bundle: consumer_mode.js loads last (after product_runtime.js and mam_ui.js); navigation keeps goScreen ids', () => {
   const b = fs.readFileSync(new URL('../ui-design/build.js', import.meta.url), 'utf8');
   // app_nav.js (phone entries, APP_NAV_PLAN Phần 1) sits between mam_ui.js and consumer_mode.js.
-  assert.match(b, /'product_runtime\.js', 'mam_ui\.js', 'app_nav\.js', 'consumer_mode\.js'\]/);
+  assert.match(b, /'product_runtime\.js', 'mam_ui\.js', 'app_nav\.js', 'web_shell\.js', 'consumer_mode\.js'\]/);
   const html = fs.readFileSync(new URL('../ui-design/index.html', import.meta.url), 'utf8');
   const i = html.lastIndexOf('<consumer-mode>') >= 0 ? html.lastIndexOf('<consumer-mode>') : html.indexOf('Consumer mode (owner complaint');
   assert.ok(i > html.indexOf('<mam-ui> Măm chat') && html.indexOf('<mam-ui> Măm chat') > html.indexOf('P2 wiring for the repo'), 'order in index.html');
