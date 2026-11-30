@@ -168,28 +168,49 @@ export async function useSoon(ctx, items, limit = 4) {
   const soon = items.filter(i => !i.is_expired && i.hours_left <= USE_SOON_DAYS * 24);
   const out = { threshold_days: USE_SOON_DAYS, expiring: soon.map(i => ({ id: i.id, name: i.name, hours_left: i.hours_left, expires_in_days: i.expires_in_days })), items: [] };
   if (!soon.length) return out;
-  const view = await ctx.view();
+  out.items = rankFridgeDishes(await ctx.view(), items, { requireExpiring: true }).slice(0, limit);
+  return out;
+}
+
+/**
+ * Cookable catalogue dishes that use live fridge items, through the shared candidate gate
+ * (allergy hard filter, diet, safety, no drinks, has a recipe; recipes without a market cost
+ * pass labelled). Ranked: expiring-soon items used (≤2 days), then fridge items used, fewer
+ * missing ingredients, shorter prep. requireExpiring keeps only dishes using an expiring item.
+ */
+export function rankFridgeDishes(view, items, { requireExpiring = false } = {}) {
+  const live = items.filter(i => !i.is_expired);
+  const soon = live.filter(i => i.hours_left <= USE_SOON_DAYS * 24);
   const seen = new Map();
   for (const slot of ['breakfast', 'lunch', 'dinner', 'snack']) {
     const r = buildCandidates({ ...view, suggestionHistory: [] }, { mode: 'cook', meal_slot: slot, budget_min: 0, budget_max: 100000000, allow_unpriced_recipe: true });
     for (const c of r.candidates) if (!seen.has(c.dish_id ?? c.dish.id)) seen.set(c.dish_id ?? c.dish.id, c.dish);
   }
-  const live = items.filter(i => !i.is_expired);
+  const out = [];
   for (const d of seen.values()) {
     if (d.category === 'drink') continue;
     const ings = dishIngs(d);
     const used = soon.filter(it => usesItem(it, ings));
-    if (!used.length) continue;
+    if (requireExpiring && !used.length) continue;
     const matched = live.filter(it => usesItem(it, ings));
-    out.items.push({ dish_id: d.id, name: d.name, img_key: d.img_key || null, calories: d.calories ?? null, prep_minutes: d.prep_minutes ?? null,
+    if (!matched.length) continue;
+    const missing = ings.filter(g => !live.some(it => itemMatchesIng(it.name, g)));
+    out.push({ dish_id: d.id, name: d.name, img_key: d.img_key || null, calories: d.calories ?? null, prep_minutes: d.prep_minutes ?? null,
       uses_expiring: used.map(i => i.name), uses_expiring_count: used.length, matched: matched.map(i => i.name),
-      missing_count: Math.max(0, ings.length - matched.length), has_recipe: true,
+      missing: missing.slice(0, 6), missing_count: Math.max(0, ings.length - matched.length), has_recipe: true,
       ...(hasCost(d) ? {} : { market_cost_known: false, market_cost_label: UNPRICED_LABEL }), ...(d.is_demo === true ? { is_demo: true } : {}) });
   }
-  out.items.sort((a, b) => b.uses_expiring_count - a.uses_expiring_count || b.matched.length - a.matched.length
+  out.sort((a, b) => b.uses_expiring_count - a.uses_expiring_count || b.matched.length - a.matched.length
     || a.missing_count - b.missing_count || (a.prep_minutes ?? 999) - (b.prep_minutes ?? 999) || a.dish_id.localeCompare(b.dish_id));
-  out.items = out.items.slice(0, limit);
   return out;
+}
+
+/** Măm chat "🧊 Dùng đồ trong tủ": the user's fridge (M18) → ranked catalogue dishes. */
+export async function fridgePicks(ctx, limit = 3) {
+  const items = await inventory(ctx);
+  const live = items.filter(i => !i.is_expired);
+  const soon = live.filter(i => i.hours_left <= USE_SOON_DAYS * 24);
+  return { live, soon, is_demo: live.length > 0 && live.every(i => i.is_demo), dishes: live.length ? rankFridgeDishes(await ctx.view(), items).slice(0, limit) : [] };
 }
 
 async function inventory(ctx) {
