@@ -1,0 +1,38 @@
+# Bàn giao cho AI agent tiếp theo — 2026-11-30 11:50 (UTC+07:00)
+
+Chủ dự án hết credit Hark tháng này; các lịch tự động của Hark (Phần 4, Tủ lạnh AI) đã **tạm dừng**. Agent mới nhận toàn bộ việc dưới đây. Đọc `AGENTS.md` trước, rồi `docs/plan/ROADMAP.md` và `docs/plan/APP_NAV_PLAN.md`.
+
+Baseline: `main` = `feat/live-modules` = commit có file này. Prod https://taste-of-vietnam.onrender.com đang chạy `792642a` (file docs sau đó không cần deploy). Test gần nhất: `npm test` 539/539, `npm run test:db` 187/187.
+
+## Thứ tự việc
+### 1. Phần 3 — khung web-app desktop (chưa làm)
+- Màn ≥1024px: `/` và `/app` hiện khung web-app có thanh bên trái: Trang chủ, Khám phá, Măm, Quán gần, Đã lưu, Tiện ích, Profile (+ Quản lý quán / Quản trị theo vai từ `GET /auth/me`, giống `ui-design/src/app_nav.js`). Nội dung là các màn có sẵn (không tạo màn mới).
+- Bỏ lưới 18 tab desktop khỏi route sản phẩm; chuyển vào `/studio` (gated bằng `STUDIO_PASSWORD`, hiện chưa đặt trên Render nên `/studio` 404 là đúng).
+- Đường dẫn thật + nút Back trình duyệt: server trả `index.html` cho `/app/*` (vd `/app/mon/DISH-D001`), history.pushState theo màn.
+- Mobile <1024px giữ nguyên. Test tự động cho định tuyến và thanh bên theo vai.
+### 2. Phần 4 — bố cục rộng + rà 101 màn (chưa làm)
+- Desktop: lưới món nhiều cột, bản đồ cạnh danh sách quán, Măm chat cột giữa, Profile 2 cột; màn khác trong cột ~960px.
+- Crawl đủ 101 màn (ID trong `ui-design/src/screens_*.js`) ở 1400px và 430px: không lỗi trang, không hiện mã màn, tới được từ menu theo vai (dùng `scripts/app-nav-bfs.cjs` làm gốc). Lưu ý 5 màn chỉ mở sau thao tác: M3-S07, M5-S05, M8-S02, W-S04, M20-S02.
+- Sửa tồn đọng: tab dưới sáng nhầm "Saved" ở M4; pill "Dữ liệu demo" + nút lọc "Toàn quốc" trên Explore desktop; subtitle M4-S02 "PostGIS Geo Search"; hàng Tiện ích phải cuộn mới thấy ở 430px.
+- Cập nhật `docs/LIVE_MODULES.md` mục điều hướng.
+### 3. Tủ lạnh M18-S01 — chụp ảnh AI thêm nguyên liệu (chưa làm)
+- Nút "Chụp tủ lạnh / ảnh nguyên liệu" trong M18-S01 (không màn mới), chụp/chọn vài ảnh.
+- Dùng lại `src/services/mamVision.js` (`POST /api/v1/chat/ingredients`, `LLM_VISION_MODEL`=gemini-2.5-flash-lite, `MAM_IMAGE_DAILY_LIMIT`) hoặc endpoint M18 mới dùng cùng service.
+- Danh sách nguyên liệu SỬA ĐƯỢC (tên, số lượng ước, đơn vị, hạn dùng mặc định theo loại, bỏ chọn) → chỉ lưu khi user bấm xác nhận (API M18 có sẵn). Không lưu ảnh lên server. Xóa xuống dòng thô trước `JSON.parse`. Map tên về từ điển/allergenLexicon, cảnh báo ⚠️ nếu chạm dị ứng. Sau khi lưu làm mới gợi ý món từ tủ lạnh. Không có key/offline: ẩn nút hoặc báo rõ.
+- Test parse/map/confirm/không lưu ảnh. Chi phí ước ~4–6đ/ảnh.
+### 4. Backlog và quyết định chờ chủ dự án: `docs/plan/ROADMAP.md` mục 4–5.
+
+## Cần xác nhận với chủ dự án (từ 2026-11-29, chưa trả lời)
+- Thử micro Măm trên điện thoại thật (mới thử giả lập Playwright). Đọc to trên prod chưa kiểm.
+- Nhãn nút cũ M11 "🔄 Đổi món" đã đổi thành "🔄 Cả ngày" — đồng ý không?
+- Vòng quay web đã đổi từ `/suggestions/game` sang `/suggestions/spin` — đồng ý không?
+- "Thực đơn" anh nói là Thực đơn tuần (M11) hay Quay món (M3-S03)? Đã làm cả hai.
+- Desktop Phần 3: thanh bên trái (mặc định) hay giống app nhưng rộng hơn? Đặt `STUDIO_PASSWORD`?
+- Voice: giữ Web Speech API trình duyệt (miễn phí) hay STT phía server?
+
+## Deploy
+- Render service `srv-dbur1uom7kps73d88690`, branch `main`. Auto-deploy khi push không chắc chạy: trigger `POST https://api.render.com/v1/services/srv-dbur1uom7kps73d88690/deploys` bằng Render API key của chủ dự án, chờ `live`, kiểm `/health` (phải `healthy`, db `postgres`).
+- Prod env có: JWT_SECRET, DATABASE_URL, DB_AUTO_MIGRATE, NODE_ENV, LLM_* (CometAPI), LLM_VISION_MODEL. Không commit key.
+
+## Lịch sử
+Bảng đầy đủ: `docs/plan/ROADMAP.md` mục 1 và `git log`. Chi tiết từng phần: mục "Trạng thái" trong `docs/plan/APP_NAV_PLAN.md`.

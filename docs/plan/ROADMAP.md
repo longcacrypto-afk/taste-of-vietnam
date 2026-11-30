@@ -1,6 +1,6 @@
 # Roadmap & tiến độ triển khai — Taste of Vietnam
 
-Cập nhật: 2026-11-29 18:15 (UTC+07:00). Prod `main` = `792642a`. Quy tắc và cách chạy: `AGENTS.md`.
+Cập nhật: 2026-11-30 11:50 (UTC+07:00). Prod `main` = `792642a`. Quy tắc và cách chạy: `AGENTS.md`.
 
 ## 1. Đã xong và đang chạy trên prod
 | Ngày | Hạng mục | Commit | Tài liệu |
@@ -18,7 +18,7 @@ Cập nhật: 2026-11-29 18:15 (UTC+07:00). Prod `main` = `792642a`. Quy tắc v
 | 2026-11-29 | Vòng quay app/web thống nhất; voice Măm (mic vi-VN + đọc trả lời) | 66baf57 | docs/MAM_AI.md |
 | 2026-11-29 | Thực đơn tuần: chọn/ghim/xóa món từng bữa | 792642a | docs/LIVE_MODULES.md |
 
-## 2. Đang lên lịch (Hark chạy tự động 2026-11-30, giờ UTC+07:00)
+## 2. Việc tiếp theo (lịch Hark đã TẠM DỪNG 2026-11-30 11:50 — bàn giao cho agent khác, xem docs/plan/HANDOFF.md)
 | Giờ | Việc | Chi tiết |
 |---|---|---|
 | 11:45 | Phần 3: khung web-app desktop (thanh bên trái, đường dẫn thật /app/*, lưới 18 tab chuyển vào /studio) | docs/plan/APP_NAV_PLAN.md |
