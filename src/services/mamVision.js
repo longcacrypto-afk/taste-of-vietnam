@@ -35,10 +35,10 @@ const MAGIC = {
  * images: array of data URLs. Returns { ok: true, images: [{ mime, url, bytes }] } or
  * { ok: false, status, error }. Only the first 16 base64 chars are decoded (magic bytes).
  */
-export function validateImages(list) {
+export function validateImages(list, max = MAX_IMAGES) {
   if (!Array.isArray(list)) return { ok: false, status: 400, error: 'images phải là danh sách ảnh' };
   if (list.length === 0) return { ok: true, images: [] };
-  if (list.length > MAX_IMAGES) return { ok: false, status: 400, error: `Tối đa ${MAX_IMAGES} ảnh mỗi tin nhắn` };
+  if (list.length > max) return { ok: false, status: 400, error: `Tối đa ${max} ảnh mỗi lần` };
   const out = [];
   for (const raw of list) {
     if (typeof raw !== 'string') return { ok: false, status: 400, error: 'Ảnh không hợp lệ' };
@@ -253,3 +253,116 @@ export const visionAvailable = () => llmAvailable() && llmConfig().configured;
 
 /** Asia/Ho_Chi_Minh calendar day (daily cap). */
 export const vnDay = (now = Date.now()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now));
+
+// ─── shared photo quota (chat + fridge) ──────────────────────────────────────
+// The daily image cap and the hourly LLM budget live in the user's M3 chat session row
+// (image_day / image_count / llm_calls), so a photo in the fridge counts like one in the chat.
+const HOUR_MS = 3600000;
+export const chatSessionId = userId => `M3-CHAT-${String(userId).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 80)}`;
+const ratePerHour = () => Math.max(0, Number(process.env.LLM_RATE_PER_HOUR ?? 20));
+export async function photoQuota(ms, userId, now = Date.now()) {
+  const s = userId ? await ms.get(chatSessionId(userId)) : null;
+  const used = s?.image_day === vnDay(now) ? s.image_count || 0 : 0;
+  return { used, limit: imageDailyLimit(), llm_left: ratePerHour() - (s?.llm_calls || []).filter(t => now - t < HOUR_MS).length };
+}
+/** Counts n images + one LLM call. Stores numbers only (never the image). */
+export async function chargePhotos(ms, userId, n, tokens = 0, now = Date.now()) {
+  const day = vnDay(now);
+  const next = cur => ({ ...(cur || {}), turns: cur?.turns || [],
+    llm_calls: [...(cur?.llm_calls || []).filter(t => now - t < HOUR_MS), now], tokens_total: (cur?.tokens_total || 0) + tokens,
+    image_day: day, image_count: (cur?.image_day === day ? cur.image_count || 0 : 0) + n });
+  const id = chatSessionId(userId);
+  if (await ms.get(id)) return ms.update(id, next);
+  try { return await ms.insert({ module: 'M3', kind: 'chat_session', id, ownerId: userId, data: next(null) }); }
+  catch (e) { if (e.status === 409) return ms.update(id, next); throw e; }
+}
+
+// ─── fridge photo → editable items (M18-S01) ─────────────────────────────────
+export const FRIDGE_MAX_IMAGES = 4;
+// Ingredient dictionary: canonical name, aliases (tone-insensitive), kind → M18 compartment + usual
+// fridge life. Days are a conservative household default the user edits before saving; a name
+// outside the dictionary gets no default (the user picks, the M18 contract falls back to 3 days).
+export const FRIDGE_KINDS = {
+  leafy: { label: 'Rau lá', compartment: 'vegetable', days: 3 },
+  herb: { label: 'Rau thơm', compartment: 'vegetable', days: 4 },
+  veg: { label: 'Củ quả', compartment: 'vegetable', days: 7 },
+  fruit: { label: 'Trái cây', compartment: 'vegetable', days: 5 },
+  meat: { label: 'Thịt tươi', compartment: 'chill', days: 2 },
+  seafood: { label: 'Cá, hải sản tươi', compartment: 'chill', days: 1 },
+  egg: { label: 'Trứng', compartment: 'door', days: 14 },
+  dairy: { label: 'Sữa, sữa chua', compartment: 'door', days: 5 },
+  tofu: { label: 'Đậu hũ', compartment: 'chill', days: 2 },
+  noodle: { label: 'Bún, phở tươi', compartment: 'chill', days: 2 },
+  processed: { label: 'Chả, giò, xúc xích', compartment: 'chill', days: 5 },
+  sauce: { label: 'Gia vị, nước chấm', compartment: 'door', days: 30 },
+  frozen: { label: 'Đồ đông lạnh', compartment: 'freeze', days: 30 }
+};
+const D = (name, kind, ...aliases) => ({ name, kind, aliases });
+export const INGREDIENT_DICT = [
+  D('Cà chua', 'veg'), D('Cà rốt', 'veg'), D('Khoai tây', 'veg'), D('Hành tây', 'veg'), D('Bí đỏ', 'veg', 'bí ngô'), D('Bí xanh', 'veg', 'bí đao'),
+  D('Dưa leo', 'veg', 'dưa chuột'), D('Ớt chuông', 'veg'), D('Su hào', 'veg'), D('Củ cải trắng', 'veg', 'củ cải'), D('Bắp cải', 'leafy'), D('Súp lơ', 'veg', 'bông cải', 'bông cải xanh'),
+  D('Cà tím', 'veg'), D('Đậu bắp', 'veg'), D('Đậu que', 'veg', 'đậu cô ve'), D('Mướp', 'veg'), D('Khổ qua', 'veg', 'mướp đắng'), D('Bắp', 'veg', 'ngô', 'bắp ngô'),
+  D('Tỏi', 'veg'), D('Gừng', 'veg'), D('Sả', 'herb'), D('Ớt', 'veg', 'ớt hiểm'), D('Chanh', 'fruit', 'chanh xanh'), D('Nấm rơm', 'veg'), D('Nấm kim châm', 'veg'), D('Nấm đông cô', 'veg', 'nấm hương'), D('Nấm', 'veg'),
+  D('Cải ngọt', 'leafy'), D('Cải thìa', 'leafy'), D('Cải xanh', 'leafy'), D('Rau muống', 'leafy'), D('Rau cải', 'leafy'), D('Xà lách', 'leafy', 'rau xà lách'), D('Mồng tơi', 'leafy', 'rau mồng tơi'),
+  D('Rau dền', 'leafy'), D('Giá đỗ', 'leafy', 'giá', 'giá đậu'), D('Bạc hà', 'veg', 'dọc mùng'), D('Hành lá', 'herb', 'hành'), D('Ngò rí', 'herb', 'rau mùi', 'ngò'), D('Húng quế', 'herb', 'rau quế'), D('Rau răm', 'herb'), D('Tía tô', 'herb'), D('Thì là', 'herb'), D('Lá chanh', 'herb'),
+  D('Thịt heo', 'meat', 'thịt lợn'), D('Thịt ba chỉ', 'meat', 'ba rọi', 'thịt ba rọi', 'ba chỉ'), D('Sườn heo', 'meat', 'sườn non', 'sườn'), D('Thịt bò', 'meat', 'bò'), D('Thịt gà', 'meat', 'gà', 'đùi gà', 'cánh gà', 'ức gà'),
+  D('Thịt vịt', 'meat', 'vịt'), D('Thịt xay', 'meat', 'thịt băm'),
+  D('Cá lóc', 'seafood', 'cá quả'), D('Cá basa', 'seafood', 'cá ba sa'), D('Cá thu', 'seafood'), D('Cá hồi', 'seafood'), D('Cá', 'seafood'), D('Tôm', 'seafood', 'tôm sú', 'tôm thẻ'), D('Mực', 'seafood'), D('Cua', 'seafood'), D('Nghêu', 'seafood', 'ngao'),
+  D('Trứng gà', 'egg', 'trứng'), D('Trứng vịt', 'egg', 'hột vịt'), D('Trứng cút', 'egg'),
+  D('Sữa tươi', 'dairy', 'sữa'), D('Sữa chua', 'dairy', 'yaourt'), D('Phô mai', 'dairy'), D('Bơ', 'dairy', 'bơ lạt'),
+  D('Đậu hũ', 'tofu', 'đậu phụ', 'đậu hũ non', 'tàu hũ'),
+  D('Bún tươi', 'noodle', 'bún'), D('Bánh phở', 'noodle', 'bánh phở tươi'), D('Mì trứng', 'noodle'),
+  D('Chả lụa', 'processed', 'giò lụa', 'giò'), D('Xúc xích', 'processed'), D('Lạp xưởng', 'processed'), D('Chả cá', 'processed'), D('Bò viên', 'processed'),
+  D('Nước mắm', 'sauce'), D('Nước tương', 'sauce', 'xì dầu'), D('Tương ớt', 'sauce'), D('Mắm tôm', 'sauce'), D('Dầu hào', 'sauce'), D('Tương cà', 'sauce', 'sốt cà chua'),
+  D('Táo', 'fruit'), D('Cam', 'fruit'), D('Chuối', 'fruit'), D('Xoài', 'fruit'), D('Dưa hấu', 'fruit'), D('Nho', 'fruit'), D('Thanh long', 'fruit'), D('Đu đủ', 'fruit'), D('Ổi', 'fruit')
+];
+const DICT_INDEX = new Map();
+for (const e of INGREDIENT_DICT) for (const k of [e.name, ...e.aliases]) if (!DICT_INDEX.has(norm(k).toLowerCase())) DICT_INDEX.set(norm(k).toLowerCase(), e);
+
+/** Name → dictionary entry: exact alias, else the longest dictionary phrase inside the name ("Cà chua bi" → Cà chua). */
+export function lookupIngredient(name) {
+  const n = norm(name).toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!n) return null;
+  if (DICT_INDEX.has(n)) return { entry: DICT_INDEX.get(n), exact: true };
+  let best = null, len = 0;
+  for (const [k, e] of DICT_INDEX) if (k.length > len && (` ${n} `).includes(` ${k} `)) { best = e; len = k.length; }
+  // A one-word generic hit ("cá", "nấm") keeps the detected name, only borrows the kind.
+  return best ? { entry: best, exact: false } : null;
+}
+
+const frozenWord = /đông lạnh|cấp đông|frozen/iu;
+/**
+ * One detected item → an editable fridge row: canonical name (dictionary / catalogue ingredient),
+ * estimated quantity + unit, compartment and default days by kind (null when unknown), the user's
+ * hard-allergy hits (marked ⚠️, never dropped).
+ */
+export function mapFridgeItem(it, { allergies = [], catalogue = [] } = {}) {
+  const detected = cleanName(it?.name_vi ?? it?.name ?? '');
+  const hit = lookupIngredient(detected);
+  let name = detected;
+  if (hit?.exact) name = hit.entry.name;
+  const kindKey = frozenWord.test(detected) ? 'frozen' : hit?.entry.kind || null;
+  const kind = kindKey ? FRIDGE_KINDS[kindKey] : null;
+  const qty = Number.isFinite(it?.qty_estimate) && it.qty_estimate > 0 ? it.qty_estimate : null;
+  const unit = it?.unit && VISION_UNITS.includes(it.unit) ? it.unit : (qty ? 'phần' : null);
+  const inCatalogue = catalogue.some(g => itemMatches(name, g));
+  const allergy = itemAllergyWarnings(name, allergies);
+  if (name !== detected) for (const t of itemAllergyWarnings(detected, allergies)) if (!allergy.includes(t)) allergy.push(t);
+  return { name, detected_name: detected, quantity: qty ?? 1, quantity_estimated: qty !== null, unit: unit || 'phần',
+    kind: kindKey, kind_label: kind?.label || null, compartment: kind?.compartment || 'chill', expires_in_days: kind ? kind.days : null,
+    in_dictionary: !!hit, in_catalogue: inCatalogue, allergy, allergy_labels: allergy.map(t => ALLERGY_VI[t] || t), selected: true };
+}
+
+/** Validated vision result → fridge rows (merged by name; non-food photo → []). */
+export function fridgeItemsFromVision(v, opts = {}) {
+  if (!v || !['ingredients', 'fridge'].includes(v.type)) return [];
+  const out = new Map();
+  for (const it of v.items) {
+    const row = mapFridgeItem(it, opts);
+    const k = norm(row.name).toLowerCase();
+    if (row.name.length < 2) continue;
+    if (out.has(k)) { const cur = out.get(k); if (row.quantity_estimated && cur.unit === row.unit) cur.quantity = Math.round((cur.quantity + row.quantity) * 100) / 100; }
+    else out.set(k, row);
+  }
+  return [...out.values()].slice(0, 30);
+}

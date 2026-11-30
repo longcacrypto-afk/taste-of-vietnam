@@ -9,6 +9,8 @@
 // (or a scanner app pastes) the 13 digits; the server validates the check digit.
 import { isDishSafeForUser } from '../services/recommender.js';
 import { removeVietnameseTones } from '../services/textUtils.js';
+import { validateImages, llmVision, visionAvailable, visionModel, photoQuota, chargePhotos, fridgeItemsFromVision,
+  FRIDGE_MAX_IMAGES, VISION_OFFLINE_REPLY, ALLERGY_VI } from '../services/mamVision.js';
 
 const M = 'M18';
 const DAY = 86400000;
@@ -147,6 +149,41 @@ async function inventory(ctx) {
   return all;
 }
 
+async function photoStatus(ms, userId) {
+  const q = await photoQuota(ms, userId);
+  return { available: visionAvailable(), max_images: FRIDGE_MAX_IMAGES, used_today: q.used, daily_limit: q.limit };
+}
+
+async function fridgePhoto(ctx) {
+  const { ms, repo, body, userId, profile } = ctx;
+  const v = validateImages(body.images, FRIDGE_MAX_IMAGES);
+  if (!v.ok) return { status: v.status, data: { error: v.error } };
+  const n = v.images.length;
+  if (!n) return { status: 400, data: { error: 'Cần ít nhất 1 ảnh' } };
+  if (!visionAvailable()) return { status: 503, data: { kind: 'vision_unavailable', error: VISION_OFFLINE_REPLY, items: [] } };
+  const now = Date.now();
+  const q = await photoQuota(ms, userId, now);
+  if (q.llm_left <= 0) return { status: 429, data: { kind: 'vision_limit', error: 'Giờ này Măm đã xem nhiều yêu cầu của bạn rồi. Đợi ít phút rồi chụp lại, hoặc thêm nguyên liệu bằng tay nhé.', items: [] } };
+  if (q.used + n > q.limit) return { status: 429, data: { kind: 'vision_limit', items: [], images_today: { used: q.used, limit: q.limit },
+    error: `Hôm nay bạn đã dùng ${q.used}/${q.limit} lượt nhận diện ảnh${q.used < q.limit ? ` (còn ${q.limit - q.used}, lần này có ${n} ảnh)` : ''}. Ngày mai chụp tiếp được; bây giờ bạn thêm bằng tay nhé.` } };
+  const r = await llmVision(v.images, 'Ảnh chụp tủ lạnh hoặc nguyên liệu để thêm vào tủ lạnh');
+  await chargePhotos(ms, userId, n, r.usage?.total_tokens || 0, now);
+  console.log(`[M18] fridge photo images=${n} type=${r.ok ? r.vision.type : 'error:' + r.error_code} tokens=${r.usage?.total_tokens ?? 0} ${r.latency_ms ?? 0}ms`);
+  const llm = { model: r.model || visionModel(), usage: r.usage || null, latency_ms: r.latency_ms ?? null, ...(r.ok ? {} : { vision_error: r.error_code }) };
+  const images_today = { used: q.used + n, limit: q.limit };
+  if (!r.ok) return { status: 200, data: { kind: 'vision_failed', items: [], message: 'Măm chưa đọc được ảnh này. Chụp lại gần và sáng hơn, hoặc thêm bằng tay nhé.', llm, images_today } };
+  const allergies = [...new Set((profile?.hard_allergies || []).filter(t => typeof t === 'string'))];
+  const catalogue = [...new Set((await repo.listDishes()).flatMap(d => (d.ingredients || []).map(i => (typeof i === 'string' ? i : i?.name)).filter(Boolean)))];
+  const items = fridgeItemsFromVision(r.vision, { allergies, catalogue });
+  const food = ['ingredients', 'fridge'].includes(r.vision.type);
+  const warn = items.filter(i => i.allergy.length);
+  return { status: 200, data: { kind: 'vision', vision_type: r.vision.type, items, saved: false,
+    message: !food ? 'Ảnh này không giống tủ lạnh hay nguyên liệu, Măm chưa thêm gì. Chụp lại đồ trong tủ nhé.'
+      : items.length ? `Măm thấy ${items.length} nguyên liệu. Sửa tên, số lượng, hạn dùng hoặc bỏ chọn rồi bấm "Lưu vào tủ lạnh".${warn.length ? ` ⚠️ ${warn.map(i => i.name).join(', ')} trùng dị ứng trong hồ sơ.` : ''}`
+      : 'Măm chưa nhận ra rõ nguyên liệu nào. Chụp gần và sáng hơn nhé.',
+    applied_allergies: allergies.map(t => ({ tag: t, label: ALLERGY_VI[t] || t })), llm, images_today } };
+}
+
 async function lookup(ms, code) {
   const p = await ms.get(`M18-EAN-${code}`);
   return p && p.module === M && p.kind === 'product' ? p : null;
@@ -173,8 +210,13 @@ export default {
         expiring: expiring.map(i => ({ id: i.id, name: i.name, expires_in_days: i.expires_in_days, hours_left: i.hours_left, is_expired: i.is_expired })),
         by_compartment: Object.fromEntries(Object.keys(COMPARTMENTS).map(k => [k, all.filter(i => i.compartment === k).length])),
         compartments: COMPARTMENTS, soon_threshold_hours: 48, suggestion: suggestions[0] || null,
-        applied_allergies: [...(profile?.hard_allergies || [])], is_demo: all.some(i => i.is_demo) } };
+        applied_allergies: [...(profile?.hard_allergies || [])], is_demo: all.some(i => i.is_demo),
+        photo_ai: await photoStatus(ms, userId) } };
     }
+
+    // M18-S01 "Chụp tủ lạnh / ảnh nguyên liệu": photos → editable list. Nothing is saved here
+    // (no image, no item): the user confirms, then the UI posts each row to /fridge/inventory.
+    if (pathname === '/api/v1/fridge/photo' && method === 'POST') return fridgePhoto(ctx);
 
     if (pathname === '/api/v1/fridge/suggestions' && method === 'GET') {
       const all = await inventory(ctx);
