@@ -233,6 +233,14 @@ server: validateImages (data URL, jpeg|png|webp + magic bytes, ≤3, ≤1.5 MB e
   prompt + 36–62 completion tokens, 0 reasoning ⇒ ≈ 0.00018 USD (≈ 4–5 đ) per image at Google's list
   price (0.10 / 0.40 USD per M tokens); both matched to the catalogue dish.
 
+
+### Tủ lạnh M18-S01 — 📸 "Chụp tủ lạnh / ảnh nguyên liệu" (2026-11-30)
+- Nút trong M18-S01 (điện thoại và khung desktop, không màn mới). Chỉ hiện khi `GET /fridge/inventory` trả `photo_ai.available` (có key LLM, không tắt, breaker đóng); không có thì hiện dòng "cần Măm AI trực tuyến, hiện đang tắt" (không nhận diện giả).
+- Chọn/chụp ≤4 ảnh → thu nhỏ trên máy (≤1024 px, JPEG, mất EXIF/GPS) → `POST /api/v1/fridge/photo {images[≤4]}` (token bắt buộc; chung `MAM_IMAGE_DAILY_LIMIT` và `LLM_RATE_PER_HOUR` với chat — đếm trong hàng M3 chat_session; 1 lần gọi LLM cho cả lô) → `llmVision` + `parseVisionJson` (xóa xuống dòng thô trước JSON.parse) → `fridgeItemsFromVision`: tên về từ điển `INGREDIENT_DICT` (alias không dấu, "Tôm sú" → Tôm), ngăn + hạn mặc định theo loại (`FRIDGE_KINDS`, vd rau lá 3 ngày, thịt 2, cá/hải sản 1, trứng 14, đông lạnh 30; ngoài từ điển → không có hạn, để trống = 3 ngày theo M18), ⚠️ theo `allergenLexicon` + `hard_allergies` (không tự bỏ), gộp trùng.
+- Trả `{kind: vision|vision_failed, vision_type, items[{name, detected_name, quantity, quantity_estimated, unit, kind, kind_label, compartment, expires_in_days, in_dictionary, in_catalogue, allergy[], allergy_labels[], selected}], saved:false, message, images_today, llm}`; 503 `vision_unavailable`, 429 `vision_limit`, 400/413/415 ảnh sai. **Không lưu gì** ở bước này (không ảnh, không nguyên liệu).
+- Danh sách sửa được (tick bỏ chọn, tên, số lượng, đơn vị, ngăn, hạn) → **🧊 Lưu n nguyên liệu vào tủ lạnh** → `POST /fridge/inventory` từng dòng → tải lại M18-S01 (gợi ý món từ tủ lạnh cập nhật).
+- Live 30/11 (CometAPI, gemini-2.5-flash-lite, ảnh tủ lạnh 1024 px): 3–14 s, ~1 600 token vào + 350–420 ra ⇒ ≈ 0,0003 USD ≈ 7–8 đ/ảnh giá gốc (tủ đầy nhiều món hơn ảnh món ăn nên token ra nhiều hơn). Tests: `tests/fridge-photo.test.js`.
+
 ## Nhiều cuộc trò chuyện (multi-conversation) — `src/services/mamConversations.js`
 Owner spec 29/11: history like ChatGPT inside the existing M3-S04 screen and the desktop chat panel (no new screen).
 - **UI** (`mam_chat.js`): header **☰ Lịch sử** (mobile: ☰ icon next to ＋; desktop: "☰ Lịch sử" + "+ Cuộc trò chuyện mới")
