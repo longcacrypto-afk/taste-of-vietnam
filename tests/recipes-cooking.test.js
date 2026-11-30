@@ -332,7 +332,7 @@ test('M11 grocery list + M18 fridge consume the real demo amounts; "vừa đủ"
   const put = await hit('PUT', '/api/v1/meal-plans/weekly', u, { days: [{ date: p.data.days[0].date, meals: { lunch: 'DISH-D059' } }] });
   assert.equal(put.status, 200, JSON.stringify(put.data));
   const ms = moduleStore(store);
-  await ms.insert({ module: 'M18', kind: 'item', ownerId: u.user.id, data: { name: 'Nước mắm', quantity: 1, unit: 'lít', compartment: 'door', expires_at: new Date(Date.now() + 90 * 86400000).toISOString(), barcode: null } });
+  await ms.insert({ module: 'M18', kind: 'item', ownerId: u.user.id, data: { name: 'Nước mắm', quantity: 20, unit: 'lít', compartment: 'door', expires_at: new Date(Date.now() + 90 * 86400000).toISOString(), barcode: null } });
   const g = await hit('GET', '/api/v1/groceries/consolidated', u);
   assert.equal(g.status, 200);
   const plan = (await hit('GET', '/api/v1/meal-plans/weekly', u)).data;
@@ -340,8 +340,11 @@ test('M11 grocery list + M18 fridge consume the real demo amounts; "vừa đủ"
   const fish = g.data.items.find(i => /^Cá basa/.test(i.name));
   assert.ok(fish, 'main ingredient listed');
   const base = DEMO_RECIPES['DISH-D059'].ingredients.find(i => /^Cá basa/.test(i.name));
-  assert.ok(Math.abs(fish.amount - Math.round(base.amount * 1000 * scale / 10) * 10) <= 10 || fish.unit === 'kg', JSON.stringify(fish));
-  const sauce = g.data.items.find(i => i.name === 'Nước mắm');
+  // Every tray position with the dish counts (a mâm cơm can hold it on another day too).
+  const times = plan.days.flatMap(d => d.slots.flatMap(s => s.positions)).filter(p => p.meal?.dish_id === 'DISH-D059').length;
+  assert.ok(times >= 1);
+  assert.ok(Math.abs(fish.amount - Math.round(base.amount * 1000 * scale * times / 10) * 10) <= 10 || fish.unit === 'kg', JSON.stringify(fish));
+  const sauce = g.data.items.find(i => i.name === 'Nước mắm' && i.dishes.includes('Cá kho tộ'));
   assert.equal(sauce.in_fridge, true, 'fridge subtracts the real amount');
   for (const i of g.data.items) if (i.unit === 'vừa đủ') assert.equal(i.amount, null, i.name);
   // M18 suggestions still read ingredient names of the richer recipes.
