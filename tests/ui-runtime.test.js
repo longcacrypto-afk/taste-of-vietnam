@@ -13,10 +13,10 @@ test('all generated UI scripts parse, including literal double-dollar DOM select
  assert.ok(html.includes(runtime),'build must preserve literal source without replacement-dollar expansion');
 });
 
-test('224 desktop UI source-function assertions: real errors, empty data, retry, permissions and escaping',()=>{
+test('207 desktop UI source-function assertions: real errors, empty data, retry, permissions and escaping',()=>{
  const r=spawnSync(process.execPath,['tests/helpers/ui-desktop-proof.cjs'],{encoding:'utf8'});
  assert.equal(r.status,0,r.stdout+r.stderr);
- assert.match(r.stdout,/224 focused source-function assertions/);
+ assert.match(r.stdout,/207 focused source-function assertions/);
 });
 
 test('product bindings preserve original screen renderers, Google contract and read-only library layout',()=>{

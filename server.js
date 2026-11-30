@@ -9,13 +9,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInitialStore } from './src/data/seed.js';
+import { applyDemoCatalog, demoCatalogEnabled } from './src/data/demoCatalog.js';
 import { handleApiRequest } from './src/api/router.js';
 import { setupWebSocket, getWsTestPayload } from './src/services/websocketService.js';
 import { initRepository } from './src/db/repository.js';
 import { getJwtSecret } from './src/services/authService.js';
+import { llmHealth } from './src/services/llmClient.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const store = createInitialStore();
+// Memory mode: the removable demo catalogue (docs/DEMO_CATALOG.md); SEED_DEMO_CATALOG=false skips it.
+if (demoCatalogEnabled()) applyDemoCatalog(store);
 
 export function createAppServer() {
   const server = http.createServer(async (req, res) => {
@@ -48,6 +52,8 @@ export function createAppServer() {
         postgres_connected: Boolean(store.repo),
         storage: store.repo ? 'postgres' : 'memory',
         gemini_active: Boolean(process.env.GEMINI_API_KEY),
+        // Măm AI chat provider (src/services/llmClient.js): status only, never the key.
+        llm: llmHealth(),
         environment: process.env.NODE_ENV || 'development',
         timestamp: new Date().toISOString()
       }, null, 2));

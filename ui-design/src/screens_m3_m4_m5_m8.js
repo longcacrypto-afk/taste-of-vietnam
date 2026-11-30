@@ -432,11 +432,16 @@ window.SCREENS_M3_M4_M5_M8 = {
     subtitle: 'Trợ lý Măm AI 3D + Bong bóng chào màu xanh dịu + Gợi ý gắn nhãn Pastel (Benchmark Screen 3)',
     api: 'POST /v1/chat (Intent Extraction >= 90% accuracy)',
     ac: ['Bám sát 100% mẫu AI Chef (Screen 3)', 'Mascot 3D cầm muỗng gỗ + Speech bubble xanh nhạt + Tag pills Pastel + Chat bar dưới cùng'],
-    render: () => `
-      <div class="p-4 space-y-3.5 bg-white text-[#0F172A] text-xs">
+    // <mam-chat> One scrollable thread (ui-design/src/mam_chat.js, shared with the desktop chat):
+    // Măm's bubbles keep the sky-blue speech bubble + mascot, option cards (former "AI Suggestions"
+    // list) sit inside the answer, the "Hỏi Măm bất cứ điều gì..." bar is the sticky composer.
+    render: () => {
+      const c = window.MAM_CHAT;
+      return `
+      <div class="p-4 pb-2 min-h-full flex flex-col gap-3 bg-white text-[#0F172A] text-xs">
         <!-- Top Header: Back + ✨ Măm AI Chef + Actions -->
-        <div class="flex items-center justify-between">
-          <button onclick="goScreen('M3-S01')" class="w-8 h-8 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#334155]">
+        <div class="flex items-center justify-between sticky top-0 z-10 bg-white -mx-4 px-4 -mt-4 pt-4 pb-2">
+          <button onclick="goScreen('M3-S01')" aria-label="Quay lại" class="w-8 h-8 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#334155]">
             ${window.UI_KIT.icon('arrowLeft', 'w-4 h-4')}
           </button>
           <div class="text-center">
@@ -447,118 +452,40 @@ window.SCREENS_M3_M4_M5_M8 = {
             <div class="text-[10px] text-[#64748B]">Trợ lý ẩm thực & quán ngon của riêng bạn</div>
           </div>
           <div class="flex items-center gap-1.5">
-            <button onclick="goScreen('M3-S05')" class="w-8 h-8 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#334155]">
+            <button type="button" data-mam-act="history" data-v="mobile" aria-label="Lịch sử trò chuyện" title="☰ Lịch sử" class="w-8 h-8 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#334155] text-sm font-bold">☰</button>
+            <button type="button" data-mam-act="new" aria-label="+ Cuộc trò chuyện mới" title="+ Cuộc trò chuyện mới" class="w-8 h-8 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#334155]">
+              ${window.UI_KIT.icon('plus', 'w-3.5 h-3.5')}
+            </button>
+            <button onclick="goScreen('M3-S05')" aria-label="Phương án đề xuất" class="w-8 h-8 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#334155]">
               ${window.UI_KIT.icon('sliders', 'w-3.5 h-3.5')}
             </button>
           </div>
         </div>
 
-        <!-- 3D Mascot Standing Left + Soft Sky-Blue Speech Bubble Right (Benchmark Screen 3) -->
-        <div class="flex items-center gap-2">
-          <div class="shrink-0 -ml-1">
-            ${window.UI_KIT.mascotSVG('mam', 'w-20 h-24')}
-          </div>
-          <div class="flex-1 bg-[#EFF6FF] border border-[#DBEAFE] rounded-2xl rounded-bl-sm p-3 text-[11px] text-[#1E293B] leading-relaxed shadow-sm">
-            <div class="font-extrabold text-xs mb-0.5">${window.appState.liveChatQuery ? 'Măm AI trả lời:' : 'Chào anh Long! 👋'}</div>
-            ${escHtml(window.appState.liveChatReply) || 'Nhà mình đang có nguyên liệu gì, hay tối nay 4 người ngân sách 300k muốn ăn gần nhà? Măm tạo thực đơn ngay nhé!'}
-          </div>
-        </div>
-
-        <!-- Tell Me What Ingredients / Live Prompt Card -->
-        <div class="bg-white rounded-3xl p-3.5 border border-[#E2E8F0] shadow-sm space-y-2.5">
-          <div class="text-[11px] font-bold text-[#334155]">Nhập nguyên liệu sẵn có hoặc nhu cầu bữa ăn...</div>
-          <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-            <input id="mam-chat-inp" value="${escHtml(window.appState.liveChatQuery || '')}" placeholder="VD: 4 người 300k, có trẻ nhỏ..." onkeydown="if(event.key==='Enter') window.LIVE_APP && LIVE_APP.sendMamChat()" class="flex-1 bg-transparent text-[11px] text-[#0F172A] focus:outline-none" />
-            <button onclick="window.LIVE_APP && LIVE_APP.sendMamChat()" class="px-2.5 py-1 rounded-lg bg-[#FBBF24] text-[#0F172A] font-extrabold text-[10px]">Gửi</button>
-          </div>
-          <div class="flex flex-wrap gap-1.5 justify-center pt-0.5">
-            <button onclick="window.LIVE_APP && LIVE_APP.sendMamChat('Tối nay 4 người ngân sách 300k có trẻ nhỏ')" class="px-3 py-1.5 rounded-full border border-[#E2E8F0] hover:border-[#FBBF24] text-[10px] font-bold text-[#1E293B] bg-white">
-              4 người 300k
-            </button>
-            <button onclick="goScreen('M3-S03')" class="px-3 py-1.5 rounded-full border border-[#E2E8F0] hover:border-[#FBBF24] text-[10px] font-bold text-[#1E293B] bg-white">
-              Quay món ngẫu nhiên
-            </button>
-            <button onclick="window.LIVE_APP && LIVE_APP.sendMamChat('Món chay thanh đạm')" class="px-3 py-1.5 rounded-full border border-[#E2E8F0] hover:border-[#22C55E] text-[10px] font-bold text-[#15803D] bg-white inline-flex items-center gap-1">
-              ${window.UI_KIT.icon('leaf', 'w-3 h-3')}
-              <span>Món Healthy</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- AI Suggestions List with Pastel Tag Pills (Benchmark Screen 3) -->
-        <div class="space-y-2">
-          <div class="flex items-center justify-between">
-            <h4 class="font-extrabold text-xs text-[#0F172A]">AI Suggestions (Đề xuất thực tế)</h4>
-            <button onclick="goScreen('M3-S05')" class="text-[10px] font-bold text-[#64748B] flex items-center gap-0.5">
-              <span>Xem tất cả</span>
-              ${window.UI_KIT.icon('arrowRight', 'w-3 h-3')}
-            </button>
-          </div>
-
-          <div class="space-y-2">
-            <!-- Suggestion 1 -->
-            <div onclick="goScreen('M2-S04')" class="bg-white p-2.5 rounded-2xl border border-[#F1F5F9] shadow-sm flex items-center gap-3 cursor-pointer hover:border-[#FBBF24] transition">
-              <img data-img="298" class="w-14 h-14 rounded-xl object-cover shrink-0" />
-              <div class="flex-1 min-w-0 space-y-1">
-                <div class="font-extrabold text-xs text-[#0F172A] truncate">Phở Bò Tái Nạm</div>
-                <div class="flex gap-1">
-                  ${window.UI_KIT.tagPill('Nhanh', 'yellow')}
-                  ${window.UI_KIT.tagPill('Healthy', 'blue')}
-                </div>
-                <div class="text-[10px] text-[#64748B] flex items-center gap-2">
-                  <span class="inline-flex items-center gap-0.5">${window.UI_KIT.icon('clock', 'w-3 h-3')} 20 phút</span>
-                  <span>• 2 người · 45.000đ</span>
-                </div>
-              </div>
-              <span class="text-[#94A3B8]">${window.UI_KIT.icon('arrowRight', 'w-4 h-4')}</span>
-            </div>
-
-            <!-- Suggestion 2 -->
-            <div onclick="goScreen('M2-S04')" class="bg-white p-2.5 rounded-2xl border border-[#F1F5F9] shadow-sm flex items-center gap-3 cursor-pointer hover:border-[#FBBF24] transition">
-              <img data-img="304" class="w-14 h-14 rounded-xl object-cover shrink-0" />
-              <div class="flex-1 min-w-0 space-y-1">
-                <div class="font-extrabold text-xs text-[#0F172A] truncate">Cơm Tấm Sườn Nướng</div>
-                <div class="flex gap-1">
-                  ${window.UI_KIT.tagPill('Đậm đà', 'green')}
-                  ${window.UI_KIT.tagPill('40.000đ', 'purple')}
-                </div>
-                <div class="text-[10px] text-[#64748B] flex items-center gap-2">
-                  <span class="inline-flex items-center gap-0.5">${window.UI_KIT.icon('clock', 'w-3 h-3')} 15 phút</span>
-                  <span>• Cách 550m</span>
-                </div>
-              </div>
-              <span class="text-[#94A3B8]">${window.UI_KIT.icon('arrowRight', 'w-4 h-4')}</span>
-            </div>
-
-            <!-- Suggestion 3 -->
-            <div onclick="goScreen('M3-S05')" class="bg-white p-2.5 rounded-2xl border border-[#F1F5F9] shadow-sm flex items-center gap-3 cursor-pointer hover:border-[#FBBF24] transition">
-              <img data-img="310" class="w-14 h-14 rounded-xl object-cover shrink-0" />
-              <div class="flex-1 min-w-0 space-y-1">
-                <div class="font-extrabold text-xs text-[#0F172A] truncate">Bún Bò Huế O Xuân</div>
-                <div class="flex gap-1">
-                  ${window.UI_KIT.tagPill('Giàu Đạm', 'mint')}
-                  ${window.UI_KIT.tagPill('Tài trợ', 'orange')}
-                </div>
-                <div class="text-[10px] text-[#64748B] flex items-center gap-2">
-                  <span class="inline-flex items-center gap-0.5">${window.UI_KIT.icon('clock', 'w-3 h-3')} 18 phút</span>
-                  <span>• Cách 650m · 50.000đ</span>
-                </div>
-              </div>
-              <span class="text-[#94A3B8]">${window.UI_KIT.icon('arrowRight', 'w-4 h-4')}</span>
+        ${c ? c.drawerHtml('mobile') : ''}
+        ${c ? c.threadHtml('mobile') : `
+        <div data-mam-thread="mobile" class="flex-1 space-y-3">
+          <div class="flex items-center gap-2">
+            <div class="shrink-0 -ml-1">${window.UI_KIT.mascotSVG('mam', 'w-16 h-20')}</div>
+            <div class="flex-1 bg-[#EFF6FF] border border-[#DBEAFE] rounded-2xl rounded-bl-sm p-3 text-[11px] text-[#1E293B] leading-relaxed shadow-sm">
+              <div class="font-extrabold text-xs mb-0.5">Chào bạn! 👋</div>
+              Nhà mình đang có nguyên liệu gì, hay hôm nay mấy người, ngân sách bao nhiêu? Măm gợi ý ngay nhé!
             </div>
           </div>
-        </div>
+        </div>`}
 
-        <!-- Bottom Sticky Ask Me Anything Bar with Emerald Send Button -->
-        <div class="flex items-center gap-2 px-3 py-2 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] shadow-inner">
-          <span class="text-[#F59E0B]">${window.UI_KIT.icon('sparkles', 'w-4 h-4')}</span>
-          <span class="flex-1 text-[11px] text-[#64748B]">Hỏi Măm bất cứ điều gì...</span>
-          <button onclick="goScreen('M3-S05')" class="w-7 h-7 rounded-full bg-[#22C55E] text-white flex items-center justify-center shadow">
-            ${window.UI_KIT.icon('send', 'w-3.5 h-3.5')}
-          </button>
-        </div>
+        ${c ? c.composerHtml('mobile') : `
+        <div data-mam-composer="mobile" class="sticky bottom-0 bg-white pt-2 pb-1">
+          <div class="flex items-end gap-1.5 px-1.5 py-1.5 rounded-3xl bg-[#F8FAFC] border border-[#E2E8F0] shadow-inner">
+            <textarea id="mam-chat-inp" data-mam-input="mobile" rows="1" placeholder="Hỏi Măm bất cứ điều gì..." aria-label="Tin nhắn cho Măm" class="flex-1 resize-none bg-transparent text-[12px] leading-5 py-1.5 px-1 focus:outline-none"></textarea>
+            <button type="button" data-mam-act="send" data-v="mobile" aria-label="Gửi" class="w-8 h-8 rounded-full bg-[#22C55E] text-white flex items-center justify-center shadow">
+              ${window.UI_KIT.icon('send', 'w-3.5 h-3.5')}
+            </button>
+          </div>
+        </div>`}
       </div>
-    `
+    `;
+    }
   },
 
   'M3-S05': {

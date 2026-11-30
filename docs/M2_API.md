@@ -16,7 +16,7 @@ across name, description and tags (Vietnamese `đ` and decomposed Unicode suppor
 | Query | Accepted values / default |
 | --- | --- |
 | q | text, max 200 characters |
-| region | bac / trung / nam; omitted = all |
+| region | bac / trung / nam / toan_quoc (dishes eaten everywhere; M2-S03 "Toàn quốc" card); omitted = all |
 | meal_slot | breakfast / lunch / dinner / snack; omitted = all |
 | diet | balanced / vegetarian / vegan / low_carb / eat_clean; omitted = all |
 | budget_min, budget_max | nonnegative integer VND, inclusive range on `ref_price`; min <= max |

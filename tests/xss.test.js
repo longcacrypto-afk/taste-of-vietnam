@@ -74,9 +74,12 @@ test('UI /app M3-S01 renders a malicious dish name as text, not markup', () => {
 
 test('app_shell.html: the known stored-XSS sinks now use the escape helpers', () => {
   const shell = fs.readFileSync(new URL('../ui-design/src/app_shell.html', import.meta.url), 'utf8');
-  for (const sink of ['${escHtml(r.title)}', '${escHtml(r.author)}', '${escHtml(ing)}', '${escHtml(item.name)}', '${escHtml(text)}', '${escHtml(answer)}', '${escHtml(p.name)}', '${escHtml(dish.name)}']) {
+  for (const sink of ['${escHtml(r.title)}', '${escHtml(r.author)}', '${escHtml(ing)}', '${escHtml(item.name)}', '${escHtml(p.name)}', '${escHtml(dish.name)}']) {
     assert.ok(shell.includes(sink), `missing ${sink}`);
   }
+  // The chat thread (user text, Măm's answer) is rendered by mam_chat.js: escaped there (tests/mam-chat-ui.test.js).
+  const chat = fs.readFileSync(new URL('../ui-design/src/mam_chat.js', import.meta.url), 'utf8');
+  for (const sink of ['${esc(m.text)}', '<p>${esc(l)}</p>', '${esc(o.dish_name)}', '${esc(c.label)}']) assert.ok(chat.includes(sink), `mam_chat missing ${sink}`);
   for (const raw of ['${r.title}', '${r.author}</div>', "tipLiveRecipe('${r.id}', '${r.author}')", '${text}\n', '<p class="whitespace-pre-line">${answer}</p>']) {
     assert.ok(!shell.includes(raw), `still raw: ${raw}`);
   }

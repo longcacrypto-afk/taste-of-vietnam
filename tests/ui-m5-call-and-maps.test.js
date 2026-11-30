@@ -12,7 +12,7 @@ import { buildRedirect } from '../src/services/redirectService.js';
 const runtime = fs.readFileSync('ui-design/src/product_runtime.js', 'utf8');
 const between = (a, b) => runtime.slice(runtime.indexOf(a), runtime.indexOf(b));
 const methods = between('    call() {', '    exportData() {');
-const helpers = between('  const chosenDish = () =>', '  function selected() {') +
+const helpers = between('  const chosenDish = (place) =>', '  function selected() {') +
   between('  function selected() {', '  function config(id)') + between('  // <m5-confirm>', '  // </m5-confirm>');
 
 // The real call()/confirmMeal() source against the in-memory API, as the page would run it.
@@ -28,7 +28,7 @@ async function page({ dish = null, place = null } = {}) {
     return r.data;
   };
   const ctx = vm.createContext({
-    window: { appState: {} }, state: { dish, place, cache: {}, order: null }, location: { href: '' },
+    window: { appState: {} }, state: { dish, place, cache: {}, order: null, placeScope: 'dish' }, location: { href: '' },
     screens: [], messages: [], feedback: [],
   });
   Object.assign(ctx, {
@@ -128,5 +128,29 @@ test('M5-S03: Apple Maps stays "sắp có" while the allowlist builds Google Map
 
 test('M5-S03 directions send only a dish the user chose', () => {
   const order = between('    order(partner) {', '    call() {');
-  assert.match(order, /partner==="maps"\|\|partner==="apple_maps"\?chosenDish\(\):selected\(\)/);
+  assert.match(order, /partner==="maps"\|\|partner==="apple_maps"\?chosenDish\(p\):selected\(\)/);
+});
+
+// main f508a17 added the "every place" list (Quán gần from Tiện ích, places scope "all").
+test('M5-S04 from the every-place list: the chosen dish goes with the call only if this place sells it', async () => {
+  const p = await page({ dish: 'DISH-101' });
+  const all = await p.api('/places');
+  p.ctx.state.placeScope = 'all';
+  p.ctx.state.cache['places:all'] = { data: all };
+  const sells = all.items.find((x) => (x.menu || []).some((m) => m.dish_id === 'DISH-101'));
+  const other = all.items.find((x) => x.phone && !(x.menu || []).some((m) => m.dish_id === 'DISH-101'));
+  assert.ok(sells && other, 'seed has a place with and one without DISH-101');
+  p.ctx.state.place = other.id;
+  await p.P2.call();
+  p.ctx.state.place = sells.id;
+  await p.P2.call();
+  const rows = (await p.rows()).sort((a, b) => (a.place_id === other.id ? -1 : 1));
+  assert.equal(rows.length, 2);
+  assert.equal(rows.find((r) => r.place_id === other.id).dish_id, null, 'no dish the place does not sell');
+  assert.equal(rows.find((r) => r.place_id === sells.id).dish_id, 'DISH-101');
+});
+
+test('main M4-S01 header still finds knownDishName (kept after the merge)', () => {
+  assert.match(runtime, /knownDishName\(selected\(\)\)/);
+  assert.match(runtime, /\n  function knownDishName\(id\) \{/);
 });
