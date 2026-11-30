@@ -8,7 +8,7 @@ import { mergeProfile, mergeCollections } from '../services/profileService.js';
 
 import { PolicyError, ROLES, bootstrapAllowed } from '../services/adminPolicy.js';
 import crypto from 'node:crypto';
-import { placeWithStatus, validCoordinates } from '../services/placeQuery.js';
+import { placeWithStatus, validCoordinates, placeMatchesFilters } from '../services/placeQuery.js';
 import { isPlaceEligible } from '../services/placeHours.js';
 
 import { removeVietnameseTones } from '../services/textUtils.js';
@@ -47,13 +47,20 @@ export function dishFromRow(r) {
     safety_status: r.safety_status,
     cms: r.cms,
     weather_fit: r.weather_fit,
+    is_soup: r.is_soup,
+    // Demo catalogue (migration 014): only reported when set, so the original catalogue's
+    // responses are unchanged. category null = not entered (treated as a dish).
+    category: r.category,
+    is_demo: r.is_demo === true ? true : null,
     tags: r.tags,
     img_key: r.img_key,
     description: r.description,
     base_servings: r.base_servings,
     market_cost_base: r.market_cost_base,
     ingredients: r.ingredients,
-    steps: r.recipe_steps
+    steps: r.recipe_steps,
+    // Migration 015 (docs/RECIPES_COOKING.md); null when not entered.
+    recipe_meta: r.recipe_meta ?? null
   });
 }
 
@@ -62,10 +69,10 @@ function dishColumns(d) {
   const map = {
     safety_status: 'safety_status', name: 'name', region: 'region', meal_slots: 'meal_slots', ref_price: 'estimated_price_vnd', calories: 'calories',
     prep_minutes: 'prep_time_minutes', difficulty: 'difficulty', spice_level: 'spice_level',
-    allergen_tags: 'allergen_flags', diet_flags: 'diet_flags', weather_fit: 'weather_fit', tags: 'tags',
+    allergen_tags: 'allergen_flags', diet_flags: 'diet_flags', weather_fit: 'weather_fit', tags: 'tags', is_soup: 'is_soup',
     img_key: 'img_key', description: 'description', base_servings: 'base_servings', market_cost_base: 'market_cost_base'
   };
-  const jsonCols = { cms: 'cms', macros: 'macros', ingredients: 'ingredients', steps: 'recipe_steps' };
+  const jsonCols = { cms: 'cms', macros: 'macros', ingredients: 'ingredients', steps: 'recipe_steps', recipe_meta: 'recipe_meta' };
   const cols = {};
   for (const [k, c] of Object.entries(map)) if (d[k] !== undefined) cols[c] = d[k];
   for (const [k, c] of Object.entries(jsonCols)) if (d[k] !== undefined) cols[c] = JSON.stringify(d[k]);
@@ -76,8 +83,9 @@ function dishColumns(d) {
 const PLACE_SELECT = `
   SELECT p.*, ST_Y(p.geom::geometry) AS lat, ST_X(p.geom::geometry) AS lng,
          EXTRACT(HOUR FROM p.open_time)::int AS open_hour, EXTRACT(HOUR FROM p.close_time)::int AS close_hour,
-         COALESCE((SELECT json_agg(json_build_object('dish_id', pd.dish_id, 'name', COALESCE(pd.menu_name, d.name),
-                                                     'price', pd.price_vnd, 'available', pd.is_available) ORDER BY pd.dish_id)
+         COALESCE((SELECT json_agg(jsonb_strip_nulls(jsonb_build_object('dish_id', pd.dish_id, 'name', COALESCE(pd.menu_name, d.name),
+                                                     'price', pd.price_vnd, 'available', pd.is_available,
+                                                     'is_demo', CASE WHEN pd.is_demo THEN TRUE END)) ORDER BY pd.dish_id)
                    FROM place_dishes pd LEFT JOIN dishes d ON d.id = pd.dish_id WHERE pd.place_id = p.id), '[]') AS menu
   FROM places p`;
 
@@ -482,7 +490,7 @@ export class PostgresRepository {
   }
 
   /** ST_DWithin on the geography column (GiST index), ST_Distance in metres, nearest first. */
-  async findPlacesNear({ lat, lng, radiusM = 3000, dishId = null, openOnly = true, now = new Date(),
+  async findPlacesNear({ lat, lng, radiusM = 3000, dishId = null, openOnly = true, filters = {}, now = new Date(),
     requireVerifiedHours = process.env.REQUIRE_VERIFIED_HOURS === 'true' }) {
     const located = validCoordinates(lat, lng);
     const sql = `
@@ -495,7 +503,8 @@ export class PostgresRepository {
     const r = await this.q(sql, [located ? lng : null, located ? lat : null, Number(radiusM), located, dishId || null]);
     // Filter BEFORE limit: a near closed place must not crowd out an open one.
     return r.rows.map(placeFromRow).map(p => placeWithStatus(p, now))
-      .filter(p => !openOnly || isPlaceEligible(p, now, { requireVerifiedHours })).slice(0, 100);
+      .filter(p => !openOnly || isPlaceEligible(p, now, { requireVerifiedHours }))
+      .filter(p => placeMatchesFilters(p, filters, dishId)).slice(0, 100);
   }
 
   async savePlace(p) {
@@ -509,12 +518,12 @@ export class PostgresRepository {
        is_paused=EXCLUDED.is_paused,report_count=EXCLUDED.report_count,has_ac=EXCLUDED.has_ac,
        has_kids_seat=EXCLUDED.has_kids_seat,phone=EXCLUDED.phone,links=EXCLUDED.links,img_key=EXCLUDED.img_key,cms=EXCLUDED.cms`,
       [p.id,p.name,p.address,p.lat,p.lng,p.opening_hours==null?null:JSON.stringify(p.opening_hours),p.verified_at??null,p.is_verified,
-       p.is_open_override===false,p.closed_report_count||0,p.rating||0,p.review_count||0,p.has_ac||false,p.has_kids_seat||false,
+       p.is_open_override===false,p.closed_report_count||0,p.rating||0,p.review_count||0,p.has_ac ?? null,p.has_kids_seat||false,
        p.phone||'',JSON.stringify(p.links||{}),p.img_key??null,JSON.stringify(p.cms)]);
     await this.q('DELETE FROM place_dishes WHERE place_id=$1',[p.id]);
     for(const m of p.menu||[]) await this.q(
-      'INSERT INTO place_dishes(place_id,dish_id,menu_name,price_vnd,is_available) VALUES($1,$2,$3,$4,$5)',
-      [p.id,m.dish_id,m.name||null,m.price,m.available]);
+      'INSERT INTO place_dishes(place_id,dish_id,menu_name,price_vnd,is_available,is_demo) VALUES($1,$2,$3,$4,$5,$6)',
+      [p.id,m.dish_id,m.name||null,m.price,m.available,m.is_demo===true]);
     return this.getPlace(p.id);
   }
   async saveContentVersion(entity,id,version,snapshot) {

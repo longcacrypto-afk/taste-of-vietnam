@@ -131,12 +131,13 @@ test('M5-S01 & M5-S05: Order Deep-Link Redirect logs UTM tracking & Loopback Con
   assert.equal(conf.data.cooldown_days_applied, 3);
 });
 
-test('M6 ingestion stays off; cannot create or auto-approve menu queue items', async () => {
-  const store=createInitialStore(),before=structuredClone(store.ocrQueue);
+test('M6 OCR (live module M6): never writes the M9 queue or auto-approves into the catalogue menu', async () => {
+  const store=createInitialStore(),before=structuredClone(store.ocrQueue),menus=structuredClone(store.places.map(p=>p.menu));
   const res=await call(store,'POST','/api/v1/merchant/menu/ocr',new URLSearchParams(),{raw_text:'Phở bò 50k'});
-  assert.equal(res.status,503);
-  assert.equal(res.data.code,'M6_INGESTION_DISABLED');
+  assert.equal(res.status,201);
+  assert.equal(res.data.status,'draft');
   assert.deepEqual(store.ocrQueue,before);
+  assert.deepEqual(store.places.map(p=>p.menu),menus);
 });
 
 test('M7-S05: Anti-Fraud Sponsored Click Guard deduplicates repeated clicks within 60 seconds', async () => {
@@ -209,7 +210,9 @@ test('M12-S03: GPS-Verified Review accepts reviews <= 500m and rejects reviews >
 test('M13, M14, M15, M16 & M17: Expansion modules (Bookings, Cultural Stories, Food Trail, Multilingual Menu AI & B2G Insights)', async () => {
   const store = createInitialStore();
   // M13 Booking
-  const bk = await call(store, 'POST', '/api/v1/bookings', new URLSearchParams(), { place_id: 'PLACE-401', party_size: 4 });
+  // M13 is live (src/modules/m13.js): a booking names a real slot (date + time).
+  const tomorrow = new Date(Date.now() + 7 * 3600000 + 86400000).toISOString().slice(0, 10);
+  const bk = await call(store, 'POST', '/api/v1/bookings', new URLSearchParams(), { place_id: 'PLACE-401', party_size: 4, date: tomorrow, time: '19:00' });
   assert.equal(bk.status, 200);
   assert.equal(bk.data.status, 'confirmed_instant');
 
@@ -406,7 +409,7 @@ test('Giai đoạn 4 / v0.2 (M18, M19, M20): Smart Fridge Scan, Health Wearables
 
   // 1. M18: Scan barcode into fridge & get Zero-Waste suggestion
   const scanRes = await call(store, 'POST', '/api/v1/fridge/scan', new URLSearchParams(), {
-    barcode: '8934567890999',
+    barcode: '8934567890991', // valid EAN-13 check digit (M18 validates it)
     item_name: 'Sữa chua men sống Probi',
     expires_in_days: 1,
     compartment: 'door'
@@ -422,7 +425,8 @@ test('Giai đoạn 4 / v0.2 (M18, M19, M20): Smart Fridge Scan, Health Wearables
   assert.ok(invRes.data.total_items >= 5);
   assert.ok(invRes.data.expiring_soon_count >= 2);
 
-  // 2. M19: Health Wearables Sync & Nutrition Profiling
+  // 2. M19: Health Wearables Sync & Nutrition Profiling (BMR needs the body profile the user enters)
+  await call(store, 'PUT', '/api/v1/health/profile', new URLSearchParams(), { sex: 'male', age: 30, height_cm: 172, weight_kg: 75 });
   const healthRes = await call(store, 'POST', '/api/v1/health/sync', new URLSearchParams(), {
     wearable: 'Apple Health',
     daily_steps: 10450,
@@ -539,7 +543,7 @@ test('E2E Full Loop (M1 -> M3 -> M2 -> M4 -> M5 -> Cooldown -> M8 -> M18 -> M19 
 
   // Step 8: Fridge Scanner (M18) + Wearable Sync (M19) + Community Hub (M20)
   const scanFridge = await call(store, 'POST', '/api/v1/fridge/scan', new URLSearchParams(), {
-    barcode: '8934567890123',
+    barcode: '8934567890120', // valid EAN-13 check digit (M18 validates it)
     item_name: 'Trứng gà ta',
     expires_in_days: 2,
     compartment: 'door'
@@ -674,12 +678,17 @@ test('CRUD-FULL: M6 Menu, M7 Campaign Patch, M9 Dish CRUD, M11 MealPlan PUT, M13
   assert.equal(plan3Meals.data.meals_per_day, 3);
   assert.ok(plan3Meals.data.days[0].meals.breakfast && plan3Meals.data.days[0].meals.lunch && plan3Meals.data.days[0].meals.dinner);
 
-  const putPlan = await call(store, 'PUT', '/api/v1/meal-plans/weekly', new URLSearchParams(), { days: [{ day: 'Thứ 2', dish_name: 'Phở Gà' }] });
+  // M11 is live (src/modules/m11.js): a swap names a catalogue dish that passes the profile gate.
+  const saved = await call(store, 'GET', '/api/v1/meal-plans/weekly', new URLSearchParams());
+  const putPlan = await call(store, 'PUT', '/api/v1/meal-plans/weekly', new URLSearchParams(), { days: [{ date: saved.data.days[0].date, meals: { lunch: 'DISH-105' } }] });
   assert.equal(putPlan.status, 200);
-  assert.equal(putPlan.data.days[0].dish_name, 'Phở Gà');
+  assert.equal(putPlan.data.days[0].meals.lunch.dish_id, 'DISH-105');
+  const freeText = await call(store, 'PUT', '/api/v1/meal-plans/weekly', new URLSearchParams(), { days: [{ date: saved.data.days[0].date, meals: { lunch: 'Phở Gà' } }] });
+  assert.equal(freeText.status, 404, 'a free-text dish that is not in the catalogue is refused');
 
   // M13 Booking GET & Cancel
-  const bkPost = await call(store, 'POST', '/api/v1/bookings', new URLSearchParams(), { place_id: 'PLACE-401', party_size: 4 });
+  const bkDate = new Date(Date.now() + 7 * 3600000 + 86400000).toISOString().slice(0, 10);
+  const bkPost = await call(store, 'POST', '/api/v1/bookings', new URLSearchParams(), { place_id: 'PLACE-401', party_size: 4, date: bkDate, time: '18:30' });
   assert.equal(bkPost.status, 200);
   const bkDel = await call(store, 'DELETE', `/api/v1/bookings/${bkPost.data.booking_id}`, new URLSearchParams());
   assert.equal(bkDel.status, 200);

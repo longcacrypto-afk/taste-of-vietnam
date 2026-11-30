@@ -2,7 +2,7 @@ const fs = require('fs');
 const vm = require('vm');
 const assert = require('assert/strict');
 const shell = fs.readFileSync(process.argv[2] || 'ui-design/src/app_shell.html','utf8');
-const names = ['refreshLiveSuggestions','executeLiveSemanticSearch','sendLiveChatMessage','loadLivePlaces','renderLivePlacesGrid','loadLiveExplore','loadLiveRecipe','loadLiveAdmin','loadLiveProfile','selectSpiceLevel','selectDietMode','markDishEaten','addToCollection','submitOcrReview','unpausePlace','deleteAccountPdpd','likeDish','skipDish','saveLiveProfile'];
+const names = ['refreshLiveSuggestions','executeLiveSemanticSearch','sendLiveChatMessage','sendQuickPrompt','clearLiveChat','loadLivePlaces','renderLivePlacesGrid','liveExploreCard','renderLiveExploreMore','loadLiveExplore','loadLiveRecipe','loadLiveAdmin','loadLiveProfile','selectSpiceLevel','selectDietMode','markDishEaten','addToCollection','submitOcrReview','unpausePlace','deleteAccountPdpd','likeDish','skipDish','saveLiveProfile'];
 const defs = names.map(name => {
   const re = new RegExp('^    (?:async )?function '+name+'\\(', 'm');
   const m = re.exec(shell); assert(m, name);
@@ -38,7 +38,7 @@ function env(fetcher) {
   };
   w.window=w;
   vm.createContext(w);
-  vm.runInContext("let rawLivePlaces=[]; let currentPlaceFilter='all'; let currentExploreRegion=''; let currentRecipeDishId='d1'; let currentRecipeServings=2; let liveUserProfile=null;\n"+defs,w);
+  vm.runInContext("let rawLivePlaces=[]; let currentPlaceFilter='all'; let currentExploreRegion=''; let liveExploreState={page:0,total:0,shown:0,loading:false}; let currentRecipeDishId='d1'; let currentRecipeServings=2; let liveUserProfile=null;\n"+defs,w);
   return {w,e:elements,events,calls};
 }
 const response = (data,status=200) => ({ok:status>=200 && status<300,status,json:async()=>data});
@@ -94,28 +94,18 @@ const loaders = [
   check(()=>assert(s.e['live-suggestions-grid'].innerHTML.includes('>0đ')));
   check(()=>assert(!s.e['live-suggestions-grid'].innerHTML.includes('<img src=x>')));
   check(()=>assert.equal(s.e['live-chat-input'].attrs['aria-label'],'Tin nhắn cho Măm'));
-  for (const status of [400,401,403,500]) {
-    const a=env(async()=>response({error:'failed'},status));
-    await a.w.sendLiveChatMessage();
-    check(()=>assert(a.e['live-chat-messages'].innerHTML.includes('Thử lại')));
-    check(()=>assert.equal(a.e['live-chat-input'].value,'Món <img src=x>'));
-    check(()=>assert.equal(a.e['live-chat-input'].disabled,false));
-    check(()=>assert(!a.e['live-chat-messages'].innerHTML.includes('đã ghi nhận')));
-  }
-  const chat=env(async()=>response({assistant_message:'<img src=x>',options:[]}));
-  await chat.w.sendLiveChatMessage();
-  check(()=>assert(chat.e['live-chat-messages'].innerHTML.includes('&lt;img src=x&gt;')));
-  check(()=>assert(!chat.e['live-chat-messages'].innerHTML.includes('<img src=x>')));
-  const emptyChat=env(async()=>response({}));
-  await emptyChat.w.sendLiveChatMessage();
-  check(()=>assert(emptyChat.e['live-chat-messages'].innerHTML.includes('Thử lại')));
-  let release;
-  const pending=env(()=>new Promise(resolve=>{release=resolve}));
-  const first=pending.w.sendLiveChatMessage();
-  pending.e['live-chat-input'].value='duplicate';
-  await pending.w.sendLiveChatMessage();
-  check(()=>assert.equal(pending.calls.length,1,'prevent duplicate chat while pending'));
-  release(response({assistant_message:'OK'})); await first;
+  // <mam-chat> The desktop chat delegates to the shared thread (ui-design/src/mam_chat.js);
+  // its error/retry/escaping/duplicate-send behaviour is proven in tests/mam-chat-ui.test.js.
+  const deleg=env(async()=>response({}));
+  const sent=[];
+  deleg.w.MAM_CHAT={send:(...a)=>{sent.push(a);},newChat:()=>{sent.push(['new']);}};
+  await deleg.w.sendLiveChatMessage();
+  await deleg.w.sendQuickPrompt('Bún bò <b>');
+  deleg.w.clearLiveChat();
+  check(()=>assert.equal(JSON.stringify(sent[0]),'["desktop"]'));
+  check(()=>assert.equal(JSON.stringify(sent[1]),JSON.stringify(['desktop',{text:'Bún bò <b>'}])));
+  check(()=>assert.equal(JSON.stringify(sent[2]),'["new"]'));
+  check(()=>assert.equal(deleg.calls.length,0,'the shell itself sends nothing: one sender, no duplicates'));
   const writes = [
     ['markDishEaten',['d1','Phở']],['likeDish',['d1','Phở']],['skipDish',['d1','Phở']],['addToCollection',['d1']],
     ['submitOcrReview',['o1','approved']],['unpausePlace',['p1','Quán']],['saveLiveProfile',[]],['deleteAccountPdpd',[]]
@@ -156,9 +146,6 @@ const loaders = [
     check(()=>assert(!a.e[id].innerHTML.includes('role="alert"'),name+' real API renders'));
     check(()=>assert(!a.e[id].innerHTML.includes('undefined'),name+' no undefined'));
   }
-  const realChat=env(api(g.headers));
-  await realChat.w.sendLiveChatMessage();
-  check(()=>assert(!realChat.e['live-chat-messages'].innerHTML.includes('Không gửi được')));
   const realSave=env(api(g.headers));
   realSave.w.refreshLiveSuggestions=()=>{};
   await realSave.w.saveLiveProfile();

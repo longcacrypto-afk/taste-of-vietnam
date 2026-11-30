@@ -30,8 +30,7 @@ function frozenKit(overrides) {
 const ui = loadUi();
 const ALL = Object.assign({}, ui.SCREENS_M1_M2, ui.SCREENS_M3_M4_M5_M8, ui.SCREENS_WEB_M6_M7, ui.SCREENS_M9_M10_EXP);
 const FROZEN = Object.keys(ALL).filter((id) => !/^M[1-59]-/.test(id));
-// M9-S07 (ads review of frozen M7) follows the M7 preview; tests/ui-m9-remaining.test.js.
-const CORE = Object.keys(ALL).filter((id) => /^M[1-59]-/.test(id) && id !== 'M9-S07');
+const CORE = Object.keys(ALL).filter((id) => /^M[1-59]-/.test(id));
 
 test('one switch + one flag per frozen module, all on "preview"; nothing is live', () => {
   const k = frozenKit();
@@ -128,7 +127,11 @@ test('product UI never calls frozen APIs (payments, orders, merchant...) while n
       .flatMap((f) => [...fs.readFileSync('ui-design/src/' + f, 'utf8').matchAll(/["'`](\/(?:admin|me|dishes|places|auth|suggestions|orders|areas|chat)[a-z/-]*)/g)])]
     .map((m) => '/api/v1' + m[1]))];
   assert.ok(used.length > 15);
-  for (const p of [...used, '/api/v1/health-check', '/api/v1/orders/redirect'])
+  // Core screens that read a live module's API (core flags) call it only behind liveApi(...).
+  const runtimeSrc = fs.readFileSync('ui-design/src/product_runtime.js', 'utf8');
+  const guarded = ['/api/v1/me/meal-schedule', '/api/v1/analytics/overview', '/api/v1/analytics/ai-performance'];
+  for (const p of guarded) assert.ok(runtimeSrc.includes(`liveApi("${p.slice(7)}")`), `${p} behind liveApi`);
+  for (const p of [...used.filter((p) => !guarded.includes(p)), '/api/v1/health-check', '/api/v1/orders/redirect'])
     assert.equal(k.frozenApi(p), null, p);
   // The guard sits in the fetch wrapper; frozen desktop loaders/actions are replaced.
   const wrapper = between('  window.fetch = async function (input, init = {}) {', '  // Existing alerts are feedback');
@@ -162,7 +165,7 @@ test('frozen API routes still refuse: anonymous 401, consumer 403 on merchant/pa
 });
 
 test('in-scope screens are untouched: same core binding, admin sidebar keeps frozen entries as previews', () => {
-  assert.match(runtime, /Object\.entries\(ALL_SCREENS\)\.forEach\(\(\[id, scr\]\) => \{\n    if \(!\/\^M\[1-59\]-\/\.test\(id\) \|\| adsPreview\(id\)\) return;\n    const original = scr\.render;\n    originals\[id\] = original;/);
+  assert.match(runtime, /Object\.entries\(ALL_SCREENS\)\.forEach\(\(\[id, scr\]\) => \{\n    if \(!\/\^M\[1-59\]-\/\.test\(id\)\) return;\n    const original = scr\.render;\n    originals\[id\] = original;/);
   const side = between('    $$("aside nav button",root).forEach(b=>{', '      const badge=b.lastElementChild;');
   assert.match(side, /frozenMode\(frozenTarget\) === "preview"/);
   assert.match(side, /\+SOON/);

@@ -1,0 +1,15 @@
+dish_id,name,added_flags,because_ingredients
+DISH-D001,Bún chả Hà Nội,shellfish,dầu hào
+DISH-D003,Phở cuốn Ngũ Xã,shellfish,Dầu hào
+DISH-D012,Miến lươn,shellfish,râu mực khô
+DISH-D015,Bún cá rô đồng,gluten,Bột chiên giòn
+DISH-D024,Nộm bò khô,fish,nước mắm
+DISH-D030,Bánh bèo chén Huế,gluten,Bánh mì
+DISH-D039,Nem lụi Huế,shrimp;shellfish,tôm tươi; dầu hào
+DISH-D050,Bánh đập Hội An,peanut,Dầu phộng (dầu lạc)
+DISH-D054,Hủ tiếu Nam Vang,shrimp_paste,ruốc khô
+DISH-D065,Bánh tráng trộn,shrimp_paste;soy;gluten,Ruốc khô; Nước tương
+DISH-D072,Ốc len xào dừa,fish,nước mắm
+DISH-D076,Bánh mì chảo,dairy,Phô mai
+DISH-D079,Cá lóc nướng trui,peanut,Đậu phộng rang giã
+DISH-D083,Bánh bao,dairy,Sữa tươi không đường

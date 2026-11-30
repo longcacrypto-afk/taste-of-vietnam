@@ -872,7 +872,7 @@ window.SCREENS_M9_M10_EXP = {
       const k = window.UI_KIT;
       return `
         <div class="p-4 space-y-3 bg-white text-[#0F172A] text-xs">
-          ${k.mobileHeader('Smart Fridge Inventory', 'M18-S01 · Kho tủ lạnh AI 4 ngăn', 'Today')}
+          ${k.mobileHeader('Tủ lạnh', 'M18-S01 · Kho tủ lạnh AI 4 ngăn', 'M3-S01')}
           <div class="p-3 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] flex items-center gap-3">
             <span class="text-xl">⚠️</span>
             <div><b class="text-[#DC2626]">2 nguyên liệu cần dùng gấp trong 48h</b><div class="text-[10px] text-[#7F1D1D]">Đậu hũ non (1 ngày), Trứng gà (2 ngày) · Gợi ý: Canh đậu hũ cà chua</div></div>
@@ -932,7 +932,7 @@ window.SCREENS_M9_M10_EXP = {
       const k = window.UI_KIT;
       return `
         <div class="p-4 space-y-3 bg-white text-[#0F172A] text-xs">
-          ${k.mobileHeader('Smart Dietitian Dashboard', 'M19-S01 · Apple Health Sync', 'Profile')}
+          ${k.mobileHeader('Dinh dưỡng', 'M19-S01 · Apple Health Sync', 'M1-S09')}
           <div class="p-3.5 rounded-2xl bg-[#0F172A] text-white flex justify-between items-center">
             <div><div class="text-[10px] text-white/60">ĐỒNG BỘ: Apple Health</div><b class="text-base text-[#FBBF24]">8,420 bước · 480 kcal</b></div>
             <button class="px-3 py-1.5 rounded-xl bg-white/20 text-white font-bold text-[11px]">Đồng bộ</button>
@@ -995,7 +995,7 @@ window.SCREENS_M9_M10_EXP = {
       const k = window.UI_KIT;
       return `
         <div class="p-4 space-y-3 bg-white text-[#0F172A] text-xs">
-          ${k.mobileHeader('Community Recipe Hub', 'M20-S01 · Bếp sáng tạo & chia sẻ', 'Explore')}
+          ${k.mobileHeader('Bếp cộng đồng', 'M20-S01 · Bếp sáng tạo & chia sẻ', 'M2-S01')}
           <div class="p-3.5 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-2">
             <div class="flex justify-between items-center">
               <div class="flex items-center gap-2"><span>🍳</span><b>Chef Hưng (Biên Hòa)</b></div>

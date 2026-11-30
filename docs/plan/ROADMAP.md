@@ -1,0 +1,57 @@
+# Roadmap & tiến độ triển khai — Taste of Vietnam
+
+Cập nhật: 2026-11-29 18:15 (UTC+07:00). Prod `main` = `792642a`. Quy tắc và cách chạy: `AGENTS.md`.
+
+## 1. Đã xong và đang chạy trên prod
+| Ngày | Hạng mục | Commit | Tài liệu |
+|---|---|---|---|
+| 2026-11-26..27 | Mở toàn bộ module ngoài core (W, M6–M8, M10–M20), live-module kit | 657c064 → 403c4b6 | docs/LIVE_MODULES.md |
+| 2026-11-28 | Core filters, thời tiết thật (Open-Meteo), flags | a732ed5 | docs/CORE_FILTERS_WEATHER.md |
+| 2026-11-28 | Catalogue demo 106 món + 40 đồ uống | 48f619b | docs/DEMO_CATALOG.md |
+| 2026-11-28 | Măm AI (LLM qua CometAPI, gemini-2.5-flash-lite) | 3c314c0 | docs/MAM_AI.md |
+| 2026-11-29 | Công thức 141/146 món, scaler, chế độ nấu nhiều hẹn giờ | 15d123f | docs/RECIPES_COOKING.md |
+| 2026-11-29 | Măm small talk, trí nhớ theo user, lịch sử/bản đồ ăn uống, ẩn mã màn | 15d123f, 10735ee | docs/MAM_AI.md |
+| 2026-11-29 | Chat kiểu ChatGPT + gửi ảnh (vision nguyên liệu) | ac89eb5 | docs/MAM_AI.md |
+| 2026-11-29 | Nhiều cuộc trò chuyện (☰ Lịch sử, 6h tự mở mới, 30 tin/trang, 50 cuộc/90 ngày) | 6c80de8 | docs/MAM_AI.md |
+| 2026-11-29 | Phần 1: lối vào đủ màn trên điện thoại (Tiện ích, vai) | 6fd9679 | docs/plan/APP_NAV_PLAN.md |
+| 2026-11-29 | Phần 2: Quán gần đủ quán, Xem thêm, Toàn quốc, lọc dị ứng desktop | 584d080 | docs/plan/APP_NAV_PLAN.md |
+| 2026-11-29 | Vòng quay app/web thống nhất; voice Măm (mic vi-VN + đọc trả lời) | 66baf57 | docs/MAM_AI.md |
+| 2026-11-29 | Thực đơn tuần: chọn/ghim/xóa món từng bữa | 792642a | docs/LIVE_MODULES.md |
+
+## 2. Đang lên lịch (Hark chạy tự động 2026-11-30, giờ UTC+07:00)
+| Giờ | Việc | Chi tiết |
+|---|---|---|
+| 11:45 | Phần 3: khung web-app desktop (thanh bên trái, đường dẫn thật /app/*, lưới 18 tab chuyển vào /studio) | docs/plan/APP_NAV_PLAN.md |
+| 14:00 | Phần 4: bố cục rộng desktop + crawl đủ 101 màn ở 1400px/430px | docs/plan/APP_NAV_PLAN.md |
+| 16:30 | Tủ lạnh M18: chụp ảnh → AI nhận dạng nguyên liệu → sửa → xác nhận → lưu | dùng src/services/mamVision.js |
+
+Agent khác muốn nhận một phần trên: ghi vào mục "Đang làm" và push trước, để lịch tự động bỏ qua.
+
+## 3. Đang làm
+(ghi: tên agent/người — phần — branch — thời điểm bắt đầu)
+
+## 4. Backlog (chưa lên lịch)
+- Tính năng AI (docs/AI_FEATURES_RESEARCH.md): dùng đồ sắp hết hạn; hỏi khi nấu/thay thế nguyên liệu; ảnh món → tên + khoảng calo; hóa đơn chợ → tủ lạnh; thực đơn tuần theo ngân sách; chụp menu → dịch; quét mã vạch; ảnh nhãn → cảnh báo dị ứng.
+- Ảnh món trong bảng chọn món M11; emoji riêng cho ô vòng quay desktop.
+- Pill "Dữ liệu demo" trên thẻ Explore desktop; nút lọc "Toàn quốc" trên desktop; tab dưới sáng nhầm "Saved" ở M4.
+- Thử micro thật trên điện thoại (mới thử giả lập).
+- Đăng nhập Phone/Zalo/Apple (cần thông tin ngoài). Flutter đóng băng.
+- Giới hạn kích thước body toàn server (`server.js`).
+
+## 5. Quyết định còn chờ chủ dự án
+1. Ngân sách mặc định 70.000đ/người khi khách không nói (prod đang dùng).
+2. Khách vãng lai: trí nhớ Măm có mang sang cuộc trò chuyện mới không (hiện có).
+3. Công tắc "Đồng ý cá nhân hóa bằng AI" cho bộ nhớ (Luật 91/2025/QH15).
+4. Cooldown ăn lại 72 giờ (đang làm) hay 3 ngày (spec).
+5. Tên "Măm AI" hay "Mâm AI"; ô "Hỏi Măm" trên hero trang chủ?
+6. `STUDIO_PASSWORD` trên Render; `PAYMENTS_SANDBOX` trên prod.
+7. Xóa lịch sử ăn uống = cut-off (dòng thô còn đến khi xóa tài khoản)?
+8. Nguồn công thức content-farm (menulab.vn, eatclean.live, cook.ai.vn); thời lượng bước nấu do LLM ước.
+9. DISH-105 (cá lóc) chưa có tag dị ứng cá; chip "Ẩn Hải sản" đang ẩn cả cá nước ngọt.
+10. CMP-702, CMP-705 trượt tiêu chí giá nhưng vẫn chạy.
+
+## 6. Ghi chú vận hành
+- Render free plan: auto-deploy khi push không chắc chạy; trigger bằng Render API (`POST /v1/services/<id>/deploys`). Deploy mất 5–12 phút.
+- Migration chạy khi startup (`DB_AUTO_MIGRATE=true`); seed catalogue chỉ khi DB rỗng, có thể chạy `node src/db/seedCatalog.js` với DATABASE_URL prod.
+- `POST /api/v1/chat` nhận trường `query` (không phải `message`), tùy chọn `conversation_id` / `new_conversation`.
+- Dọn demo khi có dữ liệu thật: `DELETE FROM place_dishes WHERE is_demo; DELETE FROM dishes WHERE is_demo; DELETE FROM module_records WHERE is_demo;` + `SEED_DEMO_CATALOG=false`, `SEED_DEMO_MODULES=false`.
