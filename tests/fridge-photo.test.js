@@ -120,3 +120,30 @@ test('POST /fridge/photo: shares the daily image cap with the chat; bad JSON →
     assert.equal((await api(store, g2, 'GET', '/api/v1/fridge/inventory')).data.total_items, before);
   });
 });
+
+test('UI M18-S01: 📸 button wired, ≤4 photos, confirm bodies skip unticked rows, offline note, image never kept', async () => {
+  const fs = await import('node:fs');
+  const vm = await import('node:vm');
+  const window = {};
+  const ctx = vm.createContext({ window, document: {}, console });
+  vm.runInContext(fs.readFileSync('ui-design/src/live_modules.js', 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync('ui-design/src/live/m18.js', 'utf8'), ctx);
+  const M = window.TOV_LIVE.modules.M18;
+  assert.equal(M.photo.PHOTO_MAX, 4);
+  for (const k of ['photoPick', 'photoToggle', 'photoSave', 'photoCancel']) assert.equal(typeof M.actions[k], 'function');
+  const bodies = M.photo.photoBodies([
+    { name: ' Cà chua ', quantity: '4', unit: 'quả', compartment: 'vegetable', expires_in_days: '7', selected: true },
+    { name: 'Tôm', quantity: 300, unit: 'g', compartment: 'chill', expires_in_days: 1, selected: false },
+    { name: 'Rau lạ', quantity: '', unit: 'phần', compartment: 'nope', expires_in_days: null },
+    { name: 'x', quantity: 1 }
+  ]);
+  assert.deepEqual(JSON.parse(JSON.stringify(bodies)), [
+    { name: 'Cà chua', quantity: 4, unit: 'quả', compartment: 'vegetable', expires_in_days: 7 },
+    { name: 'Rau lạ', quantity: 1, unit: 'phần', compartment: 'chill' }]);
+  assert.match(M.photo.photoErrorText(503), /Măm AI trực tuyến/);
+  assert.match(M.photo.photoErrorText(429), /hết lượt/);
+  const src = fs.readFileSync('ui-design/src/live/m18.js', 'utf8');
+  assert.match(src, /Chụp tủ lạnh \/ ảnh nguyên liệu/);
+  assert.match(src, /\/api\/v1\/fridge\/photo/);
+  assert.doesNotMatch(src, /localStorage\.setItem\([^)]*full|sessionStorage/, 'photos are not kept on the device either');
+});
