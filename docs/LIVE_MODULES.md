@@ -102,6 +102,28 @@ API (src/modules/m11.js, test tests/m11-choose.test.js):
 - Món đã ghim có thể lấy từ danh sách bữa khác (vd món sáng cho bữa tối); GET vẫn kiểm lại an toàn: hồ sơ đổi (dị ứng mới) → món bị thay ("Đã thay N bữa…").
 - Giỏ đi chợ M11-S02 và trừ đồ tủ lạnh M18 tính theo món đã chọn như trước.
 
+## Điều hướng (APP_NAV_PLAN Phần 1–4, cập nhật 30/11/2026)
+
+Không có màn mới; mọi lối vào mở màn có sẵn bằng `goScreen()`.
+
+**Điện thoại (<1024px, `/app`)**
+- Thanh tab dưới: Home (M3; cả Quán gần M4 và đặt món M5, vì mở từ Trang chủ), Explore (M2 trừ M2-S08), ➕ Măm (M3-S04), Saved (chỉ M2-S08), Profile (M1, M8).
+- Trang chủ M3-S01: hàng **Tiện ích** (app_nav.js) — một hàng vuốt ngang 12 ô ngay dưới "Gợi ý Hôm nay": Quay món M3-S03, Quán gần M4-S01 (tất cả quán), Thực đơn tuần M11, Bình chọn nhóm M12, Đặt bàn M13, Văn hóa món M14, Food trail M15, Dịch menu M16, Tủ lạnh M18, Dinh dưỡng M19, Bếp cộng đồng M20, Bản web W-S01.
+- Profile M1-S09 theo vai từ `GET /auth/me`: "Quản lý quán" (merchant → M6-S02, M6-S01, M7-S01), "Quản trị" (content_moderator/ops_admin/super_admin → M9-S01; super_admin thêm M10-S01, M17-S01), khách có "Đăng nhập".
+- Màn thiết kế desktop (M6, M7, M9, M10, M17) trên điện thoại: giữ nav bên trái của chính màn thành hàng nút vuốt trên cùng (CSS trong app_shell.html), nên tới được mọi màn con.
+- W-S01: thanh trên (Tìm Món & Quán → W-S02, Công thức → W-S03, Bộ sưu tập 3 Miền → W-S05) hiện ở mọi độ rộng trên route sản phẩm.
+
+**Màn rộng (≥1024px, `/`, `/app`, `/app/*`)** — `ui-design/src/web_shell.js`
+- Thanh bên trái: Trang chủ, Khám phá, Măm, Quán gần, Đã lưu, Tiện ích ▸ (danh sách Tiện ích), Profile; + "Quản lý quán" / "Quản trị" theo vai (mỗi nhóm sáng đúng một dòng); khách có "Đăng nhập" dưới cùng.
+- Đường dẫn thật + Back trình duyệt (`/app/mam`, `/app/quan`, `/app/mon/<id>`, `/app/<module>[/<n>]`…); server trả index.html cho `/app/*`.
+- Bố cục rộng (`body[data-web-layout]`, `WEB_SHELL.layoutFor`): **grid** Trang chủ / Khám phá / Tìm kiếm / Vùng miền / Đã lưu (lưới món nhiều cột, 3 gợi ý hôm nay một hàng, Tiện ích 6 cột) · **split** Quán gần M4-S01 (danh sách + bản đồ của M4-S02 bên phải) và Bản đồ M4-S02 (bản đồ lớn + danh sách quán của M4-S01) — phần mượn do chính `render()` của màn kia vẽ, cùng cache dữ liệu · **chat** Măm M3-S04 (cột giữa 860px) · **profile** M1-S09 hai cột · **default** mọi màn khác trong cột 960px (màn thiết kế desktop vẫn rộng hết).
+- Trang chủ khi đang tải gợi ý: khung xương (skeleton), không còn tiêu đề "Gợi ý bữa ăn" + nút quay lại.
+- Lưới 18 tab Live App cũ chỉ còn ở `/studio` (STUDIO_PASSWORD); Khám phá của lưới này có thêm lọc "Toàn quốc" và pill "Dữ liệu demo".
+
+**Màn chỉ mở sau thao tác** (không có nút goScreen): M3-S07 (sau "Đã ăn"/góp ý), M5-S05 (sau chọn đối tác đặt món / gọi), M8-S02 (bấm một thông báo), W-S04 (bấm quán trong W-S03), M20-S02 (bấm Tip ở M20-S01). M1-S02 (OTP) gộp vào M1-S01.
+
+Kiểm: `tests/app-nav-reachability.test.js`, `tests/web-shell.test.js`; crawl thật `scripts/crawl-screens.cjs` (kết quả `docs/plan/CRAWL_101.md`).
+
 ## Demo catalogue (món & đồ uống)
 106 món + 40 đồ uống demo (`DISH-D…`, `DISH-DR…`, `dishes.is_demo`, `category`) và 23 liên kết
 menu demo (`place_dishes.is_demo`). Tắt bằng `SEED_DEMO_CATALOG=false`; gỡ bằng
