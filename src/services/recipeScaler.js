@@ -22,7 +22,7 @@ const ALIASES = {
   l: 'lít', lít: 'lít', lit: 'lít', litre: 'lít', liter: 'lít',
   'muỗng canh': 'muỗng canh', 'thìa canh': 'muỗng canh', 'muỗng lớn': 'muỗng canh', 'thìa lớn': 'muỗng canh', tbsp: 'muỗng canh', 'muỗng súp': 'muỗng canh', 'thìa súp': 'muỗng canh',
   'muỗng cà phê': 'muỗng cà phê', 'thìa cà phê': 'muỗng cà phê', 'muỗng nhỏ': 'muỗng cà phê', 'thìa nhỏ': 'muỗng cà phê', tsp: 'muỗng cà phê', 'muỗng café': 'muỗng cà phê',
-  trái: 'quả', quả: 'quả', củ: 'củ', cây: 'cây', tép: 'tép', nhánh: 'nhánh', lá: 'lá', bó: 'bó', miếng: 'miếng', con: 'con',
+  trái: 'quả', quả: 'quả', củ: 'củ', cây: 'cây', tép: 'tép', nhánh: 'nhánh', lá: 'lá', bó: 'bó', miếng: 'miếng', bìa: 'miếng', con: 'con',
   chén: 'chén', bát: 'bát', gói: 'gói', nhúm: 'nhúm', 'vừa đủ': 'vừa đủ', ít: 'vừa đủ', 'tùy thích': 'vừa đủ', 'tuỳ thích': 'vừa đủ', 'tùy khẩu vị': 'vừa đủ',
   cái: 'cái', khúc: 'khúc', lát: 'lát', viên: 'viên', ổ: 'ổ', tai: 'tai', ly: 'ly', cốc: 'ly', giọt: 'giọt', hộp: 'hộp', lon: 'lon', bịch: 'gói', túi: 'gói', nắm: 'nắm'
 };
@@ -227,6 +227,10 @@ export function estimateCost(ingredients, prices, plainFn = defaultPlain) {
     if (grams !== null && p.per_kg !== undefined) vnd = grams / 1000 * p.per_kg;
     else if (grams === null && p.per_unit && p.per_unit.unit === u) vnd = amount * p.per_unit.vnd;
     else if (grams === null && p.per_kg !== undefined && p.piece_g) vnd = amount * p.piece_g / 1000 * p.per_kg;
+    else if (grams !== null && p.per_unit && p.piece_g) vnd = grams / p.piece_g * p.per_unit.vnd; // e.g. 300 g đậu hũ at đ/miếng (~150 g)
+    // A whole bird/fish ("1 con gà ta", "1 con cá lóc") is costed at the same 1 kg it counts for in
+    // coverage (ESTIMATE); parts sold per piece (đùi/cánh/ức/chân "con") are not.
+    if (vnd === null && u === 'con' && p.per_kg !== undefined && !p.piece_g && !/\b(dui|canh|uc|chan|ma)\b/.test(name)) vnd = amount * p.per_kg;
     if (vnd === null) continue;
     if (!spoon && !isWater) pricedG += weight;
     total += vnd;
