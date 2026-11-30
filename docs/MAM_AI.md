@@ -357,3 +357,9 @@ marker), `ui-design/build.js` (bundle order), `ui-design/src/app_shell.html` (de
 (`opts.drinks === 'only'`), `server.js` (`/health.llm`), `ui-design/src/product_runtime.js`
 (source pill on M3-S04, "Hỏi Măm…" bar, M3-S04 card pills/info from data, M3-S07 picture/pill),
 `render.yaml` (env vars).
+
+### Măm chat "🧊 Dùng đồ trong tủ" (2026-11-30)
+- Chip trong M3-S04 (hàng gợi ý đầu + sau mỗi trả lời) gửi "Dùng đồ trong tủ lạnh"; server nhận ý định bằng `isFridgeIntent` (src/services/fridgeChat.js) hoặc `intent: "use_fridge"`.
+- Món: `fridgePicks` → `rankFridgeDishes` (src/modules/m18.js, chung logic khối "⏰ Sắp hết hạn"): catalogue qua `buildCandidates` mode cook (dị ứng cứng, chế độ ăn, an toàn, không đồ uống, có công thức; món chưa có giá đi chợ qua với nhãn), xếp theo đồ sắp hết hạn (≤2 ngày) → đồ dùng được → thiếu ít → nấu nhanh. Tối đa 3 thẻ (`kind: fridge_dishes`, `suggestions`).
+- LLM (tối đa 1 lần, tính vào hạn mức giờ) chỉ viết câu "vì sao"; bị loại nếu nêu món khác, giá, link → câu code. Không token / tủ trống: `fridge_empty` + chip "🧊 Mở Tủ lạnh". Tủ chỉ có dữ liệu demo: câu nhắc "dữ liệu demo".
+- Đơn vị tủ lạnh: `GET /fridge/inventory` trả `units` (có lon, chai, hộp…), UI M18 dùng danh sách này.

@@ -1,8 +1,8 @@
-# Bàn giao cho AI agent tiếp theo — 2026-11-30 13:50 (UTC+07:00)
+# Bàn giao cho AI agent tiếp theo — 2026-11-30 14:20 (UTC+07:00)
 
 Chủ dự án hết credit Hark tháng này; các lịch tự động của Hark (Phần 4, Tủ lạnh AI) đã **tạm dừng**. Agent mới nhận toàn bộ việc dưới đây. Đọc `AGENTS.md` trước, rồi `docs/plan/ROADMAP.md` và `docs/plan/APP_NAV_PLAN.md`.
 
-Baseline: `main` = `feat/live-modules` = commit có file này. Prod https://taste-of-vietnam.onrender.com đang chạy `792642a` (file docs sau đó không cần deploy). Test gần nhất (30/11 13:50): `npm test` 564/564, `npm run test:db` 187/187.
+Baseline: `main` = `feat/live-modules` = commit có file này (prod af7e408). Prod https://taste-of-vietnam.onrender.com đang chạy `792642a` (file docs sau đó không cần deploy). Test gần nhất (30/11 13:50): `npm test` 564/564, `npm run test:db` 187/187.
 
 ## Thứ tự việc
 ### 1. Phần 3 — khung web-app desktop (XONG 2026-11-30, xem APP_NAV_PLAN Trạng thái)
@@ -23,8 +23,14 @@ Baseline: `main` = `feat/live-modules` = commit có file này. Prod https://tast
 ### 3b. Backlog-1 — XONG 2026-11-30 13:50 (prod ff958e7, deploy dep-dc6hm04ipgvc73d0i8jg live, /health healthy, postgres)
 - Ảnh tủ lạnh: prompt cấm bao bì/vật chứa rỗng/đồ dùng; server `isNonFoodItem` (mamVision.js) bỏ "Chai nước rỗng", "Hộp nhựa", "Túi nilon", "Khay", "Ngăn tủ lạnh", "Nước lọc"…, giữ "Hộp sữa", "Nước ngọt", "Khay trứng"; trả `dropped_non_food`. Danh sách 2 cột ≥1024px. Chưa thử LLM live với ảnh thật có chai rỗng (chỉ unit test mock).
 - "⏰ Sắp hết hạn – nấu ngay" (M18-S01): `use_soon` trong `GET /fridge/inventory`; món qua `buildCandidates` mode cook (món thiếu `market_cost_base` như DISH-110 bị loại vì chưa đủ công thức theo cổng chung). "Nấu Ngay" ở cảnh báo mở món đầu `use_soon`. `/fridge/suggestions` bỏ đồ uống + sai chế độ ăn. Trứng ghép theo loại.
-- Còn: chip "Dùng đồ trong tủ" M3-S04, câu giải thích AI; đơn vị "lon" chưa có trong danh sách đơn vị UI.
+- Còn: (đã làm ở Backlog-2 bên dưới).
 - Render: deploy không kèm `commitId` có lúc dựng lại commit cũ — luôn gửi `{"commitId": "<sha main>"}`.
+### 3c. Backlog-2 — XONG 2026-11-30 14:20 (prod af7e408, deploy dep-dc6i39nf3r2c73a67thg live, /health healthy, postgres; npm test 575/575, test:db 188/188)
+- Món thiếu `market_cost_base`: prod DISH-101..112 NULL (cột thêm ở 002, không backfill) → migration `016_market_cost_backfill.sql` (idempotent, chỉ dòng NULL, giá trị từ seed.js; base_servings mặc định 2 → giá trị seed). Prod kiểm: DISH-110 = 70.000đ/3 người. 43 món demo (D002, D004…, D106) có công thức nhưng độ phủ giá <70% (`estimateCost`, bảng docs/data/market-prices.json) → KHÔNG tính (sẽ ra giá sai, vd Bún bò Nam Bộ 6.000đ). Thay vào đó `buildCandidates(..., { allow_unpriced_recipe: true })` chỉ ở đường tủ lạnh (M18 use_soon, gợi ý từ ảnh/nguyên liệu, chip chat) cho qua với `market_cost_known:false`, `market_cost_label:'chưa có giá đi chợ'`, price null, điểm −10. Hôm nay/chat có ngân sách/M11 không đổi (cần giá để lọc ngân sách) — lý do: ít rủi ro nhất.
+- Đơn vị: `UNITS` (src/modules/m18.js) có lon/chai/hộp/củ/trái/nhánh/lát, trả trong `GET /fridge/inventory` `units`; UI M18 dùng danh sách server (fallback cùng nội dung); `VISION_UNITS` thêm lon.
+- Chip "🧊 Dùng đồ trong tủ" (mam_chat.js: hàng gợi ý đầu + sau mỗi trả lời) gửi "Dùng đồ trong tủ lạnh" → `isFridgeIntent` (src/services/fridgeChat.js; hoặc body.intent='use_fridge') → `fridgePicks`/`rankFridgeDishes` (m18.js, cùng logic "Sắp hết hạn") → thẻ món (kind `fridge_dishes`, `suggestions`) + 1 câu LLM giải thích (kiểm: không món khác/giá/link; lỗi → câu code). Không token/tủ trống: `fridge_empty` + chip "🧊 Mở Tủ lạnh". LLM live prod: 1 lần OK (475 token).
+- Ảnh: work/backlog-2-shots/ (430 + 1400 local, prod_*_430).
+
 ### 4. Backlog và quyết định chờ chủ dự án: `docs/plan/ROADMAP.md` mục 4–5.
 
 ## Cần xác nhận với chủ dự án (từ 2026-11-29, chưa trả lời)
