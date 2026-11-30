@@ -56,6 +56,12 @@
         ${busy ? "⏳ Măm đang xem ảnh…" : "📸 Chụp tủ lạnh / ảnh nguyên liệu"}</label>
       <div class="text-[9px] text-[#64748B] leading-snug">Tối đa ${PHOTO_MAX} ảnh · ảnh chỉ dùng để nhận diện, gửi tới nhà cung cấp AI, không lưu trên máy chủ · hôm nay đã dùng ${ctx.H(pa.used_today)}/${ctx.H(pa.daily_limit)} lượt.</div>`;
   }
+  // Wide screens: the detected list in 2 columns (phone UI from 1024px, desktop tab from md); the
+  // column labels repeat over the second column so each input row stays labelled.
+  const PHOTO_LABELS = '<div class="text-[9px] text-[#64748B] grid grid-cols-4 gap-1 pl-1"><span>Số lượng</span><span>Đơn vị</span><span>Ngăn</span><span>Hạn (ngày)</span></div>';
+  const photoBp = (scope) => (scope === "d" ? "md" : "lg");
+  const photoColsCls = (scope) => `space-y-1.5 ${photoBp(scope)}:grid ${photoBp(scope)}:grid-cols-2 ${photoBp(scope)}:gap-2 ${photoBp(scope)}:space-y-0`;
+  const photoColsHead = (scope) => `<div data-photo-head class="${photoBp(scope)}:grid ${photoBp(scope)}:grid-cols-2 ${photoBp(scope)}:gap-2">${PHOTO_LABELS}<div class="max-${photoBp(scope)}:hidden">${PHOTO_LABELS}</div></div>`;
   function photoPanel(ctx, scope) {
     const P = S.photo;
     if (!P || P.scope !== scope) return "";
@@ -78,8 +84,8 @@
       </div>`).join("");
     return `<div data-fridge-photo-panel class="p-3 rounded-2xl bg-white border border-[#FBBF24] space-y-2 text-[#0F172A]">${head}${thumbs}
       <div class="text-[10px] text-[#475569]">${H(P.message || "")}</div>
-      <div class="text-[9px] text-[#64748B] grid grid-cols-4 gap-1 pl-1"><span>Số lượng</span><span>Đơn vị</span><span>Ngăn</span><span>Hạn (ngày)</span></div>
-      <div class="space-y-1.5 ${scope === "d" ? "grid md:grid-cols-2 gap-2 space-y-0" : ""}">${rows}</div>
+      ${photoColsHead(scope)}
+      <div data-photo-rows class="${photoColsCls(scope)}">${rows}</div>
       <div class="flex gap-1.5"><button type="button" data-photo-save onclick="P2.live.M18.photoSave('${scope}')" ${n ? "" : "disabled"} class="flex-1 py-2 rounded-lg bg-[#18181B] text-white font-extrabold text-[11px] disabled:opacity-40">🧊 Lưu ${n} nguyên liệu vào tủ lạnh</button>
         <button type="button" onclick="P2.live.M18.photoCancel('${scope}')" class="px-3 py-2 rounded-lg border border-[#E2E8F0] text-[11px] font-bold">Huỷ</button></div></div>`;
   }
@@ -400,7 +406,7 @@
         });
       },
     },
-    photo: { photoBodies, photoErrorText, PHOTO_MAX },
+    photo: { photoBodies, photoErrorText, PHOTO_MAX, photoColsCls, photoColsHead },
     fns: {
       loadLiveFridge(ctx, filter) { if (filter) S.dFilter = filter; return renderDesktop(ctx); },
       scanLiveFridgeItem(ctx) { S.dScan = !S.dScan; S.scan = null; S.scanErr = ""; return renderDesktop(ctx); },

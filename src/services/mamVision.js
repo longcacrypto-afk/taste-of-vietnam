@@ -61,6 +61,7 @@ Chỉ trả về MỘT đối tượng JSON, không markdown, đúng các khóa:
 {"type":"ingredients"|"fridge"|"dish"|"menu"|"receipt"|"other","items":[{"name_vi":string,"qty_estimate":number|null,"unit":string|null}],"dish_guess":string|null,"summary_vi":string}
 - type: "ingredients" = nguyên liệu/thực phẩm sống bày ra (bàn bếp, chợ, túi đồ); "fridge" = bên trong tủ lạnh; "dish" = món đã nấu xong trên đĩa/tô; "menu" = thực đơn hoặc bảng món của quán; "receipt" = hóa đơn, bill; "other" = còn lại.
 - items: với ingredients/fridge: từng thứ ăn được nhìn thấy RÕ, tên tiếng Việt ngắn thông dụng (VD "Cà chua", "Trứng gà", "Thịt ba chỉ", "Hành lá"), tối đa 20, không đoán thứ bị che hoặc hộp kín không rõ; qty_estimate là số đếm/ước lượng nếu thấy được, unit là một trong: ${VISION_UNITS.join(', ')}. Với menu/receipt: tên món/đồ đọc được, KHÔNG ghi giá, tối đa 10. Với dish/other: [].
+- Với ingredients/fridge CHỈ ghi thứ ăn/uống được. KHÔNG ghi bao bì hay vật chứa rỗng (chai/lọ/lon/hộp/túi/khay rỗng, vỏ chai), đồ dùng (hộp nhựa, hộp đựng, chén, bát, đĩa, ly, dao, thớt, màng bọc, giấy bạc), kệ/ngăn/khay tủ lạnh, đá viên, nước lọc. Vật chứa có thực phẩm thì ghi tên thực phẩm, không ghi vật chứa (VD "Sữa tươi" chứ không phải "Hộp", "Trứng gà" chứ không phải "Khay", "Nước ngọt" chứ không phải "Chai"). Đồ uống thật (sữa, sữa chua uống, nước ngọt, nước trái cây, bia) được ghi.
 - dish_guess: chỉ với "dish": tên món Việt khớp ảnh nhất (VD "Phở bò"), null nếu không chắc.
 - summary_vi: một câu ngắn (≤ 25 từ) mô tả ảnh; không ghi giá tiền, địa chỉ, tên quán, tên người, số điện thoại.
 - KHÔNG gợi ý món nấu, không bịa thứ không có trong ảnh.`;
@@ -79,6 +80,31 @@ const MONEY_OR_CONTACT = /(\d[\d.,]*\s*(k|đ|d|vnd|nghìn|ngàn|triệu|tr)(?![\
 // House number + street, or "quán/đường … <Name>": the summary never carries places.
 const ADDRESS_OR_PLACE = /\d{1,4}\s+\p{Lu}|(?:[Qq]uán|[Tt]iệm|[Nn]hà hàng|[Đđ]ường|[Pp]hường|[Qq]uận)\s+\p{Lu}/u;
 
+// ─── non-food filter (ingredients/fridge photos) ─────────────────────────────
+// Vision models list packaging and kitchen things they see ("Chai nước rỗng", "Hộp nhựa", "Khay").
+// A name is dropped when it says the container is empty, or when nothing but container / utensil /
+// fridge-part words (+ material, size, colour words) is left. "Hộp sữa", "Chai nước mắm", "Khay
+// trứng", "Lon nước ngọt" keep their food word and stay. Plain drinking water / ice is not an ingredient.
+const EMPTY_WORDS = /rỗng|(^|\s)vỏ (chai|lon|hộp)|đã (uống|dùng) hết|(^|\s)hết sạch/u; // on the accented name: "rong biển" stays
+const NON_FOOD_WORDS = ['chai', 'lo', 'lon', 'hop', 'tui', 'khay', 'binh', 'hu', 'thung', 'goi', 'bao', 'bao bi', 'vo', 'nap', 'coc', 'ly', 'chen', 'bat', 'to', 'dia', 'muong', 'thia', 'dao', 'thot', 'noi', 'chao', 'ro', 'ke', 'ngan tu', 'ngan tu lanh', 'ngan da', 'ngan mat', 'tu lanh', 'tu', 'mang boc', 'giay bac', 'giay', 'nilon', 'ni long', 'nhua', 'thuy tinh', 'kim loai', 'inox', 'dung', 'de dung', 'dung thuc an', 'dung do an', 'kin', 'nho', 'lon', 'to', 'trang', 'xanh', 'den', 'trong suot', 'mau', 'cac', 'nhieu', 'mot', 'vai', 'chiec', 'loai', 'san pham', 'thuc pham', 'do an', 'vat', 'vat dung', 'do dung', 'da', 'da vien', 'khay da', 'nuoc', 'nuoc loc', 'nuoc suoi', 'nuoc tinh khiet', 'nuoc khoang', 'nuoc da', 'khong ro', 'khong xac dinh'];
+const NON_FOOD_SET = new Set(NON_FOOD_WORDS.map(w => w.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd')));
+const foldVi = v => String(v ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+/** true = packaging, an empty container, a utensil or a fridge part, not something to cook or drink. */
+export function isNonFoodItem(name) {
+  const n = foldVi(name);
+  if (!n) return true;
+  if (EMPTY_WORDS.test(String(name).toLowerCase())) return true;
+  const w = n.split(' ');
+  // Greedy longest phrase first (up to 3 words) so "tu lanh", "nuoc loc" are read as one word.
+  for (let i = 0; i < w.length;) {
+    let hit = 0;
+    for (let k = Math.min(3, w.length - i); k >= 1; k--) if (NON_FOOD_SET.has(w.slice(i, i + k).join(' '))) { hit = k; break; }
+    if (!hit) return false;
+    i += hit;
+  }
+  return true;
+}
+
 /** Strict schema: unknown type → other, items cleaned/deduped, confidence fields ignored. null = unusable. */
 export function validateVision(raw) {
   const obj = typeof raw === 'string' ? parseVisionJson(raw) : raw;
@@ -87,9 +113,12 @@ export function validateVision(raw) {
   const type = VISION_TYPES.includes(obj.type) ? obj.type : 'other';
   const seen = new Set();
   const items = [];
+  const dropped = [];
+  const foodPhoto = type === 'ingredients' || type === 'fridge';
   for (const it of Array.isArray(obj.items) ? obj.items : []) {
     const name = cleanName(typeof it === 'string' ? it : it?.name_vi ?? it?.name);
     if (name.length < 2 || /\d{3,}/.test(name) || MONEY_OR_CONTACT.test(name) || seen.has(norm(name))) continue;
+    if (foodPhoto && isNonFoodItem(name)) { if (dropped.length < 20) dropped.push(name); continue; }
     seen.add(norm(name));
     const q = Number(it?.qty_estimate);
     const unit = typeof it?.unit === 'string' && VISION_UNITS.includes(it.unit.trim().toLowerCase()) ? it.unit.trim().toLowerCase() : null;
@@ -99,7 +128,7 @@ export function validateVision(raw) {
   const guess = type === 'dish' && typeof obj.dish_guess === 'string' ? cleanName(obj.dish_guess) : '';
   let summary = typeof obj.summary_vi === 'string' ? obj.summary_vi.replace(/[<>{}\[\]"`\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200) : '';
   if (MONEY_OR_CONTACT.test(summary) || ADDRESS_OR_PLACE.test(summary)) summary = '';
-  return { type, items: ['dish', 'other'].includes(type) ? [] : items, dish_guess: guess.length >= 2 ? guess : null, summary: summary || null };
+  return { type, items: ['dish', 'other'].includes(type) ? [] : items, dropped_non_food: dropped, dish_guess: guess.length >= 2 ? guess : null, summary: summary || null };
 }
 
 /** One vision call. Never throws; never logs the images. */

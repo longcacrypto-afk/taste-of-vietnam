@@ -147,3 +147,50 @@ test('UI M18-S01: 📸 button wired, ≤4 photos, confirm bodies skip unticked r
   assert.match(src, /\/api\/v1\/fridge\/photo/);
   assert.doesNotMatch(src, /localStorage\.setItem\([^)]*full|sessionStorage/, 'photos are not kept on the device either');
 });
+
+test('fridge photo: non-food dropped server-side (empty bottles, boxes, bags, trays, fridge parts, plain water); real drinks and food in containers kept', async () => {
+  const { isNonFoodItem, VISION_SYSTEM } = await import('../src/services/mamVision.js');
+  for (const n of ['Chai nước rỗng', 'Vỏ chai', 'Hộp nhựa', 'Hộp', 'Túi nilon', 'Khay', 'Khay đá', 'Ngăn tủ lạnh', 'Hộp đựng thức ăn', 'Nước lọc', 'Chai nước', 'Lọ rỗng'])
+    assert.equal(isNonFoodItem(n), true, n);
+  for (const n of ['Sữa tươi', 'Hộp sữa', 'Nước ngọt', 'Lon nước ngọt', 'Chai nước mắm', 'Khay trứng', 'Túi rau', 'Bia', 'Sữa chua uống', 'Rong biển', 'Dưa hấu', 'Giò lụa', 'Cải ngọt', 'Thịt ngan', 'Nước dừa', 'Bơ'])
+    assert.equal(isNonFoodItem(n), false, n);
+  assert.match(VISION_SYSTEM, /KHÔNG ghi bao bì hay vật chứa rỗng/);
+  assert.match(VISION_SYSTEM, /Đồ uống thật \(sữa/);
+  const v = validateVision('{"type":"fridge","items":[{"name_vi":"Chai nước rỗng"},{"name_vi":"Hộp nhựa"},{"name_vi":"Sữa tươi","qty_estimate":1,"unit":"hộp"},{"name_vi":"Nước ngọt","qty_estimate":2,"unit":"lon"},{"name_vi":"Khay"},{"name_vi":"Trứng gà","qty_estimate":6,"unit":"quả"}]}');
+  assert.deepEqual(v.items.map(i => i.name_vi), ['Sữa tươi', 'Nước ngọt', 'Trứng gà']);
+  assert.deepEqual(v.dropped_non_food, ['Chai nước rỗng', 'Hộp nhựa', 'Khay']);
+  // menus/receipts are not filtered (item names there are dish names)
+  assert.equal(validateVision('{"type":"menu","items":["Hộp cơm gà"]}').items.length, 1);
+  const store = createInitialStore();
+  const g = await guest(store);
+  await withVision(() => completion('{"type":"fridge","items":[{"name_vi":"Chai nước rỗng"},{"name_vi":"Túi nilon"},{"name_vi":"Cà chua","qty_estimate":3,"unit":"quả"},{"name_vi":"Sữa tươi"}],"summary_vi":"Tủ lạnh"}'), async calls => {
+    const r = await api(store, g, 'POST', '/api/v1/fridge/photo', { images: [JPEG] });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.data.items.map(i => i.name), ['Cà chua', 'Sữa tươi']);
+    assert.deepEqual(r.data.dropped_non_food, ['Chai nước rỗng', 'Túi nilon']);
+    assert.match(r.data.message, /Đã bỏ 2 thứ không phải nguyên liệu/);
+    assert.match(calls[0].messages[0].content, /KHÔNG ghi bao bì/);
+  });
+  await withVision(() => completion('{"type":"fridge","items":[{"name_vi":"Chai rỗng"},{"name_vi":"Hộp"}]}'), async () => {
+    const r = await api(store, g, 'POST', '/api/v1/fridge/photo', { images: [JPEG] });
+    assert.equal(r.data.items.length, 0);
+    assert.match(r.data.message, /chỉ thấy bao bì/);
+  });
+});
+
+test('UI M18-S01: detected list in 2 columns on wide screens (phone UI ≥1024px = lg, desktop tab md), labels over both columns', async () => {
+  const fs = await import('node:fs');
+  const vm = await import('node:vm');
+  const window = {};
+  const ctx = vm.createContext({ window, document: {}, console });
+  vm.runInContext(fs.readFileSync('ui-design/src/live_modules.js', 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync('ui-design/src/live/m18.js', 'utf8'), ctx);
+  const P = window.TOV_LIVE.modules.M18.photo;
+  assert.match(P.photoColsCls('m'), /lg:grid lg:grid-cols-2/);
+  assert.doesNotMatch(P.photoColsCls('m'), /(^|\s)grid-cols-2/, 'one column below 1024px');
+  assert.match(P.photoColsCls('d'), /md:grid md:grid-cols-2/);
+  const head = P.photoColsHead('m');
+  assert.equal((head.match(/Số lượng/g) || []).length, 2);
+  assert.match(head, /max-lg:hidden/);
+  assert.match(fs.readFileSync('ui-design/src/live/m18.js', 'utf8'), /data-photo-rows class="\$\{photoColsCls\(scope\)\}"/);
+});
