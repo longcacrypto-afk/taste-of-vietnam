@@ -6,7 +6,7 @@
 (function () {
   const COMP = { chill: "Ngăn mát", freeze: "Ngăn đông", door: "Cánh tủ", vegetable: "Ngăn rau củ" };
   const COMP_ICON = { chill: "❄️", freeze: "🧊", door: "🚪", vegetable: "🥦" };
-  const UNITS = ["quả", "miếng", "g", "kg", "ml", "lít", "hộp", "chai", "gói", "lốc", "bó", "phần", "túi", "con", "khay"];
+  const UNITS = ["quả", "miếng", "g", "kg", "ml", "lít", "hộp", "chai", "gói", "lốc", "bó", "phần", "túi", "con", "khay", "củ", "trái", "cây", "nhánh", "lát"];
   const S = { filter: "all", editing: null, adding: false, code: "", scan: null, scanErr: "", v: 0, dFilter: "all", dScan: false,
     photo: null /* { scope, busy, thumbs[], items[], message, error, kind } */ };
   const PHOTO_MAX = 4, PHOTO_SIDE = 1024, PHOTO_BYTES = 1.5 * 1024 * 1024;
