@@ -6,7 +6,7 @@
 (function () {
   const COMP = { chill: "Ngăn mát", freeze: "Ngăn đông", door: "Cánh tủ", vegetable: "Ngăn rau củ" };
   const COMP_ICON = { chill: "❄️", freeze: "🧊", door: "🚪", vegetable: "🥦" };
-  const UNITS = ["quả", "miếng", "g", "kg", "ml", "lít", "hộp", "chai", "gói", "lốc", "bó", "phần", "túi", "con", "khay", "củ", "trái", "cây", "nhánh", "lát"];
+  let UNITS = ["quả", "miếng", "g", "kg", "ml", "lít", "hộp", "chai", "lon", "gói", "lốc", "bó", "phần", "túi", "con", "khay", "củ", "trái", "cây", "nhánh", "lát"];
   const S = { filter: "all", editing: null, adding: false, code: "", scan: null, scanErr: "", v: 0, dFilter: "all", dScan: false,
     photo: null /* { scope, busy, thumbs[], items[], message, error, kind } */ };
   const PHOTO_MAX = 4, PHOTO_SIDE = 1024, PHOTO_BYTES = 1.5 * 1024 * 1024;
@@ -101,7 +101,7 @@
       const days = v("days"); if (days !== undefined) r.expires_in_days = days === "" ? null : days;
     });
   }
-  const COUNTABLE = new Set(["quả", "miếng", "hộp", "chai", "gói", "lốc", "bó", "phần", "túi", "con", "khay"]);
+  const COUNTABLE = new Set(["quả", "miếng", "hộp", "chai", "lon", "gói", "lốc", "bó", "phần", "túi", "con", "khay"]);
 
   const daysText = (it) =>
     it.is_expired ? (it.expires_in_days === 0 ? "Hết hạn hôm nay" : `Đã hết hạn ${Math.abs(it.expires_in_days)} ngày`)
@@ -111,6 +111,8 @@
   const val = (sel) => document.querySelector(sel)?.value ?? "";
   const field = (cls) => `w-full min-w-0 px-2 py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-[11px] text-[#0F172A] ${cls || ""}`;
   const opts = (map, cur) => Object.entries(map).map(([k, l]) => `<option value="${k}" ${k === cur ? "selected" : ""}>${l}</option>`).join("");
+  // Server list (GET /fridge/inventory `units`) wins when present; the list above is the offline fallback.
+  const adoptUnits = (d) => { if (Array.isArray(d?.units) && d.units.length && d.units.every((u) => typeof u === "string")) UNITS = d.units.slice(0, 40); };
   const unitOpts = (cur) => UNITS.map((u) => `<option ${u === cur ? "selected" : ""}>${u}</option>`).join("");
 
   function itemForm(ctx, it, scope) {
@@ -190,7 +192,7 @@
     const c = document.getElementById("live-fridge-content");
     if (!c) return;
     let d;
-    try { d = await ctx.api("/fridge/inventory"); }
+    try { d = await ctx.api("/fridge/inventory"); adoptUnits(d); }
     catch (e) { c.innerHTML = '<div class="text-center py-10 text-xs text-red-500">Chưa tải được tủ lạnh. Kiểm tra mạng hoặc đăng nhập rồi thử lại.</div>'; return; }
     const H = ctx.H, f = S.dFilter;
     const items = f === "all" ? d.items : d.items.filter((i) => i.compartment === f);
@@ -249,6 +251,7 @@
         key: () => "inv",
         async load(ctx) {
           const inv = await ctx.api("/fridge/inventory");
+          adoptUnits(inv);
           const sugg = await ctx.api("/fridge/suggestions?limit=3").catch(() => ({ items: [] }));
           return { ...inv, suggestions: sugg.items || [] };
         },

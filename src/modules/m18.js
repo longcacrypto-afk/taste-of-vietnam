@@ -18,7 +18,8 @@ const M = 'M18';
 const DAY = 86400000;
 const SOON_MS = 48 * 3600000;
 export const COMPARTMENTS = { chill: 'Ngăn mát', freeze: 'Ngăn đông', door: 'Cánh tủ', vegetable: 'Ngăn rau củ' };
-const UNITS = ['quả', 'miếng', 'g', 'kg', 'ml', 'lít', 'hộp', 'chai', 'gói', 'lốc', 'bó', 'phần', 'túi', 'con', 'khay', 'cây'];
+// Unit choices for M18 forms (UI reads them from GET /fridge/inventory `units`). Free text is still accepted.
+const UNITS = ['quả', 'miếng', 'g', 'kg', 'ml', 'lít', 'hộp', 'chai', 'lon', 'gói', 'lốc', 'bó', 'phần', 'túi', 'con', 'khay', 'củ', 'trái', 'cây', 'nhánh', 'lát'];
 
 // GS1 country prefixes we name on the scan screen (3-digit ranges).
 const GS1 = [[893, 893, 'Việt Nam'], [885, 885, 'Thái Lan'], [880, 880, 'Hàn Quốc'], [690, 699, 'Trung Quốc'],
@@ -264,7 +265,7 @@ export default {
         total_items: all.length, items, inventory: items, expiring_soon_count: expiring.length,
         expiring: expiring.map(i => ({ id: i.id, name: i.name, expires_in_days: i.expires_in_days, hours_left: i.hours_left, is_expired: i.is_expired })),
         by_compartment: Object.fromEntries(Object.keys(COMPARTMENTS).map(k => [k, all.filter(i => i.compartment === k).length])),
-        compartments: COMPARTMENTS, soon_threshold_hours: 48, suggestion: use_soon.items[0] || suggestions[0] || null, use_soon,
+        compartments: COMPARTMENTS, units: UNITS, soon_threshold_hours: 48, suggestion: use_soon.items[0] || suggestions[0] || null, use_soon,
         applied_allergies: [...(profile?.hard_allergies || [])], is_demo: all.some(i => i.is_demo),
         photo_ai: await photoStatus(ms, userId) } };
     }

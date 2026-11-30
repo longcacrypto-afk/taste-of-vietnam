@@ -18,7 +18,7 @@ import { allergensForIngredient } from './allergenLexicon.js';
 export const MAX_IMAGES = 3;
 export const MAX_IMAGE_BYTES = 1.5 * 1024 * 1024;
 export const VISION_TYPES = ['ingredients', 'fridge', 'dish', 'menu', 'receipt', 'other'];
-export const VISION_UNITS = ['quả', 'miếng', 'g', 'kg', 'ml', 'lít', 'hộp', 'chai', 'gói', 'lốc', 'bó', 'phần', 'túi', 'con', 'khay', 'cây', 'củ', 'trái', 'nhánh', 'lát'];
+export const VISION_UNITS = ['quả', 'miếng', 'g', 'kg', 'ml', 'lít', 'hộp', 'chai', 'lon', 'gói', 'lốc', 'bó', 'phần', 'túi', 'con', 'khay', 'cây', 'củ', 'trái', 'nhánh', 'lát'];
 export const ALLERGY_VI = { shrimp: 'tôm', shellfish: 'hải sản có vỏ', shrimp_paste: 'mắm tôm', fish: 'cá', egg: 'trứng', soy: 'đậu nành', peanut: 'đậu phộng', gluten: 'gluten', dairy: 'sữa' };
 export const imageDailyLimit = () => Math.max(0, Math.round(Number(process.env.MAM_IMAGE_DAILY_LIMIT ?? 10)));
 export const visionModel = () => process.env.LLM_VISION_MODEL || DEFAULT_MODEL;
