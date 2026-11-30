@@ -170,3 +170,9 @@ test('old 1-dish-per-meal plans are read (soft migration) and keep the user\'s d
   assert.ok(day.trays.lunch.every(p => p.off));
   syncDay(day); assert.deepEqual(day.skipped, ['lunch']);
 });
+
+test('UI M11-S01 renders tray positions with per-position actions (no new screen)', async () => {
+  const fs = await import('node:fs');
+  const src = fs.readFileSync(new URL('../ui-design/src/live/m11.js', import.meta.url), 'utf8');
+  for (const s of ['posAct', 'posAdd', 'data-m11-pos', '+ Thêm món', 'chưa có giá đi chợ', '🔄 Cả ngày', '📌', '🎲']) assert.ok(src.includes(s), s);
+});
