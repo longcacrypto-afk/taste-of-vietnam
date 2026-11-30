@@ -180,6 +180,11 @@
     [/^100% Compliant$/g, "Tải về & xóa dữ liệu"],
     [/Tuân Thủ Nghị Định 13\/2023\/NĐ-CP \(PDPD\) Về Dữ Liệu Cá Nhân/g, "Quyền Dữ Liệu Cá Nhân Theo Nghị Định 13/2023/NĐ-CP (PDPD)"],
     [/được bảo mật tuyệt đối, không chia sẻ/g, "được lưu để gợi ý món và quán, không chia sẻ"],
+    // Phần 4: engine names are not user wording (M1-S08, M4-S01, M4-S02, W-S03, M9).
+    [/PostGIS Geo Search/g, "Tìm quán trên bản đồ"],
+    [/Bán kính PostGIS 3km/g, "Bán kính 3km"],
+    [/ · PostGIS Geo\b/g, " · trên bản đồ"],
+    [/ghim tọa độ PostGIS/g, "ghim tọa độ"],
   ];
   const reword = (s) => WORDING.reduce((t, [re, to]) => t.replace(re, to), s);
   // </m6-wording>

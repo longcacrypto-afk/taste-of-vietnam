@@ -79,7 +79,21 @@
   const UTIL_IDS = () => (window.APP_NAV?.UTILITIES || []).filter((u) => u.id !== "M4-S01");
   const ROLE_GROUP = { merchant: { label: "Quản lý quán", icon: "store" }, admin: { label: "Quản trị", icon: "shield" } };
 
-  const api = (window.WEB_SHELL = { pathFor, parse, NAV, MOD_SLUG, NAMED, DISH, PLACE });
+  // Phần 4 — wide layouts (>=1024px only; body[data-web-layout], CSS in app_shell.html):
+  //   grid    Trang chủ / Khám phá / Tìm kiếm / Vùng miền / Đã lưu: dish grids in several columns
+  //   split   Quán gần M4-S01 / Bản đồ M4-S02: place list beside the map (the other screen's
+  //           own map / list, rendered by its own render(); no new screen)
+  //   chat    Măm M3-S04: a wide centred chat column
+  //   profile Profile M1-S09: two columns
+  //   default every other screen: a ~960px content column (desktop-design screens stay full width)
+  function layoutFor(id) {
+    if (/^(M3-S01|M2-S0[1238])$/.test(id)) return "grid";
+    if (/^M4-S0[12]$/.test(id)) return "split";
+    if (id === "M3-S04") return "chat";
+    if (id === "M1-S09") return "profile";
+    return "default";
+  }
+  const api = (window.WEB_SHELL = { pathFor, parse, NAV, MOD_SLUG, NAMED, DISH, PLACE, layoutFor });
   if (typeof location === "undefined") return;
   const lp = location.pathname;
   if (!(lp === "/" || lp === "/app" || lp.startsWith("/app/"))) return;
@@ -107,9 +121,11 @@
     try { history[replace ? "replaceState" : "pushState"](st, "", path + location.search); } catch (_) {}
   }
   goScreen = function (id) {
+    setLayout(id);
     const r = inner.apply(this, arguments);
     sync(false);
     renderNav();
+    applyWide();
     return r;
   };
   function open(route) {
@@ -135,6 +151,95 @@
     if (id === "M4-S01" && P2?.allPlaces) { P2.allPlaces(); return; }
     goScreen(id);
   };
+
+  // ---- wide layouts (Phần 4) ----
+  function setLayout(id) {
+    const ds = document.body.dataset;
+    if (!ds) return;
+    if (wide()) ds.webLayout = layoutFor(id || S().activeScreenId || "M3-S01");
+    else delete ds.webLayout;
+  }
+  const screenRoot = () => document.querySelector("#stage-container .phone-frame > .overflow-y-auto > *");
+  // Render another existing screen (its own render(), same data cache) and keep some parts.
+  function borrow(otherId, pick) {
+    const scr = window.ALL_SCREENS?.[otherId] || (typeof ALL_SCREENS !== "undefined" ? ALL_SCREENS[otherId] : null);
+    if (!scr) return [];
+    const t = document.createElement("template");
+    try { t.innerHTML = scr.render(); } catch (_) { return []; }
+    const root = t.content.firstElementChild;
+    if (!root || root.querySelector('[role="status"],[role="alert"]')) return []; // still loading / failed
+    return pick(root).filter(Boolean);
+  }
+  function columns(root, splitAt) {
+    const kids = [...root.children];
+    const head = kids[0]?.matches(".flex.items-center.justify-between") ? kids.shift() : null;
+    const cut = splitAt ? Math.max(0, kids.indexOf(splitAt)) : kids.length;
+    const wrap = document.createElement("div");
+    wrap.dataset.webCols = "";
+    const a = document.createElement("div"), b = document.createElement("div");
+    a.className = b.className = "space-y-3.5 min-w-0";
+    a.dataset.webCol = "main"; b.dataset.webCol = "side";
+    kids.slice(0, cut).forEach((n) => a.append(n));
+    kids.slice(cut).forEach((n) => b.append(n));
+    wrap.append(a, b);
+    root.append(wrap);
+    if (head) root.prepend(head);
+    return [a, b];
+  }
+  function applyWide() {
+    const id = S().activeScreenId || "M3-S01";
+    setLayout(id);
+    if (!wide()) return;
+    const root = screenRoot();
+    const kind = layoutFor(id);
+    if (!root || root.dataset.webWide || kind === "default" || kind === "chat") return;
+    root.dataset.webWide = kind;
+    if (kind === "grid") {
+      root.querySelectorAll(".grid.grid-cols-2").forEach((g) => {
+        if (g.querySelector("img")) g.dataset.webGrid = "";
+      });
+      // Home: the 3 "Gợi ý Hôm nay" cards (2 photo cards + the horizontal third) in one row.
+      const h = [...root.querySelectorAll("h4")].find((x) => /Gợi ý Hôm nay/.test(x.textContent));
+      const sec = h?.closest(".space-y-2\\.5");
+      if (id === "M3-S01" && sec && sec.querySelector(".grid.grid-cols-2")) sec.dataset.webHomeSug = "";
+      return;
+    }
+    if (kind === "profile") {
+      const settings = root.querySelector('[onclick*="M1-S10"]');
+      if (!settings || settings.parentElement !== root) return;
+      columns(root, settings);
+      return;
+    }
+    if (kind === "split") {
+      const kids = [...root.children];
+      const list = kids.find((n) => n.matches(".space-y-3") && n.querySelector("button"));
+      const [mainCol, side] = columns(root); // own content in the main column
+      side.dataset.webAside = id === "M4-S01" ? "map" : "list";
+      // M4-S01 → the map of M4-S02 beside the list; M4-S02 → the place list of M4-S01 beside the map.
+      const parts = id === "M4-S01"
+        ? borrow("M4-S02", (r) => [...r.children].slice(1))
+        : borrow("M4-S01", (r) => [r.querySelector(":scope > p"), r.querySelector(":scope > .space-y-3")]);
+      if (!parts.length || (id === "M4-S01" && !list)) {
+        // Nothing to show beside it yet: keep the one column.
+        root.querySelector("[data-web-cols]")?.replaceWith(...mainCol.children);
+        delete root.dataset.webWide;
+        return;
+      }
+      parts.forEach((n) => side.append(n));
+      if (typeof window.hydrateImages === "function") { try { window.hydrateImages(); } catch (_) {} }
+      try { P2?.polish?.(side); } catch (_) {}
+    }
+  }
+  api.applyWide = applyWide;
+  if (typeof MutationObserver !== "undefined") {
+    const stage = document.getElementById?.("stage-container");
+    let queued = false;
+    if (stage) new MutationObserver(() => {
+      if (queued) return;
+      queued = true;
+      Promise.resolve().then(() => { queued = false; applyWide(); });
+    }).observe(stage, { childList: true });
+  }
 
   // ---- sidebar ----
   let nav = null, utilOpen = null;
@@ -201,17 +306,20 @@
     if (w === lastWide) return;
     lastWide = w;
     document.body.classList.toggle("web-app-mode", w);
+    setLayout();
     if (w) { ensureNav(); renderNav(); }
     if (typeof renderStage === "function") renderStage();
   });
 
   ensureNav();
+  setLayout();
   // Direct visit / reload on a real URL: open that screen.
   const first = parse(location.pathname);
   if (first.id !== (S().activeScreenId || "M3-S01") || first.dish || first.place) open(first);
   if (first.unknown) try { history.replaceState({ tovScreen: "M3-S01" }, "", "/app" + location.search); } catch (_) {}
   else try { history.replaceState({ tovScreen: S().activeScreenId, ...ctx() }, "", location.pathname + location.search); } catch (_) {}
   renderNav();
+  applyWide();
   // Role rows (Quản lý quán / Quản trị) follow GET /auth/me, re-read after sign-in/out.
   const roleSync = () => window.APP_NAV?.syncRole?.().then(renderNav, renderNav);
   roleSync();

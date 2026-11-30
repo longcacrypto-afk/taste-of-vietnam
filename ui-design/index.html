@@ -129,10 +129,32 @@
     }
     body.web-app-mode #main-screens { padding-left: 248px !important; background: #F8FAFC; }
     body.web-app-mode .phone-frame {
-      max-width: 760px !important;
+      max-width: 960px !important;
       border-left: 1px solid #E2E8F0 !important; border-right: 1px solid #E2E8F0 !important;
     }
     body.web-app-mode .phone-frame > nav { display: none !important; }
+    /* Phần 4 wide layouts (web_shell.js sets body[data-web-layout] / data-web-* marks). */
+    body.web-app-mode[data-web-layout="grid"] .phone-frame,
+    body.web-app-mode[data-web-layout="split"] .phone-frame,
+    body.web-app-mode[data-web-layout="profile"] .phone-frame { max-width: 1180px !important; }
+    body.web-app-mode[data-web-layout="chat"] .phone-frame { max-width: 1120px !important; }
+    body.web-app-mode #stage-container .phone-frame > .overflow-y-auto > * { padding-left: 24px; padding-right: 24px; }
+    body.web-app-mode [data-web-grid] { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)) !important; gap: 14px !important; }
+    body.web-app-mode [data-web-home-sug] { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    body.web-app-mode [data-web-home-sug] > * { margin-top: 0 !important; }
+    body.web-app-mode [data-web-home-sug] > :first-child { grid-column: 1 / -1; }
+    body.web-app-mode [data-web-home-sug] > .grid { display: contents; }
+    body.web-app-mode [data-web-home-sug] > button { flex-direction: column; align-items: stretch; text-align: left; padding: 8px; }
+    body.web-app-mode [data-web-home-sug] > button > img { width: 100%; height: 96px; }
+    body.web-app-mode [data-web-home-sug] > button > :last-child { align-self: flex-end; }
+    body.web-app-mode [data-app-nav-grid] { display: grid !important; grid-template-columns: repeat(6, minmax(0, 1fr)); overflow: visible !important; margin: 0 !important; padding: 0 !important; }
+    body.web-app-mode [data-app-nav-grid] > * { width: auto !important; }
+    body.web-app-mode [data-app-nav-hint] { display: none; }
+    body.web-app-mode [data-web-cols] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+    body.web-app-mode[data-web-layout="split"] [data-web-cols] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
+    body.web-app-mode[data-web-layout="split"] [data-web-col="side"] { position: sticky; top: 12px; }
+    body.web-app-mode[data-web-layout="split"] #stage-container .relative.h-56 { height: 460px; }
+    body.web-app-mode[data-web-layout="chat"] #stage-container .phone-frame > .overflow-y-auto > * > * { width: 100%; max-width: 860px; margin-left: auto; margin-right: auto; }
     #pwa-drawer-btn { display: none; }
     body.pwa-mobile-mode #pwa-drawer-btn {
       display: flex;
@@ -972,6 +994,7 @@
           <button onclick="filterExploreRegion('bac')" id="reg-bac" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text-main)]">Miền Bắc</button>
           <button onclick="filterExploreRegion('trung')" id="reg-trung" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text-main)]">Miền Trung</button>
           <button onclick="filterExploreRegion('nam')" id="reg-nam" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text-main)]">Miền Nam</button>
+          <button onclick="filterExploreRegion('toan_quoc')" id="reg-toan_quoc" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text-main)]">Toàn quốc</button>
         </div>
       </div>
 
@@ -5498,9 +5521,11 @@ window.SCREENS_M9_M10_EXP = {
 
     function wrapMobileFrame(scr, innerHTML, compact = false) {
       const k = window.UI_KIT;
-      const isHome = scr.id.startsWith('M3') && scr.id !== 'M3-S04';
+      // Quán gần (M4) / đặt món (M5) are opened from Home (suggestion card, Tiện ích), so Home
+      // stays lit there; "Saved" is only the saved-dishes screen M2-S08.
+      const isHome = (scr.id.startsWith('M3') && scr.id !== 'M3-S04') || /^M[45]-/.test(scr.id);
       const isExplore = scr.id.startsWith('M2') && scr.id !== 'M2-S08';
-      const isSaved = scr.id === 'M2-S08' || scr.id.startsWith('M4');
+      const isSaved = scr.id === 'M2-S08';
       const isProfile = scr.id.startsWith('M1-') || scr.id.startsWith('M8-');
       return `
         <div class="phone-frame ${compact ? 'mx-auto' : ''}">
@@ -7120,7 +7145,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
 
     function filterExploreRegion(reg) {
       currentExploreRegion = reg;
-      ['all', 'bac', 'trung', 'nam'].forEach(r => {
+      ['all', 'bac', 'trung', 'nam', 'toan_quoc'].forEach(r => {
         const b = document.getElementById(`reg-${r}`);
         if (b) {
           const isActive = (r === 'all' && !reg) || (r === reg);
@@ -7159,6 +7184,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
                   <span class="text-xs font-extrabold text-[#B45309]">${escHtml((dish.ref_price ?? '—').toLocaleString('vi-VN'))}đ</span>
                 </div>
                 <h3 class="font-black text-sm mt-2 text-[var(--text-main)]">${escHtml(dish.name)}</h3>
+                ${dish.is_demo === true ? '<span data-demo-pill class="inline-block mt-1 px-2 py-0.5 rounded-full bg-[#E0F2FE] text-[#075985] text-[10px] font-extrabold">Dữ liệu demo</span>' : ''}
                 <p class="text-[11px] text-[var(--text-muted)] mt-1 line-clamp-2 leading-relaxed">${escHtml(dish.description || '')}</p>
                 <div class="flex items-center gap-2 mt-2.5 text-[10px] text-[var(--text-muted)]">
                   <span>🔥 ${escHtml(dish.calories ?? '—')} kcal</span>
@@ -15860,6 +15886,11 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     [/^100% Compliant$/g, "Tải về & xóa dữ liệu"],
     [/Tuân Thủ Nghị Định 13\/2023\/NĐ-CP \(PDPD\) Về Dữ Liệu Cá Nhân/g, "Quyền Dữ Liệu Cá Nhân Theo Nghị Định 13/2023/NĐ-CP (PDPD)"],
     [/được bảo mật tuyệt đối, không chia sẻ/g, "được lưu để gợi ý món và quán, không chia sẻ"],
+    // Phần 4: engine names are not user wording (M1-S08, M4-S01, M4-S02, W-S03, M9).
+    [/PostGIS Geo Search/g, "Tìm quán trên bản đồ"],
+    [/Bán kính PostGIS 3km/g, "Bán kính 3km"],
+    [/ · PostGIS Geo\b/g, " · trên bản đồ"],
+    [/ghim tọa độ PostGIS/g, "ghim tọa độ"],
   ];
   const reword = (s) => WORDING.reduce((t, [re, to]) => t.replace(re, to), s);
   // </m6-wording>
@@ -18857,9 +18888,9 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     const box = document.createElement("div");
     box.className = "space-y-2.5";
     box.dataset.appNav = "home";
-    box.innerHTML = `<div class="flex items-center justify-between"><h4 class="font-extrabold text-sm text-[#0F172A]">Tiện ích</h4></div>
-      <div class="grid grid-cols-4 gap-x-2 gap-y-3 text-center">${UTILITIES.map((u) => `
-        <button type="button" onclick="goScreen('${u.id}')" data-app-nav-item="${u.id}" class="flex flex-col items-center gap-1 group">
+    box.innerHTML = `<div class="flex items-center justify-between"><h4 class="font-extrabold text-sm text-[#0F172A]">Tiện ích</h4><span data-app-nav-hint class="text-[10px] font-semibold text-[#64748B]">Vuốt để xem thêm ›</span></div>
+      <div data-app-nav-grid class="flex gap-1 overflow-x-auto no-scrollbar -mx-4 px-4 pb-1 text-center snap-x">${UTILITIES.map((u) => `
+        <button type="button" onclick="goScreen('${u.id}')" data-app-nav-item="${u.id}" style="width:76px" class="shrink-0 snap-start flex flex-col items-center gap-1 group">
           <div class="w-11 h-11 rounded-full flex items-center justify-center shadow-sm group-hover:scale-105 transition" style="background:${u.bg};color:${u.fg}">${K.icon(u.icon, "w-5 h-5")}</div>
           <span class="text-[10px] font-semibold text-[#334155] leading-tight">${H(u.label)}</span>
         </button>`).join("")}
@@ -19011,7 +19042,21 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
   const UTIL_IDS = () => (window.APP_NAV?.UTILITIES || []).filter((u) => u.id !== "M4-S01");
   const ROLE_GROUP = { merchant: { label: "Quản lý quán", icon: "store" }, admin: { label: "Quản trị", icon: "shield" } };
 
-  const api = (window.WEB_SHELL = { pathFor, parse, NAV, MOD_SLUG, NAMED, DISH, PLACE });
+  // Phần 4 — wide layouts (>=1024px only; body[data-web-layout], CSS in app_shell.html):
+  //   grid    Trang chủ / Khám phá / Tìm kiếm / Vùng miền / Đã lưu: dish grids in several columns
+  //   split   Quán gần M4-S01 / Bản đồ M4-S02: place list beside the map (the other screen's
+  //           own map / list, rendered by its own render(); no new screen)
+  //   chat    Măm M3-S04: a wide centred chat column
+  //   profile Profile M1-S09: two columns
+  //   default every other screen: a ~960px content column (desktop-design screens stay full width)
+  function layoutFor(id) {
+    if (/^(M3-S01|M2-S0[1238])$/.test(id)) return "grid";
+    if (/^M4-S0[12]$/.test(id)) return "split";
+    if (id === "M3-S04") return "chat";
+    if (id === "M1-S09") return "profile";
+    return "default";
+  }
+  const api = (window.WEB_SHELL = { pathFor, parse, NAV, MOD_SLUG, NAMED, DISH, PLACE, layoutFor });
   if (typeof location === "undefined") return;
   const lp = location.pathname;
   if (!(lp === "/" || lp === "/app" || lp.startsWith("/app/"))) return;
@@ -19039,9 +19084,11 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     try { history[replace ? "replaceState" : "pushState"](st, "", path + location.search); } catch (_) {}
   }
   goScreen = function (id) {
+    setLayout(id);
     const r = inner.apply(this, arguments);
     sync(false);
     renderNav();
+    applyWide();
     return r;
   };
   function open(route) {
@@ -19067,6 +19114,95 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     if (id === "M4-S01" && P2?.allPlaces) { P2.allPlaces(); return; }
     goScreen(id);
   };
+
+  // ---- wide layouts (Phần 4) ----
+  function setLayout(id) {
+    const ds = document.body.dataset;
+    if (!ds) return;
+    if (wide()) ds.webLayout = layoutFor(id || S().activeScreenId || "M3-S01");
+    else delete ds.webLayout;
+  }
+  const screenRoot = () => document.querySelector("#stage-container .phone-frame > .overflow-y-auto > *");
+  // Render another existing screen (its own render(), same data cache) and keep some parts.
+  function borrow(otherId, pick) {
+    const scr = window.ALL_SCREENS?.[otherId] || (typeof ALL_SCREENS !== "undefined" ? ALL_SCREENS[otherId] : null);
+    if (!scr) return [];
+    const t = document.createElement("template");
+    try { t.innerHTML = scr.render(); } catch (_) { return []; }
+    const root = t.content.firstElementChild;
+    if (!root || root.querySelector('[role="status"],[role="alert"]')) return []; // still loading / failed
+    return pick(root).filter(Boolean);
+  }
+  function columns(root, splitAt) {
+    const kids = [...root.children];
+    const head = kids[0]?.matches(".flex.items-center.justify-between") ? kids.shift() : null;
+    const cut = splitAt ? Math.max(0, kids.indexOf(splitAt)) : kids.length;
+    const wrap = document.createElement("div");
+    wrap.dataset.webCols = "";
+    const a = document.createElement("div"), b = document.createElement("div");
+    a.className = b.className = "space-y-3.5 min-w-0";
+    a.dataset.webCol = "main"; b.dataset.webCol = "side";
+    kids.slice(0, cut).forEach((n) => a.append(n));
+    kids.slice(cut).forEach((n) => b.append(n));
+    wrap.append(a, b);
+    root.append(wrap);
+    if (head) root.prepend(head);
+    return [a, b];
+  }
+  function applyWide() {
+    const id = S().activeScreenId || "M3-S01";
+    setLayout(id);
+    if (!wide()) return;
+    const root = screenRoot();
+    const kind = layoutFor(id);
+    if (!root || root.dataset.webWide || kind === "default" || kind === "chat") return;
+    root.dataset.webWide = kind;
+    if (kind === "grid") {
+      root.querySelectorAll(".grid.grid-cols-2").forEach((g) => {
+        if (g.querySelector("img")) g.dataset.webGrid = "";
+      });
+      // Home: the 3 "Gợi ý Hôm nay" cards (2 photo cards + the horizontal third) in one row.
+      const h = [...root.querySelectorAll("h4")].find((x) => /Gợi ý Hôm nay/.test(x.textContent));
+      const sec = h?.closest(".space-y-2\\.5");
+      if (id === "M3-S01" && sec && sec.querySelector(".grid.grid-cols-2")) sec.dataset.webHomeSug = "";
+      return;
+    }
+    if (kind === "profile") {
+      const settings = root.querySelector('[onclick*="M1-S10"]');
+      if (!settings || settings.parentElement !== root) return;
+      columns(root, settings);
+      return;
+    }
+    if (kind === "split") {
+      const kids = [...root.children];
+      const list = kids.find((n) => n.matches(".space-y-3") && n.querySelector("button"));
+      const [mainCol, side] = columns(root); // own content in the main column
+      side.dataset.webAside = id === "M4-S01" ? "map" : "list";
+      // M4-S01 → the map of M4-S02 beside the list; M4-S02 → the place list of M4-S01 beside the map.
+      const parts = id === "M4-S01"
+        ? borrow("M4-S02", (r) => [...r.children].slice(1))
+        : borrow("M4-S01", (r) => [r.querySelector(":scope > p"), r.querySelector(":scope > .space-y-3")]);
+      if (!parts.length || (id === "M4-S01" && !list)) {
+        // Nothing to show beside it yet: keep the one column.
+        root.querySelector("[data-web-cols]")?.replaceWith(...mainCol.children);
+        delete root.dataset.webWide;
+        return;
+      }
+      parts.forEach((n) => side.append(n));
+      if (typeof window.hydrateImages === "function") { try { window.hydrateImages(); } catch (_) {} }
+      try { P2?.polish?.(side); } catch (_) {}
+    }
+  }
+  api.applyWide = applyWide;
+  if (typeof MutationObserver !== "undefined") {
+    const stage = document.getElementById?.("stage-container");
+    let queued = false;
+    if (stage) new MutationObserver(() => {
+      if (queued) return;
+      queued = true;
+      Promise.resolve().then(() => { queued = false; applyWide(); });
+    }).observe(stage, { childList: true });
+  }
 
   // ---- sidebar ----
   let nav = null, utilOpen = null;
@@ -19133,17 +19269,20 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     if (w === lastWide) return;
     lastWide = w;
     document.body.classList.toggle("web-app-mode", w);
+    setLayout();
     if (w) { ensureNav(); renderNav(); }
     if (typeof renderStage === "function") renderStage();
   });
 
   ensureNav();
+  setLayout();
   // Direct visit / reload on a real URL: open that screen.
   const first = parse(location.pathname);
   if (first.id !== (S().activeScreenId || "M3-S01") || first.dish || first.place) open(first);
   if (first.unknown) try { history.replaceState({ tovScreen: "M3-S01" }, "", "/app" + location.search); } catch (_) {}
   else try { history.replaceState({ tovScreen: S().activeScreenId, ...ctx() }, "", location.pathname + location.search); } catch (_) {}
   renderNav();
+  applyWide();
   // Role rows (Quản lý quán / Quản trị) follow GET /auth/me, re-read after sign-in/out.
   const roleSync = () => window.APP_NAV?.syncRole?.().then(renderNav, renderNav);
   roleSync();
