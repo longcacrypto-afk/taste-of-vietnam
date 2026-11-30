@@ -15,7 +15,7 @@ Baseline: `main` = `feat/live-modules` = commit có file này. Prod https://tast
 - Crawl đủ 101 màn (ID trong `ui-design/src/screens_*.js`) ở 1400px và 430px: không lỗi trang, không hiện mã màn, tới được từ menu theo vai (dùng `scripts/app-nav-bfs.cjs` làm gốc). Lưu ý 5 màn chỉ mở sau thao tác: M3-S07, M5-S05, M8-S02, W-S04, M20-S02.
 - Sửa tồn đọng: tab dưới sáng nhầm "Saved" ở M4; pill "Dữ liệu demo" + nút lọc "Toàn quốc" trên Explore desktop; subtitle M4-S02 "PostGIS Geo Search"; hàng Tiện ích phải cuộn mới thấy ở 430px.
 - Cập nhật `docs/LIVE_MODULES.md` mục điều hướng.
-### 3. Tủ lạnh M18-S01 — chụp ảnh AI thêm nguyên liệu (chưa làm)
+### 3. Tủ lạnh M18-S01 — chụp ảnh AI thêm nguyên liệu — XONG 2026-11-30 (458bac0, deploy dep-dc6h40mc6qcc73c84rig, prod kiểm OK; `POST /api/v1/fridge/photo`, docs/MAM_AI.md mục Tủ lạnh, tests/fridge-photo.test.js; npm test 558/558, test:db 187/187). Còn: thử trên điện thoại thật (camera), chưa có ảnh chụp ⚠️ dị ứng trên UI (đã có unit test). Spec gốc bên dưới.
 - Nút "Chụp tủ lạnh / ảnh nguyên liệu" trong M18-S01 (không màn mới), chụp/chọn vài ảnh.
 - Dùng lại `src/services/mamVision.js` (`POST /api/v1/chat/ingredients`, `LLM_VISION_MODEL`=gemini-2.5-flash-lite, `MAM_IMAGE_DAILY_LIMIT`) hoặc endpoint M18 mới dùng cùng service.
 - Danh sách nguyên liệu SỬA ĐƯỢC (tên, số lượng ước, đơn vị, hạn dùng mặc định theo loại, bỏ chọn) → chỉ lưu khi user bấm xác nhận (API M18 có sẵn). Không lưu ảnh lên server. Xóa xuống dòng thô trước `JSON.parse`. Map tên về từ điển/allergenLexicon, cảnh báo ⚠️ nếu chạm dị ứng. Sau khi lưu làm mới gợi ý món từ tủ lạnh. Không có key/offline: ẩn nút hoặc báo rõ.
