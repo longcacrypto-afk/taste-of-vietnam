@@ -159,6 +159,10 @@
        nav (Tìm Món & Quán, Công thức, Bộ sưu tập = the only way to W-S05) never showed. Product routes
        show it at every width (it wraps under the logo on phones). */
     body.pwa-mobile-mode .hidden.md\:flex { display: flex !important; flex-wrap: wrap; }
+    @media (max-width: 768px) {
+      body.pwa-mobile-mode div:has(> nav.hidden.md\:flex) { flex-wrap: wrap; row-gap: 6px; }
+      body.pwa-mobile-mode nav.hidden.md\:flex { width: 100%; flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+    }
     /* Phần 4: on phones the desktop-design screens (Quản lý quán M6/M7, Quản trị M9/M10/M17) hid their
        whole left aside, so their other screens had no way in. Keep only the aside's own nav, as a
        swipe row of the same buttons at the top (brand box and helper card stay hidden). */
