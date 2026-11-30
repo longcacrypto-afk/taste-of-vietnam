@@ -16772,9 +16772,10 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
       ];
     return null;
   }
-  if (window.appState) window.appState.bootPending = false; // app_shell.html drew an empty frame until now (no design sample text)
   let originalStage = renderStage,
     originalGo = goScreen;
+  // Outside config(): tests run config() alone in a vm without `window`.
+  if (window.appState) window.appState.bootPending = false; // app_shell.html drew an empty frame until now (no design sample text)
   function paint() {
     originalStage();
     polish($("#stage-container"));

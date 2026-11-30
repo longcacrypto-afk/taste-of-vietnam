@@ -240,5 +240,6 @@ test('Phần 4: first paint on product routes is an empty frame, never the desig
   assert.match(shell, /window\.appState\.bootPending = true;/);
   assert.match(shell, /const body = window\.appState\.bootPending \? '<div data-boot/);
   const rt = read('product_runtime.js');
-  assert.ok(rt.indexOf('window.appState.bootPending = false;') > 0 && rt.indexOf('window.appState.bootPending = false;') < rt.indexOf('let originalStage = renderStage'));
+  const at = rt.indexOf('window.appState.bootPending = false;');
+  assert.ok(at > rt.indexOf('let originalStage = renderStage') && at < rt.indexOf('function paint()'), 'cleared before the first paint, outside config() (test #524 runs config() without window)');
 });
