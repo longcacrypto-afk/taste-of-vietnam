@@ -1,8 +1,8 @@
-# Bàn giao cho AI agent tiếp theo — 2026-11-30 11:50 (UTC+07:00)
+# Bàn giao cho AI agent tiếp theo — 2026-11-30 13:50 (UTC+07:00)
 
 Chủ dự án hết credit Hark tháng này; các lịch tự động của Hark (Phần 4, Tủ lạnh AI) đã **tạm dừng**. Agent mới nhận toàn bộ việc dưới đây. Đọc `AGENTS.md` trước, rồi `docs/plan/ROADMAP.md` và `docs/plan/APP_NAV_PLAN.md`.
 
-Baseline: `main` = `feat/live-modules` = commit có file này. Prod https://taste-of-vietnam.onrender.com đang chạy `792642a` (file docs sau đó không cần deploy). Test gần nhất: `npm test` 539/539, `npm run test:db` 187/187.
+Baseline: `main` = `feat/live-modules` = commit có file này. Prod https://taste-of-vietnam.onrender.com đang chạy `792642a` (file docs sau đó không cần deploy). Test gần nhất (30/11 13:50): `npm test` 564/564, `npm run test:db` 187/187.
 
 ## Thứ tự việc
 ### 1. Phần 3 — khung web-app desktop (XONG 2026-11-30, xem APP_NAV_PLAN Trạng thái)
@@ -10,7 +10,7 @@ Baseline: `main` = `feat/live-modules` = commit có file này. Prod https://tast
 - Bỏ lưới 18 tab desktop khỏi route sản phẩm; chuyển vào `/studio` (gated bằng `STUDIO_PASSWORD`, hiện chưa đặt trên Render nên `/studio` 404 là đúng).
 - Đường dẫn thật + nút Back trình duyệt: server trả `index.html` cho `/app/*` (vd `/app/mon/DISH-D001`), history.pushState theo màn.
 - Mobile <1024px giữ nguyên. Test tự động cho định tuyến và thanh bên theo vai.
-### 2. Phần 4 — XONG 2026-11-30 (876bd56, deploy dep-dc6gqbkipgvc73ctvgp0; 99/99 màn đạt, docs/plan/CRAWL_101.md). Còn: chữ mẫu "Anh Long" nháy lúc mới tải trên prod — bản sửa ở branch wip/p4-bootpending làm đỏ test #524 (Explore strict M2 query), chưa merge. Spec gốc bên dưới để tham khảo.
+### 2. Phần 4 — XONG 2026-11-30 (876bd56, deploy dep-dc6gqbkipgvc73ctvgp0; 99/99 màn đạt, docs/plan/CRAWL_101.md). Chữ mẫu "Anh Long" nháy lúc tải: ĐÃ SỬA 30/11 (f27aea5) — test #524 đỏ vì nó cắt `function config(id)`…`let originalStage` trong product_runtime.js rồi chạy trong vm không có `window`, mà dòng `window.appState.bootPending = false` nằm trong đoạn đó; dời dòng ra sau `let originalStage` (vẫn trước `paint()`). Spec gốc bên dưới để tham khảo.
 - Desktop: lưới món nhiều cột, bản đồ cạnh danh sách quán, Măm chat cột giữa, Profile 2 cột; màn khác trong cột ~960px.
 - Crawl đủ 101 màn (ID trong `ui-design/src/screens_*.js`) ở 1400px và 430px: không lỗi trang, không hiện mã màn, tới được từ menu theo vai (dùng `scripts/app-nav-bfs.cjs` làm gốc). Lưu ý 5 màn chỉ mở sau thao tác: M3-S07, M5-S05, M8-S02, W-S04, M20-S02.
 - Sửa tồn đọng: tab dưới sáng nhầm "Saved" ở M4; pill "Dữ liệu demo" + nút lọc "Toàn quốc" trên Explore desktop; subtitle M4-S02 "PostGIS Geo Search"; hàng Tiện ích phải cuộn mới thấy ở 430px.
@@ -20,6 +20,11 @@ Baseline: `main` = `feat/live-modules` = commit có file này. Prod https://tast
 - Dùng lại `src/services/mamVision.js` (`POST /api/v1/chat/ingredients`, `LLM_VISION_MODEL`=gemini-2.5-flash-lite, `MAM_IMAGE_DAILY_LIMIT`) hoặc endpoint M18 mới dùng cùng service.
 - Danh sách nguyên liệu SỬA ĐƯỢC (tên, số lượng ước, đơn vị, hạn dùng mặc định theo loại, bỏ chọn) → chỉ lưu khi user bấm xác nhận (API M18 có sẵn). Không lưu ảnh lên server. Xóa xuống dòng thô trước `JSON.parse`. Map tên về từ điển/allergenLexicon, cảnh báo ⚠️ nếu chạm dị ứng. Sau khi lưu làm mới gợi ý món từ tủ lạnh. Không có key/offline: ẩn nút hoặc báo rõ.
 - Test parse/map/confirm/không lưu ảnh. Chi phí ước ~4–6đ/ảnh.
+### 3b. Backlog-1 — XONG 2026-11-30 13:50 (prod ff958e7, deploy dep-dc6hm04ipgvc73d0i8jg live, /health healthy, postgres)
+- Ảnh tủ lạnh: prompt cấm bao bì/vật chứa rỗng/đồ dùng; server `isNonFoodItem` (mamVision.js) bỏ "Chai nước rỗng", "Hộp nhựa", "Túi nilon", "Khay", "Ngăn tủ lạnh", "Nước lọc"…, giữ "Hộp sữa", "Nước ngọt", "Khay trứng"; trả `dropped_non_food`. Danh sách 2 cột ≥1024px. Chưa thử LLM live với ảnh thật có chai rỗng (chỉ unit test mock).
+- "⏰ Sắp hết hạn – nấu ngay" (M18-S01): `use_soon` trong `GET /fridge/inventory`; món qua `buildCandidates` mode cook (món thiếu `market_cost_base` như DISH-110 bị loại vì chưa đủ công thức theo cổng chung). "Nấu Ngay" ở cảnh báo mở món đầu `use_soon`. `/fridge/suggestions` bỏ đồ uống + sai chế độ ăn. Trứng ghép theo loại.
+- Còn: chip "Dùng đồ trong tủ" M3-S04, câu giải thích AI; đơn vị "lon" chưa có trong danh sách đơn vị UI.
+- Render: deploy không kèm `commitId` có lúc dựng lại commit cũ — luôn gửi `{"commitId": "<sha main>"}`.
 ### 4. Backlog và quyết định chờ chủ dự án: `docs/plan/ROADMAP.md` mục 4–5.
 
 ## Cần xác nhận với chủ dự án (từ 2026-11-29, chưa trả lời)
