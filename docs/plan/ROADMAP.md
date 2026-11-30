@@ -33,6 +33,7 @@ Agent khác muốn nhận một phần trên: ghi vào mục "Đang làm" và pu
 
 ## 3. Đang làm
 (ghi: tên agent/người — phần — branch — thời điểm bắt đầu)
+- Hark subagent — Backlog-2: market_cost_base thiếu (DISH-110…), đơn vị lon/chai/hộp M18, chip "🧊 Dùng đồ trong tủ" M3-S04 — wip/backlog-2 — 2026-11-30 13:50
 
 ## 4. Backlog (chưa lên lịch)
 - Tính năng AI (docs/AI_FEATURES_RESEARCH.md): ~~dùng đồ sắp hết hạn~~ (xong 30/11, còn chip M3-S04 + câu giải thích AI); hỏi khi nấu/thay thế nguyên liệu; ảnh món → tên + khoảng calo; hóa đơn chợ → tủ lạnh; thực đơn tuần theo ngân sách; chụp menu → dịch; quét mã vạch; ảnh nhãn → cảnh báo dị ứng.
