@@ -195,7 +195,7 @@ test('Phần 4: wide layout per screen (grid / split / chat / profile / default)
   assert.equal(L('M1-S09'), 'profile');
   for (const id of ['M2-S04', 'M11-S01', 'M18-S01', 'M3-S03', 'M9-S01']) assert.equal(L(id), 'default', id);
   const shell = read('app_shell.html');
-  const css = shell.slice(shell.indexOf('Phần 4 wide layouts'), shell.indexOf('#pwa-drawer-btn { display: none; }'));
+  const css = shell.slice(shell.indexOf('Phần 4 wide layouts'), shell.indexOf('The global .hidden fallback'));
   assert.ok(css.length > 200);
   for (const line of css.split('\n').filter((l) => /\{/.test(l))) assert.match(line, /body\.web-app-mode/, line);
   assert.match(shell, /body\.web-app-mode \.phone-frame \{\n\s*max-width: 960px/);
@@ -219,4 +219,9 @@ test('Phần 4: desktop Explore has "Toàn quốc" region and the "Dữ liệu d
   assert.match(shell, /dish\.is_demo === true \? '<span data-demo-pill/);
   const rt = read('product_runtime.js');
   assert.match(rt, /\[\/PostGIS Geo Search\/g, "Tìm quán trên bản đồ"\]/);
+});
+
+test('Phần 4: W-S01 top nav (only way to W-S05) is shown on product routes despite the .hidden fallback', () => {
+  assert.match(read('app_shell.html'), /body\.pwa-mobile-mode \.hidden\.md\\:flex \{ display: flex !important;/);
+  assert.match(read('screens_web_m6_m7.js'), /<nav class="hidden md:flex[^]*?goScreen\('W-S05'\)/);
 });

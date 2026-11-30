@@ -155,6 +155,10 @@
     body.web-app-mode[data-web-layout="split"] [data-web-col="side"] { position: sticky; top: 12px; }
     body.web-app-mode[data-web-layout="split"] #stage-container .relative.h-56 { height: 460px; }
     body.web-app-mode[data-web-layout="chat"] #stage-container .phone-frame > .overflow-y-auto > * > * { width: 100%; max-width: 860px; margin-left: auto; margin-right: auto; }
+    /* The global .hidden fallback (display:none !important) beat Tailwind's md:flex, so the W-S01 top
+       nav (Tìm Món & Quán, Công thức, Bộ sưu tập = the only way to W-S05) never showed. Product routes
+       show it at every width (it wraps under the logo on phones). */
+    body.pwa-mobile-mode .hidden.md\:flex { display: flex !important; flex-wrap: wrap; }
     #pwa-drawer-btn { display: none; }
     body.pwa-mobile-mode #pwa-drawer-btn {
       display: flex;
