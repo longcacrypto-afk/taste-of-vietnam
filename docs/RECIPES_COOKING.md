@@ -20,6 +20,7 @@ thêm vài control nhỏ trong màn. Không có "Hỏi Măm" trên từng bướ
     (Ướp, Nước chấm, Ăn kèm…).
   - `scaled_market_cost_vnd` = `market_cost_base × servings/base` (làm tròn nghìn) và
     `market_cost_is_estimate` (demo luôn là **ước tính**). `null` khi không có giá.
+  - Món có công thức nhưng `market_cost_base` null (độ phủ giá nguyên liệu <70%, không tự tính để tránh giá sai): đường ngân sách (Hôm nay, chat, M11) loại; đường tủ lạnh (`allow_unpriced_recipe`) cho qua với nhãn "chưa có giá đi chợ". Migration 016 điền giá DISH-101..112 cho DB cũ.
   - `timing`: sơ chế (prep) × f^0.7, nấu (cook) × f^0.4, chờ/thụ động (ướp, ninh, hầm,
     hấp) không đổi; `critical_path_min` tính bước `parallel_ok` chạy song song;
     `active_min`, `passive_min`, `saved_by_parallel_min`, `has_estimated_durations`.

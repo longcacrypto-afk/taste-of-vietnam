@@ -1,6 +1,6 @@
 # Roadmap & tiến độ triển khai — Taste of Vietnam
 
-Cập nhật: 2026-11-29 18:15 (UTC+07:00). Prod `main` = `792642a`. Quy tắc và cách chạy: `AGENTS.md`.
+Cập nhật: 2026-11-30 15:10 (UTC+07:00). Prod `main` = `6cce139`. Quy tắc và cách chạy: `AGENTS.md`.
 
 ## 1. Đã xong và đang chạy trên prod
 | Ngày | Hạng mục | Commit | Tài liệu |
@@ -17,13 +17,21 @@ Cập nhật: 2026-11-29 18:15 (UTC+07:00). Prod `main` = `792642a`. Quy tắc v
 | 2026-11-29 | Phần 2: Quán gần đủ quán, Xem thêm, Toàn quốc, lọc dị ứng desktop | 584d080 | docs/plan/APP_NAV_PLAN.md |
 | 2026-11-29 | Vòng quay app/web thống nhất; voice Măm (mic vi-VN + đọc trả lời) | 66baf57 | docs/MAM_AI.md |
 | 2026-11-29 | Thực đơn tuần: chọn/ghim/xóa món từng bữa | 792642a | docs/LIVE_MODULES.md |
+| 2026-11-30 | Phần 4: bố cục rộng desktop, crawl 99/99 màn ở 1400px + 430px | 876bd56 | docs/plan/CRAWL_101.md |
+| 2026-11-30 | Phần 3: khung web-app desktop (thanh bên theo vai, /app/* + Back, lưới 18 tab chỉ ở /studio) | xem APP_NAV_PLAN | docs/plan/APP_NAV_PLAN.md |
+| 2026-11-30 | Tủ lạnh M18-S01: 📸 Chụp tủ lạnh / ảnh nguyên liệu (≤4 ảnh → danh sách sửa được → lưu khi xác nhận) | 458bac0, deploy dep-dc6h40mc6qcc73c84rig | docs/MAM_AI.md |
+| 2026-11-30 | Backlog-1: hết nháy chữ mẫu "Anh Long" lúc tải (khung trống bootPending) | f27aea5 | docs/plan/HANDOFF.md |
+| 2026-11-30 | Backlog-1: ảnh tủ lạnh lọc thứ không phải nguyên liệu (prompt + `isNonFoodItem`), danh sách 2 cột ≥1024px | 5998c8d | docs/MAM_AI.md |
+| 2026-11-30 | Backlog-1: "⏰ Sắp hết hạn – nấu ngay" trong M18-S01 (code, không LLM; cổng dị ứng/chế độ ăn/không đồ uống) + trứng ghép đúng loại | 2872d24, ff958e7, deploy dep-dc6hm04ipgvc73d0i8jg | docs/AI_FEATURES_RESEARCH.md §5.2 |
+| 2026-11-30 | Backlog-2: món thiếu chi phí đi chợ — migration 016 điền `market_cost_base` DISH-101..112 từ seed.js (prod DISH-110 hết NULL); đường tủ lạnh cho món chưa có giá qua với nhãn "chưa có giá đi chợ" | 0cda42f | docs/RECIPES_COOKING.md |
+| 2026-11-30 | Backlog-2: đơn vị "lon" (+ củ, trái, nhánh, lát phía server) — một danh sách `units` trong GET /fridge/inventory | b5305c9 | docs/MAM_AI.md |
+| 2026-11-30 | Backlog-2: chip "🧊 Dùng đồ trong tủ" trong Măm chat (M3-S04) — tủ lạnh M18 → món catalogue, ưu tiên đồ sắp hết hạn, LLM chỉ giải thích | af7e408, deploy dep-dc6i39nf3r2c73a67thg | docs/MAM_AI.md |
+| 2026-11-30 | M11 mâm cơm: trưa/tối = Món mặn + canh + rau (bật/tắt, thêm/bớt vị trí, tráng miệng), sáng = món đơn; chi phí không đoán giá; đi chợ gộp cả mâm; dữ liệu cũ migrate mềm | 6cce139 | docs/LIVE_MODULES.md |
 
-## 2. Đang lên lịch (Hark chạy tự động 2026-11-30, giờ UTC+07:00)
+## 2. Việc tiếp theo (lịch Hark đã TẠM DỪNG 2026-11-30 11:50 — bàn giao cho agent khác, xem docs/plan/HANDOFF.md)
 | Giờ | Việc | Chi tiết |
 |---|---|---|
-| 11:45 | Phần 3: khung web-app desktop (thanh bên trái, đường dẫn thật /app/*, lưới 18 tab chuyển vào /studio) | docs/plan/APP_NAV_PLAN.md |
-| 14:00 | Phần 4: bố cục rộng desktop + crawl đủ 101 màn ở 1400px/430px | docs/plan/APP_NAV_PLAN.md |
-| 16:30 | Tủ lạnh M18: chụp ảnh → AI nhận dạng nguyên liệu → sửa → xác nhận → lưu | dùng src/services/mamVision.js |
+| — | (trống — Tủ lạnh ảnh AI đã xong 2026-11-30) | |
 
 Agent khác muốn nhận một phần trên: ghi vào mục "Đang làm" và push trước, để lịch tự động bỏ qua.
 
@@ -31,14 +39,16 @@ Agent khác muốn nhận một phần trên: ghi vào mục "Đang làm" và pu
 (ghi: tên agent/người — phần — branch — thời điểm bắt đầu)
 
 ## 4. Backlog (chưa lên lịch)
-- Tính năng AI (docs/AI_FEATURES_RESEARCH.md): dùng đồ sắp hết hạn; hỏi khi nấu/thay thế nguyên liệu; ảnh món → tên + khoảng calo; hóa đơn chợ → tủ lạnh; thực đơn tuần theo ngân sách; chụp menu → dịch; quét mã vạch; ảnh nhãn → cảnh báo dị ứng.
-- Ảnh món trong bảng chọn món M11; emoji riêng cho ô vòng quay desktop.
+- Tính năng AI (docs/AI_FEATURES_RESEARCH.md): ~~dùng đồ sắp hết hạn~~ (xong 30/11, cả chip M3-S04 + câu giải thích AI); hỏi khi nấu/thay thế nguyên liệu; ảnh món → tên + khoảng calo; hóa đơn chợ → tủ lạnh; thực đơn tuần theo ngân sách; chụp menu → dịch; quét mã vạch; ảnh nhãn → cảnh báo dị ứng.
+- M11 mâm: catalogue chỉ có 1 món rau nấu được (Rau muống xào tỏi) nên lặp mỗi bữa — cần thêm món rau/gỏi có công thức + giá; ảnh món trong bảng chọn món M11; emoji riêng cho ô vòng quay desktop.
 - Pill "Dữ liệu demo" trên thẻ Explore desktop; nút lọc "Toàn quốc" trên desktop; tab dưới sáng nhầm "Saved" ở M4.
 - Thử micro thật trên điện thoại (mới thử giả lập).
 - Đăng nhập Phone/Zalo/Apple (cần thông tin ngoài). Flutter đóng băng.
 - Giới hạn kích thước body toàn server (`server.js`).
 
 ## 5. Quyết định còn chờ chủ dự án
+11. Món chưa có giá đi chợ (43 món demo, độ phủ giá nguyên liệu <70%): hiện chỉ đường tủ lạnh cho qua với nhãn; Hôm nay/chat có ngân sách/thực đơn tuần vẫn loại. Muốn bổ sung bảng giá `docs/data/market-prices.json` để tính không?
+12. Chip "🧊 Dùng đồ trong tủ": khi không có token báo cần đăng nhập/chế độ khách; khách (guest token) dùng tủ lạnh demo của mình — đúng ý?
 1. Ngân sách mặc định 70.000đ/người khi khách không nói (prod đang dùng).
 2. Khách vãng lai: trí nhớ Măm có mang sang cuộc trò chuyện mới không (hiện có).
 3. Công tắc "Đồng ý cá nhân hóa bằng AI" cho bộ nhớ (Luật 91/2025/QH15).

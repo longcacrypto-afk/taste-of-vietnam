@@ -55,11 +55,12 @@ test('M11-S01: a user plan is stored, follows allergies/diet, swaps and regenera
   assert.equal(ok.status, 200);
   assert.equal(ok.data.days[1].meals.lunch.dish_id, 'DISH-105');
 
-  const before = r.data.days[2].meals.dinner.dish_id;
+  const trayIds = d => d.slots.find(s => s.slot === 'dinner').positions.map(p => p.meal?.dish_id).filter(Boolean);
+  const before = trayIds(r.data.days[2]).join();
   const re = await hit(store, 'POST', `/api/v1/meal-plans/weekly/days/${r.data.days[2].date}/regenerate`, u, { slot: 'dinner' });
   assert.equal(re.status, 200);
-  assert.notEqual(re.data.days[2].meals.dinner.dish_id, before);
-  assert.ok(!byId.get(re.data.days[2].meals.dinner.dish_id).allergen_tags.includes('egg'));
+  assert.ok(trayIds(re.data.days[2]).join() !== before || re.data.note, 'the dinner tray changed (or a clear note)');
+  for (const id of trayIds(re.data.days[2])) assert.ok(!byId.get(id).allergen_tags.includes('egg'));
   assert.equal((await hit(store, 'POST', '/api/v1/meal-plans/weekly/days/2001-01-01/regenerate', u)).status, 404);
 
   // A new allergy later: stored meals that conflict are swapped on the next read.

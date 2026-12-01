@@ -80,6 +80,12 @@ self.addEventListener('fetch', (event) => {
       .catch(() => {
         return caches.match(event.request).then((cached) => {
           if (cached) return cached;
+          // Offline on a real app URL (/app/mam, /app/mon/<id>…): the app page is the same.
+          if (event.request.mode === 'navigate' && url.pathname.startsWith('/app/')) {
+            return caches.match('/app').then((app) => app || new Response('Offline — Không có kết nối mạng', {
+              status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+            }));
+          }
           return new Response('Offline — Không có kết nối mạng', {
             status: 503,
             statusText: 'Service Unavailable',

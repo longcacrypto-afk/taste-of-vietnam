@@ -71,7 +71,8 @@
       quick_replies: (Array.isArray(d.quick_replies) ? d.quick_replies : []).filter((c) => c && c.label).slice(0, 4).map((c) => ({ label: String(c.label), query: c.query || null, action: c.action || null, dish_id: c.dish_id || null })),
       dish_ref: d.dish_ref && d.dish_ref.dish_id ? { dish_id: d.dish_ref.dish_id, dish_name: d.dish_ref.dish_name, img_key: d.dish_ref.img_key || null, has_recipe: d.dish_ref.has_recipe === true } : null,
       suggestions: Array.isArray(d.suggestions) ? d.suggestions.slice(0, 5).map((s) => ({ dish_id: s.dish_id, dish_name: s.dish_name, img_key: /^\d+$/.test(s.img_key || "") ? s.img_key : null,
-        matched: (s.matched || []).length, total: (s.matched || []).length + (s.missing_count ?? (s.missing || []).length), missing: (s.missing || []).slice(0, 4), prep_minutes: s.prep_minutes ?? null, has_recipe: s.has_recipe === true })) : null,
+        matched: (s.matched || []).length, total: (s.matched || []).length + (s.missing_count ?? (s.missing || []).length), missing: (s.missing || []).slice(0, 4), prep_minutes: s.prep_minutes ?? null, has_recipe: s.has_recipe === true,
+        uses_expiring: (Array.isArray(s.uses_expiring) ? s.uses_expiring : []).slice(0, 4).map(String), market_cost_label: s.market_cost_label ? String(s.market_cost_label) : null })) : null,
       edit: vision && vision.needs_confirm ? { type: vision.type, confirmed: false, items: (vision.items || []).slice(0, 30).map((i) => ({ name: String(i.name_vi || i.name || ""), qty: i.qty_estimate ?? null, unit: i.unit || null, allergy: (i.allergy || []).slice(0, 3) })) } : null,
       retry: null, error: null });
     if (d.fridge_items) m.fridge = { items: d.fridge_items, saved: false, saving: false };
@@ -192,7 +193,7 @@
         const msg = { id: "s" + m.seq, seq: Number(m.seq), role: "mam", status: "pending", at };
         th.msgs.push(msg);
         resolve(th, msg.id, { reply: m.text, kind: m.kind, ai_label: m.ai_label, ai_source: m.ai_source, options: m.options, quick_replies: m.quick_replies,
-          dish_ref: m.dish_ref, suggestions: m.kind === "ingredient_dishes" ? m.suggestions || [] : null, vision: m.vision });
+          dish_ref: m.dish_ref, suggestions: m.kind === "ingredient_dishes" || m.kind === "fridge_dishes" ? m.suggestions || [] : null, vision: m.vision });
         msg.restored = true;
         if (msg.edit) msg.edit.confirmed = list.slice(i + 1).some((x) => x && x.kind === "ingredient_dishes");
       }
@@ -556,7 +557,8 @@
       <div class="flex-1 min-w-0">
         <div class="font-extrabold text-[11px] text-[#0F172A] truncate">${esc(s.dish_name)}</div>
         <div class="text-[10px] text-[#15803D] font-bold">Có ${s.matched}/${s.total} nguyên liệu${s.prep_minutes ? ` · ${s.prep_minutes} phút` : ""}</div>
-        ${s.missing.length ? `<div class="text-[10px] text-[#64748B] truncate">thiếu: ${esc(s.missing.join(", "))}</div>` : '<div class="text-[10px] text-[#64748B]">đủ nguyên liệu</div>'}
+        ${(s.uses_expiring || []).length ? `<div data-mam-expiring class="text-[10px] text-[#DC2626] font-bold truncate">⏰ ${esc(s.uses_expiring.join(", "))} sắp hết hạn</div>` : ""}
+        ${s.missing.length ? `<div class="text-[10px] text-[#64748B] truncate">thiếu: ${esc(s.missing.join(", "))}</div>` : '<div class="text-[10px] text-[#64748B]">đủ nguyên liệu</div>'}${s.market_cost_label ? `<div class="text-[10px] text-[#64748B]">${esc(s.market_cost_label)}</div>` : ""}
       </div>
     </button>`;
   }
@@ -604,17 +606,24 @@
   }
   function chipsRow(m, v) {
     const qr = m?.quick_replies || [];
-    if (!qr.length) return "";
+    const fridge = /^fridge_/.test(m?.kind || "") || m?.status !== "ok" ? "" : fridgeChip(v);
+    if (!qr.length) return fridge ? `<div data-mam-qr class="flex flex-wrap gap-1.5 ${isDesk(v) ? "pl-12" : "pl-9"}">${fridge}</div>` : "";
     const cls = isDesk(v) ? "px-2.5 py-1 rounded-xl bg-[#FBBF24]/20 hover:bg-[#FBBF24]/40 text-[11px] font-bold whitespace-nowrap" : "px-3 py-1.5 rounded-full border border-[#FBBF24] text-[10px] font-bold text-[#1E293B] bg-[#FEF9C3]";
-    return `<div data-mam-qr class="flex flex-wrap gap-1.5 ${isDesk(v) ? "pl-12" : "pl-9"}">${qr.map((c, i) => `<button type="button" data-mam-act="qr" data-arg="${esc(m.id)}" data-arg2="${i}" class="${cls}">${esc(c.label)}</button>`).join("")}</div>`;
+    return `<div data-mam-qr class="flex flex-wrap gap-1.5 ${isDesk(v) ? "pl-12" : "pl-9"}">${qr.map((c, i) => `<button type="button" data-mam-act="qr" data-arg="${esc(m.id)}" data-arg2="${i}" class="${cls}">${esc(c.label)}</button>`).join("")}${fridge}</div>`;
+  }
+  // "🧊 Dùng đồ trong tủ" (M3-S04 quick reply): the server reads the user's M18 fridge.
+  function fridgeChip(v) {
+    const cls = isDesk(v) ? "px-2.5 py-1 rounded-xl border border-[#BAE6FD] bg-[#F0F9FF] hover:bg-[#E0F2FE] text-[11px] font-bold whitespace-nowrap text-[#0C4A6E]" : "px-3 py-1.5 rounded-full border border-[#BAE6FD] text-[10px] font-bold text-[#0C4A6E] bg-[#F0F9FF]";
+    return `<button type="button" data-mam-act="ask" data-mam-fridge data-arg="Dùng đồ trong tủ lạnh" class="${cls}">🧊 Dùng đồ trong tủ</button>`;
   }
   function welcomeHtml(v) {
     const w = welcomeText();
-    if (isDesk(v)) return `<div class="flex items-start gap-3"><div class="w-9 h-9 rounded-xl bg-[#FBBF24] text-[#0F172A] font-extrabold flex items-center justify-center shrink-0 text-[10px] leading-none" aria-hidden="true">Măm</div><div class="bg-[var(--bg-card)] border border-[var(--border-subtle)] p-3.5 rounded-2xl rounded-tl-sm max-w-lg text-xs space-y-1.5 shadow-sm"><p data-mam-welcome class="font-medium text-[var(--text-main)]">${esc(w.hi)}! ${esc(w.text)}</p></div></div>`;
+    if (isDesk(v)) return `<div class="flex items-start gap-3"><div class="w-9 h-9 rounded-xl bg-[#FBBF24] text-[#0F172A] font-extrabold flex items-center justify-center shrink-0 text-[10px] leading-none" aria-hidden="true">Măm</div><div class="bg-[var(--bg-card)] border border-[var(--border-subtle)] p-3.5 rounded-2xl rounded-tl-sm max-w-lg text-xs space-y-1.5 shadow-sm"><p data-mam-welcome class="font-medium text-[var(--text-main)]">${esc(w.hi)}! ${esc(w.text)}</p></div></div>${S.th.msgs.length ? "" : `<div class="flex flex-wrap gap-1.5 pl-12">${fridgeChip(v)}</div>`}`;
     const starters = S.th.msgs.length ? "" : `<div class="flex flex-wrap gap-1.5 justify-center pt-1">
         <button type="button" data-mam-act="ask" data-arg="Tối nay 4 người ngân sách 300k có trẻ nhỏ" class="px-3 py-1.5 rounded-full border border-[#E2E8F0] hover:border-[#FBBF24] text-[10px] font-bold text-[#1E293B] bg-white">4 người 300k</button>
         <button type="button" data-mam-act="go" data-arg="M3-S03" class="px-3 py-1.5 rounded-full border border-[#E2E8F0] hover:border-[#FBBF24] text-[10px] font-bold text-[#1E293B] bg-white">Quay món ngẫu nhiên</button>
         <button type="button" data-mam-act="ask" data-arg="Món chay thanh đạm" class="px-3 py-1.5 rounded-full border border-[#E2E8F0] hover:border-[#22C55E] text-[10px] font-bold text-[#15803D] bg-white">🌿 Món Healthy</button>
+        ${fridgeChip(v)}
         <button type="button" data-mam-act="attach" data-v="mobile" class="px-3 py-1.5 rounded-full border border-[#E2E8F0] hover:border-[#FBBF24] text-[10px] font-bold text-[#1E293B] bg-white">📷 Chụp nguyên liệu</button>
       </div>`;
     return `<div class="flex items-center gap-2"><div class="shrink-0 -ml-1" aria-hidden="true">${mascot("w-16 h-20")}</div><div class="flex-1 bg-[#EFF6FF] border border-[#DBEAFE] rounded-2xl rounded-bl-sm p-3 text-[11px] text-[#1E293B] leading-relaxed shadow-sm"><div class="font-extrabold text-xs mb-0.5">${esc(w.hi)}! 👋</div><span data-mam-welcome>${esc(w.text)}</span></div></div>${starters}`;
@@ -1059,6 +1068,7 @@
       const c = S.th.msgs.find((m) => m.id === a)?.quick_replies?.[Number(a2)];
       if (!c) return;
       if (c.action === "show_memory") return showMemory();
+      if (c.action === "open_fridge") return isDesk(v) && typeof g.setLiveAppTab === "function" ? g.setLiveAppTab("fridge") : g.goScreen?.("M18-S01");
       if (c.action === "open_dish" && c.dish_id) return openRecipe(v, c.dish_id);
       return send(v, { text: c.query || c.label });
     }

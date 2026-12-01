@@ -7,7 +7,10 @@ const digest = (value) => createHash("sha256").update(value).digest();
 
 // Kept separate from the API/auth layer: Studio access never grants an app role.
 export function serveUiPage(req, res, pathname) {
-  if (!["/", "/app", "/studio"].includes(pathname)) return false;
+  // "/app/*" are the app's real URLs (web_shell.js: /app/mam, /app/quan, /app/mon/<id>…):
+  // same page, the client opens the screen. Only plain path segments, no file names.
+  const isAppPath = /^\/app\/[A-Za-z0-9_\-\/%]{1,200}$/.test(pathname) && !/\.\w{1,5}$/.test(pathname);
+  if (!["/", "/app", "/studio"].includes(pathname) && !isAppPath) return false;
   if (!["GET", "HEAD"].includes(req.method)) {
     res.writeHead(405, { Allow: "GET, HEAD", "Cache-Control": "no-store" });
     res.end();
