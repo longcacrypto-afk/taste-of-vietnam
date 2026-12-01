@@ -18,7 +18,7 @@ import { allergensForIngredient } from './allergenLexicon.js';
 export const MAX_IMAGES = 3;
 export const MAX_IMAGE_BYTES = 1.5 * 1024 * 1024;
 export const VISION_TYPES = ['ingredients', 'fridge', 'dish', 'menu', 'receipt', 'other'];
-export const VISION_UNITS = ['quả', 'miếng', 'g', 'kg', 'ml', 'lít', 'hộp', 'chai', 'gói', 'lốc', 'bó', 'phần', 'túi', 'con', 'khay', 'cây', 'củ', 'trái', 'nhánh', 'lát'];
+export const VISION_UNITS = ['quả', 'miếng', 'g', 'kg', 'ml', 'lít', 'hộp', 'chai', 'lon', 'gói', 'lốc', 'bó', 'phần', 'túi', 'con', 'khay', 'cây', 'củ', 'trái', 'nhánh', 'lát'];
 export const ALLERGY_VI = { shrimp: 'tôm', shellfish: 'hải sản có vỏ', shrimp_paste: 'mắm tôm', fish: 'cá', egg: 'trứng', soy: 'đậu nành', peanut: 'đậu phộng', gluten: 'gluten', dairy: 'sữa' };
 export const imageDailyLimit = () => Math.max(0, Math.round(Number(process.env.MAM_IMAGE_DAILY_LIMIT ?? 10)));
 export const visionModel = () => process.env.LLM_VISION_MODEL || DEFAULT_MODEL;
@@ -35,10 +35,10 @@ const MAGIC = {
  * images: array of data URLs. Returns { ok: true, images: [{ mime, url, bytes }] } or
  * { ok: false, status, error }. Only the first 16 base64 chars are decoded (magic bytes).
  */
-export function validateImages(list) {
+export function validateImages(list, max = MAX_IMAGES) {
   if (!Array.isArray(list)) return { ok: false, status: 400, error: 'images phải là danh sách ảnh' };
   if (list.length === 0) return { ok: true, images: [] };
-  if (list.length > MAX_IMAGES) return { ok: false, status: 400, error: `Tối đa ${MAX_IMAGES} ảnh mỗi tin nhắn` };
+  if (list.length > max) return { ok: false, status: 400, error: `Tối đa ${max} ảnh mỗi lần` };
   const out = [];
   for (const raw of list) {
     if (typeof raw !== 'string') return { ok: false, status: 400, error: 'Ảnh không hợp lệ' };
@@ -61,6 +61,7 @@ Chỉ trả về MỘT đối tượng JSON, không markdown, đúng các khóa:
 {"type":"ingredients"|"fridge"|"dish"|"menu"|"receipt"|"other","items":[{"name_vi":string,"qty_estimate":number|null,"unit":string|null}],"dish_guess":string|null,"summary_vi":string}
 - type: "ingredients" = nguyên liệu/thực phẩm sống bày ra (bàn bếp, chợ, túi đồ); "fridge" = bên trong tủ lạnh; "dish" = món đã nấu xong trên đĩa/tô; "menu" = thực đơn hoặc bảng món của quán; "receipt" = hóa đơn, bill; "other" = còn lại.
 - items: với ingredients/fridge: từng thứ ăn được nhìn thấy RÕ, tên tiếng Việt ngắn thông dụng (VD "Cà chua", "Trứng gà", "Thịt ba chỉ", "Hành lá"), tối đa 20, không đoán thứ bị che hoặc hộp kín không rõ; qty_estimate là số đếm/ước lượng nếu thấy được, unit là một trong: ${VISION_UNITS.join(', ')}. Với menu/receipt: tên món/đồ đọc được, KHÔNG ghi giá, tối đa 10. Với dish/other: [].
+- Với ingredients/fridge CHỈ ghi thứ ăn/uống được. KHÔNG ghi bao bì hay vật chứa rỗng (chai/lọ/lon/hộp/túi/khay rỗng, vỏ chai), đồ dùng (hộp nhựa, hộp đựng, chén, bát, đĩa, ly, dao, thớt, màng bọc, giấy bạc), kệ/ngăn/khay tủ lạnh, đá viên, nước lọc. Vật chứa có thực phẩm thì ghi tên thực phẩm, không ghi vật chứa (VD "Sữa tươi" chứ không phải "Hộp", "Trứng gà" chứ không phải "Khay", "Nước ngọt" chứ không phải "Chai"). Đồ uống thật (sữa, sữa chua uống, nước ngọt, nước trái cây, bia) được ghi.
 - dish_guess: chỉ với "dish": tên món Việt khớp ảnh nhất (VD "Phở bò"), null nếu không chắc.
 - summary_vi: một câu ngắn (≤ 25 từ) mô tả ảnh; không ghi giá tiền, địa chỉ, tên quán, tên người, số điện thoại.
 - KHÔNG gợi ý món nấu, không bịa thứ không có trong ảnh.`;
@@ -79,6 +80,31 @@ const MONEY_OR_CONTACT = /(\d[\d.,]*\s*(k|đ|d|vnd|nghìn|ngàn|triệu|tr)(?![\
 // House number + street, or "quán/đường … <Name>": the summary never carries places.
 const ADDRESS_OR_PLACE = /\d{1,4}\s+\p{Lu}|(?:[Qq]uán|[Tt]iệm|[Nn]hà hàng|[Đđ]ường|[Pp]hường|[Qq]uận)\s+\p{Lu}/u;
 
+// ─── non-food filter (ingredients/fridge photos) ─────────────────────────────
+// Vision models list packaging and kitchen things they see ("Chai nước rỗng", "Hộp nhựa", "Khay").
+// A name is dropped when it says the container is empty, or when nothing but container / utensil /
+// fridge-part words (+ material, size, colour words) is left. "Hộp sữa", "Chai nước mắm", "Khay
+// trứng", "Lon nước ngọt" keep their food word and stay. Plain drinking water / ice is not an ingredient.
+const EMPTY_WORDS = /rỗng|(^|\s)vỏ (chai|lon|hộp)|đã (uống|dùng) hết|(^|\s)hết sạch/u; // on the accented name: "rong biển" stays
+const NON_FOOD_WORDS = ['chai', 'lo', 'lon', 'hop', 'tui', 'khay', 'binh', 'hu', 'thung', 'goi', 'bao', 'bao bi', 'vo', 'nap', 'coc', 'ly', 'chen', 'bat', 'to', 'dia', 'muong', 'thia', 'dao', 'thot', 'noi', 'chao', 'ro', 'ke', 'ngan tu', 'ngan tu lanh', 'ngan da', 'ngan mat', 'tu lanh', 'tu', 'mang boc', 'giay bac', 'giay', 'nilon', 'ni long', 'nhua', 'thuy tinh', 'kim loai', 'inox', 'dung', 'de dung', 'dung thuc an', 'dung do an', 'kin', 'nho', 'lon', 'to', 'trang', 'xanh', 'den', 'trong suot', 'mau', 'cac', 'nhieu', 'mot', 'vai', 'chiec', 'loai', 'san pham', 'thuc pham', 'do an', 'vat', 'vat dung', 'do dung', 'da', 'da vien', 'khay da', 'nuoc', 'nuoc loc', 'nuoc suoi', 'nuoc tinh khiet', 'nuoc khoang', 'nuoc da', 'khong ro', 'khong xac dinh'];
+const NON_FOOD_SET = new Set(NON_FOOD_WORDS.map(w => w.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd')));
+const foldVi = v => String(v ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+/** true = packaging, an empty container, a utensil or a fridge part, not something to cook or drink. */
+export function isNonFoodItem(name) {
+  const n = foldVi(name);
+  if (!n) return true;
+  if (EMPTY_WORDS.test(String(name).toLowerCase())) return true;
+  const w = n.split(' ');
+  // Greedy longest phrase first (up to 3 words) so "tu lanh", "nuoc loc" are read as one word.
+  for (let i = 0; i < w.length;) {
+    let hit = 0;
+    for (let k = Math.min(3, w.length - i); k >= 1; k--) if (NON_FOOD_SET.has(w.slice(i, i + k).join(' '))) { hit = k; break; }
+    if (!hit) return false;
+    i += hit;
+  }
+  return true;
+}
+
 /** Strict schema: unknown type → other, items cleaned/deduped, confidence fields ignored. null = unusable. */
 export function validateVision(raw) {
   const obj = typeof raw === 'string' ? parseVisionJson(raw) : raw;
@@ -87,9 +113,12 @@ export function validateVision(raw) {
   const type = VISION_TYPES.includes(obj.type) ? obj.type : 'other';
   const seen = new Set();
   const items = [];
+  const dropped = [];
+  const foodPhoto = type === 'ingredients' || type === 'fridge';
   for (const it of Array.isArray(obj.items) ? obj.items : []) {
     const name = cleanName(typeof it === 'string' ? it : it?.name_vi ?? it?.name);
     if (name.length < 2 || /\d{3,}/.test(name) || MONEY_OR_CONTACT.test(name) || seen.has(norm(name))) continue;
+    if (foodPhoto && isNonFoodItem(name)) { if (dropped.length < 20) dropped.push(name); continue; }
     seen.add(norm(name));
     const q = Number(it?.qty_estimate);
     const unit = typeof it?.unit === 'string' && VISION_UNITS.includes(it.unit.trim().toLowerCase()) ? it.unit.trim().toLowerCase() : null;
@@ -99,7 +128,7 @@ export function validateVision(raw) {
   const guess = type === 'dish' && typeof obj.dish_guess === 'string' ? cleanName(obj.dish_guess) : '';
   let summary = typeof obj.summary_vi === 'string' ? obj.summary_vi.replace(/[<>{}\[\]"`\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200) : '';
   if (MONEY_OR_CONTACT.test(summary) || ADDRESS_OR_PLACE.test(summary)) summary = '';
-  return { type, items: ['dish', 'other'].includes(type) ? [] : items, dish_guess: guess.length >= 2 ? guess : null, summary: summary || null };
+  return { type, items: ['dish', 'other'].includes(type) ? [] : items, dropped_non_food: dropped, dish_guess: guess.length >= 2 ? guess : null, summary: summary || null };
 }
 
 /** One vision call. Never throws; never logs the images. */
@@ -174,7 +203,7 @@ export function suggestFromIngredients(view, names, { limit = 3 } = {}) {
   const allergies = userAllergies(view);
   const seen = new Map();
   for (const slot of ['breakfast', 'lunch', 'dinner', 'snack']) {
-    const r = buildCandidates({ ...view, suggestionHistory: [] }, { mode: 'cook', meal_slot: slot, budget_min: 0, budget_max: 100000000 });
+    const r = buildCandidates({ ...view, suggestionHistory: [] }, { mode: 'cook', meal_slot: slot, budget_min: 0, budget_max: 100000000, allow_unpriced_recipe: true });
     for (const c of r.candidates) if (!seen.has(c.dish_id) && c.dish && c.dish.category !== 'drink') seen.set(c.dish_id, c.dish);
   }
   const out = [];
@@ -253,3 +282,116 @@ export const visionAvailable = () => llmAvailable() && llmConfig().configured;
 
 /** Asia/Ho_Chi_Minh calendar day (daily cap). */
 export const vnDay = (now = Date.now()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now));
+
+// ─── shared photo quota (chat + fridge) ──────────────────────────────────────
+// The daily image cap and the hourly LLM budget live in the user's M3 chat session row
+// (image_day / image_count / llm_calls), so a photo in the fridge counts like one in the chat.
+const HOUR_MS = 3600000;
+export const chatSessionId = userId => `M3-CHAT-${String(userId).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 80)}`;
+const ratePerHour = () => Math.max(0, Number(process.env.LLM_RATE_PER_HOUR ?? 20));
+export async function photoQuota(ms, userId, now = Date.now()) {
+  const s = userId ? await ms.get(chatSessionId(userId)) : null;
+  const used = s?.image_day === vnDay(now) ? s.image_count || 0 : 0;
+  return { used, limit: imageDailyLimit(), llm_left: ratePerHour() - (s?.llm_calls || []).filter(t => now - t < HOUR_MS).length };
+}
+/** Counts n images + one LLM call. Stores numbers only (never the image). */
+export async function chargePhotos(ms, userId, n, tokens = 0, now = Date.now()) {
+  const day = vnDay(now);
+  const next = cur => ({ ...(cur || {}), turns: cur?.turns || [],
+    llm_calls: [...(cur?.llm_calls || []).filter(t => now - t < HOUR_MS), now], tokens_total: (cur?.tokens_total || 0) + tokens,
+    image_day: day, image_count: (cur?.image_day === day ? cur.image_count || 0 : 0) + n });
+  const id = chatSessionId(userId);
+  if (await ms.get(id)) return ms.update(id, next);
+  try { return await ms.insert({ module: 'M3', kind: 'chat_session', id, ownerId: userId, data: next(null) }); }
+  catch (e) { if (e.status === 409) return ms.update(id, next); throw e; }
+}
+
+// ─── fridge photo → editable items (M18-S01) ─────────────────────────────────
+export const FRIDGE_MAX_IMAGES = 4;
+// Ingredient dictionary: canonical name, aliases (tone-insensitive), kind → M18 compartment + usual
+// fridge life. Days are a conservative household default the user edits before saving; a name
+// outside the dictionary gets no default (the user picks, the M18 contract falls back to 3 days).
+export const FRIDGE_KINDS = {
+  leafy: { label: 'Rau lá', compartment: 'vegetable', days: 3 },
+  herb: { label: 'Rau thơm', compartment: 'vegetable', days: 4 },
+  veg: { label: 'Củ quả', compartment: 'vegetable', days: 7 },
+  fruit: { label: 'Trái cây', compartment: 'vegetable', days: 5 },
+  meat: { label: 'Thịt tươi', compartment: 'chill', days: 2 },
+  seafood: { label: 'Cá, hải sản tươi', compartment: 'chill', days: 1 },
+  egg: { label: 'Trứng', compartment: 'door', days: 14 },
+  dairy: { label: 'Sữa, sữa chua', compartment: 'door', days: 5 },
+  tofu: { label: 'Đậu hũ', compartment: 'chill', days: 2 },
+  noodle: { label: 'Bún, phở tươi', compartment: 'chill', days: 2 },
+  processed: { label: 'Chả, giò, xúc xích', compartment: 'chill', days: 5 },
+  sauce: { label: 'Gia vị, nước chấm', compartment: 'door', days: 30 },
+  frozen: { label: 'Đồ đông lạnh', compartment: 'freeze', days: 30 }
+};
+const D = (name, kind, ...aliases) => ({ name, kind, aliases });
+export const INGREDIENT_DICT = [
+  D('Cà chua', 'veg'), D('Cà rốt', 'veg'), D('Khoai tây', 'veg'), D('Hành tây', 'veg'), D('Bí đỏ', 'veg', 'bí ngô'), D('Bí xanh', 'veg', 'bí đao'),
+  D('Dưa leo', 'veg', 'dưa chuột'), D('Ớt chuông', 'veg'), D('Su hào', 'veg'), D('Củ cải trắng', 'veg', 'củ cải'), D('Bắp cải', 'leafy'), D('Súp lơ', 'veg', 'bông cải', 'bông cải xanh'),
+  D('Cà tím', 'veg'), D('Đậu bắp', 'veg'), D('Đậu que', 'veg', 'đậu cô ve'), D('Mướp', 'veg'), D('Khổ qua', 'veg', 'mướp đắng'), D('Bắp', 'veg', 'ngô', 'bắp ngô'),
+  D('Tỏi', 'veg'), D('Gừng', 'veg'), D('Sả', 'herb'), D('Ớt', 'veg', 'ớt hiểm'), D('Chanh', 'fruit', 'chanh xanh'), D('Nấm rơm', 'veg'), D('Nấm kim châm', 'veg'), D('Nấm đông cô', 'veg', 'nấm hương'), D('Nấm', 'veg'),
+  D('Cải ngọt', 'leafy'), D('Cải thìa', 'leafy'), D('Cải xanh', 'leafy'), D('Rau muống', 'leafy'), D('Rau cải', 'leafy'), D('Xà lách', 'leafy', 'rau xà lách'), D('Mồng tơi', 'leafy', 'rau mồng tơi'),
+  D('Rau dền', 'leafy'), D('Giá đỗ', 'leafy', 'giá', 'giá đậu'), D('Bạc hà', 'veg', 'dọc mùng'), D('Hành lá', 'herb', 'hành'), D('Ngò rí', 'herb', 'rau mùi', 'ngò'), D('Húng quế', 'herb', 'rau quế'), D('Rau răm', 'herb'), D('Tía tô', 'herb'), D('Thì là', 'herb'), D('Lá chanh', 'herb'),
+  D('Thịt heo', 'meat', 'thịt lợn'), D('Thịt ba chỉ', 'meat', 'ba rọi', 'thịt ba rọi', 'ba chỉ'), D('Sườn heo', 'meat', 'sườn non', 'sườn'), D('Thịt bò', 'meat', 'bò'), D('Thịt gà', 'meat', 'gà', 'đùi gà', 'cánh gà', 'ức gà'),
+  D('Thịt vịt', 'meat', 'vịt'), D('Thịt xay', 'meat', 'thịt băm'),
+  D('Cá lóc', 'seafood', 'cá quả'), D('Cá basa', 'seafood', 'cá ba sa'), D('Cá thu', 'seafood'), D('Cá hồi', 'seafood'), D('Cá', 'seafood'), D('Tôm', 'seafood', 'tôm sú', 'tôm thẻ'), D('Mực', 'seafood'), D('Cua', 'seafood'), D('Nghêu', 'seafood', 'ngao'),
+  D('Trứng gà', 'egg', 'trứng'), D('Trứng vịt', 'egg', 'hột vịt'), D('Trứng cút', 'egg'),
+  D('Sữa tươi', 'dairy', 'sữa'), D('Sữa chua', 'dairy', 'yaourt'), D('Phô mai', 'dairy'), D('Bơ', 'dairy', 'bơ lạt'),
+  D('Đậu hũ', 'tofu', 'đậu phụ', 'đậu hũ non', 'tàu hũ'),
+  D('Bún tươi', 'noodle', 'bún'), D('Bánh phở', 'noodle', 'bánh phở tươi'), D('Mì trứng', 'noodle'),
+  D('Chả lụa', 'processed', 'giò lụa', 'giò'), D('Xúc xích', 'processed'), D('Lạp xưởng', 'processed'), D('Chả cá', 'processed'), D('Bò viên', 'processed'),
+  D('Nước mắm', 'sauce'), D('Nước tương', 'sauce', 'xì dầu'), D('Tương ớt', 'sauce'), D('Mắm tôm', 'sauce'), D('Dầu hào', 'sauce'), D('Tương cà', 'sauce', 'sốt cà chua'),
+  D('Táo', 'fruit'), D('Cam', 'fruit'), D('Chuối', 'fruit'), D('Xoài', 'fruit'), D('Dưa hấu', 'fruit'), D('Nho', 'fruit'), D('Thanh long', 'fruit'), D('Đu đủ', 'fruit'), D('Ổi', 'fruit')
+];
+const DICT_INDEX = new Map();
+for (const e of INGREDIENT_DICT) for (const k of [e.name, ...e.aliases]) if (!DICT_INDEX.has(norm(k).toLowerCase())) DICT_INDEX.set(norm(k).toLowerCase(), e);
+
+/** Name → dictionary entry: exact alias, else the longest dictionary phrase inside the name ("Cà chua bi" → Cà chua). */
+export function lookupIngredient(name) {
+  const n = norm(name).toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!n) return null;
+  if (DICT_INDEX.has(n)) return { entry: DICT_INDEX.get(n), exact: true };
+  let best = null, len = 0;
+  for (const [k, e] of DICT_INDEX) if (k.length > len && (` ${n} `).includes(` ${k} `)) { best = e; len = k.length; }
+  // A one-word generic hit ("cá", "nấm") keeps the detected name, only borrows the kind.
+  return best ? { entry: best, exact: false } : null;
+}
+
+const frozenWord = /đông lạnh|cấp đông|frozen/iu;
+/**
+ * One detected item → an editable fridge row: canonical name (dictionary / catalogue ingredient),
+ * estimated quantity + unit, compartment and default days by kind (null when unknown), the user's
+ * hard-allergy hits (marked ⚠️, never dropped).
+ */
+export function mapFridgeItem(it, { allergies = [], catalogue = [] } = {}) {
+  const detected = cleanName(it?.name_vi ?? it?.name ?? '');
+  const hit = lookupIngredient(detected);
+  let name = detected;
+  if (hit?.exact) name = hit.entry.name;
+  const kindKey = frozenWord.test(detected) ? 'frozen' : hit?.entry.kind || null;
+  const kind = kindKey ? FRIDGE_KINDS[kindKey] : null;
+  const qty = Number.isFinite(it?.qty_estimate) && it.qty_estimate > 0 ? it.qty_estimate : null;
+  const unit = it?.unit && VISION_UNITS.includes(it.unit) ? it.unit : (qty ? 'phần' : null);
+  const inCatalogue = catalogue.some(g => itemMatches(name, g));
+  const allergy = itemAllergyWarnings(name, allergies);
+  if (name !== detected) for (const t of itemAllergyWarnings(detected, allergies)) if (!allergy.includes(t)) allergy.push(t);
+  return { name, detected_name: detected, quantity: qty ?? 1, quantity_estimated: qty !== null, unit: unit || 'phần',
+    kind: kindKey, kind_label: kind?.label || null, compartment: kind?.compartment || 'chill', expires_in_days: kind ? kind.days : null,
+    in_dictionary: !!hit, in_catalogue: inCatalogue, allergy, allergy_labels: allergy.map(t => ALLERGY_VI[t] || t), selected: true };
+}
+
+/** Validated vision result → fridge rows (merged by name; non-food photo → []). */
+export function fridgeItemsFromVision(v, opts = {}) {
+  if (!v || !['ingredients', 'fridge'].includes(v.type)) return [];
+  const out = new Map();
+  for (const it of v.items) {
+    const row = mapFridgeItem(it, opts);
+    const k = norm(row.name).toLowerCase();
+    if (row.name.length < 2) continue;
+    if (out.has(k)) { const cur = out.get(k); if (row.quantity_estimated && cur.unit === row.unit) cur.quantity = Math.round((cur.quantity + row.quantity) * 100) / 100; }
+    else out.set(k, row);
+  }
+  return [...out.values()].slice(0, 30);
+}

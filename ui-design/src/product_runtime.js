@@ -3,7 +3,7 @@
  * those same screen templates/components to API data and real user actions.
  */
 (function () {
-  if (!["/", "/app"].includes(location.pathname)) return;
+  if (!(location.pathname === "/" || location.pathname === "/app" || location.pathname.startsWith("/app/"))) return;
   document.body.classList.add("product-mode");
   document.title = "Hôm nay ăn gì · Taste of Vietnam";
   const H = window.escHtml,
@@ -180,6 +180,11 @@
     [/^100% Compliant$/g, "Tải về & xóa dữ liệu"],
     [/Tuân Thủ Nghị Định 13\/2023\/NĐ-CP \(PDPD\) Về Dữ Liệu Cá Nhân/g, "Quyền Dữ Liệu Cá Nhân Theo Nghị Định 13/2023/NĐ-CP (PDPD)"],
     [/được bảo mật tuyệt đối, không chia sẻ/g, "được lưu để gợi ý món và quán, không chia sẻ"],
+    // Phần 4: engine names are not user wording (M1-S08, M4-S01, M4-S02, W-S03, M9).
+    [/PostGIS Geo Search/g, "Tìm quán trên bản đồ"],
+    [/Bán kính PostGIS 3km/g, "Bán kính 3km"],
+    [/ · PostGIS Geo\b/g, " · trên bản đồ"],
+    [/ghim tọa độ PostGIS/g, "ghim tọa độ"],
   ];
   const reword = (s) => WORDING.reduce((t, [re, to]) => t.replace(re, to), s);
   // </m6-wording>
@@ -913,6 +918,8 @@
   }
   let originalStage = renderStage,
     originalGo = goScreen;
+  // Outside config(): tests run config() alone in a vm without `window`.
+  if (window.appState) window.appState.bootPending = false; // app_shell.html drew an empty frame until now (no design sample text)
   function paint() {
     originalStage();
     polish($("#stage-container"));
@@ -980,6 +987,15 @@
     const needsLogin = s === "error" && (err?.status === 401 || err?.status === 403);
     const card = `<div class="p-5 rounded-3xl bg-[#F8FAFC] border border-[#E2E8F0] text-center space-y-3" role="${s === "loading" ? "status" : "alert"}">${K.mascotSVG("mam", "w-20 h-24 mx-auto")}<div class="font-extrabold">${msg}</div>${s === "error" ? `<button onclick="P2.reload()" class="w-full py-3 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold">Thử lại</button>${needsLogin ? `<button onclick="goScreen('M1-S01')" class="w-full py-2 rounded-full bg-white border border-[#E2E8F0]">Đăng nhập</button>` : ""}` : ""}</div>`;
     if (nested) return card;
+    // Home (M3-S01) is the root screen: no back button and no "Gợi ý bữa ăn" sub-header while
+    // /suggestions/today loads — a skeleton of the home layout (the design's own Loading state).
+    if (id === "M3-S01") {
+      const sk = (c) => `<div class="${c} rounded-2xl bg-[#F1F5F9] animate-pulse"></div>`;
+      const body = s === "loading"
+        ? `<div data-home-loading class="space-y-3.5" role="status" aria-label="Đang tải gợi ý hôm nay">${sk("h-10 w-1/2")}${sk("h-12 !rounded-full")}${sk("h-36 !rounded-3xl")}<div class="grid grid-cols-2 gap-3">${sk("h-32")}${sk("h-32")}</div>${sk("h-20")}<span class="sr-only">Đang tải…</span></div>`
+        : card;
+      return `<div class="p-4 space-y-3.5 bg-white text-[#0F172A] text-xs">${body}</div>`;
+    }
     // Reuse the screen's own original header (title, subtitle, back target).
     let header = "";
     try {

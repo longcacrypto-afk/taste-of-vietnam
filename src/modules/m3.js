@@ -11,6 +11,8 @@
 // =============================================================================
 import { runMamChat, MAX_TURNS, MAX_QUERY_CHARS, cleanQuery, redactPii, AI_LABELS } from '../services/mamAi.js';
 import { llmHealth } from '../services/llmClient.js';
+import { isFridgeIntent, fridgeChatAnswer } from '../services/fridgeChat.js';
+import { fridgePicks } from './m18.js';
 import { mergeFacts, historyFacts, publicMemory, memorySummary, emptyMemory, redactName } from '../services/mamMemory.js';
 import { validateImages, llmVision, visionReply, visionAvailable, imageDailyLimit, vnDay, visionModel,
   suggestFromIngredients, ingredientsReply, VISION_OFFLINE_REPLY, VISION_FAILED_REPLY } from '../services/mamVision.js';
@@ -140,6 +142,32 @@ async function textChat(ctx, rawQuery) {
     data.session_turns = userId ? Math.min(MAX_TURNS, ((session?.turns || []).length) + 1) : 0;
     data.llm.rate_limit = { per_hour: userId ? perUserLimit() : anonLimit(), remaining: Math.max(0, left - result.llm.calls) };
     return { status: result.context.valid ? 200 : 400, data };
+}
+
+/**
+ * POST /chat "🧊 Dùng đồ trong tủ" (body.intent 'use_fridge' or a plain request): the user's M18
+ * fridge → catalogue dishes (src/services/fridgeChat.js). No token: an honest note, no fridge read.
+ * At most one LLM call (explanation only), counted in the same hourly LLM budget as text chat.
+ */
+async function fridgeChat(ctx, now) {
+  const { ms, userId } = ctx;
+  const signedIn = Boolean(userId);
+  let session = signedIn ? await loadSession(ms, userId) : null;
+  const left = signedIn ? perUserLimit() - (session?.llm_calls || []).filter(t => now - t < HOUR).length : 0;
+  const picks = signedIn ? await fridgePicks(ctx, 3) : { live: [], soon: [], dishes: [], is_demo: false };
+  const view = signedIn ? await ctx.view() : null;
+  const catalogueNames = view ? (view.dishes || []).map(d => d.name) : [];
+  const data = await fridgeChatAnswer(picks, { signedIn, catalogueNames, llmAllowed: left > 0 });
+  if (signedIn && data.llm.calls) {
+    const calls = [now];
+    if (session) await ms.update(session.id, cur => ({ ...cur, llm_calls: [...(cur?.llm_calls || []).filter(t => now - t < HOUR), ...calls] }));
+    else {
+      try { await ms.insert({ module: 'M3', kind: 'chat_session', id: sessionId(userId), ownerId: userId, data: { turns: [], llm_calls: calls } }); }
+      catch (e) { if (e.status !== 409) throw e; }
+    }
+  }
+  if (data.llm.usage) console.log(`[MamAI] fridge explain tokens=${data.llm.usage.total_tokens} ${data.llm.error || 'ok'}`);
+  return { status: 200, data: { ...data, memory_persisted: signedIn && !isGuest(ctx.authUser) } };
 }
 
 /**
@@ -281,7 +309,8 @@ async function recordExchange(ctx, act, r, { text, images = 0, now }) {
     conv = await appendMessages(ms, act.id, [
       { role: 'user', text: text || '', images, at },
       { role: 'assistant', text: reply, kind: d.kind, ai_label: d.ai_label, ai_source: d.ai_source, at,
-        options: (d.options || []).slice(0, 3).map(optionBrief), quick_replies: d.quick_replies, vision: d.vision?.type ? d.vision : null, dish_ref: d.dish_ref }
+        options: (d.options || []).slice(0, 3).map(optionBrief), quick_replies: d.quick_replies, vision: d.vision?.type ? d.vision : null, dish_ref: d.dish_ref,
+        ...(d.kind === 'fridge_dishes' ? { suggestions: d.suggestions } : {}) }
     ], { turns: (session?.active_conversation_id === act.id ? session.turns : undefined), now, visionType: d.vision?.type || null }) || conv;
   }
   d.conversation = convMeta(conv, { created: act.created });
@@ -369,7 +398,7 @@ export default {
       const now = Date.now();
       const act = await activateConversation(ctx, now);
       if (act?.error) return act.error;
-      const r = withImages ? await visionChat(ctx) : await textChat(ctx, body.query ?? 'Hôm nay ăn gì?');
+      const r = withImages ? await visionChat(ctx) : isFridgeIntent(body) ? await fridgeChat(ctx, now) : await textChat(ctx, body.query ?? 'Hôm nay ăn gì?');
       if (act && r?.data && (r.status === 200 || r.data.kind === 'vision_limit')) {
         await recordExchange(ctx, act, r, { text: typeof body.query === 'string' ? cleanQuery(body.query) : (withImages ? '' : 'Hôm nay ăn gì?'),
           images: withImages ? body.images.length : 0, now });

@@ -8,13 +8,18 @@
 // (GS1 prefix 893 = Việt Nam). Camera decoding / OCR is not available: the user types
 // (or a scanner app pastes) the 13 digits; the server validates the check digit.
 import { isDishSafeForUser } from '../services/recommender.js';
+import { buildCandidates, UNPRICED_LABEL } from '../services/candidatePipeline.js';
+const hasCost = d => d.market_cost_base !== null && d.market_cost_base !== undefined && d.market_cost_base !== '' && Number.isFinite(Number(d.market_cost_base));
 import { removeVietnameseTones } from '../services/textUtils.js';
+import { validateImages, llmVision, visionAvailable, visionModel, photoQuota, chargePhotos, fridgeItemsFromVision,
+  FRIDGE_MAX_IMAGES, VISION_OFFLINE_REPLY, ALLERGY_VI } from '../services/mamVision.js';
 
 const M = 'M18';
 const DAY = 86400000;
 const SOON_MS = 48 * 3600000;
 export const COMPARTMENTS = { chill: 'Ngăn mát', freeze: 'Ngăn đông', door: 'Cánh tủ', vegetable: 'Ngăn rau củ' };
-const UNITS = ['quả', 'miếng', 'g', 'kg', 'ml', 'lít', 'hộp', 'chai', 'gói', 'lốc', 'bó', 'phần', 'túi', 'con', 'khay', 'cây'];
+// Unit choices for M18 forms (UI reads them from GET /fridge/inventory `units`). Free text is still accepted.
+const UNITS = ['quả', 'miếng', 'g', 'kg', 'ml', 'lít', 'hộp', 'chai', 'lon', 'gói', 'lốc', 'bó', 'phần', 'túi', 'con', 'khay', 'củ', 'trái', 'cây', 'nhánh', 'lát'];
 
 // GS1 country prefixes we name on the scan screen (3-digit ranges).
 const GS1 = [[893, 893, 'Việt Nam'], [885, 885, 'Thái Lan'], [880, 880, 'Hàn Quốc'], [690, 699, 'Trung Quốc'],
@@ -61,15 +66,24 @@ const seed = () => [
 
 const norm = s => removeVietnameseTones(s);
 // Words too generic to match on their own ("thịt", "cá"...): we need the next word too.
-const GENERIC = new Set(['thit', 'ca', 'rau', 'nuoc', 'banh', 'hanh', 'sua', 'mi', 'bun', 'la', 'hat', 'bot', 'dau', 'trai', 'cu', 'nam', 'xuc', 'bo', 'cha', 'gio', 'pho', 'com']);
+// "trứng" too: "Trứng gà ta" must not match "Trứng cút" / "Trứng vịt lộn"; a plain "Trứng" in
+// the fridge, or a recipe line that is just "Trứng", still pairs with any egg (EGG_SOLO).
+const GENERIC = new Set(['thit', 'ca', 'rau', 'nuoc', 'banh', 'hanh', 'sua', 'mi', 'bun', 'la', 'hat', 'bot', 'dau', 'trai', 'cu', 'nam', 'xuc', 'bo', 'cha', 'gio', 'pho', 'com', 'trung']);
+const EGG_SOLO = 'trung';
 function itemKeys(name) {
   const w = norm(name).split(' ').filter(Boolean);
   const keys = [];
   if (w.length >= 2) keys.push(w[0] + ' ' + w[1]);
-  if (w[0] && !GENERIC.has(w[0])) keys.push(w[0]);
+  if (w[0] && (!GENERIC.has(w[0]) || (w.length === 1 && w[0] === EGG_SOLO))) keys.push(w[0]);
   return keys;
 }
 const hasWords = (text, key) => (' ' + norm(text) + ' ').includes(' ' + key + ' ');
+/** Fridge item ↔ one recipe ingredient line. */
+function itemMatchesIng(itemName, ing) {
+  if (itemKeys(itemName).some(k => hasWords(ing, k))) return true;
+  const w = norm(itemName).split(' ').filter(Boolean);
+  return w[0] === EGG_SOLO && norm(ing).trim() === EGG_SOLO;
+}
 
 /** Item as returned to the UI: contract fields + computed expiry fields. */
 function view(r, now = Date.now()) {
@@ -120,14 +134,21 @@ async function ensureFridge(ms, userId) {
   }
 }
 
-/** Catalogue dishes whose ingredients use fridge items, allergy-safe, expiring items first. */
+const PLAIN_DIETS = ['balanced', 'normal', 'none'];
+/** Same diet rule as the shared candidate gate (vegan counts as vegetarian). */
+const dietOk = (d, profile) => !profile?.diet_mode || PLAIN_DIETS.includes(profile.diet_mode)
+  || (Array.isArray(d.diet_flags) && (d.diet_flags.includes(profile.diet_mode) || (profile.diet_mode === 'vegetarian' && d.diet_flags.includes('vegan'))));
+const dishIngs = d => (d.ingredients || []).map(i => (typeof i === 'string' ? i : i.name)).filter(Boolean);
+const usesItem = (it, ings) => ings.some(g => itemMatchesIng(it.name, g));
+
+/** Catalogue dishes whose ingredients use fridge items: allergy-safe, diet-safe, never a drink, expiring items first. */
 async function suggest(repo, profile, items, limit = 3) {
-  const dishes = (await repo.listDishes()).filter(d => isDishSafeForUser(d, profile || {}));
+  const dishes = (await repo.listDishes()).filter(d => d.category !== 'drink' && isDishSafeForUser(d, profile || {}) && dietOk(d, profile));
   const live = items.filter(i => !i.is_expired);
   const out = [];
   for (const d of dishes) {
     const ings = (d.ingredients || []).map(i => (typeof i === 'string' ? i : i.name)).filter(Boolean);
-    const matched = live.filter(it => itemKeys(it.name).some(k => ings.some(g => hasWords(g, k))));
+    const matched = live.filter(it => usesItem(it, ings));
     if (!matched.length) continue;
     const soon = matched.filter(m => m.is_expiring_soon);
     out.push({ dish_id: d.id, name: d.name, img_key: d.img_key || null, calories: d.calories ?? null, prep_minutes: d.prep_minutes ?? null,
@@ -138,6 +159,60 @@ async function suggest(repo, profile, items, limit = 3) {
   return out.slice(0, limit);
 }
 
+// "Sắp hết hạn – nấu ngay" (M18-S01, docs/AI_FEATURES_RESEARCH.md §5.2), code only, no LLM:
+// fridge items that expire within 2 days (not yet expired) → cookable catalogue dishes from the
+// shared candidate gate (allergy hard filter, diet, safety, no drinks, has a recipe), ranked by how
+// many of those items each dish uses, then by fridge items used, fewer missing ingredients, prep time.
+export const USE_SOON_DAYS = 2;
+export async function useSoon(ctx, items, limit = 4) {
+  const soon = items.filter(i => !i.is_expired && i.hours_left <= USE_SOON_DAYS * 24);
+  const out = { threshold_days: USE_SOON_DAYS, expiring: soon.map(i => ({ id: i.id, name: i.name, hours_left: i.hours_left, expires_in_days: i.expires_in_days })), items: [] };
+  if (!soon.length) return out;
+  out.items = rankFridgeDishes(await ctx.view(), items, { requireExpiring: true }).slice(0, limit);
+  return out;
+}
+
+/**
+ * Cookable catalogue dishes that use live fridge items, through the shared candidate gate
+ * (allergy hard filter, diet, safety, no drinks, has a recipe; recipes without a market cost
+ * pass labelled). Ranked: expiring-soon items used (≤2 days), then fridge items used, fewer
+ * missing ingredients, shorter prep. requireExpiring keeps only dishes using an expiring item.
+ */
+export function rankFridgeDishes(view, items, { requireExpiring = false } = {}) {
+  const live = items.filter(i => !i.is_expired);
+  const soon = live.filter(i => i.hours_left <= USE_SOON_DAYS * 24);
+  const seen = new Map();
+  for (const slot of ['breakfast', 'lunch', 'dinner', 'snack']) {
+    const r = buildCandidates({ ...view, suggestionHistory: [] }, { mode: 'cook', meal_slot: slot, budget_min: 0, budget_max: 100000000, allow_unpriced_recipe: true });
+    for (const c of r.candidates) if (!seen.has(c.dish_id ?? c.dish.id)) seen.set(c.dish_id ?? c.dish.id, c.dish);
+  }
+  const out = [];
+  for (const d of seen.values()) {
+    if (d.category === 'drink') continue;
+    const ings = dishIngs(d);
+    const used = soon.filter(it => usesItem(it, ings));
+    if (requireExpiring && !used.length) continue;
+    const matched = live.filter(it => usesItem(it, ings));
+    if (!matched.length) continue;
+    const missing = ings.filter(g => !live.some(it => itemMatchesIng(it.name, g)));
+    out.push({ dish_id: d.id, name: d.name, img_key: d.img_key || null, calories: d.calories ?? null, prep_minutes: d.prep_minutes ?? null,
+      uses_expiring: used.map(i => i.name), uses_expiring_count: used.length, matched: matched.map(i => i.name),
+      missing: missing.slice(0, 6), missing_count: Math.max(0, ings.length - matched.length), has_recipe: true,
+      ...(hasCost(d) ? {} : { market_cost_known: false, market_cost_label: UNPRICED_LABEL }), ...(d.is_demo === true ? { is_demo: true } : {}) });
+  }
+  out.sort((a, b) => b.uses_expiring_count - a.uses_expiring_count || b.matched.length - a.matched.length
+    || a.missing_count - b.missing_count || (a.prep_minutes ?? 999) - (b.prep_minutes ?? 999) || a.dish_id.localeCompare(b.dish_id));
+  return out;
+}
+
+/** Măm chat "🧊 Dùng đồ trong tủ": the user's fridge (M18) → ranked catalogue dishes. */
+export async function fridgePicks(ctx, limit = 3) {
+  const items = await inventory(ctx);
+  const live = items.filter(i => !i.is_expired);
+  const soon = live.filter(i => i.hours_left <= USE_SOON_DAYS * 24);
+  return { live, soon, is_demo: live.length > 0 && live.every(i => i.is_demo), dishes: live.length ? rankFridgeDishes(await ctx.view(), items).slice(0, limit) : [] };
+}
+
 async function inventory(ctx) {
   const { ms, userId } = ctx;
   await ensureFridge(ms, userId);
@@ -145,6 +220,44 @@ async function inventory(ctx) {
   const all = (await ms.list(M, 'item', { ownerId: userId })).map(r => view(r, now))
     .sort((a, b) => Date.parse(a.expires_at) - Date.parse(b.expires_at));
   return all;
+}
+
+async function photoStatus(ms, userId) {
+  const q = await photoQuota(ms, userId);
+  return { available: visionAvailable(), max_images: FRIDGE_MAX_IMAGES, used_today: q.used, daily_limit: q.limit };
+}
+
+async function fridgePhoto(ctx) {
+  const { ms, repo, body, userId, profile } = ctx;
+  const v = validateImages(body.images, FRIDGE_MAX_IMAGES);
+  if (!v.ok) return { status: v.status, data: { error: v.error } };
+  const n = v.images.length;
+  if (!n) return { status: 400, data: { error: 'Cần ít nhất 1 ảnh' } };
+  if (!visionAvailable()) return { status: 503, data: { kind: 'vision_unavailable', error: VISION_OFFLINE_REPLY, items: [] } };
+  const now = Date.now();
+  const q = await photoQuota(ms, userId, now);
+  if (q.llm_left <= 0) return { status: 429, data: { kind: 'vision_limit', error: 'Giờ này Măm đã xem nhiều yêu cầu của bạn rồi. Đợi ít phút rồi chụp lại, hoặc thêm nguyên liệu bằng tay nhé.', items: [] } };
+  if (q.used + n > q.limit) return { status: 429, data: { kind: 'vision_limit', items: [], images_today: { used: q.used, limit: q.limit },
+    error: `Hôm nay bạn đã dùng ${q.used}/${q.limit} lượt nhận diện ảnh${q.used < q.limit ? ` (còn ${q.limit - q.used}, lần này có ${n} ảnh)` : ''}. Ngày mai chụp tiếp được; bây giờ bạn thêm bằng tay nhé.` } };
+  const r = await llmVision(v.images, 'Ảnh chụp tủ lạnh hoặc nguyên liệu để thêm vào tủ lạnh');
+  await chargePhotos(ms, userId, n, r.usage?.total_tokens || 0, now);
+  console.log(`[M18] fridge photo images=${n} type=${r.ok ? r.vision.type : 'error:' + r.error_code} tokens=${r.usage?.total_tokens ?? 0} ${r.latency_ms ?? 0}ms`);
+  const llm = { model: r.model || visionModel(), usage: r.usage || null, latency_ms: r.latency_ms ?? null, ...(r.ok ? {} : { vision_error: r.error_code }) };
+  const images_today = { used: q.used + n, limit: q.limit };
+  if (!r.ok) return { status: 200, data: { kind: 'vision_failed', items: [], message: 'Măm chưa đọc được ảnh này. Chụp lại gần và sáng hơn, hoặc thêm bằng tay nhé.', llm, images_today } };
+  const allergies = [...new Set((profile?.hard_allergies || []).filter(t => typeof t === 'string'))];
+  const catalogue = [...new Set((await repo.listDishes()).flatMap(d => (d.ingredients || []).map(i => (typeof i === 'string' ? i : i?.name)).filter(Boolean)))];
+  const items = fridgeItemsFromVision(r.vision, { allergies, catalogue });
+  const food = ['ingredients', 'fridge'].includes(r.vision.type);
+  const warn = items.filter(i => i.allergy.length);
+  const dropped = food ? (r.vision.dropped_non_food || []) : [];
+  const droppedNote = dropped.length ? ` Đã bỏ ${dropped.length} thứ không phải nguyên liệu (${dropped.slice(0, 3).join(', ')}${dropped.length > 3 ? '…' : ''}).` : '';
+  return { status: 200, data: { kind: 'vision', vision_type: r.vision.type, items, saved: false, dropped_non_food: dropped,
+    message: !food ? 'Ảnh này không giống tủ lạnh hay nguyên liệu, Măm chưa thêm gì. Chụp lại đồ trong tủ nhé.'
+      : items.length ? `Măm thấy ${items.length} nguyên liệu. Sửa tên, số lượng, hạn dùng hoặc bỏ chọn rồi bấm "Lưu vào tủ lạnh".${warn.length ? ` ⚠️ ${warn.map(i => i.name).join(', ')} trùng dị ứng trong hồ sơ.` : ''}${droppedNote}`
+      : dropped.length ? `Măm chỉ thấy bao bì, vật chứa hoặc đồ dùng, chưa thấy nguyên liệu nào.${droppedNote} Chụp gần đồ ăn hơn nhé.`
+      : 'Măm chưa nhận ra rõ nguyên liệu nào. Chụp gần và sáng hơn nhé.',
+    applied_allergies: allergies.map(t => ({ tag: t, label: ALLERGY_VI[t] || t })), llm, images_today } };
 }
 
 async function lookup(ms, code) {
@@ -168,13 +281,19 @@ export default {
       const items = comp && comp !== 'all' ? all.filter(i => i.compartment === comp) : all;
       const expiring = all.filter(i => i.is_expiring_soon);
       const suggestions = await suggest(repo, profile, all);
+      const use_soon = await useSoon(ctx, all);
       return { status: 200, data: {
         total_items: all.length, items, inventory: items, expiring_soon_count: expiring.length,
         expiring: expiring.map(i => ({ id: i.id, name: i.name, expires_in_days: i.expires_in_days, hours_left: i.hours_left, is_expired: i.is_expired })),
         by_compartment: Object.fromEntries(Object.keys(COMPARTMENTS).map(k => [k, all.filter(i => i.compartment === k).length])),
-        compartments: COMPARTMENTS, soon_threshold_hours: 48, suggestion: suggestions[0] || null,
-        applied_allergies: [...(profile?.hard_allergies || [])], is_demo: all.some(i => i.is_demo) } };
+        compartments: COMPARTMENTS, units: UNITS, soon_threshold_hours: 48, suggestion: use_soon.items[0] || suggestions[0] || null, use_soon,
+        applied_allergies: [...(profile?.hard_allergies || [])], is_demo: all.some(i => i.is_demo),
+        photo_ai: await photoStatus(ms, userId) } };
     }
+
+    // M18-S01 "Chụp tủ lạnh / ảnh nguyên liệu": photos → editable list. Nothing is saved here
+    // (no image, no item): the user confirms, then the UI posts each row to /fridge/inventory.
+    if (pathname === '/api/v1/fridge/photo' && method === 'POST') return fridgePhoto(ctx);
 
     if (pathname === '/api/v1/fridge/suggestions' && method === 'GET') {
       const all = await inventory(ctx);

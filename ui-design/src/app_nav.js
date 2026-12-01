@@ -56,7 +56,7 @@
   const GROUP_TITLE = { account: "Tài khoản", merchant: "Quản lý quán", admin: "Quản trị" };
 
   const api = (window.APP_NAV = { UTILITIES, SUBLINKS, MERCHANT_ROLES, ADMIN_ROLES, profileEntries, role: undefined });
-  if (typeof location === "undefined" || !["/", "/app"].includes(location.pathname)) return;
+  if (typeof location === "undefined" || !(location.pathname === "/" || location.pathname === "/app" || location.pathname.startsWith("/app/"))) return;
 
   const H = window.escHtml || ((s) => String(s ?? ""));
   let checking = null, checkedFor = null;
@@ -96,9 +96,9 @@
     const box = document.createElement("div");
     box.className = "space-y-2.5";
     box.dataset.appNav = "home";
-    box.innerHTML = `<div class="flex items-center justify-between"><h4 class="font-extrabold text-sm text-[#0F172A]">Tiện ích</h4></div>
-      <div class="grid grid-cols-4 gap-x-2 gap-y-3 text-center">${UTILITIES.map((u) => `
-        <button type="button" onclick="goScreen('${u.id}')" data-app-nav-item="${u.id}" class="flex flex-col items-center gap-1 group">
+    box.innerHTML = `<div class="flex items-center justify-between"><h4 class="font-extrabold text-sm text-[#0F172A]">Tiện ích</h4><span data-app-nav-hint class="text-[10px] font-semibold text-[#64748B]">Vuốt để xem thêm ›</span></div>
+      <div data-app-nav-grid class="flex gap-1 overflow-x-auto no-scrollbar -mx-4 px-4 pb-1 text-center snap-x">${UTILITIES.map((u) => `
+        <button type="button" onclick="goScreen('${u.id}')" data-app-nav-item="${u.id}" style="width:76px" class="shrink-0 snap-start flex flex-col items-center gap-1 group">
           <div class="w-11 h-11 rounded-full flex items-center justify-center shadow-sm group-hover:scale-105 transition" style="background:${u.bg};color:${u.fg}">${K.icon(u.icon, "w-5 h-5")}</div>
           <span class="text-[10px] font-semibold text-[#334155] leading-tight">${H(u.label)}</span>
         </button>`).join("")}
