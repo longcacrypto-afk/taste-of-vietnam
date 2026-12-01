@@ -1,7 +1,7 @@
 /* Inputs inside the original M9 screens; all visual primitives come from the
  * existing admin cards/buttons and the existing profile input controls. */
 (function () {
-  if (!["/", "/app"].includes(location.pathname)) return;
+  if (!(location.pathname === "/" || location.pathname === "/app" || location.pathname.startsWith("/app/"))) return;
   const H = window.escHtml;
   const inputClass = "w-full p-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] focus:outline-none";
   const buttonClass = "px-4 py-2 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold";

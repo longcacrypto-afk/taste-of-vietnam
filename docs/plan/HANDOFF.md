@@ -1,0 +1,55 @@
+# Bàn giao cho AI agent tiếp theo — 2026-11-30 14:20 (UTC+07:00)
+
+Chủ dự án hết credit Hark tháng này; các lịch tự động của Hark (Phần 4, Tủ lạnh AI) đã **tạm dừng**. Agent mới nhận toàn bộ việc dưới đây. Đọc `AGENTS.md` trước, rồi `docs/plan/ROADMAP.md` và `docs/plan/APP_NAV_PLAN.md`.
+
+Baseline: `main` = `feat/live-modules` = commit có file này (prod 6cce139). Prod https://taste-of-vietnam.onrender.com đang chạy `792642a` (file docs sau đó không cần deploy). Test gần nhất (30/11 13:50): `npm test` 564/564, `npm run test:db` 187/187.
+
+## Thứ tự việc
+### 1. Phần 3 — khung web-app desktop (XONG 2026-11-30, xem APP_NAV_PLAN Trạng thái)
+- Màn ≥1024px: `/` và `/app` hiện khung web-app có thanh bên trái: Trang chủ, Khám phá, Măm, Quán gần, Đã lưu, Tiện ích, Profile (+ Quản lý quán / Quản trị theo vai từ `GET /auth/me`, giống `ui-design/src/app_nav.js`). Nội dung là các màn có sẵn (không tạo màn mới).
+- Bỏ lưới 18 tab desktop khỏi route sản phẩm; chuyển vào `/studio` (gated bằng `STUDIO_PASSWORD`, hiện chưa đặt trên Render nên `/studio` 404 là đúng).
+- Đường dẫn thật + nút Back trình duyệt: server trả `index.html` cho `/app/*` (vd `/app/mon/DISH-D001`), history.pushState theo màn.
+- Mobile <1024px giữ nguyên. Test tự động cho định tuyến và thanh bên theo vai.
+### 2. Phần 4 — XONG 2026-11-30 (876bd56, deploy dep-dc6gqbkipgvc73ctvgp0; 99/99 màn đạt, docs/plan/CRAWL_101.md). Chữ mẫu "Anh Long" nháy lúc tải: ĐÃ SỬA 30/11 (f27aea5) — test #524 đỏ vì nó cắt `function config(id)`…`let originalStage` trong product_runtime.js rồi chạy trong vm không có `window`, mà dòng `window.appState.bootPending = false` nằm trong đoạn đó; dời dòng ra sau `let originalStage` (vẫn trước `paint()`). Spec gốc bên dưới để tham khảo.
+- Desktop: lưới món nhiều cột, bản đồ cạnh danh sách quán, Măm chat cột giữa, Profile 2 cột; màn khác trong cột ~960px.
+- Crawl đủ 101 màn (ID trong `ui-design/src/screens_*.js`) ở 1400px và 430px: không lỗi trang, không hiện mã màn, tới được từ menu theo vai (dùng `scripts/app-nav-bfs.cjs` làm gốc). Lưu ý 5 màn chỉ mở sau thao tác: M3-S07, M5-S05, M8-S02, W-S04, M20-S02.
+- Sửa tồn đọng: tab dưới sáng nhầm "Saved" ở M4; pill "Dữ liệu demo" + nút lọc "Toàn quốc" trên Explore desktop; subtitle M4-S02 "PostGIS Geo Search"; hàng Tiện ích phải cuộn mới thấy ở 430px.
+- Cập nhật `docs/LIVE_MODULES.md` mục điều hướng.
+### 3. Tủ lạnh M18-S01 — chụp ảnh AI thêm nguyên liệu — XONG 2026-11-30 (458bac0, deploy dep-dc6h40mc6qcc73c84rig, prod kiểm OK; `POST /api/v1/fridge/photo`, docs/MAM_AI.md mục Tủ lạnh, tests/fridge-photo.test.js; npm test 558/558, test:db 187/187). Còn: thử trên điện thoại thật (camera), chưa có ảnh chụp ⚠️ dị ứng trên UI (đã có unit test). Spec gốc bên dưới.
+- Nút "Chụp tủ lạnh / ảnh nguyên liệu" trong M18-S01 (không màn mới), chụp/chọn vài ảnh.
+- Dùng lại `src/services/mamVision.js` (`POST /api/v1/chat/ingredients`, `LLM_VISION_MODEL`=gemini-2.5-flash-lite, `MAM_IMAGE_DAILY_LIMIT`) hoặc endpoint M18 mới dùng cùng service.
+- Danh sách nguyên liệu SỬA ĐƯỢC (tên, số lượng ước, đơn vị, hạn dùng mặc định theo loại, bỏ chọn) → chỉ lưu khi user bấm xác nhận (API M18 có sẵn). Không lưu ảnh lên server. Xóa xuống dòng thô trước `JSON.parse`. Map tên về từ điển/allergenLexicon, cảnh báo ⚠️ nếu chạm dị ứng. Sau khi lưu làm mới gợi ý món từ tủ lạnh. Không có key/offline: ẩn nút hoặc báo rõ.
+- Test parse/map/confirm/không lưu ảnh. Chi phí ước ~4–6đ/ảnh.
+### 3b. Backlog-1 — XONG 2026-11-30 13:50 (prod ff958e7, deploy dep-dc6hm04ipgvc73d0i8jg live, /health healthy, postgres)
+- Ảnh tủ lạnh: prompt cấm bao bì/vật chứa rỗng/đồ dùng; server `isNonFoodItem` (mamVision.js) bỏ "Chai nước rỗng", "Hộp nhựa", "Túi nilon", "Khay", "Ngăn tủ lạnh", "Nước lọc"…, giữ "Hộp sữa", "Nước ngọt", "Khay trứng"; trả `dropped_non_food`. Danh sách 2 cột ≥1024px. Chưa thử LLM live với ảnh thật có chai rỗng (chỉ unit test mock).
+- "⏰ Sắp hết hạn – nấu ngay" (M18-S01): `use_soon` trong `GET /fridge/inventory`; món qua `buildCandidates` mode cook (món thiếu `market_cost_base` như DISH-110 bị loại vì chưa đủ công thức theo cổng chung). "Nấu Ngay" ở cảnh báo mở món đầu `use_soon`. `/fridge/suggestions` bỏ đồ uống + sai chế độ ăn. Trứng ghép theo loại.
+- Còn: (đã làm ở Backlog-2 bên dưới).
+- Render: deploy không kèm `commitId` có lúc dựng lại commit cũ — luôn gửi `{"commitId": "<sha main>"}`.
+### 3c. Backlog-2 — XONG 2026-11-30 14:20 (prod af7e408, deploy dep-dc6i39nf3r2c73a67thg live, /health healthy, postgres; npm test 575/575, test:db 188/188)
+- Món thiếu `market_cost_base`: prod DISH-101..112 NULL (cột thêm ở 002, không backfill) → migration `016_market_cost_backfill.sql` (idempotent, chỉ dòng NULL, giá trị từ seed.js; base_servings mặc định 2 → giá trị seed). Prod kiểm: DISH-110 = 70.000đ/3 người. 43 món demo (D002, D004…, D106) có công thức nhưng độ phủ giá <70% (`estimateCost`, bảng docs/data/market-prices.json) → KHÔNG tính (sẽ ra giá sai, vd Bún bò Nam Bộ 6.000đ). Thay vào đó `buildCandidates(..., { allow_unpriced_recipe: true })` chỉ ở đường tủ lạnh (M18 use_soon, gợi ý từ ảnh/nguyên liệu, chip chat) cho qua với `market_cost_known:false`, `market_cost_label:'chưa có giá đi chợ'`, price null, điểm −10. Hôm nay/chat có ngân sách/M11 không đổi (cần giá để lọc ngân sách) — lý do: ít rủi ro nhất.
+- Đơn vị: `UNITS` (src/modules/m18.js) có lon/chai/hộp/củ/trái/nhánh/lát, trả trong `GET /fridge/inventory` `units`; UI M18 dùng danh sách server (fallback cùng nội dung); `VISION_UNITS` thêm lon.
+- Chip "🧊 Dùng đồ trong tủ" (mam_chat.js: hàng gợi ý đầu + sau mỗi trả lời) gửi "Dùng đồ trong tủ lạnh" → `isFridgeIntent` (src/services/fridgeChat.js; hoặc body.intent='use_fridge') → `fridgePicks`/`rankFridgeDishes` (m18.js, cùng logic "Sắp hết hạn") → thẻ món (kind `fridge_dishes`, `suggestions`) + 1 câu LLM giải thích (kiểm: không món khác/giá/link; lỗi → câu code). Không token/tủ trống: `fridge_empty` + chip "🧊 Mở Tủ lạnh". LLM live prod: 1 lần OK (475 token).
+- Ảnh: work/backlog-2-shots/ (430 + 1400 local, prod_*_430).
+
+### 3d. M11 mâm cơm — XONG 2026-11-30 15:10 (prod 6cce139, deploy dep-dc6ifnuc6qcc73cc8jgg; npm test 583/583, test:db 188/188)
+- Plan lưu `day.trays[slot] = [{ pos, role, meal|null, off? }]`; `day.meals[slot]` (món đầu mâm) + `day.skipped` giữ cho code cũ (`syncDay`). Plan cũ không có trays → `legacyTray` khi đọc (món một tô giữ nguyên 1 món, món mặn/canh vào đúng vị trí, bữa đã bỏ trống giữ tắt).
+- Vai trò: `roleOf` (src/modules/m11_mam.js) — `dish.meal_role` nếu có, không thì quy tắc tên (chè/flan → tráng miệng; canh/súp → canh; phở/bún/mì/hủ tiếu/bánh*/xôi/cơm/cháo/miến → món đơn; rau/gỏi/nộm/dưa → rau; kho/chiên/nướng/rim/xào/chả/nem + thịt/cá/tôm/trứng/đậu → mặn; còn lại món đơn). Không migration (không cần cột).
+- Gợi ý: cùng cổng an toàn (dị ứng/chế độ ăn/không đồ uống), giờ `allow_unpriced_recipe` (món chưa có giá chỉ khi không còn món có giá, hoặc user chọn); không trùng món trong bữa, tránh trùng trong ngày, ít dùng trong tuần trước; một bữa tối đa 1 canh/1 món đơn, ≤6 món.
+- Còn: chỉ 1 món rau nấu được trong catalogue → Rau muống xào tỏi lặp; desktop vẫn là cột ~960px của web-app (thẻ ngày nhiều dòng), tab Live App cũ 'mealplan' đã đổi sang lưới 2–3 cột.
+
+### 4. Backlog và quyết định chờ chủ dự án: `docs/plan/ROADMAP.md` mục 4–5.
+
+## Cần xác nhận với chủ dự án (từ 2026-11-29, chưa trả lời)
+- Thử micro Măm trên điện thoại thật (mới thử giả lập Playwright). Đọc to trên prod chưa kiểm.
+- Nhãn nút cũ M11 "🔄 Đổi món" đã đổi thành "🔄 Cả ngày" — đồng ý không?
+- Vòng quay web đã đổi từ `/suggestions/game` sang `/suggestions/spin` — đồng ý không?
+- "Thực đơn" anh nói là Thực đơn tuần (M11) hay Quay món (M3-S03)? Đã làm cả hai.
+- Desktop Phần 3: thanh bên trái (mặc định) hay giống app nhưng rộng hơn? Đặt `STUDIO_PASSWORD`?
+- Voice: giữ Web Speech API trình duyệt (miễn phí) hay STT phía server?
+
+## Deploy
+- Render service `srv-dbur1uom7kps73d88690`, branch `main`. Auto-deploy khi push không chắc chạy: trigger `POST https://api.render.com/v1/services/srv-dbur1uom7kps73d88690/deploys` bằng Render API key của chủ dự án, chờ `live`, kiểm `/health` (phải `healthy`, db `postgres`).
+- Prod env có: JWT_SECRET, DATABASE_URL, DB_AUTO_MIGRATE, NODE_ENV, LLM_* (CometAPI), LLM_VISION_MODEL. Không commit key.
+
+## Lịch sử
+Bảng đầy đủ: `docs/plan/ROADMAP.md` mục 1 và `git log`. Chi tiết từng phần: mục "Trạng thái" trong `docs/plan/APP_NAV_PLAN.md`.

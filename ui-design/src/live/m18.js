@@ -1,13 +1,107 @@
 /* M18 live wiring — M18-S01 fridge inventory (4 compartments, ≤48 h alert, add/edit/consume/remove,
  * dish suggestions), M18-S02 EAN-13 lookup + save, desktop tab "fridge" (loadLiveFridge, scanLiveFridgeItem).
  * API: GET/POST /fridge/inventory, PATCH/DELETE /fridge/inventory/:id, POST /fridge/inventory/:id/consume,
- *      GET /fridge/barcode/:ean, POST /fridge/scan, GET /fridge/suggestions. */
+ *      GET /fridge/barcode/:ean, POST /fridge/scan, GET /fridge/suggestions,
+ *      POST /fridge/photo (📸 ảnh tủ lạnh → danh sách sửa được; chỉ lưu khi bấm "Lưu vào tủ lạnh"). */
 (function () {
   const COMP = { chill: "Ngăn mát", freeze: "Ngăn đông", door: "Cánh tủ", vegetable: "Ngăn rau củ" };
   const COMP_ICON = { chill: "❄️", freeze: "🧊", door: "🚪", vegetable: "🥦" };
-  const UNITS = ["quả", "miếng", "g", "kg", "ml", "lít", "hộp", "chai", "gói", "lốc", "bó", "phần", "túi", "con", "khay"];
-  const S = { filter: "all", editing: null, adding: false, code: "", scan: null, scanErr: "", v: 0, dFilter: "all", dScan: false };
-  const COUNTABLE = new Set(["quả", "miếng", "hộp", "chai", "gói", "lốc", "bó", "phần", "túi", "con", "khay"]);
+  let UNITS = ["quả", "miếng", "g", "kg", "ml", "lít", "hộp", "chai", "lon", "gói", "lốc", "bó", "phần", "túi", "con", "khay", "củ", "trái", "cây", "nhánh", "lát"];
+  const S = { filter: "all", editing: null, adding: false, code: "", scan: null, scanErr: "", v: 0, dFilter: "all", dScan: false,
+    photo: null /* { scope, busy, thumbs[], items[], message, error, kind } */ };
+  const PHOTO_MAX = 4, PHOTO_SIDE = 1024, PHOTO_BYTES = 1.5 * 1024 * 1024;
+
+  // ─── 📸 photo → editable list (pure helpers are exported for tests) ──────────
+  const photoBytes = (u) => { const b = String(u).split(",")[1] || ""; return Math.floor(b.length * 3 / 4) - (b.endsWith("==") ? 2 : b.endsWith("=") ? 1 : 0); };
+  const photoErrorText = (status) => status === 429 ? "Đã hết lượt nhận diện ảnh (theo giờ hoặc trong ngày). Ngày mai chụp tiếp được; bây giờ bạn thêm bằng tay nhé."
+    : status === 503 ? "Nhận diện ảnh cần Măm AI trực tuyến, hiện đang tắt. Bạn thêm nguyên liệu bằng tay nhé."
+    : status === 413 ? "Ảnh quá lớn. Chọn ảnh khác nhé." : status === 415 || status === 400 ? "Ảnh không hợp lệ (chỉ JPEG, PNG, WebP; tối đa 4 ảnh)."
+    : status === 401 ? "Cần đăng nhập để dùng nhận diện ảnh." : "Chưa gửi được ảnh. Kiểm tra mạng rồi thử lại.";
+  /** Edited rows → POST /fridge/inventory bodies (unticked or nameless rows skipped; empty days → M18 default). */
+  function photoBodies(rows) {
+    return (rows || []).filter((r) => r && r.selected !== false && String(r.name || "").trim().length >= 2).map((r) => {
+      const q = Number(r.quantity), d = r.expires_in_days === "" || r.expires_in_days === null || r.expires_in_days === undefined ? null : Number(r.expires_in_days);
+      return { name: String(r.name).trim().slice(0, 80), quantity: q > 0 ? q : 1, unit: r.unit || "phần", compartment: COMP[r.compartment] ? r.compartment : "chill",
+        ...(Number.isFinite(d) ? { expires_in_days: d } : {}) };
+    });
+  }
+  function shrink(file) {
+    return new Promise((res, rej) => {
+      if (!file || !/^image\//.test(file.type || "image/")) return rej(new Error("type"));
+      const done = (img) => {
+        const draw = (side, q) => {
+          const k = Math.min(1, side / Math.max(img.width, img.height));
+          const c = document.createElement("canvas");
+          c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+          const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+          return c.toDataURL("image/jpeg", q); // re-encoded on the device: no EXIF / GPS
+        };
+        let full = draw(PHOTO_SIDE, 0.8);
+        if (photoBytes(full) > PHOTO_BYTES) full = draw(PHOTO_SIDE, 0.6);
+        if (photoBytes(full) > PHOTO_BYTES) full = draw(768, 0.6);
+        res({ full, thumb: draw(120, 0.7) });
+        img.close?.();
+      };
+      if (typeof createImageBitmap === "function") createImageBitmap(file, { imageOrientation: "from-image" }).catch(() => createImageBitmap(file)).then(done, rej);
+      else { const u = URL.createObjectURL(file); const im = new Image(); im.onload = () => { done(im); URL.revokeObjectURL(u); }; im.onerror = () => rej(new Error("decode")); im.src = u; }
+    });
+  }
+  function photoButton(ctx, d, scope) {
+    const pa = d.photo_ai;
+    if (!pa) return "";
+    if (!pa.available) return `<div data-fridge-photo-off class="px-2.5 py-1.5 rounded-xl bg-[#F8FAFC] border border-dashed border-[#E2E8F0] text-[10px] text-[#64748B]">📸 Chụp tủ lạnh để thêm nguyên liệu cần Măm AI trực tuyến, hiện đang tắt. Bạn thêm bằng tay hoặc quét mã vạch nhé.</div>`;
+    const busy = S.photo?.busy;
+    return `<label data-fridge-photo class="flex items-center justify-center gap-1.5 w-full py-2 rounded-xl ${busy ? "opacity-60 pointer-events-none" : "cursor-pointer"} bg-[#FBBF24] text-[#18181B] font-extrabold text-[11px]">
+        <input type="file" accept="image/*" multiple class="sr-only" style="position:absolute;width:1px;height:1px;opacity:0" onchange="P2.live.M18.photoPick(this,'${scope}')" ${busy ? "disabled" : ""}>
+        ${busy ? "⏳ Măm đang xem ảnh…" : "📸 Chụp tủ lạnh / ảnh nguyên liệu"}</label>
+      <div class="text-[9px] text-[#64748B] leading-snug">Tối đa ${PHOTO_MAX} ảnh · ảnh chỉ dùng để nhận diện, gửi tới nhà cung cấp AI, không lưu trên máy chủ · hôm nay đã dùng ${ctx.H(pa.used_today)}/${ctx.H(pa.daily_limit)} lượt.</div>`;
+  }
+  // Wide screens: the detected list in 2 columns (phone UI from 1024px, desktop tab from md); the
+  // column labels repeat over the second column so each input row stays labelled.
+  const PHOTO_LABELS = '<div class="text-[9px] text-[#64748B] grid grid-cols-4 gap-1 pl-1"><span>Số lượng</span><span>Đơn vị</span><span>Ngăn</span><span>Hạn (ngày)</span></div>';
+  const photoBp = (scope) => (scope === "d" ? "md" : "lg");
+  const photoColsCls = (scope) => `space-y-1.5 ${photoBp(scope)}:grid ${photoBp(scope)}:grid-cols-2 ${photoBp(scope)}:gap-2 ${photoBp(scope)}:space-y-0`;
+  const photoColsHead = (scope) => `<div data-photo-head class="${photoBp(scope)}:grid ${photoBp(scope)}:grid-cols-2 ${photoBp(scope)}:gap-2">${PHOTO_LABELS}<div class="max-${photoBp(scope)}:hidden">${PHOTO_LABELS}</div></div>`;
+  function photoPanel(ctx, scope) {
+    const P = S.photo;
+    if (!P || P.scope !== scope) return "";
+    const H = ctx.H;
+    const thumbs = P.thumbs?.length ? `<div class="flex gap-1">${P.thumbs.map((t) => `<img src="${t}" alt="" class="w-10 h-10 rounded-lg object-cover border border-[#E2E8F0]">`).join("")}</div>` : "";
+    if (P.busy) return `<div data-fridge-photo-panel class="p-3 rounded-2xl bg-white border border-[#FBBF24] space-y-2 text-[11px] text-[#0F172A]" role="status">${thumbs}<b>Măm đang nhận diện nguyên liệu…</b></div>`;
+    const head = `<div class="flex items-center justify-between gap-2"><b class="text-[11px]">📸 Nguyên liệu từ ảnh</b><button type="button" onclick="P2.live.M18.photoCancel('${scope}')" class="text-[10px] font-bold text-[#64748B]">✕ Đóng</button></div>`;
+    if (P.error || !P.items?.length) return `<div data-fridge-photo-panel class="p-3 rounded-2xl bg-white border border-[#FBBF24] space-y-2 text-[#0F172A]">${head}${thumbs}<div ${P.error ? 'role="alert"' : ""} class="text-[11px] ${P.error ? "text-[#BE123C]" : "text-[#475569]"}">${H(P.error || P.message || "Măm chưa nhận ra nguyên liệu nào.")}</div></div>`;
+    const n = P.items.filter((r) => r.selected !== false).length;
+    const rows = P.items.map((r, i) => `<div data-photo-row="${i}" class="p-2 rounded-xl border ${r.allergy?.length ? "border-[#FCA5A5] bg-[#FEF2F2]" : "border-[#E2E8F0] bg-[#F8FAFC]"} space-y-1.5 ${r.selected === false ? "opacity-50" : ""}">
+        <div class="flex items-center gap-1.5"><input type="checkbox" aria-label="Chọn ${H(r.name)}" ${r.selected === false ? "" : "checked"} onchange="P2.live.M18.photoToggle(${i},this.checked,'${scope}')" class="w-4 h-4 shrink-0 accent-[#18181B]">
+          <input data-pr-name maxlength="80" class="${field("flex-1 font-bold")}" value="${H(r.name)}" aria-label="Tên nguyên liệu"></div>
+        ${r.allergy?.length ? `<div class="text-[10px] font-extrabold text-[#DC2626]">⚠️ Trùng dị ứng trong hồ sơ: ${H(r.allergy_labels.join(", "))}</div>` : ""}
+        <div class="grid grid-cols-4 gap-1">
+          <input data-pr-qty type="number" min="0.1" step="any" class="${field()}" value="${H(r.quantity)}" aria-label="Số lượng${r.quantity_estimated ? " (ước từ ảnh)" : ""}">
+          <select data-pr-unit class="${field()}" aria-label="Đơn vị">${unitOpts(UNITS.includes(r.unit) ? r.unit : "phần")}</select>
+          <select data-pr-comp class="${field()}" aria-label="Ngăn">${opts(COMP, r.compartment)}</select>
+          <input data-pr-days type="number" min="-30" max="3650" class="${field()}" value="${r.expires_in_days ?? ""}" placeholder="3" aria-label="Hạn dùng (ngày)"></div>
+        <div class="text-[9px] text-[#64748B]">${r.quantity_estimated ? "Số lượng ước từ ảnh" : "Chưa ước được số lượng"} · ${r.expires_in_days !== null && r.expires_in_days !== undefined ? `hạn ${H(r.expires_in_days)} ngày theo loại ${H(r.kind_label || "")}` : "chưa có hạn theo loại (để trống = 3 ngày)"} — sửa nếu cần</div>
+      </div>`).join("");
+    return `<div data-fridge-photo-panel class="p-3 rounded-2xl bg-white border border-[#FBBF24] space-y-2 text-[#0F172A]">${head}${thumbs}
+      <div class="text-[10px] text-[#475569]">${H(P.message || "")}</div>
+      ${photoColsHead(scope)}
+      <div data-photo-rows class="${photoColsCls(scope)}">${rows}</div>
+      <div class="flex gap-1.5"><button type="button" data-photo-save onclick="P2.live.M18.photoSave('${scope}')" ${n ? "" : "disabled"} class="flex-1 py-2 rounded-lg bg-[#18181B] text-white font-extrabold text-[11px] disabled:opacity-40">🧊 Lưu ${n} nguyên liệu vào tủ lạnh</button>
+        <button type="button" onclick="P2.live.M18.photoCancel('${scope}')" class="px-3 py-2 rounded-lg border border-[#E2E8F0] text-[11px] font-bold">Huỷ</button></div></div>`;
+  }
+  /** Reads the edited values back from the panel inputs into S.photo.items. */
+  function photoReadBack(scope) {
+    const P = S.photo;
+    if (!P?.items) return;
+    document.querySelectorAll("[data-fridge-photo-panel] [data-photo-row]").forEach((row) => {
+      const r = P.items[Number(row.getAttribute("data-photo-row"))];
+      if (!r) return;
+      const v = (k) => row.querySelector(`[data-pr-${k}]`)?.value;
+      r.name = v("name") ?? r.name; r.quantity = v("qty") ?? r.quantity; r.unit = v("unit") ?? r.unit; r.compartment = v("comp") ?? r.compartment;
+      const days = v("days"); if (days !== undefined) r.expires_in_days = days === "" ? null : days;
+    });
+  }
+  const COUNTABLE = new Set(["quả", "miếng", "hộp", "chai", "lon", "gói", "lốc", "bó", "phần", "túi", "con", "khay"]);
 
   const daysText = (it) =>
     it.is_expired ? (it.expires_in_days === 0 ? "Hết hạn hôm nay" : `Đã hết hạn ${Math.abs(it.expires_in_days)} ngày`)
@@ -17,6 +111,8 @@
   const val = (sel) => document.querySelector(sel)?.value ?? "";
   const field = (cls) => `w-full min-w-0 px-2 py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-[11px] text-[#0F172A] ${cls || ""}`;
   const opts = (map, cur) => Object.entries(map).map(([k, l]) => `<option value="${k}" ${k === cur ? "selected" : ""}>${l}</option>`).join("");
+  // Server list (GET /fridge/inventory `units`) wins when present; the list above is the offline fallback.
+  const adoptUnits = (d) => { if (Array.isArray(d?.units) && d.units.length && d.units.every((u) => typeof u === "string")) UNITS = d.units.slice(0, 40); };
   const unitOpts = (cur) => UNITS.map((u) => `<option ${u === cur ? "selected" : ""}>${u}</option>`).join("");
 
   function itemForm(ctx, it, scope) {
@@ -48,6 +144,24 @@
   const suggestionChips = (ctx, list) => (list || []).map((s) =>
     `<button type="button" onclick="P2.dish('${ctx.J(s.dish_id)}')" class="w-full text-left p-2 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] text-[10px] text-[#78350F]">🍲 <b>${ctx.H(s.name)}</b> · dùng ${ctx.H(s.matched.join(", "))}${s.uses_expiring.length ? ` <span class="text-[#DC2626] font-bold">(${ctx.H(s.uses_expiring.join(", "))} sắp hết hạn)</span>` : ""}</button>`).join("");
 
+  // "Sắp hết hạn – nấu ngay": server ranks catalogue dishes (same allergy/diet/no-drink gate, has a
+  // recipe) by how many fridge items expiring within 2 days they use. Hidden when nothing expires soon.
+  function useSoonBlock(ctx, d, scope) {
+    const u = d.use_soon;
+    if (!u || !u.expiring?.length) return "";
+    const H = ctx.H, names = u.expiring.map((e) => e.name).join(", ");
+    const rows = (u.items || []).map((s) => `<div data-use-soon-dish="${H(s.dish_id)}" class="p-2 rounded-xl bg-white border border-[#FECACA] space-y-1">
+        <div class="flex items-center justify-between gap-2"><b class="text-[11px] text-[#0F172A] min-w-0 truncate">🍲 ${H(s.name)}</b>${s.prep_minutes ? `<span class="text-[9px] text-[#64748B] shrink-0">⏱ ${H(s.prep_minutes)} phút</span>` : ""}</div>
+        <div class="text-[10px] text-[#991B1B]">Dùng ${H(s.uses_expiring_count)} đồ sắp hết hạn: ${H(s.uses_expiring.join(", "))}${s.missing_count ? ` <span class="text-[#64748B]">· thiếu ${H(s.missing_count)} nguyên liệu</span>` : ` <span class="text-[#15803D]">· đủ nguyên liệu</span>`}${s.market_cost_known === false ? ` <span class="text-[#64748B]">· ${H(s.market_cost_label || "chưa có giá đi chợ")}</span>` : ""}</div>
+        <div class="flex gap-1.5"><button type="button" onclick="P2.dish('${ctx.J(s.dish_id)}')" class="px-2.5 py-1 rounded-lg border border-[#E2E8F0] bg-white text-[10px] font-bold text-[#0F172A]">Xem món</button>
+          <button type="button" onclick="P2.dish('${ctx.J(s.dish_id)}','M2-S06')" class="px-2.5 py-1 rounded-lg bg-[#DC2626] text-white text-[10px] font-extrabold">Nấu ngay · công thức</button></div></div>`).join("");
+    return `<div data-fridge-use-soon class="p-3 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] space-y-2">
+      <div class="text-[11px] font-extrabold text-[#DC2626]">⏰ Sắp hết hạn – nấu ngay</div>
+      <div class="text-[10px] text-[#7F1D1D]">Trong 2 ngày tới: ${H(names)}${d.applied_allergies?.length ? " · đã lọc theo dị ứng của bạn" : ""}</div>
+      ${rows ? `<div class="space-y-1.5 ${scope === "d" ? "md:grid md:grid-cols-2 md:gap-2 md:space-y-0" : "lg:grid lg:grid-cols-2 lg:gap-2 lg:space-y-0"}">${rows}</div>` : `<div class="text-[10px] text-[#64748B]">Chưa có món trong danh mục dùng được các nguyên liệu này.</div>`}
+    </div>`;
+  }
+
   function scanBox(ctx, scope) {
     // Shared EAN-13 result block (mobile M18-S02 is dark, desktop light)
     const sc = S.scan;
@@ -78,7 +192,7 @@
     const c = document.getElementById("live-fridge-content");
     if (!c) return;
     let d;
-    try { d = await ctx.api("/fridge/inventory"); }
+    try { d = await ctx.api("/fridge/inventory"); adoptUnits(d); }
     catch (e) { c.innerHTML = '<div class="text-center py-10 text-xs text-red-500">Chưa tải được tủ lạnh. Kiểm tra mạng hoặc đăng nhập rồi thử lại.</div>'; return; }
     const H = ctx.H, f = S.dFilter;
     const items = f === "all" ? d.items : d.items.filter((i) => i.compartment === f);
@@ -111,6 +225,8 @@
         ${Object.entries(labels).map(([k, l]) => `<button onclick="loadLiveFridge('${k}')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition shrink-0 ${f === k ? "bg-[#18181B] text-white" : "bg-[var(--bg-card)] text-[var(--text-muted)] border border-[var(--border-subtle)]"}">${H(l)}</button>`).join("")}
         <button onclick="P2.live.M18.add('d')" class="ml-auto px-3 py-1.5 rounded-xl text-xs font-extrabold bg-[#FBBF24] text-[#18181B] shrink-0">＋ Thêm nguyên liệu</button>
       </div>
+      ${useSoonBlock(ctx, d, "d")}
+      <div class="space-y-1">${photoButton(ctx, d, "d")}</div>${photoPanel(ctx, "d")}
       ${S.adding === "d" || S.editing?.scope === "d" ? itemForm(ctx, S.editing?.scope === "d" ? S.editing.item : null, "d") : ""}
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
         ${items.length ? items.map((it) => `
@@ -135,6 +251,7 @@
         key: () => "inv",
         async load(ctx) {
           const inv = await ctx.api("/fridge/inventory");
+          adoptUnits(inv);
           const sugg = await ctx.api("/fridge/suggestions?limit=3").catch(() => ({ items: [] }));
           return { ...inv, suggestions: sugg.items || [] };
         },
@@ -158,9 +275,10 @@
           // compartment chips + add / scan controls (small added controls)
           const chips = [["all", "Tất cả", d.total_items], ...Object.entries(COMP).map(([k, l]) => [k, l, d.by_compartment[k]])]
             .map(([k, l, n]) => `<button type="button" onclick="P2.live.M18.filter('${k}')" class="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full border text-[10px] font-bold ${S.filter === k ? "bg-[#18181B] text-white border-[#18181B]" : "bg-white border-[#E2E8F0]"}">${ctx.H(l)} ${ctx.H(n)}</button>`).join("");
-          alert.insertAdjacentHTML("afterend", `<div class="flex gap-1.5 overflow-x-auto pb-1" data-fridge-chips>${chips}</div>
+          alert.insertAdjacentHTML("afterend", `${useSoonBlock(ctx, d, "m")}<div class="flex gap-1.5 overflow-x-auto pb-1" data-fridge-chips>${chips}</div>
             <div class="flex gap-1.5"><button type="button" onclick="P2.live.M18.add('m')" class="flex-1 py-1.5 rounded-xl border border-[#E2E8F0] bg-white font-bold text-[11px]">＋ Thêm nguyên liệu</button>
             <button type="button" onclick="goScreen('M18-S02')" class="flex-1 py-1.5 rounded-xl border border-[#E2E8F0] bg-white font-bold text-[11px]">📷 Quét mã vạch</button></div>
+            ${photoButton(ctx, d, "m")}${photoPanel(ctx, "m")}
             ${S.adding === "m" || S.editing?.scope === "m" ? itemForm(ctx, S.editing?.scope === "m" ? S.editing.item : null, "m") : ""}`);
           // items
           const tpl = list.children[0];
@@ -206,6 +324,52 @@
       },
     },
     actions: {
+      async photoPick(ctx, input, scope) {
+        const files = [...(input?.files || [])];
+        if (input) input.value = "";
+        if (!files.length) return;
+        const redraw = () => (scope === "d" ? renderDesktop(ctx) : ctx.reload("M18-S01"));
+        let note = files.length > PHOTO_MAX ? `Chỉ lấy ${PHOTO_MAX} ảnh đầu. ` : "";
+        let shots = [];
+        try { shots = await Promise.all(files.slice(0, PHOTO_MAX).map(shrink)); }
+        catch (_) { S.photo = { scope, error: "Không đọc được ảnh này trên máy. Chọn ảnh khác nhé." }; return redraw(); }
+        S.photo = { scope, busy: true, thumbs: shots.map((x) => x.thumb) };
+        S.adding = false; S.editing = null;
+        redraw();
+        try {
+          // Own signal: vision may take longer than the default 15 s page timeout.
+          const ac = new AbortController(), t = setTimeout(() => ac.abort(), 45000);
+          const res = await fetch("/api/v1/fridge/photo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ images: shots.map((x) => x.full) }), signal: ac.signal }).finally(() => clearTimeout(t));
+          const r = await res.json();
+          S.photo = { scope, thumbs: S.photo.thumbs, items: r.items || [], message: note + (r.message || ""), kind: r.kind,
+            error: r.kind === "vision_failed" ? r.message : null };
+        } catch (e) {
+          S.photo = { scope, thumbs: S.photo?.thumbs || [], items: [], error: photoErrorText(e.status) };
+        }
+        shots = null; // the full images only lived in memory for the request
+        redraw();
+      },
+      photoToggle(ctx, i, on, scope) {
+        photoReadBack(scope);
+        const r = S.photo?.items?.[i];
+        if (r) r.selected = !!on;
+        scope === "d" ? renderDesktop(ctx) : ctx.reload("M18-S01");
+      },
+      photoCancel(ctx, scope) { S.photo = null; scope === "d" ? renderDesktop(ctx) : ctx.reload("M18-S01"); },
+      photoSave(ctx, scope) {
+        photoReadBack(scope);
+        const bodies = photoBodies(S.photo?.items);
+        if (!bodies.length) return ctx.status("Chọn ít nhất 1 nguyên liệu có tên (2 ký tự trở lên).");
+        ctx.action(async () => {
+          let saved = 0;
+          for (const b of bodies) { await ctx.api("/fridge/inventory", "POST", b); saved++; }
+          return saved;
+        }, (saved) => {
+          S.photo = null;
+          ctx.status(`Đã lưu ${saved} nguyên liệu vào tủ lạnh. Gợi ý món đã cập nhật.`);
+          scope === "d" ? renderDesktop(ctx) : ctx.reload("M18-S01");
+        });
+      },
       filter(ctx, k) { S.filter = k; ctx.reload("M18-S01"); },
       add(ctx, scope) {
         S.editing = null; S.adding = scope;
@@ -264,6 +428,8 @@
         });
       },
     },
+    photo: { photoBodies, photoErrorText, PHOTO_MAX, photoColsCls, photoColsHead },
+    useSoonBlock,
     fns: {
       loadLiveFridge(ctx, filter) { if (filter) S.dFilter = filter; return renderDesktop(ctx); },
       scanLiveFridgeItem(ctx) { S.dScan = !S.dScan; S.scan = null; S.scanErr = ""; return renderDesktop(ctx); },

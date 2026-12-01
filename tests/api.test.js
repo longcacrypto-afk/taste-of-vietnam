@@ -178,11 +178,14 @@ test('M10-S04: Vietnamese Natural Language Intent Benchmark achieves >= 90% accu
 
 test('M11-S01 & M11-S02: 7-Day Meal Plan & Consolidated Grocery Merger deducts existing fridge ingredients', async () => {
   const store = createInitialStore();
-  const res = await call(store, 'GET', '/api/v1/meal-plans/weekly', new URLSearchParams({ fridge: 'Hành tím,Bánh phở' }));
+  // Lunch/dinner are now "mâm cơm" trays: take a real ingredient of the plan as the fridge item.
+  const first = await call(store, 'GET', '/api/v1/meal-plans/weekly', new URLSearchParams());
+  const name = first.data.consolidated_groceries.find(g => !g.in_fridge).name;
+  const res = await call(store, 'GET', '/api/v1/meal-plans/weekly', new URLSearchParams({ fridge: 'Hành tím,' + name }));
   assert.equal(res.status, 200);
   assert.equal(res.data.days.length, 7);
-  const banhPhoItem = res.data.consolidated_groceries.find(g => g.name.includes('Bánh phở'));
-  assert.equal(banhPhoItem.in_fridge, true);
+  const item = res.data.consolidated_groceries.find(g => g.name === name);
+  assert.equal(item.in_fridge, true);
 });
 
 test('M12-S03: GPS-Verified Review accepts reviews <= 500m and rejects reviews > 500m away', async () => {

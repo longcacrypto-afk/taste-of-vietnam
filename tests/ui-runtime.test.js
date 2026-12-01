@@ -21,7 +21,7 @@ test('207 desktop UI source-function assertions: real errors, empty data, retry,
 
 test('product bindings preserve original screen renderers, Google contract and read-only library layout',()=>{
  const runtime=fs.readFileSync('ui-design/src/product_runtime.js','utf8');
- assert.match(runtime,/if \(!\["\/", "\/app"\]\.includes\(location.pathname\)\) return/);
+ assert.match(runtime,/if \(!\(location\.pathname === "\/" \|\| location\.pathname === "\/app" \|\| location\.pathname\.startsWith\("\/app\/"\)\)\) return/);
  assert.match(runtime,/const original = scr.render/);
  assert.match(runtime,/api\/v1\/auth\/google\/config/);
  assert.match(runtime,/Google · Sắp có/);
