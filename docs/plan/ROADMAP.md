@@ -29,6 +29,7 @@ Cập nhật: 2026-11-30 15:10 (UTC+07:00). Prod `main` = `6cce139`. Quy tắc v
 | 2026-11-30 | M11 mâm cơm: trưa/tối = Món mặn + canh + rau (bật/tắt, thêm/bớt vị trí, tráng miệng), sáng = món đơn; chi phí không đoán giá; đi chợ gộp cả mâm; dữ liệu cũ migrate mềm | 6cce139 | docs/LIVE_MODULES.md |
 | 2026-12-02 | Backlog-3: bảng giá chợ có nguồn `docs/data/market-prices.csv` (35 dòng có URL + câu trích) → 24/43 món demo chưa có giá nay có giá đi chợ ước tính (độ phủ ≥85%, kiểm min/max/người theo vai trò; Bún bò Nam Bộ 169.000đ/2 người); migration 017 | ba65f19, deploy dep-dc7ncoivcj2c73ft7ls0 | docs/RECIPES_COOKING.md |
 | 2026-12-02 | Backlog-3: 10 món demo mới có công thức nguồn + giá — rau: Rau muống luộc, Cải thìa xào tỏi, Su su xào tỏi, Bắp cải luộc chấm trứng, Mướp xào tỏi, Gỏi ngó sen tôm thịt, Đậu que xào tỏi; canh: Canh bí đao nấu tôm, Canh mồng tơi nấu tôm, Canh rau ngót thịt băm; migration 018; tuần M11 không lặp món rau >2 lần | 483aca9, deploy dep-dc7ncoivcj2c73ft7ls0 | docs/DEMO_CATALOG.md |
+| 2026-12-02 | ui-cook: M11 Thực đơn tuần ≥1024px lưới 2 cột (mỗi ngày 1 thẻ mâm cơm, khung 1180px; 430px giữ nguyên) + "💬 Hỏi Măm khi nấu" trong M2-S06/S07 (`POST /dishes/:id/recipe/ask`, hậu kiểm dị ứng/chế độ ăn bằng code, offline từ công thức, chung hạn mức chat) | a04d47d, bf685a5, 4123d33, deploy dep-dc7nk715efls7394c6dg | docs/RECIPES_COOKING.md |
 
 ## 2. Việc tiếp theo (lịch Hark đã TẠM DỪNG 2026-11-30 11:50 — bàn giao cho agent khác, xem docs/plan/HANDOFF.md)
 | Giờ | Việc | Chi tiết |
@@ -39,10 +40,9 @@ Agent khác muốn nhận một phần trên: ghi vào mục "Đang làm" và pu
 
 ## 3. Đang làm
 (ghi: tên agent/người — phần — branch — thời điểm bắt đầu)
-- Đang làm: ui-cook — agent ui-cook — M11 thực đơn tuần lưới 2 cột desktop ≥1024px + "💬 Hỏi Măm khi nấu" trong M2-S06/S07 — `wip/ui-cook` — 2026-12-02 08:35
 
 ## 4. Backlog (chưa lên lịch)
-- Tính năng AI (docs/AI_FEATURES_RESEARCH.md): ~~dùng đồ sắp hết hạn~~ (xong 30/11, cả chip M3-S04 + câu giải thích AI); hỏi khi nấu/thay thế nguyên liệu; ảnh món → tên + khoảng calo; hóa đơn chợ → tủ lạnh; thực đơn tuần theo ngân sách; chụp menu → dịch; quét mã vạch; ảnh nhãn → cảnh báo dị ứng.
+- Tính năng AI (docs/AI_FEATURES_RESEARCH.md): ~~dùng đồ sắp hết hạn~~ (xong 30/11, cả chip M3-S04 + câu giải thích AI); ~~hỏi khi nấu/thay thế nguyên liệu~~ (xong 02/12, ui-cook); ảnh món → tên + khoảng calo; hóa đơn chợ → tủ lạnh; thực đơn tuần theo ngân sách; chụp menu → dịch; quét mã vạch; ảnh nhãn → cảnh báo dị ứng.
 - M11 mâm: ~~chỉ 1 món rau~~ (xong 02/12: 8 món rau + 8 canh có giá; người dị ứng cá+hải sản chỉ còn 2 rau/2 canh hợp lệ nên vẫn lặp — cần món rau không nước mắm); ảnh món trong bảng chọn món M11 (món demo mới dùng ảnh mặc định phở); emoji riêng cho ô vòng quay desktop.
 - Pill "Dữ liệu demo" trên thẻ Explore desktop; nút lọc "Toàn quốc" trên desktop; tab dưới sáng nhầm "Saved" ở M4.
 - Thử micro thật trên điện thoại (mới thử giả lập).

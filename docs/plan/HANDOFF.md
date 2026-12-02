@@ -43,6 +43,11 @@ Baseline: `main` = `feat/live-modules` = commit có file này (prod 6cce139). Pr
 - `research-recipes.mjs build` dựng lại từ cache (không có trong repo) với ngưỡng giá cũ 70% → sau build phải chạy lại hai script trên.
 - Còn: món demo mới dùng ảnh mặc định (phở); dị ứng cá+hải sản → chỉ 2 rau/2 canh hợp lệ (lặp); DISH-105 Canh chua cá lóc vẫn qua lọc dị ứng cá (quyết định 9).
 
+### 3f. ui-cook — XONG 2026-12-02 (prod 4123d33, deploy dep-dc7nk715efls7394c6dg live, /health healthy, postgres; npm test 607/607, test:db 192/192)
+- M11-S01 ≥1024px: `layoutFor('M11-S01') = 'week'` (web_shell.js) → CSS `body.web-app-mode[data-web-layout="week"]` (app_shell.html): khung 1180px, `[data-m11-week]` lưới 2 cột, mỗi ngày một `[data-m11-daycard]` (thẻ ngày + mâm). live/m11.js chỉ bọc mỗi ngày trong một div `space-y-2` — 430px giống cũ, logic M11 không đổi. Test: tests/ui-m11-week-grid.test.js.
+- "💬 Hỏi Măm khi nấu" (M2-S06 dưới khối thời gian, M2-S07 trên danh sách bước + nút 💬 từng bước): `POST /api/v1/dishes/:id/recipe/ask` (alias `/api/v1/recipes/:id/ask`, mở như /chat), `src/services/cookAsk.js`. LLM nhận công thức + bước + dị ứng/chế độ ăn; `sanitizeAnswer` bỏ câu chạm dị ứng (allergenLexicon; "Thay <dị ứng> bằng <an toàn>" thì chỉ kiểm vế thay) / phạm chay / link / giá / quán, thêm ⚠️; bỏ hết → câu code. Offline/LLM tắt/hết hạn mức → code từ dữ liệu công thức + "(Chế độ offline…)". Hạn mức chung `LLM_RATE_PER_HOUR` (m3.js `mamLlmLeft/chargeMamLlm`). Không migration. Test: tests/cook-ask.test.js. LLM live: 2 lần local + 1 lần prod OK (~780 token/câu, 1,3–1,5 s), 1 lần timeout (đã rơi về offline đúng).
+- Còn: lửa/dấu hiệu chín offline chỉ có khi hướng dẫn ghi chữ (nhiều công thức không ghi → "mẹo chung"); bảng thay thế offline nhỏ (~40 dòng) cố định trong code; câu LLM nói thời gian có thể lệch nhẹ với công thức (prompt yêu cầu dùng đúng `phut`, chưa có kiểm code cho số phút).
+
 ### 4. Backlog và quyết định chờ chủ dự án: `docs/plan/ROADMAP.md` mục 4–5.
 
 ## Cần xác nhận với chủ dự án (từ 2026-11-29, chưa trả lời)
