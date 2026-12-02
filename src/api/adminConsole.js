@@ -45,7 +45,7 @@ function reasonOf(body, min = 3) {
   return s;
 }
 function paging(q, def = 20) {
-  const n = (v, d, min, max) => { const x = Number(v); return Number.isFinite(x) ? Math.min(max, Math.max(min, Math.trunc(x))) : d; };
+  const n = (v, d, min, max) => { if (v === null || v === undefined || v === '') return d; const x = Number(v); return Number.isFinite(x) ? Math.min(max, Math.max(min, Math.trunc(x))) : d; };
   return { limit: n(q.get('limit'), def, 1, 100), offset: n(q.get('offset'), 0, 0, 1e6) };
 }
 const pageOf = (rows, q, def) => { const { limit, offset } = paging(q, def); return { total: rows.length, limit, offset, items: rows.slice(offset, offset + limit) }; };
