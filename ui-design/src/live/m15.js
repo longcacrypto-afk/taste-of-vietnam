@@ -11,11 +11,16 @@
     return d;
   }
   const hours = (s) => (s.open_hour != null && s.close_hour != null ? `${s.open_hour}h–${s.close_hour}h` : "");
+  // Open/closed only from verified hours (server open_status); unverified hours are a reference.
   const openPill = (s, ctx) => !s.available
     ? '<span class="px-1.5 py-0.5 rounded-full bg-[#FFE4E6] text-[#BE123C] text-[9px] font-extrabold">Tạm ngưng</span>'
     : s.open_now
-      ? `<span class="px-1.5 py-0.5 rounded-full bg-[#DCFCE7] text-[#15803D] text-[9px] font-extrabold">Đang mở · ${ctx.H(hours(s))}</span>`
-      : `<span class="px-1.5 py-0.5 rounded-full bg-[#F1F5F9] text-[#64748B] text-[9px] font-extrabold">Đóng cửa lúc này · ${ctx.H(hours(s))}</span>`;
+      ? `<span class="px-1.5 py-0.5 rounded-full bg-[#DCFCE7] text-[#15803D] text-[9px] font-extrabold">Đang mở</span>`
+      : s.open_status === "closed"
+        ? `<span class="px-1.5 py-0.5 rounded-full bg-[#F1F5F9] text-[#64748B] text-[9px] font-extrabold">Đang đóng</span>`
+        : `<span class="px-1.5 py-0.5 rounded-full bg-[#F1F5F9] text-[#64748B] text-[9px] font-extrabold">Giờ chưa xác minh${hours(s) ? " · tham khảo " + ctx.H(hours(s)) : ""}</span>`;
+  // Hard allergy filter: the stop's dish is never recommended to a user allergic to it.
+  const conflictBox = (s, ctx) => !s.allergy_conflict ? "" : `<div class="px-2 py-1 rounded-xl bg-[#FFE4E6] text-[#BE123C] text-[10px] font-bold" data-m15-conflict>⛔ ${s.allergy_conflict_tags?.length ? "Món của trạm có " + ctx.H(algText(s.allergy_conflict_tags)) : "Món của trạm chưa khai báo dị ứng"} — không hợp hồ sơ dị ứng của anh.${s.safe_alternative ? ` Món khác an toàn tại quán: <b>${ctx.H(s.safe_alternative.name)}</b>${s.safe_alternative.price_vnd ? " · " + ctx.H(ctx.money(s.safe_alternative.price_vnd)) : ""}.` : " Quán chưa có món nào khác đã xác minh an toàn — hãy hỏi quán trước khi gọi."}</div>`;
   const ALG = { shrimp: "tôm", peanut: "đậu phộng", egg: "trứng", gluten: "gluten", fish: "cá", shellfish: "hải sản có vỏ", shrimp_paste: "mắm tôm", dairy: "sữa", soy: "đậu nành" };
   const algText = (tags) => (tags || []).map((t) => ALG[t] || t).join(", ");
   const km = (m) => (m == null ? "" : m >= 1000 ? (m / 1000).toFixed(1).replace(".", ",") + " km" : m + " m");
@@ -73,11 +78,12 @@
             <div class="p-2.5 rounded-2xl border ${s.stamped ? "bg-[#F0FDF4] border-[#86EFAC]" : "bg-[#F8FAFC] border-[#E2E8F0]"} flex gap-2.5">
               <div class="w-7 h-7 rounded-full bg-[#FBBF24] text-[#0F172A] font-black text-[11px] flex items-center justify-center shrink-0">${i + 1}</div>
               <div class="min-w-0 flex-1 space-y-0.5">
-                <div class="flex items-center justify-between gap-2"><b class="text-[11px]">${ctx.H(s.time)} ${ctx.H(s.slot_label)} · ${ctx.H(s.dish_name || "")}</b>${s.stamped ? '<span class="text-[10px] font-extrabold text-[#15803D] shrink-0">💮 Đã đóng dấu</span>' : ""}</div>
-                <div class="text-[10px] text-[#334155]">${ctx.H(s.place_name || "Quán không còn trong danh mục")}${s.price_vnd ? " · " + ctx.H(ctx.money(s.price_vnd)) : ""}</div>
+                <div class="flex items-center justify-between gap-2"><b class="text-[11px]">${ctx.H(s.time)} ${ctx.H(s.slot_label)} · ${s.allergy_conflict ? (s.safe_alternative ? ctx.H(s.safe_alternative.name) : "Chọn món an toàn tại quán") : ctx.H(s.dish_name || "")}</b>${s.stamped ? '<span class="text-[10px] font-extrabold text-[#15803D] shrink-0">💮 Đã đóng dấu</span>' : ""}</div>
+                <div class="text-[10px] text-[#334155]">${ctx.H(s.place_name || "Quán không còn trong danh mục")}${s.price_vnd && !s.allergy_conflict ? " · " + ctx.H(ctx.money(s.price_vnd)) : ""}</div>
                 <div class="text-[10px] text-[#64748B] truncate">${ctx.H(s.address || "")}</div>
                 <div class="flex flex-wrap gap-1 items-center">${openPill(s, ctx)}${s.allergen_tags?.length ? `<span class="px-1.5 py-0.5 rounded-full bg-[#FFE4E6] text-[#BE123C] text-[9px] font-extrabold">Có ${ctx.H(algText(s.allergen_tags))}</span>` : ""}${i > 0 && t.legs_m?.[i - 1] != null ? `<span class="text-[9px] text-[#64748B]">↦ ${ctx.H(km(t.legs_m[i - 1]))} từ trạm trước</span>` : ""}</div>
-                ${s.note ? `<div class="text-[10px] text-[#475569] leading-snug">${ctx.H(s.note)}</div>` : ""}
+                ${conflictBox(s, ctx)}
+                ${s.note && !s.allergy_conflict ? `<div class="text-[10px] text-[#475569] leading-snug">${ctx.H(s.note)}</div>` : ""}
               </div>
             </div>`).join("");
           const prog = t.progress ? `<div class="text-[10px] font-bold text-[#15803D]">Hộ chiếu: đã đóng dấu ${t.progress.stamped}/${t.progress.total} trạm${t.progress.completed ? ` · 🎖️ ${ctx.H(t.badge)}` : ""}</div>` : "";
@@ -176,8 +182,8 @@
               <div class="flex items-center gap-2 min-w-0">
                 <span class="w-5 h-5 rounded-full bg-[#FBBF24] text-[#0F172A] font-black text-[10px] flex items-center justify-center shrink-0">${idx + 1}</span>
                 <div class="min-w-0">
-                  <div class="font-bold text-[11px]">${ctx.H(st.dish_name || "")}</div>
-                  <div class="text-[10px] text-[var(--text-muted)]">${ctx.H(st.place_name || "")} · ${ctx.H(st.time)} ${ctx.H(st.slot_label)}${st.available ? (st.open_now ? " · đang mở" : " · đóng cửa lúc này") : " · tạm ngưng"}</div>
+                  <div class="font-bold text-[11px]">${st.allergy_conflict ? "⛔ " + ctx.H(st.safe_alternative ? st.safe_alternative.name : "Chọn món an toàn tại quán") : ctx.H(st.dish_name || "")}</div>
+                  <div class="text-[10px] text-[var(--text-muted)]">${ctx.H(st.place_name || "")} · ${ctx.H(st.time)} ${ctx.H(st.slot_label)}${st.available ? (st.open_now ? " · đang mở" : st.open_status === "closed" ? " · đang đóng" : " · giờ chưa xác minh") : " · tạm ngưng"}${st.allergy_conflict ? " · món của trạm không hợp dị ứng của anh" : ""}</div>
                 </div>
               </div>
               <span class="text-xs shrink-0 ${st.stamped ? "text-[#22C55E] font-bold" : "text-[var(--text-muted)]"}">${st.stamped ? "🟢 Đã đóng dấu" : "⚪ Chưa đi"}</span>

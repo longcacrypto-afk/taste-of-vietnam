@@ -31,6 +31,7 @@
       : ""; // the title slot already reads "chưa dịch được"
   function card(i, ctx, desk) {
     const warn = [i.allergen_warning, i.possible_allergen_warning].filter(Boolean);
+    const mine = i.user_allergy_conflict ? `<div class="px-2 py-1 rounded-xl bg-[#BE123C] text-white text-[10px] font-extrabold" data-m16-conflict>⛔ ${ctx.H(i.user_allergy_warning_vi)}</div>` : "";
     const price = i.price_vnd ? `${ctx.money(i.price_vnd)}${i.price_hint ? ` ≈ ${i.price_hint.amount}` : ""}` : "";
     const say = i.ordering_phrase_vi || i.original_vietnamese_name;
     return desk ? `
@@ -41,7 +42,7 @@
             <div class="font-bold text-xs ${i.translated_title ? "text-[#22C55E]" : "text-[var(--text-muted)]"} mt-0.5">${ctx.H(i.translated_title || "chưa dịch được")}</div></div>
           ${i.cultural_note ? `<p class="text-[11px] text-[var(--text-muted)] leading-relaxed">${ctx.H(i.cultural_note)}</p>` : ""}
           ${price ? `<div class="text-[11px] font-bold">${ctx.H(price)}</div>` : ""}
-          ${warn.map((w) => `<div class="p-2 rounded-xl bg-amber-500/10 text-amber-600 text-[10px] font-medium border border-amber-500/20">⚠️ ${ctx.H(w)}</div>`).join("")}
+          ${mine}${warn.map((w) => `<div class="p-2 rounded-xl bg-amber-500/10 text-amber-600 text-[10px] font-medium border border-amber-500/20">⚠️ ${ctx.H(w)}</div>`).join("")}
         </div>
         ${say ? `<div class="pt-2 border-t border-[var(--border-subtle)] space-y-1.5"><div class="text-[10px] text-[var(--text-muted)]">Câu gọi món tại quán:</div>
           <div class="p-2 rounded-xl bg-[var(--bg-elevated)] text-[11px] font-medium flex items-center justify-between gap-2"><span class="italic">"${ctx.H(say)}"</span>
@@ -51,7 +52,7 @@
         <div class="flex items-start justify-between gap-2"><b class="text-[12px]">${ctx.H(i.original_vietnamese_name)}</b>${price ? `<span class="text-[10px] font-extrabold shrink-0">${ctx.H(price)}</span>` : ""}</div>
         <div class="flex flex-wrap items-center gap-1.5"><span class="text-[11px] font-bold ${i.translated_title ? "text-[#15803D]" : "text-[#94A3B8]"}">${ctx.H(i.translated_title || "chưa dịch được")}</span>${statusPill(i, ctx)}</div>
         ${i.cultural_note ? `<div class="text-[10px] text-[#64748B] leading-snug">${ctx.H(i.cultural_note)}</div>` : ""}
-        ${warn.map((w) => `<div class="px-2 py-1 rounded-xl bg-[#FFE4E6] text-[#BE123C] text-[10px] font-bold">⚠️ ${ctx.H(w)}</div>`).join("")}
+        ${mine}${warn.map((w) => `<div class="px-2 py-1 rounded-xl bg-[#FFE4E6] text-[#BE123C] text-[10px] font-bold">⚠️ ${ctx.H(w)}</div>`).join("")}
         ${say ? `<div class="flex items-center justify-between gap-2 pt-0.5"><span class="text-[10px] italic text-[#334155]">"${ctx.H(say)}"</span><button type="button" onclick="P2.live.M16.speak('${ctx.J(say)}')" class="px-2.5 py-1 rounded-full bg-[#FBBF24] text-[10px] font-extrabold shrink-0">🔊 Đọc</button></div>` : ""}
       </div>`;
   }
@@ -71,7 +72,7 @@
             <div class="space-y-1.5">
               <textarea id="m16-menu" rows="3" placeholder="Dán thực đơn tiếng Việt, mỗi món 1 dòng — ví dụ: Phở bò tái nạm 45.000đ" class="w-full px-3 py-2 rounded-2xl border border-[#E2E8F0] bg-white text-xs">${ctx.H(menu)}</textarea>
               <div class="flex gap-2"><button type="button" onclick="P2.live.M16.translate()" class="flex-1 py-2 rounded-full bg-[#18181B] text-white font-extrabold">Dịch thực đơn</button>${menu ? `<button type="button" onclick="P2.live.M16.sample()" class="px-3 py-2 rounded-full bg-white border border-[#E2E8F0] font-bold">Thực đơn mẫu</button>` : ""}</div>
-              <div class="text-[10px] text-[#64748B]">${ctx.H(sourceLine(d))} · Dịch bằng từ điển món (${c.translated || 0} khớp món, ${c.partial || 0} dịch từng từ, ${c.untranslated || 0} chưa dịch được). Tên tiếng Việt luôn được giữ.</div>
+              <div class="text-[10px] text-[#64748B]">${ctx.H(sourceLine(d))} · Dịch bằng từ điển món (${c.translated || 0} khớp món, ${c.partial || 0} dịch từng từ, ${c.untranslated || 0} chưa dịch được). Tên tiếng Việt luôn được giữ.${d.hidden_for_allergies ? ` Đã ẩn ${ctx.H(d.hidden_for_allergies)} món mẫu không hợp dị ứng của anh.` : ""}${d.user_conflicts ? ` ⛔ ${ctx.H(d.user_conflicts)} món không hợp dị ứng của anh.` : ""}</div>
               ${d.fx_note ? `<div class="flex flex-wrap items-center gap-1.5 text-[9px] text-[#94A3B8]">${d.fx_is_demo ? ctx.demoPill() : ""}<span>Quy đổi: ${ctx.H(d.fx_note)}</span></div>` : ""}
             </div>
             <div class="space-y-2" data-m16-items>${(d.items || []).map((i) => card(i, ctx)).join("")}</div>`);

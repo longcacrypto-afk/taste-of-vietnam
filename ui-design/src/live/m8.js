@@ -5,7 +5,7 @@
  * saveLiveNotifications / simulateTestNotification. Web Push is sandbox (in-app only). */
 (function () {
   let current = null; // notification id opened on M8-S02
-  const SLOT = { lunch: "Bữa trưa", dinner: "Bữa tối", test: "Gửi thử" };
+  const SLOT = { lunch: "Bữa trưa", dinner: "Bữa tối", test: "Gửi thử", booking: "Đặt bàn" };
   const ON = "bg-[#DCFCE7] text-[#15803D]", OFF = "bg-[#F1F5F9] text-[#64748B]";
   const hhmm = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Ho_Chi_Minh" }); };
   const dm = (ds) => (ds ? ds.slice(8, 10) + "/" + ds.slice(5, 7) : "");
@@ -75,6 +75,8 @@
           if (!n || !n.id) return ctx.stateHtml("M8-S02", "empty");
           const root = ctx.dom(html);
           const t = ctx.$(".font-extrabold.text-xs", root), m = ctx.$(".text-\\[\\#334155\\]", root);
+          const sub = ctx.$(".text-center .text-\\[10px\\]", root);
+          if (sub) ctx.text(sub, `M8-S02 · ${n.booking ? "Trạng thái đặt bàn" : n.weather ? "Ngữ cảnh thời tiết" : "Nhắc bữa"}`);
           ctx.text(t, n.status === "delivered" ? n.tip_title || n.title : n.title);
           ctx.text(m, n.body);
           const dishes = n.dishes || [];
@@ -86,7 +88,8 @@
           const tip = root.children[1];
           tip.insertAdjacentHTML("afterend", extra.join(""));
           const go = ctx.$('button[onclick*="M3-S01"]', root);
-          if (go && dishes.length) go.textContent = `Xem ngay ${dishes.length} món gợi ý hôm nay →`;
+          if (go && n.booking) { go.setAttribute("onclick", "goScreen('M13-S01')"); go.textContent = "Mở Đặt bàn →"; }
+          else if (go && dishes.length) go.textContent = `Xem ngay ${dishes.length} món gợi ý hôm nay →`;
           else if (go && n.status !== "delivered") go.textContent = "Xem gợi ý hôm nay →";
           return root;
         },

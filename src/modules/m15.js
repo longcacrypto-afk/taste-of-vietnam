@@ -3,9 +3,11 @@
 // stop is enriched from the catalogue on read (name, address, hours, price, allergens).
 // A passport stamp is one module record per (user, stop) with a deterministic id, so a
 // second check-in at the same stop can never create a second stamp (also under races).
+import { getPlaceOpenStatus } from '../services/placeHours.js';
+import { effectiveAllergens } from '../services/allergenLexicon.js';
+
 const M = 'M15';
 const GPS_RADIUS_M = 500;
-const TZ = 'Asia/Ho_Chi_Minh';
 
 const SLOT_LABEL = { sang: 'Sáng', trua: 'Trưa', xe: 'Xế', toi: 'Tối' };
 
@@ -50,30 +52,47 @@ export function distanceM(a, b) {
   return Math.round(2 * R * Math.asin(Math.sqrt(h)));
 }
 
-function hourNow(now = new Date()) {
-  const p = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(now);
-  const h = Number(p.find(x => x.type === 'hour').value) % 24, m = Number(p.find(x => x.type === 'minute').value);
-  return h + m / 60;
+// Hard allergy filter (owner rule 4): a dish without declared tags is unsafe for an allergic user.
+const allergiesOf = profile => (Array.isArray(profile?.hard_allergies) ? profile.hard_allergies.filter(t => typeof t === 'string') : []);
+const conflictTags = (dish, allergies) => {
+  if (!allergies.length) return [];
+  if (!dish || !Array.isArray(dish.allergen_tags)) return ['unknown'];
+  return effectiveAllergens(dish).filter(t => allergies.includes(t));
+};
+
+/** A safe dish on the same place's real menu (available, not a drink, no allergy hit), or null. */
+async function safeAlternative(repo, place, skipDishId, allergies) {
+  for (const m of place?.menu || []) {
+    if (!m.dish_id || m.dish_id === skipDishId || m.available !== true) continue;
+    const d = await repo.getDish(m.dish_id);
+    if (!d || d.category === 'drink' || conflictTags(d, allergies).length) continue;
+    return { dish_id: d.id, name: m.name || d.name, price_vnd: m.price ?? d.ref_price ?? null };
+  }
+  return null;
 }
 
-/** A stop with its catalogue place/dish; a place that is not public or paused is never "open". */
-async function enrichStop(repo, stop, stamped) {
+/** A stop with its catalogue place/dish; a place that is not public or paused is never "open".
+ * "Open now" uses the shared verified-hours predicate (placeHours.js): demo/unverified hours are
+ * shown only as a reference, never as "Đang mở". */
+async function enrichStop(repo, stop, stamped, allergies = []) {
   const [place, dish] = await Promise.all([repo.getPlace(stop.place_id), repo.getDish(stop.dish_id)]);
   const item = (place?.menu || []).find(m => m.dish_id === stop.dish_id);
   const usable = !!place && !place.is_paused && place.is_open_override !== false &&
     (!place.status || ['active', 'verified'].includes(place.status));
-  const h = hourNow();
-  const open = usable && Number.isFinite(place.open_hour) && Number.isFinite(place.close_hour) &&
-    h >= place.open_hour && h < place.close_hour;
+  const hours = usable ? getPlaceOpenStatus(place) : { status: 'closed', label: 'Tạm ngưng' };
+  const open = usable && hours.status === 'open';
+  const hit = conflictTags(dish, allergies);
   return {
     id: stop.id, slot: stop.slot, slot_label: SLOT_LABEL[stop.slot] || stop.slot, time: stop.time, note: stop.note,
     place_id: stop.place_id, place_name: place?.name || null, address: place?.address || null,
     lat: place?.lat ?? null, lng: place?.lng ?? null, img_key: place?.img_key || dish?.img_key || null,
     open_hour: place?.open_hour ?? null, close_hour: place?.close_hour ?? null,
-    available: usable, open_now: !!open,
+    available: usable, open_now: !!open, open_status: hours.status, open_label: hours.label,
     dish_id: stop.dish_id, dish_name: item?.name || dish?.name || null,
     price_vnd: item?.price ?? dish?.ref_price ?? null, dish_available: item ? item.available === true : false,
-    allergen_tags: dish?.allergen_tags || [],
+    allergen_tags: dish ? effectiveAllergens(dish) : [],
+    allergy_conflict: hit.length > 0, allergy_conflict_tags: hit.filter(t => t !== 'unknown'),
+    safe_alternative: hit.length && usable ? await safeAlternative(repo, place, stop.dish_id, allergies) : null,
     stamped: !!stamped, stamped_at: stamped?.stamped_at || null
   };
 }
@@ -83,11 +102,11 @@ async function stampsOf(ms, userId, trailId) {
   return ms.list(M, 'stamp', { ownerId: userId, where: s => !trailId || s.trail_id === trailId });
 }
 
-async function shapeTrail(repo, ms, t, userId) {
+async function shapeTrail(repo, ms, t, userId, allergies = []) {
   const stamps = await stampsOf(ms, userId, t.id);
   const byStop = new Map(stamps.map(s => [s.stop_id, s]));
   const stops = [];
-  for (const s of t.stops || []) stops.push(await enrichStop(repo, s, byStop.get(s.id)));
+  for (const s of t.stops || []) stops.push(await enrichStop(repo, s, byStop.get(s.id), allergies));
   const legs = stops.slice(1).map((s, i) => distanceM(stops[i], s));
   const total = legs.every(Number.isFinite) ? legs.reduce((a, b) => a + b, 0) : null;
   const done = stops.filter(s => s.stamped).length;
@@ -95,6 +114,7 @@ async function shapeTrail(repo, ms, t, userId) {
     id: t.id, slug: t.slug, city: t.city, title: t.title, subtitle: t.subtitle, img_key: t.img_key, badge: t.badge,
     total_stops: stops.length, total_distance_m: total, legs_m: legs, stops,
     progress: userId ? { stamped: done, total: stops.length, completed: stops.length > 0 && done === stops.length } : null,
+    applied_allergies: allergies, allergy_conflicts: stops.filter(s => s.allergy_conflict).length,
     is_demo: t.is_demo
   };
 }
@@ -121,13 +141,14 @@ export default {
   id: M,
   personalKinds: ['stamp'],
   seed,
-  async route({ repo, ms, authUser, userId, method, pathname, searchParams, body, util }) {
+  async route({ repo, ms, authUser, userId, profile, method, pathname, searchParams, body, util }) {
     if (!pathname.startsWith('/api/v1/tourism/')) return null;
+    const allergies = userId ? allergiesOf(profile) : [];
 
     if (pathname === '/api/v1/tourism/trails' && method === 'GET') {
       const all = await ms.list(M, 'trail');
       const items = [];
-      for (const t of all) items.push(await shapeTrail(repo, ms, t, userId));
+      for (const t of all) items.push(await shapeTrail(repo, ms, t, userId, allergies));
       const first = items[0];
       // city / trail_title / stops kept at top level for the legacy desktop loader shape.
       return { status: 200, data: { total: items.length, items,
@@ -145,7 +166,7 @@ export default {
         return { status: 200, data: { trail_id: t.id, items: t.stops.map(s => ({ stop_id: s.id, place_id: s.place_id,
           qr_token: s.qr_token, qr_payload: `tov://passport/checkin?trail=${t.id}&stop=${s.id}&code=${s.qr_token}` })) } };
       }
-      return { status: 200, data: await shapeTrail(repo, ms, t, userId) };
+      return { status: 200, data: await shapeTrail(repo, ms, t, userId, allergies) };
     }
 
     if (pathname === '/api/v1/tourism/passport' && method === 'GET') {
