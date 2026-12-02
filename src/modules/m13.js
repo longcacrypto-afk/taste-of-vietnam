@@ -94,7 +94,7 @@ const pubBooking = b => ({ id: b.id, booking_id: b.id, code: b.code, place_id: b
   is_upcoming: b.status === 'confirmed_instant' && vnInstant(b.date, b.time) > Date.now(),
   confirmation: { mode: 'instant', channel: 'zalo_zns', sandbox: true, sent: false,
     note: 'Bản demo: chưa gửi Zalo ZNS/SMS thật. Mã đặt chỗ hiển thị trong ứng dụng.' },
-  // The place's answer (merchant portal M6-S10): the table stays held until the place rejects it.
+  // The place's answer (merchant portal M6-S02 overview): the table stays held until the place rejects it.
   place_status: b.place_status || (b.status === 'confirmed_instant' ? 'pending' : null),
   place_status_label: PLACE_STATUS_LABEL[b.place_status || (b.status === 'confirmed_instant' ? 'pending' : '')] || null,
   place_reason: b.place_reason || null,

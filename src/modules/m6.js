@@ -1101,7 +1101,7 @@ async function route(ctx) {
     return { status: 200, data: { deleted: true, id: ph.id } };
   }
 
-  // M6-S10 — table bookings of the place (M13 records): confirm or reject (the table is released).
+  // M6-S02 overview — table bookings of the place (M13 records): confirm or reject (the table is released).
   if (sub === '/bookings' && method === 'GET') {
     const t = await placeFor(ctx, acc, 'booking'); if (t.error) return t.error;
     const when = ['upcoming', 'past', 'all'].includes(ctx.searchParams.get('when')) ? ctx.searchParams.get('when') : 'upcoming';
@@ -1143,7 +1143,7 @@ async function route(ctx) {
     return { status: 200, data: { ...bookingOut(next), table_released: true } };
   }
 
-  // M6-S11 — reviews of the place (M12 GPS-verified reviews): read, reply, remove the reply.
+  // M6-S02 overview — reviews of the place (M12 GPS-verified reviews): read, reply, remove the reply.
   if (sub === '/reviews' && method === 'GET') {
     const t = await placeFor(ctx, acc, 'read'); if (t.error) return t.error;
     const rows = (await ms.list('M12', 'review', { where: r => r.place_id === t.placeId }))

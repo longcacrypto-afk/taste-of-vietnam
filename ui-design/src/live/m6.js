@@ -76,22 +76,108 @@
     }
     return place;
   }
+  // Blocked (guest, customer, staff on an owner-only page): only the invite card, never the
+  // portal frame (sidebar, top bar, KPI cards) — QA 02/12.
   function needLogin(root, ctx, d) {
-    widen();
-    shell(root, ctx, d, cur, false);
-    subtitle(root, ctx, d.branches?.length ? "Vai trò của bạn không dùng được mục này." : "Đăng nhập bằng số điện thoại chủ quán để quản lý quán.");
-    const b = body(root, ctx);
-    const kpi = main(root, ctx)?.children[1];
-    if (kpi && kpi !== b) kpi.remove();
-    if (b) b.innerHTML = `<div class="bg-white p-6 rounded-2xl border border-[#E2E8F0] text-center space-y-3 shadow-sm">${ctx.K.mascotSVG("bep", "w-16 h-20 mx-auto")}<div class="font-extrabold text-sm">${d.branches?.length ? "Mục này dành cho Chủ quán / Quản lý. Nhân viên chỉ báo Còn món / Tạm hết ở màn Thực đơn." : d.status === 403 ? "Tài khoản này chưa quản lý quán nào hoặc chưa có quyền chủ quán." : "Cần đăng nhập tài khoản chủ quán."}</div>${d.branches?.length ? `<button onclick="goScreen('M6-S05')" class="px-5 py-2.5 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold">Mở Thực đơn & Giá (M6-S05)</button>` : `<button onclick="goScreen('M6-S01')" class="px-5 py-2.5 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold">Đăng nhập / Nhận quán (M6-S01)</button>`}</div>`;
+    const staff = !!d.branches?.length;
+    const signedIn = !!window.TOV_AUTH?.role?.() && window.TOV_AUTH.role() !== "guest";
+    const msg = staff ? "Mục này dành cho Chủ quán / Quản lý. Nhân viên chỉ báo Còn món / Tạm hết ở màn Thực đơn và xử lý Đặt bàn."
+      : signedIn ? "Tài khoản này chưa quản lý quán nào. Gửi yêu cầu nhận quán kèm bằng chứng; quản trị viên duyệt xong là bạn quản lý được quán."
+      : "Đăng nhập bằng số điện thoại (hoặc Google) để quản lý quán của bạn.";
+    const btn = staff ? `<button onclick="goScreen('M6-S05')" class="px-5 py-2.5 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold">Mở Thực đơn & Giá</button>`
+      : `<button onclick="goScreen('M6-S01')" class="px-5 py-2.5 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold">${signedIn ? "Nhận quán của tôi" : "Đăng nhập / Nhận quán"}</button>`;
+    root.className = "max-w-lg mx-auto my-6 px-2 text-xs";
+    root.setAttribute("data-m6-gate", "");
+    root.innerHTML = `<div class="bg-white p-6 rounded-3xl border border-[#E2E8F0] text-center space-y-3 shadow-sm">${ctx.K.mascotSVG("bep", "w-16 h-20 mx-auto")}<div class="font-extrabold text-base text-[#0F172A]">Quản lý quán</div><div class="text-[12px] text-[#475569]">${ctx.H(msg)}</div>${btn}</div>`;
     return root;
   }
   const subtitle = (root, ctx, t) => ctx.text(ctx.$("p.text-\\[11px\\]", main(root, ctx)?.firstElementChild || root), t);
   const title = (root, ctx, t) => ctx.text(ctx.$("h3", main(root, ctx)?.firstElementChild || root), t);
-  const write = (ctx, job, msg) => ctx.action(job, () => { ver++; if (msg) ctx.status(msg); ctx.reload(); });
+  // Writes go through XHR (not the global fetch wrapper) so the server's Vietnamese validation
+  // message reaches the owner ("Cần ngày kết thúc", "Món mới phải khai báo nhãn dị ứng"…).
+  function send(path, method = "GET", body) {
+    return new Promise((resolve, reject) => {
+      const x = new XMLHttpRequest();
+      x.open(method, "/api/v1" + path);
+      x.setRequestHeader("Content-Type", "application/json");
+      let tok = ""; try { tok = localStorage.getItem("tov_token") || ""; } catch (_) {}
+      if (tok) x.setRequestHeader("Authorization", "Bearer " + tok);
+      x.onload = () => {
+        let d = {}; try { d = JSON.parse(x.responseText || "{}"); } catch (_) {}
+        if (x.status >= 200 && x.status < 300) resolve(d);
+        else reject(Object.assign(new Error(d.error || "Chưa thực hiện được."), { status: x.status, data: d }));
+      };
+      x.onerror = () => reject(Object.assign(new Error("Mất kết nối. Kiểm tra mạng rồi thử lại."), { status: 0 }));
+      x.send(body === undefined ? null : JSON.stringify(body));
+    });
+  }
+  async function write(ctx, job, msg) {
+    ctx.status("Đang xử lý…");
+    try {
+      const out = await job();
+      ver++;
+      document.getElementById("p2-action-status")?.remove();
+      if (msg) ctx.status(typeof msg === "function" ? msg(out) : msg);
+      ctx.reload();
+      return out;
+    } catch (e) {
+      ctx.status(e.status === 401 ? "Phiên đăng nhập đã hết. Hãy đăng nhập lại." : e.status === 403 ? (e.message || "Tài khoản chưa có quyền với quán này.") : (e.message || "Chưa thực hiện được."));
+      return null;
+    }
+  }
+  const BK_TONE = { pending: "yellow", confirmed: "green", rejected: "rose" };
+  function bookingsBlock(ctx, bk) {
+    const can = true; // the API answers 403 for roles without booking rights
+    const rows = (bk.items || []).map((x) => {
+      const pend = x.is_upcoming && x.place_status === "pending";
+      const extras = [x.has_baby_chair ? "Ghế em bé" : "", x.ac_room ? "Phòng lạnh" : ""].filter(Boolean).join(" · ");
+      return `<div class="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-1.5" data-m6-booking="${ctx.H(x.id)}"><div class="flex justify-between items-start gap-2"><div class="min-w-0"><b class="text-sm">${ctx.H(x.time)} · ${ctx.H(x.date.split("-").reverse().join("/"))} · ${num(x.party_size)} khách</b><div class="text-[11px] text-[#64748B]">${ctx.H(x.customer?.name || "Khách")}${x.customer?.phone_masked ? " · " + ctx.H(x.customer.phone_masked) : ""}${extras ? " · " + extras : ""}${x.is_demo ? " · Dữ liệu demo" : ""}</div>${x.note ? `<div class="text-[11px]">“${ctx.H(x.note)}”</div>` : ""}${x.place_reason ? `<div class="text-[11px] text-[#B91C1C]">Lý do: ${ctx.H(x.place_reason)}</div>` : ""}</div>${pill(ctx, x.status_label, BK_TONE[x.place_status] || "yellow")}</div>${pend && can ? `<div class="flex flex-wrap gap-2 items-center"><button type="button" onclick="P2.live.M6.confirmBooking('${ctx.J(x.id)}')" class="px-3 py-1.5 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold text-[11px]">Xác nhận</button><input type="text" maxlength="200" data-m6-reject="${ctx.H(x.id)}" placeholder="Lý do từ chối (khách sẽ thấy)" class="flex-1 min-w-[140px] p-1.5 rounded-lg border border-[#E2E8F0] text-[11px]"/><button type="button" onclick="P2.live.M6.rejectBooking('${ctx.J(x.id)}')" class="px-3 py-1.5 rounded-full bg-white border border-[#FECACA] text-[#B91C1C] font-bold text-[11px]">Từ chối</button></div>` : ""}</div>`;
+    }).join("");
+    return `<div id="m6-bookings" class="bg-white rounded-2xl p-4 border border-[#E2E8F0] space-y-3 shadow-sm" data-m6-bookings><div class="flex justify-between items-center"><b class="text-sm">Đặt bàn sắp tới</b><span class="text-[10px] text-[#64748B]">${num(bk.counts.waiting)} chờ xác nhận</span></div>${rows || `<div class="text-[11px] text-[#64748B]">${bk.bookable ? "Chưa có lượt đặt bàn sắp tới." : "Quán chưa mở nhận đặt bàn qua app."}</div>`}<div class="text-[10px] text-[#64748B]">${ctx.H(bk.notify_note || "")} Từ chối sẽ trả lại bàn.</div></div>`;
+  }
+  function reviewsBlock(ctx, rv) {
+    const rows = (rv.items || []).slice(0, 30).map((x) => `<div class="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-1.5" data-m6-review="${ctx.H(x.id)}"><div class="flex justify-between items-center gap-2"><b class="text-sm min-w-0 truncate">${ctx.H(x.author_name)}${x.verified ? " · đã ghé quán" : ""}</b>${pill(ctx, "★ " + x.rating, "yellow")}</div><div class="text-[11px]">${ctx.H(x.text || "")}</div><div class="text-[10px] text-[#64748B]">${ctx.H(String(x.visited_at || "").slice(0, 10).split("-").reverse().join("/"))}${x.is_demo ? " · Dữ liệu demo" : ""}</div>${x.reply ? `<div class="ml-3 p-2 rounded-lg bg-white border border-[#E2E8F0] text-[11px]"><b>Quán trả lời:</b> ${ctx.H(x.reply.text)}${rv.can_reply ? ` <button type="button" onclick="P2.live.M6.deleteReply('${ctx.J(x.id)}')" class="text-[10px] font-bold text-[#64748B] underline">Gỡ</button>` : ""}</div>` : rv.can_reply ? `<div class="flex gap-2"><input type="text" maxlength="500" data-m6-reply="${ctx.H(x.id)}" placeholder="Trả lời công khai dưới đánh giá" class="flex-1 min-w-0 p-1.5 rounded-lg border border-[#E2E8F0] text-[11px]"/><button type="button" onclick="P2.live.M6.replyReview('${ctx.J(x.id)}')" class="px-3 py-1.5 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold text-[11px]">Gửi</button></div>` : ""}</div>`).join("");
+    return `<div id="m6-reviews" class="bg-white rounded-2xl p-4 border border-[#E2E8F0] space-y-3 shadow-sm" data-m6-reviews><div class="flex justify-between items-center"><b class="text-sm">Đánh giá của khách</b><span class="text-[10px] text-[#64748B]">${num(rv.unanswered)} chưa trả lời</span></div>${rows || '<div class="text-[11px] text-[#64748B]">Chưa có đánh giá.</div>'}${rv.can_reply ? "" : '<div class="text-[10px] text-[#64748B]">Vai trò nhân viên chỉ xem đánh giá.</div>'}</div>`;
+  }
   const val = (sel) => document.querySelector(sel)?.value ?? "";
   const pill = (ctx, label, variant) => ctx.K.tagPill(ctx.H(label), variant);
   const greyPill = (ctx, label) => `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold inline-flex items-center gap-1 bg-[#F1F5F9] text-[#64748B]">${ctx.H(label)}</span>`;
+  const findPlaces = {}; // debounce holder
+  let claimPick = null; // M6-S01: place chosen in the claim search
+  const claimResults = (ctx, items) => items.length ? items.map((p) => `<button type="button" data-m6-pick="${ctx.H(p.id)}" onclick="P2.live.M6.pickClaim('${ctx.J(p.id)}')" class="w-full text-left p-2 rounded-xl border ${p.id === claimPick ? "border-[#FBBF24] bg-[#FEF3C7]" : "border-[#E2E8F0] bg-white"} text-[11px]"><b>${ctx.H(p.name)}</b><span class="block text-[10px] text-[#64748B]">${ctx.H(p.address || "")}${p.has_owner ? " · Đã có chủ quán (quản trị chỉ duyệt được nếu xử lý chủ cũ)" : ""}${p.my_claim_status === "pending_review" ? " · Bạn đã gửi, đang chờ duyệt" : ""}</span></button>`).join("") : '<div class="text-[11px] text-[#64748B]">Không thấy quán. Thử tên khác; quán chưa có trong danh mục cần đội vận hành thêm trước.</div>';
+  // M6-S03 — weekly opening hours (one or two shifts a day, or closed) and the place's photos.
+  const DAYS = [[1, "Thứ 2"], [2, "Thứ 3"], [3, "Thứ 4"], [4, "Thứ 5"], [5, "Thứ 6"], [6, "Thứ 7"], [0, "Chủ nhật"]];
+  function hoursEditor(ctx, p, can) {
+    const w = p.hours_weekly || null;
+    const base = (p.hours_text || "").match(/^(\d{2}:\d{2}) – (\d{2}:\d{2})$/);
+    const t = (v) => `<input type="text" inputmode="numeric" maxlength="5" placeholder="--:--" value="${ctx.H(v || "")}" ${can ? "" : "disabled"} class="${input("w-16 text-center")}"/>`;
+    const rows = DAYS.map(([d, label]) => {
+      const day = w ? (w[d] ?? w[String(d)] ?? []) : base ? [[base[1], base[2]]] : [];
+      const off = w ? !day.length : !base;
+      const [a, b2] = [day[0] || [], day[1] || []];
+      return `<div class="flex flex-wrap items-center gap-1.5" data-m6-day="${d}"><span class="w-16 font-bold">${label}</span>${t(a[0])}<span>–</span>${t(a[1])}<span class="text-[#94A3B8]">·</span>${t(b2[0])}<span>–</span>${t(b2[1])}<label class="flex items-center gap-1 text-[10px] font-bold text-[#64748B]"><input type="checkbox" data-m6-off ${off ? "checked" : ""} ${can ? "" : "disabled"}/> Nghỉ</label></div>`;
+    }).join("");
+    const src = p.hours_source === "merchant" && p.hours_updated_at ? `Giờ do quán cập nhật ${new Date(p.hours_updated_at).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}.` : p.hours_weekly ? "Giờ đã được đội vận hành xác minh." : "Chưa có giờ theo từng ngày: quán hiện là “Chưa rõ” trong gợi ý cho đến khi bạn lưu giờ.";
+    return `<details class="mt-2 rounded-xl border border-[#E2E8F0] p-2.5 space-y-1.5" data-m6-hours oninput="this.dataset.dirty='1'" onchange="this.dataset.dirty='1'" ${p.hours_weekly ? "" : "open"}><summary class="font-bold text-[11px] cursor-pointer">Giờ từng ngày (ca 2 để trống nếu không nghỉ trưa)</summary>${can ? `<button type="button" onclick="P2.live.M6.fillHours()" class="mt-1 px-2.5 py-1 rounded-full bg-white border border-[#E2E8F0] text-[10px] font-bold">Chép khung giờ ở trên cho mọi ngày</button>` : ""}<div class="space-y-1.5 pt-1 text-[11px]">${rows}</div><div class="text-[10px] text-[#64748B]">${ctx.H(src)} Giờ đóng có thể là 24:00; ca qua nửa đêm ghi như 18:00 – 02:00.</div></details>`;
+  }
+  function photosBlock(ctx, ph, can) {
+    if (!ph) return "";
+    const items = ph.items.map((x) => `<figure class="relative w-20 shrink-0"><img src="${ctx.H(x.data_url)}" alt="${ctx.H(x.caption || "Ảnh quán")}" class="w-20 h-16 rounded-lg object-cover border border-[#E2E8F0]"/><figcaption class="text-[9px] text-[#B45309] font-bold">${ctx.H(x.status_label)}</figcaption>${can ? `<button type="button" aria-label="Xoá ảnh" onclick="P2.live.M6.deletePhoto('${ctx.J(x.id)}')" class="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-white/90 text-[#B91C1C] text-[11px] font-bold">×</button>` : ""}</figure>`).join("");
+    return `<div class="pt-2 space-y-1.5" data-m6-photos><label class="font-bold text-[#64748B]">Ảnh quán (${ph.items.length}/${ph.max})</label><div class="flex gap-2 overflow-x-auto no-scrollbar">${items || '<div class="text-[11px] text-[#64748B]">Chưa có ảnh.</div>'}</div>${can && ph.items.length < ph.max ? `<div class="flex flex-wrap items-center gap-2"><input id="m6-photo-file" type="file" accept="image/jpeg,image/png,image/webp" class="text-[10px] max-w-[200px]"/><label class="flex items-center gap-1 text-[10px]"><input id="m6-photo-rights" type="checkbox"/> Ảnh do quán chụp / có quyền dùng</label><button type="button" onclick="P2.live.M6.uploadPhoto()" class="px-3 py-1.5 rounded-full bg-white border border-[#E2E8F0] text-[11px] font-extrabold">Tải ảnh lên</button></div>` : ""}<div class="text-[10px] text-[#64748B]">${ctx.H(ph.review_note)}</div></div>`;
+  }
+  function readHours() {
+    const rows = [...document.querySelectorAll("[data-m6-day]")];
+    if (!rows.length || document.querySelector("[data-m6-hours]")?.dataset.dirty !== "1") return null;
+    const weekly = {};
+    for (const r of rows) {
+      const v = [...r.querySelectorAll('input[type="text"]')].map((i) => i.value.trim());
+      const off = r.querySelector("[data-m6-off]").checked;
+      const shifts = [];
+      if (!off) { if (v[0] || v[1]) shifts.push([v[0], v[1]]); if (v[2] || v[3]) shifts.push([v[2], v[3]]); }
+      weekly[r.dataset.m6Day] = shifts;
+    }
+    return { weekly };
+  }
   const input = (cls = "") => `p-2 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[11px] font-bold ${cls}`;
 
   window.TOV_LIVE.register("M6", {
@@ -118,11 +204,38 @@
           const labels = ctx.$$("label", form);
           const btn = ctx.$("button", form);
           const me = d.me;
-          if (me && (me.places.length || me.admin)) {
-            ctx.text(ctx.$("h3", form), "Đã đăng nhập Cổng Quán");
-            const list = me.places.slice(0, 6).map((p) => `<div class="flex justify-between items-center p-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]"><span class="font-bold">${ctx.H(p.name)}</span>${pill(ctx, p.role_label, ROLE_VARIANT[p.role])}</div>`).join("");
-            phone.closest("div").outerHTML = `<div class="space-y-1.5">${me.is_demo ? ctx.demoPill() : ""}${me.admin ? '<div class="text-[11px] text-[#64748B]">Quản trị viên: xem được mọi quán.</div>' : ""}${list}</div>`;
+          if (me) {
+            // Signed in: my places, my claims (status, withdraw), and the claim form with evidence.
+            ctx.text(ctx.$("h3", form), me.places.length || me.admin ? "Cổng Quán của bạn" : "Nhận quán của bạn");
+            const list = me.places.slice(0, 6).map((p) => `<div class="flex justify-between items-center gap-2 p-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]"><span class="font-bold min-w-0 truncate">${ctx.H(p.name)}</span><span class="flex items-center gap-1 shrink-0">${pill(ctx, p.open_status?.label || "", STATUS_VARIANT[p.open_status?.status] || "yellow")}${pill(ctx, p.role_label, ROLE_VARIANT[p.role])}</span></div>`).join("");
+            const CL = { pending_review: "yellow", approved: "green", rejected: "rose", withdrawn: "blue" };
+            const claims = (me.claims || []).slice(0, 8).map((c) => `<div class="p-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[11px] space-y-1" data-m6-claim="${ctx.H(c.id)}"><div class="flex justify-between items-center gap-2"><b class="min-w-0 truncate">${ctx.H(c.place_name)}</b>${pill(ctx, c.status_label, CL[c.status])}</div>${c.reject_reason ? `<div class="text-[#B91C1C]">Lý do: ${ctx.H(c.reject_reason)}</div>` : ""}${c.status === "pending_review" ? `<button type="button" onclick="P2.live.M6.withdraw('${ctx.J(c.id)}')" class="text-[10px] font-bold text-[#64748B] underline">Rút yêu cầu</button>` : ""}</div>`).join("");
+            const claimForm = me.can_claim ? `<details ${me.places.length ? "" : "open"} class="rounded-2xl border border-dashed border-[#CBD5E1] p-3 space-y-2" data-m6-claim-form><summary class="font-extrabold cursor-pointer">${me.places.length ? "+ Nhận thêm quán" : "Gửi yêu cầu nhận quán"}</summary>
+              <div class="space-y-2 pt-2">
+                <label class="block text-[11px] font-bold text-[#64748B]">1. Tìm quán trong danh mục</label>
+                <input id="m6-claim-q" type="search" maxlength="60" placeholder="Tên quán hoặc địa chỉ" oninput="P2.live.M6.findPlaces(this.value)" class="${input("w-full")}"/>
+                <div id="m6-claim-results" class="space-y-1 max-h-44 overflow-y-auto">${claimResults(ctx, me.claimable || [])}</div>
+                <label class="block text-[11px] font-bold text-[#64748B]">2. Bằng chứng (ít nhất một: SĐT quán, giấy phép, link ảnh)</label>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input id="m6-ev-name" type="text" maxlength="80" placeholder="Họ tên người liên hệ *" class="${input("w-full")}"/>
+                  <select id="m6-ev-role" class="${input("w-full")}"><option value="owner">Tôi là chủ quán</option><option value="manager">Tôi là quản lý</option><option value="family">Người nhà chủ quán</option></select>
+                  <input id="m6-ev-phone" type="tel" maxlength="20" placeholder="SĐT của quán (in trên biển hiệu)" class="${input("w-full")}"/>
+                  <input id="m6-ev-license" type="text" maxlength="40" placeholder="Số giấy phép kinh doanh" class="${input("w-full")}"/>
+                </div>
+                <input id="m6-ev-link" type="url" maxlength="300" placeholder="https://… link ảnh giấy phép / biển hiệu (Drive, Zalo…)" class="${input("w-full")}"/>
+                <input id="m6-claim-note" type="text" maxlength="300" placeholder="Ghi chú cho quản trị viên (tuỳ chọn)" class="${input("w-full")}"/>
+                <div class="text-[10px] text-[#64748B]">${ctx.H(me.claim_rules || "")}</div>
+              </div></details>` : "";
+            phone.closest("div").outerHTML = `<div class="space-y-2">${me.is_demo ? ctx.demoPill() : ""}${me.admin ? '<div class="text-[11px] text-[#64748B]">Quản trị viên: xem được mọi quán.</div>' : ""}${list}${claims ? `<div class="text-[11px] font-bold text-[#64748B] pt-1">Yêu cầu nhận quán của bạn</div>${claims}` : ""}${claimForm}</div>`;
             pass.closest("div").outerHTML = `<button type="button" onclick="P2.live.M6.logout()" class="text-[11px] font-bold text-[#64748B] underline">Đăng xuất</button>`;
+            if (me.places.length || me.admin) {
+              btn.textContent = "✨ Vào Bảng Điều Khiển Quán →";
+              btn.setAttribute("onclick", "goScreen('M6-S02')");
+              if (me.can_claim) btn.insertAdjacentHTML("beforebegin", `<button type="button" onclick="P2.live.M6.claim()" class="w-full py-2.5 rounded-full bg-white border border-[#E2E8F0] font-extrabold">Gửi yêu cầu nhận thêm quán</button>`);
+            } else {
+              btn.textContent = "Gửi yêu cầu nhận quán";
+              btn.setAttribute("onclick", "P2.live.M6.claim()");
+            }
             return root;
           }
           // Phone + OTP (the core auth API); the original fields stay, the password field carries the OTP.
@@ -132,20 +245,11 @@
           pass.removeAttribute("readonly"); pass.setAttribute("value", ""); pass.type = "text"; pass.id = "m6-login-code";
           pass.setAttribute("inputmode", "numeric"); pass.setAttribute("maxlength", "6"); pass.setAttribute("placeholder", "Mã 6 số");
           phone.insertAdjacentHTML("afterend", `<button type="button" onclick="P2.live.M6.sendOtp()" class="mt-1.5 px-3 py-1.5 rounded-full bg-[#18181B] text-white text-[11px] font-bold">Gửi mã OTP</button><div id="m6-login-msg" class="text-[10px] text-[#64748B] mt-1"></div>`);
-          if (me && !me.places.length) {
-            // Signed in as a merchant without a place: claim one (pending verification).
-            ctx.text(ctx.$("h3", form), "Nhận quán của bạn (chờ xác minh)");
-            const opts = (me.claimable || []).map((p) => `<option value="${ctx.H(p.id)}">${ctx.H(p.name)} — ${ctx.H(p.address || "")}</option>`).join("");
-            const claims = (me.claims || []).map((c) => `<div class="flex justify-between p-2 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[11px]"><span>${ctx.H(c.place_name)}</span>${pill(ctx, "Chờ xác minh", "yellow")}</div>`).join("");
-            phone.closest("div").outerHTML = `<div class="space-y-1.5"><label class="text-[11px] font-bold text-[#64748B]">Chọn quán trong danh mục</label><select id="m6-claim-place" class="w-full p-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] font-bold">${opts}</select>${claims}</div>`;
-            pass.closest("div").outerHTML = `<div><label class="text-[11px] font-bold text-[#64748B]">Ghi chú xác minh (giấy phép, SĐT quán…)</label><input id="m6-claim-note" type="text" maxlength="300" class="w-full p-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] font-bold mt-1"/></div>`;
-            btn.textContent = "Gửi yêu cầu nhận quán";
-            btn.setAttribute("onclick", "P2.live.M6.claim()");
-            return root;
-          }
+          if (d.status === 403 && d.role === "guest")
+            btn.insertAdjacentHTML("beforebegin", `<div class="text-[11px] text-[#B45309] font-bold">Chế độ khách không nhận quán được: đăng nhập bằng số điện thoại để gửi yêu cầu nhận quán.</div>`);
           if (d.status === 403 && d.role && d.role !== "guest")
             btn.insertAdjacentHTML("beforebegin", `<div class="text-[11px] text-[#B45309] font-bold">Số đang đăng nhập chưa được cấp quyền chủ quán.</div>`);
-          btn.textContent = "✨ Đăng nhập & Vào Bảng Điều Khiển Quán (M6-S02) →";
+          btn.textContent = "✨ Đăng nhập & Vào Cổng Quán →";
           btn.setAttribute("onclick", "P2.live.M6.verifyOtp()");
           return root;
         },
@@ -154,13 +258,19 @@
       // ── M6-S02 overview ──────────────────────────────────────────────────
       "M6-S02": {
         key,
-        load: (ctx) => withShell(ctx, () => ctx.api("/merchant/overview" + P())),
+        load: (ctx) => withShell(ctx, async () => {
+          const o = await ctx.api("/merchant/overview" + P());
+          const q = P().replace(/^\?/, "") || "place_id=" + encodeURIComponent(o.place.id);
+          const [real, bk, rv] = await Promise.all([ctx.api("/merchant/stats?" + q).catch(() => null),
+            ctx.api("/merchant/bookings?" + q).catch(() => null), ctx.api("/merchant/reviews?" + q).catch(() => null)]);
+          return { ...o, real, bk, rv };
+        }),
         bind(html, d, ctx) {
           const root = ctx.dom(html);
           if (d.needLogin) return needLogin(root, ctx, d);
           const o = d.data;
           shell(root, ctx, d, o.place.id, o.is_demo);
-          subtitle(root, ctx, `${o.place.name} · 7 ngày qua. Chỉ đường, đặt món, gọi điện đếm từ lượt bấm thật trong app (+ số demo); lượt hiển thị hiện là số demo.`);
+          subtitle(root, ctx, `${o.place.name} · 7 ngày qua. Lượt gợi ý, chỉ đường, đặt món, gọi điện đếm từ dữ liệu thật trong app${o.is_demo ? " (+ số demo của quán mẫu)" : ""}.`);
           ctx.$$(".grid.grid-cols-2 > div", main(root, ctx)).forEach((card, i) => {
             const c = o.cards[i];
             if (!c) return;
@@ -217,6 +327,17 @@
               topCol.append(n);
             });
           }
+          // Today's work for the place: bookings waiting, reviews without a reply, real 7-day numbers.
+          const r = o.real, bk = o.bk, rv = o.rv;
+          const card = (go, title, big, sub, tone) => `<button type="button" onclick="${go.startsWith("#") ? `document.querySelector('${go}')?.scrollIntoView({behavior:'smooth'})` : `goScreen('${go}')`}" data-m6-card class="text-left bg-white p-4 rounded-2xl border ${tone} shadow-sm space-y-1"><div class="text-[11px] text-[#64748B] font-bold">${title}</div><div class="text-lg font-extrabold text-[#0F172A]">${big}</div><div class="text-[10px] text-[#64748B]">${sub}</div></button>`;
+          b.insertAdjacentHTML("beforeend", `<div class="grid grid-cols-1 sm:grid-cols-3 gap-3" data-m6-today>${[
+            bk ? card("#m6-bookings", "Đặt bàn chờ xác nhận", num(bk.counts.waiting), bk.counts.upcoming ? `${num(bk.counts.upcoming)} lượt sắp tới · ${num(bk.counts.confirmed)} đã xác nhận` : (bk.bookable ? "Chưa có lượt đặt bàn sắp tới" : "Quán chưa mở nhận đặt bàn qua app"), bk.counts.waiting ? "border-[#FBBF24]" : "border-[#E2E8F0]") : "",
+            rv ? card("#m6-reviews", "Đánh giá chưa trả lời", num(rv.unanswered), rv.total ? `${num(rv.total)} đánh giá · ★ ${String(rv.avg_rating).replace(".", ",")}` : "Chưa có đánh giá", rv.unanswered ? "border-[#FBBF24]" : "border-[#E2E8F0]") : "",
+            r ? card("M6-S08", "Số liệu thật 7 ngày", r.empty ? "Chưa có" : `${num(r.totals.views)} xem · ${num(r.totals.impressions)} gợi ý`, r.empty ? ctx.H(r.message) : `${num(r.totals.saves)} lượt lưu · ${num(r.totals.bookings)} đặt bàn`, "border-[#E2E8F0]") : "",
+          ].join("")}</div>`);
+          // Bookings and reviews are handled inline on the overview (owner rule: no new screens).
+          if (bk) b.insertAdjacentHTML("beforeend", bookingsBlock(ctx, bk));
+          if (rv) b.insertAdjacentHTML("beforeend", reviewsBlock(ctx, rv));
           return root;
         },
       },
@@ -227,7 +348,10 @@
         load: (ctx) => guarded(ctx, async () => {
           const br = await ctx.api("/merchant/branches");
           const id = cur || br.branches?.[0]?.id;
-          return { branches: br.branches || [], demo: !!br.is_demo, data: id ? await ctx.api("/merchant/places/" + encodeURIComponent(id)) : null };
+          if (!id) return { branches: [], demo: false, data: null };
+          const [data, photos] = await Promise.all([ctx.api("/merchant/places/" + encodeURIComponent(id)),
+            ctx.api("/merchant/places/" + encodeURIComponent(id) + "/photos").catch(() => null)]);
+          return { branches: br.branches || [], demo: !!br.is_demo, data, photos };
         }),
         bind(html, d, ctx) {
           const root = ctx.dom(html);
@@ -242,6 +366,7 @@
           hoursIn.setAttribute("value", p.pending_change?.hours_text || p.hours_text || ""); hoursIn.setAttribute("data-m6", "hours");
           hoursIn.setAttribute("placeholder", "06:00 – 22:00");
           if (can) { nameIn.removeAttribute("readonly"); hoursIn.removeAttribute("readonly"); }
+          hoursIn.closest("div").insertAdjacentHTML("beforeend", hoursEditor(ctx, p, can));
           const pills = ctx.$(".flex.flex-wrap", left);
           const AM = [["has_ac", "Có máy lạnh", "blue"], ["has_parking", "Đậu xe miễn phí", "green"], ["has_kids_seat", "Ghế trẻ em", "yellow"]];
           pills.innerHTML = AM.map(([k, label, v]) => {
@@ -252,7 +377,8 @@
             p.hours_verified ? pill(ctx, "Giờ đã xác minh", "mint") : greyPill(ctx, "Giờ chưa xác minh"),
             p.pending_change ? pill(ctx, "Thay đổi chờ M9 duyệt", "orange") : ""].join("");
           left.insertAdjacentHTML("afterbegin", `<div class="flex flex-wrap gap-1.5">${status}</div>`);
-          if (p.pending_change) left.insertAdjacentHTML("beforeend", `<div class="text-[10px] text-[#B45309]">${ctx.H(p.pending_change.note || "")}</div>`);
+          if (p.pending_change) left.insertAdjacentHTML("beforeend", `<div class="text-[10px] text-[#B45309]">Chờ duyệt: ${ctx.H([p.pending_change.name, p.pending_change.address].filter(Boolean).join(" · "))}. Tên và địa chỉ đổi sau khi đội vận hành xác minh.</div>`);
+          left.insertAdjacentHTML("beforeend", photosBlock(ctx, d.photos, can));
           const linkIn = ctx.$("input", right);
           const label = ctx.$("label", right);
           if (label) label.textContent = "Deep-link GrabFood / ShopeeFood / Xanh SM Ngon";
@@ -264,10 +390,11 @@
           });
           [linkIn, ...more].forEach((n) => { if (can) n.removeAttribute("readonly"); });
           linkIn.after(...more);
+          linkIn.closest("div").insertAdjacentHTML("beforeend", `<div class="text-[10px] text-[#64748B] mt-1">Dán link trang quán (https) trên ${ctx.H((p.link_hosts?.grabfood || []).join(", "))}, ${ctx.H((p.link_hosts?.shopeefood || []).join(", "))} hoặc ${ctx.H((p.link_hosts?.xanhsm || []).join(", "))} — không dán trang chủ. Có link GrabFood/ShopeeFood, khách bấm "Đặt món" ở trang quán sẽ mở đúng quán. Để trống để gỡ link.</div>`);
           const save = ctx.$("button", right);
           if (can) {
             save.setAttribute("onclick", "P2.live.M6.saveProfile()");
-            save.insertAdjacentHTML("afterend", `<button type="button" onclick="P2.live.M6.pause(${p.is_open ? "true" : "false"})" class="w-full py-2.5 rounded-full bg-white border border-[#E2E8F0] font-extrabold">${p.is_open ? "Tạm ngưng nhận khách (ẩn khỏi gợi ý)" : "Mở lại quán"}</button><div class="text-[10px] text-[#64748B]">Tiện ích, link giao hàng và tạm ngưng được áp dụng ngay; tên, địa chỉ, giờ mở cửa chờ đội vận hành xác minh. Quán chưa xác minh giờ không bao giờ hiện là Đang mở.</div>`);
+            save.insertAdjacentHTML("afterend", `<button type="button" onclick="P2.live.M6.pause(${p.is_open ? "true" : "false"})" class="w-full py-2.5 rounded-full bg-white border border-[#E2E8F0] font-extrabold">${p.is_open ? "Tạm ngưng nhận khách (ẩn khỏi gợi ý)" : "Mở lại quán"}</button><div class="text-[10px] text-[#64748B]">Giờ mở cửa, tiện ích, link giao hàng và tạm ngưng áp dụng ngay (giờ mở cửa quyết định "Đang mở" trong gợi ý); tên và địa chỉ chờ đội vận hành xác minh.</div>`);
           } else {
             save.disabled = true; save.textContent = "Nhân viên chỉ xem hồ sơ quán";
           }
@@ -524,10 +651,50 @@
         if (r.data.role === "merchant" || r.data.role === "super_admin") ctx.goScreen("M6-S02");
         else ctx.reload("M6-S01");
       },
+      confirmBooking(ctx, id) { write(ctx, () => send("/merchant/bookings/" + encodeURIComponent(id) + "/confirm", "POST", {}), "Đã xác nhận lượt đặt bàn. Khách thấy trạng thái trong app."); },
+      rejectBooking(ctx, id) {
+        const reason = (document.querySelector(`[data-m6-reject="${CSS.escape(id)}"]`)?.value || "").trim();
+        if (reason.length < 3) return ctx.status("Cần ghi lý do từ chối cho khách (ít nhất 3 ký tự).");
+        write(ctx, () => send("/merchant/bookings/" + encodeURIComponent(id) + "/reject", "POST", { reason }), "Đã từ chối và trả lại bàn.");
+      },
+      replyReview(ctx, id) {
+        const text = (document.querySelector(`[data-m6-reply="${CSS.escape(id)}"]`)?.value || "").trim();
+        if (text.length < 3) return ctx.status("Phản hồi cần ít nhất 3 ký tự.");
+        write(ctx, () => send("/merchant/reviews/" + encodeURIComponent(id) + "/reply", "POST", { text }), "Đã đăng phản hồi dưới đánh giá.");
+      },
+      deleteReply(ctx, id) { write(ctx, () => send("/merchant/reviews/" + encodeURIComponent(id) + "/reply", "DELETE"), "Đã gỡ phản hồi."); },
       logout(ctx) { window.TOV_AUTH.logout(); cur = null; ver++; ctx.reload("M6-S01"); },
       claim(ctx) {
-        write(ctx, () => ctx.api("/merchant/claim", "POST", { place_id: val("#m6-claim-place"), note: val("#m6-claim-note") }), "Đã gửi yêu cầu nhận quán. Quyền quản lý được cấp sau khi xác minh.");
+        const form = document.querySelector("[data-m6-claim-form]");
+        if (form && !form.open) { form.open = true; return ctx.status("Chọn quán và điền bằng chứng rồi bấm gửi."); }
+        if (!claimPick) return ctx.status("Hãy tìm và chọn quán của bạn (bước 1).");
+        const link = val("#m6-ev-link").trim();
+        const evidence = { contact_name: val("#m6-ev-name"), role_at_place: val("#m6-ev-role"), place_phone: val("#m6-ev-phone"),
+          license_no: val("#m6-ev-license"), links: link ? [link] : [] };
+        if (evidence.contact_name.trim().length < 2) return ctx.status("Cần họ tên người liên hệ.");
+        if (!evidence.place_phone.trim() && !evidence.license_no.trim() && !link) return ctx.status("Cần ít nhất một bằng chứng: SĐT quán, số giấy phép hoặc link ảnh.");
+        write(ctx, () => send("/merchant/claim", "POST", { place_id: claimPick, note: val("#m6-claim-note"), evidence }),
+          "Đã gửi yêu cầu nhận quán. Quản trị viên xác minh xong, bạn sẽ thấy quán trong Cổng Quán.").then((r) => { if (r) claimPick = null; });
       },
+      async findPlaces(ctx, q) {
+        clearTimeout(findPlaces.t);
+        findPlaces.t = setTimeout(async () => {
+          try {
+            const r = await send("/merchant/claimable?q=" + encodeURIComponent(q || ""));
+            const box = document.getElementById("m6-claim-results");
+            if (box) box.innerHTML = claimResults(ctx, r.items || []);
+          } catch (e) { ctx.status(e.message); }
+        }, 250);
+      },
+      pickClaim(ctx, id) {
+        claimPick = id;
+        document.querySelectorAll("[data-m6-pick]").forEach((b) => {
+          const on = b.dataset.m6Pick === id;
+          b.classList.toggle("border-[#FBBF24]", on); b.classList.toggle("bg-[#FEF3C7]", on);
+          b.classList.toggle("border-[#E2E8F0]", !on); b.classList.toggle("bg-white", !on);
+        });
+      },
+      withdraw(ctx, id) { write(ctx, () => send("/merchant/claims/" + encodeURIComponent(id), "DELETE"), "Đã rút yêu cầu nhận quán."); },
       toggleAmenity(ctx, el) {
         const on = el.dataset.on !== "true";
         el.dataset.on = String(on);
@@ -541,25 +708,60 @@
         document.querySelectorAll("[data-m6-am]").forEach((b) => { amenities[b.dataset.m6Am] = b.dataset.on === "true"; });
         const id = shown;
         if (!id) return ctx.status("Chưa chọn quán.", true);
-        write(ctx, () => ctx.api("/merchant/places/" + encodeURIComponent(id), "PUT", {
-          name: v("name"), hours_text: v("hours"), amenities,
+        write(ctx, () => send("/merchant/places/" + encodeURIComponent(id), "PUT", {
+          name: v("name"), ...(readHours() ? { hours: readHours() } : v("hours") !== (document.querySelector('[data-m6="hours"]')?.defaultValue || "") ? { hours_text: v("hours") } : {}), amenities,
           links: { grabfood: v("grabfood"), shopeefood: v("shopeefood"), xanhsm: v("xanhsm") },
         }), "Đã lưu hồ sơ quán.");
       },
+      fillHours(ctx) {
+        const m = val('[data-m6="hours"]').match(/(\d{1,2})[:h](\d{2})\s*[–—-]\s*(\d{1,2})[:h](\d{2})/);
+        if (!m) return ctx.status('Nhập khung giờ dạng "06:00 – 22:00" ở ô trên trước.');
+        const pad = (h, mm) => String(h).padStart(2, "0") + ":" + mm;
+        document.querySelectorAll("[data-m6-day]").forEach((r) => {
+          const ins = r.querySelectorAll('input[type="text"]');
+          ins[0].value = pad(m[1], m[2]); ins[1].value = pad(m[3], m[4]); ins[2].value = ""; ins[3].value = "";
+          r.querySelector("[data-m6-off]").checked = false;
+        });
+        const det = document.querySelector("[data-m6-hours]");
+        if (det) { det.dataset.dirty = "1"; det.open = true; }
+      },
+      async uploadPhoto(ctx) {
+        const f = document.getElementById("m6-photo-file")?.files?.[0];
+        if (!f) return ctx.status("Chọn một ảnh trước.");
+        if (!document.getElementById("m6-photo-rights")?.checked) return ctx.status("Cần xác nhận ảnh do quán chụp hoặc có quyền sử dụng.");
+        const id = shown;
+        // Shrink in the browser (≤1024px JPEG) so the upload stays small; the photo is not resized on the server.
+        const data_url = await new Promise((resolve, reject) => {
+          const img = new Image(), url = URL.createObjectURL(f);
+          img.onload = () => {
+            const k = Math.min(1, 1024 / Math.max(img.width, img.height));
+            const c = document.createElement("canvas");
+            c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+            c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+            URL.revokeObjectURL(url);
+            resolve(c.toDataURL("image/jpeg", 0.8));
+          };
+          img.onerror = () => reject(new Error("Không đọc được ảnh."));
+          img.src = url;
+        }).catch((e) => { ctx.status(e.message); return null; });
+        if (!data_url) return;
+        write(ctx, () => send("/merchant/places/" + encodeURIComponent(id) + "/photos", "POST", { data_url, rights_confirmed: true }), "Đã tải ảnh lên — chờ duyệt trước khi khách thấy.");
+      },
+      deletePhoto(ctx, id) { write(ctx, () => send("/merchant/photos/" + encodeURIComponent(id), "DELETE"), "Đã xoá ảnh."); },
       pause(ctx, paused) {
         const id = shown;
         if (!id) return;
-        write(ctx, () => ctx.api("/merchant/places/" + encodeURIComponent(id), "PUT", { paused }), paused ? "Đã tạm ngưng: quán hiện là Đang đóng." : "Đã mở lại quán.");
+        write(ctx, () => send("/merchant/places/" + encodeURIComponent(id), "PUT", { paused }), paused ? "Đã tạm ngưng: quán hiện là Đang đóng." : "Đã mở lại quán.");
       },
       toggleItem(ctx, id, available) {
-        write(ctx, () => ctx.api("/merchant/menu/" + encodeURIComponent(id), "PATCH", { available }), available ? "Đã bật Còn món." : "Đã báo Tạm hết.");
+        write(ctx, () => send("/merchant/menu/" + encodeURIComponent(id), "PATCH", { available }), available ? "Đã bật Còn món." : "Đã báo Tạm hết.");
       },
       savePrice(ctx, id) {
         const price = Number(val(`[data-m6-price="${id}"]`));
-        write(ctx, () => ctx.api("/merchant/menu/" + encodeURIComponent(id), "PATCH", { price_vnd: price }), "Đã lưu giá.");
+        write(ctx, () => send("/merchant/menu/" + encodeURIComponent(id), "PATCH", { price_vnd: price }), "Đã lưu giá.");
       },
       addItem(ctx) {
-        write(ctx, () => ctx.api("/merchant/menu" + P(), "POST", { name: val("#m6-new-name"), price_vnd: Number(val("#m6-new-price")), category: val("#m6-new-cat") }), "Đã thêm món.");
+        write(ctx, () => send("/merchant/menu" + P(), "POST", { name: val("#m6-new-name"), price_vnd: Number(val("#m6-new-price")), category: val("#m6-new-cat") }), "Đã thêm món.");
       },
       pickImage(ctx, el) {
         const f = el.files && el.files[0];
@@ -572,26 +774,26 @@
       },
       scan(ctx) {
         const raw_text = val("#m6-ocr-text");
-        write(ctx, () => ctx.api("/merchant/menu/ocr" + P(), "POST", { raw_text, image_name: ocrImage }), "Đã tách món. Kiểm tra rồi bấm Xuất bản.");
+        write(ctx, () => send("/merchant/menu/ocr" + P(), "POST", { raw_text, image_name: ocrImage }), "Đã tách món. Kiểm tra rồi bấm Xuất bản.");
       },
       publish(ctx, id) {
-        write(ctx, () => ctx.api("/merchant/menu/ocr/" + encodeURIComponent(id) + "/publish", "POST", {}), "Đã xuất bản vào Thực đơn Quán.");
+        write(ctx, () => send("/merchant/menu/ocr/" + encodeURIComponent(id) + "/publish", "POST", {}), "Đã xuất bản vào Thực đơn Quán.");
       },
       setSpecial(ctx) {
-        write(ctx, () => ctx.api("/merchant/promotions" + P(), "POST", { type: "daily_special", menu_item_id: val("#m6-sp-item"), detail: val("#m6-sp-detail"), start_time: val("#m6-sp-start"), end_time: val("#m6-sp-end") }), "Đã đặt món đặc biệt hôm nay.");
+        write(ctx, () => send("/merchant/promotions" + P(), "POST", { type: "daily_special", menu_item_id: val("#m6-sp-item"), detail: val("#m6-sp-detail"), start_time: val("#m6-sp-start"), end_time: val("#m6-sp-end") }), "Đã đặt món đặc biệt hôm nay.");
       },
       addPromo(ctx) {
-        write(ctx, () => ctx.api("/merchant/promotions" + P(), "POST", { title: val("#m6-pr-title"), detail: val("#m6-pr-detail"), discount_pct: val("#m6-pr-disc"), start_time: val("#m6-pr-start"), end_time: val("#m6-pr-end") }), "Đã thêm khuyến mãi.");
+        write(ctx, () => send("/merchant/promotions" + P(), "POST", { title: val("#m6-pr-title"), detail: val("#m6-pr-detail"), discount_pct: val("#m6-pr-disc"), start_time: val("#m6-pr-start"), end_time: val("#m6-pr-end") }), "Đã thêm khuyến mãi.");
       },
       togglePromo(ctx, id, active) {
-        write(ctx, () => ctx.api("/merchant/promotions/" + encodeURIComponent(id), "PATCH", { active }));
+        write(ctx, () => send("/merchant/promotions/" + encodeURIComponent(id), "PATCH", { active }));
       },
       setDays(ctx, n) { days = n === 30 ? 30 : 7; ctx.reload(); },
       addStaff(ctx) {
-        write(ctx, () => ctx.api("/merchant/staff" + P(), "POST", { name: val("#m6-st-name"), phone: val("#m6-st-phone"), role: val("#m6-st-role") }), "Đã thêm nhân viên (chưa gửi SMS mời — sandbox).");
+        write(ctx, () => send("/merchant/staff" + P(), "POST", { name: val("#m6-st-name"), phone: val("#m6-st-phone"), role: val("#m6-st-role") }), "Đã thêm nhân viên (chưa gửi SMS mời — sandbox).");
       },
-      setRole(ctx, id, role) { write(ctx, () => ctx.api("/merchant/staff/" + encodeURIComponent(id), "PATCH", { role }), "Đã đổi vai trò."); },
-      removeStaff(ctx, id) { write(ctx, () => ctx.api("/merchant/staff/" + encodeURIComponent(id), "DELETE"), "Đã xoá nhân viên."); },
+      setRole(ctx, id, role) { write(ctx, () => send("/merchant/staff/" + encodeURIComponent(id), "PATCH", { role }), "Đã đổi vai trò."); },
+      removeStaff(ctx, id) { write(ctx, () => send("/merchant/staff/" + encodeURIComponent(id), "DELETE"), "Đã xoá nhân viên."); },
     },
   });
 })();

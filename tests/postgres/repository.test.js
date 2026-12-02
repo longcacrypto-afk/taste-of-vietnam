@@ -17,7 +17,9 @@ import { skip, resetDatabase, rawPool, scratchDatabase, TEST_DATABASE_URL } from
 const ADMIN_PHONE = '0900000101';
 const MERCHANT_PHONE = '0900000102';
 process.env.ADMIN_PHONES = ADMIN_PHONE;
-process.env.MERCHANT_PHONES = MERCHANT_PHONE;
+// Demo owner Tài (M6-MEM-TAI) owns the demo ad account (CMP-701): partner rule = a merchant only pays for its own place's campaigns.
+const DEMO_OWNER_PHONE = '0900000002';
+process.env.MERCHANT_PHONES = [MERCHANT_PHONE, DEMO_OWNER_PHONE].join(',');
 process.env.PAYOS_CHECKSUM_KEY = 'pg-test-checksum';
 
 const q = (o = {}) => new URLSearchParams(o);
@@ -229,7 +231,7 @@ test('M7 click guard, VietQR order and signed webhook credit exactly once (even 
   assert.equal((await one(`SELECT clicks FROM ad_campaigns WHERE id = 'CMP-701'`)).clicks, 1253);
   assert.equal((await api('POST', '/api/v1/ads/campaigns/NOPE/click', { headers: u.headers })).status, 404);
 
-  const m = await login(MERCHANT_PHONE);
+  const m = await login(DEMO_OWNER_PHONE);
   const inv = await api('POST', '/api/v1/ads/payments/vietqr/create', { headers: m.headers, body: { campaign_id: 'CMP-701', amount_vnd: 300000 } });
   assert.equal((await one('SELECT status, created_by FROM payment_orders WHERE order_id = $1', [inv.data.order_id])).status, 'PENDING_PAYMENT');
   const data = { orderCode: inv.data.order_code, amount: 300000, description: inv.data.transfer_memo, code: '00', desc: 'ok' };
