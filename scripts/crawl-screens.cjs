@@ -2,7 +2,7 @@
 // role, check page/console errors, visible screen codes, stuck loading, and reachability from the menu (sidebar ≥1024px,
 // Home + bottom bar <1024px; visible clickables only). The 5 screens opened only by an action are opened by that action.
 // Usage: node scripts/crawl-screens.cjs http://127.0.0.1:4400 1400|430 guest|user|merchant|admin [ID,ID]  (server with
-// ADMIN_PHONES=0900000001 MERCHANT_PHONES=0900000002; "user" = 0900000003, a plain signed-in account).
+// ADMIN_PHONES=0900000001 MERCHANT_PHONES=0900000002; "user" = CRAWL_USER_PHONE or 0900000009, a plain signed-in account (0900000003 is a cashier on a demo place)).
 // CRAWL_ALL=1: open EVERY screen for the role — screens of the role (or open to everyone) get the full check, the
 // others must show only the sign-in / no-permission card (gate) without errors, codes or the portal frame.
 // Writes /tmp/crawl_<width>_<role>.json and screenshots in $OUT/<width>/.
@@ -12,7 +12,7 @@ const [BASE, W_, ROLE, ONLY] = process.argv.slice(2);
 const W = +W_, MOB = W < 1024;
 const OUT = (process.env.OUT || 'crawl-shots') + '/' + W + (process.env.TAG || '');
 fs.mkdirSync(OUT, { recursive: true });
-const PHONES = { guest: null, user: '0900000003', merchant: '0900000002', admin: '0900000001' };
+const PHONES = { guest: null, user: process.env.CRAWL_USER_PHONE || '0900000009', merchant: '0900000002', admin: '0900000001' };
 const OWN = (id) => /^M(6|7)-/.test(id) ? 'merchant' : /^M(9|10|17)-/.test(id) ? 'admin' : 'guest';
 // Which screens a role may use. M6-S01 (sign in / claim a place) is open to every signed-in account.
 // super_admin acts as owner on every place (src/modules/m6.js), so M6/M7 open in full for it, by URL (not in its menu).

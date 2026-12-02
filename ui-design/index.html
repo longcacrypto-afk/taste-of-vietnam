@@ -11666,7 +11666,9 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
       // ── M6-S04 branches ──────────────────────────────────────────────────
       "M6-S04": {
         key,
-        load: (ctx) => withShell(ctx, async () => ({})),
+        // Same gate as the other portal screens: a guest / account with no place gets the sign-in or
+        // claim card (401/403 from /merchant/branches), never an empty portal frame.
+        load: (ctx) => withShell(ctx, () => ctx.api("/merchant/branches")),
         bind(html, d, ctx) {
           const root = ctx.dom(html);
           if (d.needLogin) return needLogin(root, ctx, d);

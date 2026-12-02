@@ -31,3 +31,9 @@ test('MERCHANT_SEARCH marks menu/staff rows, keeps input forms and reports no ma
   assert.match(fn, /data-m6-search-empty/);
   assert.doesNotMatch(fn, /toLowerCase\(\)\.includes\(q\)/, 'no raw (toned) comparison');
 });
+
+test('M6-S04 (Chi nhánh) is gated like the other portal screens', () => {
+  const s04 = src.slice(src.indexOf('"M6-S04": {'), src.indexOf('"M6-S05": {'));
+  assert.match(s04, /withShell\(ctx, \(\) => ctx\.api\("\/merchant\/branches"\)\)/, '401/403 → needLogin card, not an empty portal');
+  assert.match(s04, /if \(d\.needLogin\) return needLogin/);
+});
