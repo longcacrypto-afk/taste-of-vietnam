@@ -40,6 +40,7 @@ Cập nhật: 2026-12-02 13:30 (UTC+07:00). Prod `main` = `f23426e` (docs 26df41
 | Nhóm | Màn | Kết quả | Nhánh / commit | Tài liệu |
 |---|---|---|---|---|
 | plan | M8, M11–M16 (18 màn) | 15 lỗi tìm/sửa: M13 khách thấy quán xác nhận/từ chối + lý do (khớp Cổng Quán), M8 báo đặt bàn trong ứng dụng (ngoài giới hạn 2/ngày), M15 giờ mở chỉ từ giờ đã xác minh + lọc dị ứng món của trạm, M16 lọc dị ứng câu gọi món/thực đơn mẫu, màn `fresh` tải lại khi vào; không migration | wip/sw-plan → 075ad85 | docs/plan/SWEEP_PLAN.md |
+| ops | M6, M7, M9, M10, M17–M20 (40 màn) + crawl toàn app 99 màn × 4 vai (khách, người dùng 0900000009, chủ quán, quản trị) × 430/1400 + /studio | 792/792 lượt mở đạt sau sửa. Sửa: ô tìm Cổng Quán bỏ dấu + chỉ lọc dòng dữ liệu, không ẩn form, báo không tìm thấy; cổng chặn M6-S04 và M7 (401/403 → thẻ Đăng nhập/Nhận quán); M6-S07 ô ngày khuyến mãi; chữ tiếng Việt + bỏ mã module/số bịa; pill demo M17-S01/M18-S01 ở đầu; tiêu đề M18-S02 đọc được; ảnh tủ lạnh: chai/lon rỗng bỏ hoặc gắn `maybe_empty` (bỏ chọn sẵn, không thêm lần gọi AI); M20 đăng công thức không bịa calo/like (migration 025, idempotent). Còn: thử LLM live ảnh chai rỗng (thiếu key); thẻ lỗi chung lộ mã module ở product_runtime.js → nhóm core | wip/sw-ops → 8cbb9d2 | docs/plan/SWEEP_OPS.md, docs/plan/CRAWL_101.md |
 
 ## 2. Việc tiếp theo (lịch Hark đã TẠM DỪNG 2026-11-30 11:50 — bàn giao cho agent khác, xem docs/plan/HANDOFF.md)
 | Giờ | Việc | Chi tiết |
