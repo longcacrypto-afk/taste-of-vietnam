@@ -7,9 +7,16 @@
 //        logs "đã nấu": a meal-history entry (action 'eaten', no place → feeds the M12
 //        streak/badges and the 72 h cooldown) + a personal M2 'cook_log' record
 //   GET  /api/v1/me/cooked                       own cook log + home-cooking streak
+//   POST /api/v1/dishes/:id/recipe/ask {question, step?, servings?, quick?}  (alias /api/v1/recipes/:id/ask)
+//        "💬 Hỏi Măm khi nấu" (src/services/cookAsk.js): recipe + current step + allergies/diet →
+//        ≤3 sentences, post-checked by code; offline = code answer from the recipe data.
+//        Same hourly LLM budget as the Măm chat (m3.js mamLlmLeft / chargeMamLlm).
 // The core router keeps GET /dishes/:id and /dishes/:id/ingredients (src/api/dishRoutes.js).
 // =============================================================================
 import { scaleRecipe, isClock } from '../services/recipeScaler.js';
+import { answerCookQuestion, MAX_QUESTION_CHARS, QUICK_ASKS } from '../services/cookAsk.js';
+import { cleanQuery, redactPii } from '../services/mamAi.js';
+import { mamLlmLeft, chargeMamLlm } from './m3.js';
 
 const M = 'M2';
 const DAY = 86400000;
@@ -50,6 +57,35 @@ export default {
       const allergies = Array.isArray(profile?.hard_allergies) ? profile.hard_allergies : [];
       data.allergy_conflicts = (dish.allergen_tags || []).filter(t => allergies.includes(t));
       data.safe_for_user = data.allergy_conflicts.length === 0;
+      return { status: 200, data };
+    }
+
+    const ask = pathname.match(/^\/api\/v1\/dishes\/([^/]+)\/recipe\/ask$/) || pathname.match(/^\/api\/v1\/recipes\/([^/]+)\/ask$/);
+    if (ask && method === 'POST') {
+      const quick = typeof body?.quick === 'string' ? body.quick : null;
+      if (quick && !QUICK_ASKS.some(a => a.kind === quick)) return util.bad('quick không hợp lệ');
+      let question = cleanQuery(body?.question ?? '').slice(0, MAX_QUESTION_CHARS + 1);
+      if (!question && quick) question = QUICK_ASKS.find(a => a.kind === quick).label;
+      if (!question) return util.bad('Cần câu hỏi (question)');
+      if (question.length > MAX_QUESTION_CHARS) return util.bad(`Câu hỏi tối đa ${MAX_QUESTION_CHARS} ký tự`);
+      const sv = body?.servings;
+      if (sv !== undefined && sv !== null && !(Number.isInteger(Number(sv)) && Number(sv) >= 1 && Number(sv) <= 10)) return util.bad('Khẩu phần phải là số nguyên từ 1 đến 10');
+      const st = body?.step;
+      if (st !== undefined && st !== null && !(Number.isInteger(Number(st)) && Number(st) >= 1)) return util.bad('step phải là số bước (≥1)');
+      const dish = await repo.getDish(decodeURIComponent(ask[1]));
+      if (!dish) return util.notFound('Không tìm thấy món');
+      const recipe = scaleRecipe(dish, sv == null ? null : Number(sv));
+      if (!recipe.has_recipe) return { status: 409, data: { error: 'Món này chưa có công thức để Măm trả lời.', kind: 'no_recipe' } };
+      const allergies = [...new Set((Array.isArray(profile?.hard_allergies) ? profile.hard_allergies : []).filter(t => typeof t === 'string'))];
+      const diet = ['vegetarian', 'vegan'].includes(profile?.diet_mode) ? profile.diet_mode : null;
+      const now = Date.now();
+      const q = await mamLlmLeft(ms, userId, now);
+      const data = await answerCookQuestion({ dish, recipe, stepNo: st == null ? null : Number(st), question: redactPii(question),
+        quick, allergies, diet, llmLeft: q.left });
+      if (data.llm.calls) await chargeMamLlm(ms, userId, data.llm.calls, data.llm.usage?.total_tokens || 0, now);
+      if (data.llm.usage) console.log(`[MamAI] cook ask tokens=${data.llm.usage.total_tokens} ${data.llm.error || 'ok'} ${data.llm.latency_ms ?? 0}ms`);
+      data.dish_id = dish.id;
+      data.llm.rate_limit = { per_hour: q.per_hour, remaining: Math.max(0, q.left - data.llm.calls) };
       return { status: 200, data };
     }
 

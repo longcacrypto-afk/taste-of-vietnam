@@ -92,7 +92,8 @@ test('recipes_cooking: wiring — bundle order, loader, delegation, finish POSTs
   assert.match(src, /"\/dishes\/" \+ encodeURIComponent\(dishId\) \+ "\/cooked", "POST", \{ servings \}/);
   assert.match(src, /navigator\.wakeLock/);
   assert.match(src, /navigator\.vibrate/);
-  assert.doesNotMatch(src, /Hỏi Măm/);
+  // ui-cook (2026-12-02): "💬 Hỏi Măm" is one small box per cooking screen (tests/cook-ask.test.js).
+  assert.equal((src.match(/C\.askHtml\(H\)\)/g) || []).length, 2);
 });
 
 test('recipeScaler: drops ("giọt") are whole numbers', () => {

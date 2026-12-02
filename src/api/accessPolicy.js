@@ -38,6 +38,8 @@ const PERSONAL_PREFIXES = [
 ];
 
 // Non-GET routes that stay public (no stored data of other people changes)
+// "💬 Hỏi Măm khi nấu" is open like POST /chat (anonymous callers share the chat's anonymous LLM bucket).
+const PUBLIC_POST_PATTERNS = [/^\/api\/v1\/dishes\/[^/]+\/recipe\/ask$/, /^\/api\/v1\/recipes\/[^/]+\/ask$/];
 const PUBLIC_WRITES = new Set([
   'POST /api/v1/auth/login',
   'POST /api/v1/auth/google',
@@ -82,7 +84,7 @@ export function checkAccess(method, pathname, user) {
     return user ? null : deny(401, 'Cần đăng nhập (Authorization: Bearer <token>)');
   }
 
-  if (method !== 'GET' && method !== 'HEAD' && !PUBLIC_WRITES.has(key)) {
+  if (method !== 'GET' && method !== 'HEAD' && !PUBLIC_WRITES.has(key) && !(method === 'POST' && PUBLIC_POST_PATTERNS.some(r => r.test(pathname)))) {
     return user ? null : deny(401, 'Cần đăng nhập để thực hiện thao tác này');
   }
 

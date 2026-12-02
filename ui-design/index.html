@@ -15628,6 +15628,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
  * with its helpers h = {H, K, $, $$, img, text, money, api, action, status, paint, goScreen,
  * reload, invalidate, allergyVi, appState}. Everything shown comes from the API answer; nothing
  * is invented. Cooking progress lives in localStorage "tov_cook_<dishId>" so a reload resumes.
+ * "💬 Hỏi Măm" (both screens): a small box (chips + input + short answer) → POST /dishes/:id/recipe/ask.
  * Loaded before product_runtime.js (ui-design/build.js runtimeFiles).
  */
 (function () {
@@ -15807,6 +15808,83 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     );
   };
 
+  // ── 💬 Hỏi Măm khi nấu (small control inside M2-S06 / M2-S07, no new screen) ─────────
+  // POST /dishes/:id/recipe/ask {question, step, servings, quick} → {reply, ai_label, offline, warnings}.
+  // The server checks every answer against the user's allergies/diet; the UI only shows it.
+  C.QUICK = [
+    { kind: "substitute", label: "Thay nguyên liệu này bằng gì?" },
+    { kind: "heat", label: "Lửa to hay nhỏ?" },
+    { kind: "time", label: "Bước này mất bao lâu?" },
+    { kind: "done", label: "Làm sao biết đã chín/xong?" },
+  ];
+  C.ask = { open: false, q: "", loading: false, answer: null, err: "", step: null, dishId: null, asked: "" };
+  let askCtx = null; // {dishId, servings, steps:[{step,title}], screen, active}
+  C.askState = (dishId) => {
+    if (C.ask.dishId !== dishId) C.ask = { open: false, q: "", loading: false, answer: null, err: "", step: null, dishId, asked: "" };
+    return C.ask;
+  };
+  /** Step the question is about: chosen in the box, else the active step (M2-S07), else none. */
+  C.askStepNo = () => (C.ask.step === "" ? null : C.ask.step != null ? C.ask.step : askCtx?.active ?? null);
+  C.askBody = function (question, quick) {
+    const b = { question: String(question || "").slice(0, 300) };
+    const st = C.askStepNo();
+    if (st != null) b.step = st;
+    if (askCtx?.servings) b.servings = askCtx.servings;
+    if (quick) b.quick = quick;
+    return b;
+  };
+  C.askHtml = function (H) {
+    const a = C.ask, ctx = askCtx || { steps: [] };
+    const st = C.askStepNo();
+    const stepObj = ctx.steps.find((x) => x.step === st);
+    const about = stepObj ? "về bước " + stepObj.step + ": " + stepObj.title : ctx.screen === "M2-S06" ? "về nguyên liệu, khẩu phần" : "về món đang nấu";
+    const btn = "px-2.5 py-1 rounded-full border border-[#E2E8F0] bg-white text-[10px] font-bold shrink-0";
+    let body = "";
+    if (a.open) {
+      const opts = ['<option value="">Cả món</option>'].concat(ctx.steps.map((x) => `<option value="${H(x.step)}"${x.step === st ? " selected" : ""}>Bước ${H(x.step)} · ${H(x.title)}</option>`)).join("");
+      const ans = a.loading
+        ? '<div role="status" class="text-[#64748B]">Măm đang nghĩ…</div>'
+        : a.err
+          ? `<div role="alert" class="text-[#BE123C]">${H(a.err)}</div>`
+          : a.answer
+            ? `<div class="space-y-1">${a.asked ? `<div class="text-[10px] text-[#64748B]">Bạn hỏi: ${H(a.asked)}</div>` : ""}<div data-cook-ask-reply class="whitespace-pre-line text-[#0F172A]">${H(a.answer.answer || a.answer.reply || "")}</div>
+              ${(a.answer.warnings || []).map((w) => `<div data-cook-ask-warn role="alert" class="p-1.5 rounded-lg bg-[#FEE2E2] text-[#991B1B] font-bold text-[10px]">${H(w)}</div>`).join("")}
+              <div class="flex items-center gap-1.5 text-[9px] text-[#64748B]"><span data-cook-ask-source class="px-1.5 py-0.5 rounded-full ${a.answer.offline ? "bg-[#F1F5F9] text-[#475569]" : "bg-[#FEF3C7] text-[#B45309]"} font-extrabold">${H(a.answer.ai_label || "")}</span>${a.answer.offline ? "<span>Đang offline: trả lời từ dữ liệu công thức</span>" : (a.answer.applied_allergies || []).length ? "<span>Đã tránh nguyên liệu bạn dị ứng</span>" : ""}</div></div>`
+            : "";
+      body = `<div class="flex items-center gap-1.5"><label class="text-[10px] text-[#64748B] shrink-0" for="cook-ask-step">Hỏi về</label><select id="cook-ask-step" data-cook-ask-step onchange="TOV_COOK.askStep(this.value)" class="min-w-0 flex-1 px-2 py-1 rounded-lg border border-[#E2E8F0] bg-white text-[10px]">${opts}</select></div>
+        <div data-cook-ask-chips class="flex gap-1.5 overflow-x-auto no-scrollbar">${C.QUICK.map((c) => `<button type="button" data-cook-ask-chip="${c.kind}" onclick="TOV_COOK.askQuick('${c.kind}')" ${a.loading ? "disabled" : ""} class="${btn}">${H(c.label)}</button>`).join("")}</div>
+        <form onsubmit="event.preventDefault();TOV_COOK.askSend()" class="flex gap-1.5"><input data-cook-ask-input maxlength="300" value="${H(a.q)}" oninput="TOV_COOK.ask.q=this.value" placeholder="Hỏi về bước này, thay nguyên liệu, lửa…" aria-label="Câu hỏi cho Măm" class="flex-1 min-w-0 px-3 py-1.5 rounded-full border border-[#E2E8F0] bg-white text-[11px] focus:outline-none focus:border-[#FBBF24]"/><button type="submit" ${a.loading ? "disabled" : ""} class="px-3 py-1.5 rounded-full bg-[#18181B] text-white text-[10px] font-extrabold">Gửi</button></form>
+        <div data-cook-ask-answer aria-live="polite" class="text-[11px]">${ans}</div>`;
+    }
+    return `<div data-cook-ask class="p-2.5 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-2 text-[11px]">
+      <div class="flex items-center gap-2"><button type="button" data-cook-ask-toggle onclick="TOV_COOK.askToggle()" aria-expanded="${a.open}" class="px-3 py-1 rounded-full ${a.open ? "bg-[#18181B] text-[#FBBF24]" : "bg-[#FBBF24] text-[#0F172A]"} text-[11px] font-extrabold shrink-0">💬 Hỏi Măm</button><span class="min-w-0 truncate text-[10px] text-[#64748B]">${H(about)}</span>${a.open ? '<button type="button" onclick="TOV_COOK.askToggle()" aria-label="Thu gọn" class="ml-auto text-[#94A3B8] px-1">✕</button>' : ""}</div>
+      ${body}</div>`;
+  };
+  function askRepaint() {
+    const el = document.querySelector("[data-cook-ask]");
+    if (!el || !H0) return;
+    el.outerHTML = C.askHtml(H0.H);
+  }
+  C.askToggle = function () { C.ask.open = !C.ask.open; askRepaint(); if (C.ask.open) document.querySelector("[data-cook-ask-input]")?.focus(); };
+  C.askStep = function (v) { C.ask.step = v === "" ? "" : Number(v); askRepaint(); };
+  C.askAt = function (step) { C.ask.open = true; C.ask.step = step; askRepaint(); document.querySelector("[data-cook-ask]")?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }); };
+  C.askQuick = function (kind) { const c = C.QUICK.find((x) => x.kind === kind); if (c) C.askSend(c.label, kind); };
+  C.askSend = async function (text, quick) {
+    const q = String(text ?? C.ask.q ?? "").trim();
+    if (!q || C.ask.loading || !askCtx || !H0) return;
+    const dishId = askCtx.dishId;
+    Object.assign(C.ask, { loading: true, err: "", asked: q, q: text ? C.ask.q : "" });
+    askRepaint();
+    let r = null;
+    try { r = await H0.api("/dishes/" + encodeURIComponent(dishId) + "/recipe/ask", "POST", C.askBody(q, quick)); }
+    catch (_) { r = null; }
+    if (C.ask.dishId !== dishId) return;
+    C.ask.loading = false;
+    if (r && r.kind === "cook_answer") { C.ask.answer = r; C.ask.err = ""; }
+    else { C.ask.answer = null; C.ask.err = (r && r.error) || "Chưa hỏi được Măm. Kiểm tra mạng rồi thử lại nhé."; }
+    askRepaint();
+  };
+
   // ── binding ──────────────────────────────────────────────────────────────
   const PILL = '<span data-demo-pill style="display:inline-block;margin-left:4px;padding:1px 8px;border-radius:9999px;background:#E0F2FE;color:#075985;font-size:10px;font-weight:800;line-height:1.5;white-space:nowrap;vertical-align:middle">Dữ liệu demo</span>';
   function subtitle(root, d, h) {
@@ -15858,6 +15936,10 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
       ${r.base_servings_is_estimate ? `<div class="text-[10px] text-[#64748B]">Khẩu phần gốc (${H(r.base_servings)} người) là ước tính.</div>` : ""}
       ${src ? `<a data-cook-source href="${H(src.url)}" target="_blank" rel="noopener noreferrer" class="block text-[10px] text-[#2563EB] underline truncate">Nguồn: ${H(src.title || src.url)}</a>` : ""}
     </div>`);
+    // 💬 Hỏi Măm (whole dish / any step; no step chosen by default on this screen).
+    C.askState(d.id);
+    askCtx = { dishId: d.id, servings: r.servings, screen: "M2-S06", active: null, steps: (r.steps || []).map((x) => ({ step: x.step, title: x.title })) };
+    h.$("[data-cook-info]", root)?.insertAdjacentHTML("afterend", C.askHtml(H));
     // Ingredient cards from the original card template, grouped as the recipe groups them.
     const tpl = grid.firstElementChild.cloneNode(true);
     grid.innerHTML = "";
@@ -15905,6 +15987,10 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
       <div class="flex items-center justify-between text-[10px] font-bold"><span>Đã xong ${doneSet.size}/${steps.length} bước</span>${hasProgress(s) ? `<button onclick="TOV_COOK.restart()" class="text-[#64748B] underline">Nấu lại từ đầu</button>` : `<span class="text-[#64748B]">${navigator.wakeLock ? "Màn hình giữ sáng khi hẹn giờ" : ""}</span>`}</div>
       <div class="h-2 rounded-full bg-[#F1F5F9] overflow-hidden"><div class="h-full bg-[#22C55E]" style="width:${pct}%"></div></div>
     </div>`);
+    // 💬 Hỏi Măm about the active step (or the one picked in the box / a step's 💬 button).
+    C.askState(d.id);
+    askCtx = { dishId: d.id, servings: r.servings, screen: "M2-S07", active: active ? active.step : null, steps: steps.map((x) => ({ step: x.step, title: x.title })) };
+    holder.insertAdjacentHTML("beforebegin", C.askHtml(H));
     const first = holder.firstElementChild.cloneNode(true), other = (holder.children[1] || holder.firstElementChild).cloneNode(true);
     const ghost = (first.querySelector(".flex-1 span") || null)?.cloneNode(true);
     holder.innerHTML = "";
@@ -15940,7 +16026,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
       ctl.prepend(pill);
       if (!done) {
         if (left !== null) ctl.insertAdjacentHTML("beforeend", `<button onclick="TOV_COOK.timer(${a.step})" class="${b}">${label}</button>${tm ? `<button onclick="TOV_COOK.reset(${a.step})" aria-label="Đặt lại đồng hồ" class="${b}">↺</button>` : ""}`);
-        ctl.insertAdjacentHTML("beforeend", `<button onclick="TOV_COOK.done(${a.step})" class="${b} text-[#15803D]">✓ Xong bước</button>`);
+        ctl.insertAdjacentHTML("beforeend", `<button onclick="TOV_COOK.done(${a.step})" class="${b} text-[#15803D]">✓ Xong bước</button><button type="button" data-cook-ask-step-btn="${a.step}" onclick="TOV_COOK.askAt(${a.step})" aria-label="Hỏi Măm về bước ${a.step}" class="${b}">💬</button>`);
       } else ctl.insertAdjacentHTML("beforeend", `<button onclick="TOV_COOK.done(${a.step})" class="${b}">↩ Chưa xong</button>`);
       body.append(ctl);
       holder.append(n);

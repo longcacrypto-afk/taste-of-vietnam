@@ -9,7 +9,7 @@ Màn hình (id trên UI lệch 1 so với spec):
 | M2-S06 | **M2-S07** | Cooking Mode từng bước | cùng dữ liệu; nút Hoàn thành → `POST /dishes/:id/cooked` |
 
 Không thêm màn mới; mọi phần tử gốc giữ nguyên, chỉ thay chữ/số mẫu bằng dữ liệu API và
-thêm vài control nhỏ trong màn. Không có "Hỏi Măm" trên từng bước.
+thêm vài control nhỏ trong màn. Từ 2026-12-02 có một ô nhỏ "💬 Hỏi Măm" (M2-S06 và M2-S07, xem mục Hỏi Măm khi nấu).
 
 ## API (src/modules/m2.js, src/services/recipeScaler.js)
 - `GET /api/v1/dishes/:id/recipe?servings=1..10&start=HH:MM&eat_at=HH:MM` (khách xem được)
@@ -64,6 +64,16 @@ M2-S06/S07 giao cho `TOV_COOK.bind`.
   (`{v:1, servings, done[], timers{step:{running, ends, left, fin}}}`) → tải lại trang vẫn
   tiếp tục, và lần nấu dở mở lại đúng số người đã bắt đầu. Nút gốc "Hoàn thành nấu & Lưu
   vào Đã ăn hôm nay" → `POST /cooked`, xoá tiến độ, chuyển M3-S07 (lịch sử).
+
+## 💬 Hỏi Măm khi nấu (2026-12-02, không màn mới)
+- `POST /api/v1/dishes/:id/recipe/ask` (alias `POST /api/v1/recipes/:id/ask`) `{question ≤300, step?, servings? 1–10, quick? substitute|heat|time|done}` — mở như `POST /chat` (khách vãng lai dùng chung xô LLM ẩn danh của chat). 400 sai dạng, 404 không có món, 409 món chưa có công thức.
+- Server (`src/services/cookAsk.js`, route trong `src/modules/m2.js`): LLM (llmClient/CometAPI, `json`, ≤260 token) nhận JSON dữ liệu: món, khẩu phần, nguyên liệu (đã quy đổi), bước hiện tại + bước trước/sau, tổng phút, dị ứng (nhãn tiếng Việt), chế độ ăn, câu hỏi (đã `redactPii`). System prompt cố định: ≤3 câu, không gợi ý nguyên liệu thuộc nhóm dị ứng, tôn trọng chay, không quán/giá/link.
+- **Hậu kiểm bằng code** (`sanitizeAnswer`): tách câu; bỏ câu có link, số tiền, quán/cửa hàng/siêu thị/app giao hàng, câu chạm nhóm dị ứng của user (`allergenLexicon`, vd nước mắm→cá, nước tương→đậu nành, dầu hào→hải sản) hoặc phạm chế độ chay (`dietConflict`); thêm một câu ⚠️ cảnh báo; tối đa 3 câu/420 ký tự. Mọi câu bị bỏ → trả lời bằng code (nhãn "Dữ liệu công thức").
+- **Offline** (không key / LLM tắt / breaker / lỗi provider / hết hạn mức giờ): trả lời bằng code từ dữ liệu công thức — thời lượng bước (ước tính hay không, song song được), câu ghi độ lửa/dấu hiệu chín trong hướng dẫn (hoặc "mẹo chung" theo loại bước: sơ chế/xào/kho/luộc/hấp), bảng thay thế nhỏ cố định đã lọc dị ứng/chế độ ăn — và ghi rõ "(Chế độ offline: Măm trả lời từ dữ liệu công thức.)".
+- Hạn mức: chung `LLM_RATE_PER_HOUR` với Măm chat (1 lượt gọi/câu, đếm trong hàng M3 chat_session; `m3.js mamLlmLeft/chargeMamLlm`).
+- Trả `{kind:'cook_answer', reply, answer, warnings[], question_kind, step{step,title}|null, target_ingredients[], removed_for_safety, allergy_tags[], applied_allergies[], ai_source llm|local, ai_label, offline, offline_reason, quick_asks[], llm{calls, usage, model|error, rate_limit}}`.
+- UI (`recipes_cooking.js`): ô `[data-cook-ask]` dưới khối thời gian (M2-S06, mặc định "Cả món") và trên danh sách bước (M2-S07, mặc định bước đang làm; nút 💬 ở từng bước chọn bước đó). Bấm "💬 Hỏi Măm" mở: chọn bước, 4 chip ("Thay nguyên liệu này bằng gì?", "Lửa to hay nhỏ?", "Bước này mất bao lâu?", "Làm sao biết đã chín/xong?"), ô hỏi + Gửi, câu trả lời gọn + nhãn Măm AI/chế độ offline. Trạng thái giữ khi đồng hồ vẽ lại màn.
+- Test: `tests/cook-ask.test.js`.
 
 ## Dữ liệu demo (docs/DEMO_CATALOG.md)
 - `scripts/research-recipes.mjs fetch|build` (chạy offline, app không gọi Exa/LLM lúc

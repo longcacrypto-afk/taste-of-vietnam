@@ -29,6 +29,31 @@ const sessionId = userId => `M3-CHAT-${String(userId).replace(/[^A-Za-z0-9_-]/g,
 const ACTION_LABELS = { eaten: '✓ Đã ăn', liked: 'Yêu thích', skipped: 'Bỏ qua' };
 const COOLDOWN_MS = 72 * HOUR;
 
+/**
+ * Shared hourly Măm LLM budget for other Măm features (e.g. "💬 Hỏi Măm khi nấu", src/modules/m2.js):
+ * signed-in users (and guests) count in their M3 chat_session llm_calls, anonymous callers in the
+ * same anonymous bucket as the chat.
+ */
+export async function mamLlmLeft(ms, userId, now = Date.now()) {
+  if (!userId) {
+    while (anonCalls.length && now - anonCalls[0] >= HOUR) anonCalls.shift();
+    return { left: anonLimit() - anonCalls.length, per_hour: anonLimit() };
+  }
+  const s = await ms.get(sessionId(userId));
+  return { left: perUserLimit() - (s?.llm_calls || []).filter(t => now - t < HOUR).length, per_hour: perUserLimit() };
+}
+export async function chargeMamLlm(ms, userId, calls = 1, tokens = 0, now = Date.now()) {
+  if (calls <= 0) return;
+  const stamps = Array.from({ length: calls }, () => now);
+  if (!userId) { anonCalls.push(...stamps); return; }
+  const next = cur => ({ ...(cur || {}), turns: cur?.turns || [],
+    llm_calls: [...(cur?.llm_calls || []).filter(t => now - t < HOUR), ...stamps], tokens_total: (cur?.tokens_total || 0) + tokens });
+  const id = sessionId(userId);
+  if (await ms.get(id)) { await ms.update(id, next); return; }
+  try { await ms.insert({ module: 'M3', kind: 'chat_session', id, ownerId: userId, data: next(null) }); }
+  catch (e) { if (e.status === 409) await ms.update(id, next); else throw e; }
+}
+
 async function loadSession(ms, userId) {
   if (!userId) return null;
   return ms.get(sessionId(userId));
