@@ -1594,7 +1594,7 @@
           holder.append(msg);
         } else {
           const { list, saved } = areaRows(areas.data.items, p);
-          if (saved) row(tplOn, "📍 Vị trí đang lưu", "✓", "P2.saveProfile('M3-S01')");
+          if (saved) row(tplOn, "📍 Vị trí đang lưu", "✓", `P2.saveProfile('${state.fromProfile ? "M1-S09" : "M3-S01"}')`);
           list.forEach((a) => {
             const n = row(a.selected ? tplOn : tplOff, "📍 " + a.name + " · " + a.place_count + " quán", a.selected ? "✓" : "→", `P2.area('${J(a.id)}')`);
             n.setAttribute("aria-pressed", String(a.selected));
@@ -2418,7 +2418,7 @@
       const a = state.cache.areas?.data?.items?.find((x) => x.id === id);
       if (!a) return status("Khu vực này không còn trong danh sách. Bấm Thử lại để tải lại.", true);
       Object.assign(state.cache.profile.data, { lat: a.lat, lng: a.lng, location_set: true, area_name: String(a.name || "").slice(0, 80) || null });
-      P2.saveProfile("M3-S01");
+      P2.saveProfile(state.fromProfile ? "M1-S09" : "M3-S01");
     },
     consent(on) {
       action(
@@ -2444,7 +2444,7 @@
             location_set: true,
             area_name: "Vị trí GPS",
           });
-          P2.saveProfile("M3-S01");
+          P2.saveProfile(state.fromProfile ? "M1-S09" : "M3-S01");
         },
         () =>
           status(
@@ -2729,6 +2729,9 @@
         }
       }
     }
+    // <profile> Steps opened from Hồ sơ return there after a location pick, not to Home.
+    if (/^M1-S0[3-8]$/.test(id)) { if (appState.activeScreenId === "M1-S09") state.fromProfile = true; }
+    else state.fromProfile = false;
     originalGo(id);
     if (id === "M1-S08") loadAreas();
     if (id === "M1-S10") loadMealSchedule(true);
