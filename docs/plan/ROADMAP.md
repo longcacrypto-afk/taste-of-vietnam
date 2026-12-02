@@ -36,6 +36,11 @@ Cập nhật: 2026-12-02 13:30 (UTC+07:00). Prod `main` = `f23426e` (docs 26df41
 | 2026-12-02 | (CHƯA LÊN PROD) Khu Quản trị: API + UI trong màn có sẵn (M9-S01 số liệu thật, M9-S02 món ẩn/hiện + nhãn dị ứng có khóa nhãn suy ra, M9-S04 quán + claim có audit, M9-S08 người dùng đổi vai/khóa, M9-S09 dọn demo 2 bước); mọi thao tác có xác nhận + lý do + audit log; `scripts/grant-role.mjs`; migration 021; khách ở màn quản trị chỉ thấy thẻ đăng nhập | 2427b96, 22ce938, f3fe97b, 2b731a0, cca389c | src/api/adminConsole.js |
 | 2026-12-02 | (CHƯA LÊN PROD) Cổng Quán (đối tác): nhận quán có bằng chứng → quản trị duyệt → vai chủ quán; chỉ thao tác quán của mình (cả quảng cáo M7); món mới bắt buộc nhãn dị ứng; giờ mở cửa từng ngày có hiệu lực; link Grab/Shopee; KM có hạn; ảnh quán chờ duyệt; thống kê thật; đặt bàn xác nhận/từ chối (trả bàn) + trả lời đánh giá NGAY TRONG M6-S02 (không thêm màn); ô tìm trong khung | b3ecc64, 55dd850, ac0a2ef | docs/plan/PARTNER_AUDIT.md |
 
+## Đợt rà soát 12/02 chiều (3 agent song song, trên `wip/integ-0212`, chưa push)
+| Nhóm | Màn | Kết quả | Nhánh / commit | Tài liệu |
+|---|---|---|---|---|
+| plan | M8, M11–M16 (18 màn) | 15 lỗi tìm/sửa: M13 khách thấy quán xác nhận/từ chối + lý do (khớp Cổng Quán), M8 báo đặt bàn trong ứng dụng (ngoài giới hạn 2/ngày), M15 giờ mở chỉ từ giờ đã xác minh + lọc dị ứng món của trạm, M16 lọc dị ứng câu gọi món/thực đơn mẫu, màn `fresh` tải lại khi vào; không migration | wip/sw-plan → 075ad85 | docs/plan/SWEEP_PLAN.md |
+
 ## 2. Việc tiếp theo (lịch Hark đã TẠM DỪNG 2026-11-30 11:50 — bàn giao cho agent khác, xem docs/plan/HANDOFF.md)
 | Giờ | Việc | Chi tiết |
 |---|---|---|
@@ -58,6 +63,7 @@ Agent khác muốn nhận một phần trên: ghi vào mục "Đang làm" và pu
 
 ## 5. Quyết định còn chờ chủ dự án
 11. ~~Món chưa có giá đi chợ~~ — ĐÃ LÀM (backlog-3, 12/2026): bảng giá chợ có nguồn `docs/data/market-prices.csv` (34 dòng giá mới có URL + câu trích) → 24/43 món có giá (độ phủ ≥85%, kiểm min/max/người theo vai trò; vd Bún bò Nam Bộ 169.000đ/2 người, bản cũ 6.000đ bị loại). Còn 19 món demo chưa đủ giá (vd Phở gà 77%, Bánh chưng 40%, Cơm gà xối mỡ 19%) — vẫn chỉ qua đường tủ lạnh/M11 với nhãn. Chờ anh: có muốn tìm thêm giá (lá dứa, măng, cùi bưởi, củ năng… chưa có nguồn) không?
+16. Rà soát nhóm plan (docs/plan/SWEEP_PLAN.md): (a) quán mới được duyệt tự mở nhận đặt bàn hay thêm công tắc trong M6-S03?; (b) M16 dịch giữ từ điển hay dùng LLM?; (c) M14-S02 "3 Miền" cần nguồn biến tấu miền thứ 3.
 13. allergen-fix (docs/plan/ALLERGEN_AUDIT.md "Cần chủ dự án quyết"): (a) biến thể "nêm muối" có nguồn cho món rau/canh chỉ vướng nước mắm (D107 Rau muống luộc, D109 Su su xào, D111 Mướp xào, D110 Bắp cải luộc, D116 Canh rau ngót, D061 Canh khổ qua) — chưa đổi công thức; (b) thêm `dairy` cho D036/D054/D055 (ngâm gan "sữa tươi hoặc nước muối")?; (c) seed DISH-101 Phở bò / 104 Bánh mì ("nước sốt") / 108 Bò hầm không ghi nước mắm/nước tương dù thực tế hay có — cần nguồn; (d) thêm mã `sesame` (7 món có mè)?
 14. Hồ sơ (PROFILE_AUDIT §4): (a) mặc định đồng ý AI — hiện "Chưa chọn" = Măm vẫn nhớ; theo NĐ 13 nên mặc định TẮT?; (b) thêm dữ liệu dinh dưỡng để Giàu đạm/Low Carb ưu tiên thật?; (c) ảnh đại diện lưu base64 trong Postgres (≤200 KB/người) — chuyển S3/R2 khi đông người?
 15. Cổng Quán: SMS/Zalo báo khách khi quán xác nhận/từ chối đặt bàn (đang sandbox, cần nhà cung cấp + chi phí); tài khoản chủ quán/quản trị thật trên prod để QA — chạy `scripts/grant-role.mjs` với SĐT/email anh chọn.
