@@ -30,6 +30,7 @@ Cập nhật: 2026-11-30 15:10 (UTC+07:00). Prod `main` = `6cce139`. Quy tắc v
 | 2026-12-02 | Backlog-3: bảng giá chợ có nguồn `docs/data/market-prices.csv` (35 dòng có URL + câu trích) → 24/43 món demo chưa có giá nay có giá đi chợ ước tính (độ phủ ≥85%, kiểm min/max/người theo vai trò; Bún bò Nam Bộ 169.000đ/2 người); migration 017 | ba65f19, deploy dep-dc7ncoivcj2c73ft7ls0 | docs/RECIPES_COOKING.md |
 | 2026-12-02 | Backlog-3: 10 món demo mới có công thức nguồn + giá — rau: Rau muống luộc, Cải thìa xào tỏi, Su su xào tỏi, Bắp cải luộc chấm trứng, Mướp xào tỏi, Gỏi ngó sen tôm thịt, Đậu que xào tỏi; canh: Canh bí đao nấu tôm, Canh mồng tơi nấu tôm, Canh rau ngót thịt băm; migration 018; tuần M11 không lặp món rau >2 lần | 483aca9, deploy dep-dc7ncoivcj2c73ft7ls0 | docs/DEMO_CATALOG.md |
 | 2026-12-02 | ui-cook: M11 Thực đơn tuần ≥1024px lưới 2 cột (mỗi ngày 1 thẻ mâm cơm, khung 1180px; 430px giữ nguyên) + "💬 Hỏi Măm khi nấu" trong M2-S06/S07 (`POST /dishes/:id/recipe/ask`, hậu kiểm dị ứng/chế độ ăn bằng code, offline từ công thức, chung hạn mức chat) | a04d47d, bf685a5, 4123d33, deploy dep-dc7nk715efls7394c6dg | docs/RECIPES_COOKING.md |
+| 2026-12-02 | QA prod + nợ kỹ thuật (qa-tech): giới hạn body server.js (1 MB JSON, 10 MB route ảnh, 413 tiếng Việt); crawl prod 1400/430 khách 64/65 (M5-S05 chỉ thiếu link giao hàng trên dữ liệu prod), local chủ quán/quản trị 17/17; Măm chat + đọc trả lời + chip tủ lạnh OK; xóa wip/p4-bootpending | 7fea685, 252e8f7 | docs/plan/QA_2026-12-02.md |
 
 ## 2. Việc tiếp theo (lịch Hark đã TẠM DỪNG 2026-11-30 11:50 — bàn giao cho agent khác, xem docs/plan/HANDOFF.md)
 | Giờ | Việc | Chi tiết |
@@ -48,7 +49,8 @@ Agent khác muốn nhận một phần trên: ghi vào mục "Đang làm" và pu
 - Pill "Dữ liệu demo" trên thẻ Explore desktop; nút lọc "Toàn quốc" trên desktop; tab dưới sáng nhầm "Saved" ở M4.
 - Thử micro thật trên điện thoại (mới thử giả lập).
 - Đăng nhập Phone/Zalo/Apple (cần thông tin ngoài). Flutter đóng băng.
-- Giới hạn kích thước body toàn server (`server.js`).
+- ~~Giới hạn kích thước body toàn server (`server.js`)~~ (xong 02/12, qa-tech).
+- QA 02/12 (docs/plan/QA_2026-12-02.md): ảnh tủ lạnh — chai/lon nước ngọt đã uống hết vẫn thành "Nước ngọt · 1 chai" (model không ghi "rỗng"; cần prompt hoặc cờ `empty`); gợi ý tủ lạnh cho món độ phủ thấp (3/14 nguyên liệu) vào top 3; cổng khách ở màn quản lý/quản trị vẫn hiện thanh portal bên trong (badge 7+/AI, nút "Hàng đợi Duyệt AI"); prod chưa có cách đăng nhập vai chủ quán/quản trị để QA; quán prod chưa có link GrabFood/ShopeeFood nên M5-S05 không mở được bằng thao tác.
 
 ## 5. Quyết định còn chờ chủ dự án
 11. ~~Món chưa có giá đi chợ~~ — ĐÃ LÀM (backlog-3, 12/2026): bảng giá chợ có nguồn `docs/data/market-prices.csv` (34 dòng giá mới có URL + câu trích) → 24/43 món có giá (độ phủ ≥85%, kiểm min/max/người theo vai trò; vd Bún bò Nam Bộ 169.000đ/2 người, bản cũ 6.000đ bị loại). Còn 19 món demo chưa đủ giá (vd Phở gà 77%, Bánh chưng 40%, Cơm gà xối mỡ 19%) — vẫn chỉ qua đường tủ lạnh/M11 với nhãn. Chờ anh: có muốn tìm thêm giá (lá dứa, măng, cùi bưởi, củ năng… chưa có nguồn) không?

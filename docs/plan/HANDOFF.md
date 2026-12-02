@@ -48,6 +48,12 @@ Baseline: `main` = `feat/live-modules` = commit có file này (prod 6cce139). Pr
 - "💬 Hỏi Măm khi nấu" (M2-S06 dưới khối thời gian, M2-S07 trên danh sách bước + nút 💬 từng bước): `POST /api/v1/dishes/:id/recipe/ask` (alias `/api/v1/recipes/:id/ask`, mở như /chat), `src/services/cookAsk.js`. LLM nhận công thức + bước + dị ứng/chế độ ăn; `sanitizeAnswer` bỏ câu chạm dị ứng (allergenLexicon; "Thay <dị ứng> bằng <an toàn>" thì chỉ kiểm vế thay) / phạm chay / link / giá / quán, thêm ⚠️; bỏ hết → câu code. Offline/LLM tắt/hết hạn mức → code từ dữ liệu công thức + "(Chế độ offline…)". Hạn mức chung `LLM_RATE_PER_HOUR` (m3.js `mamLlmLeft/chargeMamLlm`). Không migration. Test: tests/cook-ask.test.js. LLM live: 2 lần local + 1 lần prod OK (~780 token/câu, 1,3–1,5 s), 1 lần timeout (đã rơi về offline đúng).
 - Còn: lửa/dấu hiệu chín offline chỉ có khi hướng dẫn ghi chữ (nhiều công thức không ghi → "mẹo chung"); bảng thay thế offline nhỏ (~40 dòng) cố định trong code; câu LLM nói thời gian có thể lệch nhẹ với công thức (prompt yêu cầu dùng đúng `phut`, chưa có kiểm code cho số phút).
 
+### 3g. QA + nợ kỹ thuật (qa-tech) — XONG 2026-12-02 (báo cáo `docs/plan/QA_2026-12-02.md`)
+- `server.js`: giới hạn body 1 MB cho `/api/v1/*`, 10 MB cho `/api/v1/chat` (chat kèm ảnh), `/chat/ingredients`, `/fridge/photo`; quá → 413 `payload_too_large` tiếng Việt (tests/body-limit.test.js).
+- Prod không có tài khoản demo chủ quán/quản trị (SMS OTP chưa cấu hình) → QA vai đó chạy local (`ADMIN_PHONES=0900000001 MERCHANT_PHONES=0900000002`); prod chỉ kiểm cổng chặn khách (403 + thẻ đăng nhập).
+- `scripts/crawl-screens.cjs`: BFS nhận `P2.saveProfile('M1-S04')`, chờ thêm `CRAWL_SLOW_MS` (3500) khi chạy với URL prod. Playwright không có trong package.json: cài riêng (`npm i playwright` ở thư mục tạm + `npx playwright install chromium` + `sudo npx playwright install-deps chromium`), chạy với `NODE_PATH=<tạm>/node_modules`.
+- Đã xóa remote `wip/p4-bootpending`.
+
 ### 4. Backlog và quyết định chờ chủ dự án: `docs/plan/ROADMAP.md` mục 4–5.
 
 ## Cần xác nhận với chủ dự án (từ 2026-11-29, chưa trả lời)
