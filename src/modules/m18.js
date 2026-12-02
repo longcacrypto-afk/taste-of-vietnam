@@ -261,7 +261,7 @@ async function fridgePhoto(ctx) {
   const droppedNote = dropped.length ? ` Đã bỏ ${dropped.length} thứ không phải nguyên liệu (${dropped.slice(0, 3).join(', ')}${dropped.length > 3 ? '…' : ''}).` : '';
   return { status: 200, data: { kind: 'vision', vision_type: r.vision.type, items, saved: false, dropped_non_food: dropped,
     message: !food ? 'Ảnh này không giống tủ lạnh hay nguyên liệu, Măm chưa thêm gì. Chụp lại đồ trong tủ nhé.'
-      : items.length ? `Măm thấy ${items.length} nguyên liệu. Sửa tên, số lượng, hạn dùng hoặc bỏ chọn rồi bấm "Lưu vào tủ lạnh".${warn.length ? ` ⚠️ ${warn.map(i => i.name).join(', ')} trùng dị ứng trong hồ sơ.` : ''}${droppedNote}`
+      : items.length ? `Măm thấy ${items.length} nguyên liệu. Sửa tên, số lượng, hạn dùng hoặc bỏ chọn rồi bấm "Lưu vào tủ lạnh".${warn.length ? ` ⚠️ ${warn.map(i => i.name).join(', ')} trùng dị ứng trong hồ sơ.` : ''}${items.some(i => i.maybe_empty) ? ` ${items.filter(i => i.maybe_empty).map(i => i.name).join(', ')} có thể là chai/lon đã hết nên Măm để bỏ chọn — xem lại rồi chọn nếu còn.` : ''}${droppedNote}`
       : dropped.length ? `Măm chỉ thấy bao bì, vật chứa hoặc đồ dùng, chưa thấy nguyên liệu nào.${droppedNote} Chụp gần đồ ăn hơn nhé.`
       : 'Măm chưa nhận ra rõ nguyên liệu nào. Chụp gần và sáng hơn nhé.',
     applied_allergies: allergies.map(t => ({ tag: t, label: ALLERGY_VI[t] || t })), llm, images_today } };

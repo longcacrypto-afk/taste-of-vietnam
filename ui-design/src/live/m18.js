@@ -75,6 +75,7 @@
         <div class="flex items-center gap-1.5"><input type="checkbox" aria-label="Chọn ${H(r.name)}" ${r.selected === false ? "" : "checked"} onchange="P2.live.M18.photoToggle(${i},this.checked,'${scope}')" class="w-4 h-4 shrink-0 accent-[#18181B]">
           <input data-pr-name maxlength="80" class="${field("flex-1 font-bold")}" value="${H(r.name)}" aria-label="Tên nguyên liệu"></div>
         ${r.allergy?.length ? `<div class="text-[10px] font-extrabold text-[#DC2626]">⚠️ Trùng dị ứng trong hồ sơ: ${H(r.allergy_labels.join(", "))}</div>` : ""}
+        ${r.maybe_empty ? `<div data-pr-maybe-empty class="text-[10px] font-bold text-[#B45309]">${H(r.check_note || "Có thể là chai/lon đã hết — xem lại rồi mới chọn.")}</div>` : ""}
         <div class="grid grid-cols-4 gap-1">
           <input data-pr-qty type="number" min="0.1" step="any" class="${field()}" value="${H(r.quantity)}" aria-label="Số lượng${r.quantity_estimated ? " (ước từ ảnh)" : ""}">
           <select data-pr-unit class="${field()}" aria-label="Đơn vị">${unitOpts(UNITS.includes(r.unit) ? r.unit : "phần")}</select>

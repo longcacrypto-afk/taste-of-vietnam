@@ -73,7 +73,7 @@
       suggestions: Array.isArray(d.suggestions) ? d.suggestions.slice(0, 5).map((s) => ({ dish_id: s.dish_id, dish_name: s.dish_name, img_key: /^\d+$/.test(s.img_key || "") ? s.img_key : null,
         matched: (s.matched || []).length, total: (s.matched || []).length + (s.missing_count ?? (s.missing || []).length), missing: (s.missing || []).slice(0, 4), prep_minutes: s.prep_minutes ?? null, has_recipe: s.has_recipe === true,
         uses_expiring: (Array.isArray(s.uses_expiring) ? s.uses_expiring : []).slice(0, 4).map(String), market_cost_label: s.market_cost_label ? String(s.market_cost_label) : null })) : null,
-      edit: vision && vision.needs_confirm ? { type: vision.type, confirmed: false, items: (vision.items || []).slice(0, 30).map((i) => ({ name: String(i.name_vi || i.name || ""), qty: i.qty_estimate ?? null, unit: i.unit || null, allergy: (i.allergy || []).slice(0, 3) })) } : null,
+      edit: vision && vision.needs_confirm ? { type: vision.type, confirmed: false, items: (vision.items || []).slice(0, 30).map((i) => ({ name: String(i.name_vi || i.name || ""), qty: i.qty_estimate ?? null, unit: i.unit || null, allergy: (i.allergy || []).slice(0, 3), ...(i.maybe_empty === true ? { maybe_empty: true } : {}) })) } : null,
       retry: null, error: null });
     if (d.fridge_items) m.fridge = { items: d.fridge_items, saved: false, saving: false };
     return m;
@@ -564,7 +564,7 @@
   }
   function editBlock(m) {
     const e = m.edit;
-    const chips = e.items.map((it, i) => `<span class="inline-flex items-center gap-1 pl-2 pr-1 py-1 rounded-full ${it.allergy?.length ? "bg-[#FFF1F2] border-[#FDA4AF]" : "bg-white border-[#E2E8F0]"} border text-[10px] font-bold text-[#1E293B]">${it.allergy?.length ? '<span title="Trùng dị ứng trong hồ sơ">⚠️</span>' : ""}${esc(it.name)}${it.qty ? ` <span class="font-normal text-[#64748B]">· ${esc(it.qty)}${it.unit ? " " + esc(it.unit) : ""}</span>` : ""}${e.confirmed ? "" : `<button type="button" data-mam-act="edit-rm" data-arg="${esc(m.id)}" data-arg2="${i}" aria-label="Bỏ ${esc(it.name)}" class="w-4 h-4 rounded-full text-[#64748B] hover:bg-[#F1F5F9] leading-none">✕</button>`}</span>`).join("");
+    const chips = e.items.map((it, i) => `<span class="inline-flex items-center gap-1 pl-2 pr-1 py-1 rounded-full ${it.allergy?.length ? "bg-[#FFF1F2] border-[#FDA4AF]" : "bg-white border-[#E2E8F0]"} border text-[10px] font-bold text-[#1E293B]">${it.allergy?.length ? '<span title="Trùng dị ứng trong hồ sơ">⚠️</span>' : ""}${esc(it.name)}${it.maybe_empty ? ' <span class="font-normal text-[#B45309]" title="Có thể là chai/lon đã hết — bấm ✕ nếu đã hết">(có thể đã hết?)</span>' : ""}${it.qty ? ` <span class="font-normal text-[#64748B]">· ${esc(it.qty)}${it.unit ? " " + esc(it.unit) : ""}</span>` : ""}${e.confirmed ? "" : `<button type="button" data-mam-act="edit-rm" data-arg="${esc(m.id)}" data-arg2="${i}" aria-label="Bỏ ${esc(it.name)}" class="w-4 h-4 rounded-full text-[#64748B] hover:bg-[#F1F5F9] leading-none">✕</button>`}</span>`).join("");
     if (e.confirmed) return `<div class="flex flex-wrap gap-1">${chips}</div><div class="text-[10px] font-bold text-[#15803D]">✓ Đã xác nhận ${e.items.length} nguyên liệu</div>`;
     return `<div class="space-y-1.5" data-mam-edit="${esc(m.id)}">
       <div class="flex flex-wrap gap-1">${chips || '<span class="text-[10px] text-[#64748B]">Chưa có nguyên liệu nào.</span>'}</div>
