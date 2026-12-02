@@ -1,135 +1,150 @@
-# Crawl toàn bộ màn — Phần 4 (2026-11-30)
+# Crawl toàn bộ màn — bản 2026-12-02 (đợt rà soát chiều, nhánh wip/sw-ops)
 
-Kết quả: **1400px 99/99 đạt · 430px 99/99 đạt** (M1-S02 tính đạt: màn nhập OTP đã gộp vào M1-S01 từ trước vì đăng nhập SMS chưa mở; `goScreen("M1-S02")` mở M1-S01).
+Thay bản 2026-11-30. Kết quả: **99/99 màn × 4 vai × 2 độ rộng = 792 lượt mở, 792 đạt** (18 lượt đạt sau khi sửa M6-S04 / M7 trong đợt này, đã chạy lại). `/studio` (mật khẩu `STUDIO_PASSWORD` local): 99/99 `goScreen` không lỗi ở 1400 và 430.
 
-Số màn: kế hoạch ghi "101", nhưng `ui-design/src/screens_*.js` (= `ALL_SCREENS`) có **99 ID**: M1 10, M2 8, M3 7, M4 6, M5 5, M6 9, M7 8, M8 4, M9 9, M10 6, M11 3, M12 3, M13–M20 mỗi module 2, W 5. Bảng dưới đủ cả 99.
+Số màn: `ALL_SCREENS` có 99 ID (kế hoạch ghi "101"): M1 10, M2 8, M3 7, M4 6, M5 5, M6 9, M7 8, M8 4, M9 9, M10 6, M11 3, M12 3, M13–M20 mỗi module 2, W 5.
 
 ## Cách chạy
-- Local: `PORT=4400 DATABASE_URL=…/tov_p3 ADMIN_PHONES=0900000001 MERCHANT_PHONES=0900000002 node server.js` (DB có 158 món, 8 quán; user 0900000002 đặt `role=merchant` trong DB, 0900000001 thành super_admin khi đăng nhập).
-- `node scripts/crawl-screens.cjs http://localhost:4400 <1400|430> <guest|merchant|admin>` (Playwright). Mỗi vai mở các màn của vai đó: Khách M1–M5, M8, M11–M16, M18–M20, W; Chủ quán M6, M7; Quản trị (super_admin) M9, M10, M17.
-- Mỗi màn: chờ hết "Đang tải…", kiểm `pageerror` + `console.error` (bỏ qua lỗi tải tài nguyên ngoài bị proxy chặn trong sandbox: ô bản đồ OSM, font Google), HTTP ≥400 tới server, mã màn dạng `M3-S04`/`W-S01` trong chữ hiển thị (nội dung + thanh bên), màn đang hiện đúng ID, tràn ngang, chụp ảnh `work/app-nav-shots/p4/crawl/<width>/<ID>.png`.
-- "Tới được từ menu": BFS chỉ qua phần tử **đang hiển thị** có onclick (goScreen / WEB_SHELL.go / P2.dish / P2.allPlaces / P2.place / P2.live.*), xuất phát từ Trang chủ + thanh bên (≥1024px) hoặc Trang chủ + thanh tab dưới (<1024px), sau khi đăng nhập đúng vai.
-- 5 màn chỉ mở sau thao tác, mở bằng bấm thật: M3-S07 (M3-S06 → "Đã ăn" `P2.feedback`), M5-S05 (M5-S02 → GrabFood `P2.order`, tạo bản ghi chuyển hướng), M8-S02 (M8-S01 → bấm một thông báo `P2.live.M8.open`), W-S04 (W-S01 → món → quán `P2.live.W.place`, cũng là một đường bấm từ menu), M20-S02 (M20-S01 → "Tip" `P2.live.M20.openTip`).
+- Server local: `PORT=4720 DATABASE_URL=…/tov_sw_ops_app DB_AUTO_MIGRATE=true ADMIN_PHONES=0900000001 MERCHANT_PHONES=0900000002 STUDIO_PASSWORD=<local> node server.js` (không key LLM).
+- `CRAWL_ALL=1 node scripts/crawl-screens.cjs http://127.0.0.1:4720 <1400|430> <guest|user|merchant|admin>` (Playwright, `NODE_PATH` trỏ tới bản Playwright có sẵn). **Vai "user" giờ dùng 0900000009** (`CRAWL_USER_PHONE` để đổi) — 0900000003 là thu ngân của một quán demo nên không phải người dùng thường.
+- CRAWL_ALL: mỗi vai mở cả 99 màn. Màn của vai (hoặc mở cho mọi người) kiểm đầy đủ: lỗi trang/console, HTTP ≥400 tới server, mã màn `Mx-Syy` trong chữ hiển thị, còn "Đang tải…", tràn ngang, tới được từ menu (BFS qua phần tử đang hiện). Màn không thuộc vai phải hiện **thẻ chặn** (đăng nhập / chưa có quyền / nhận quán) — không lỗi, không khung Cổng Quán/Quản trị rỗng.
+- 5 màn chỉ mở bằng thao tác thật: M3-S07, M5-S05, M8-S02, W-S04, M20-S02.
+- `/studio`: `work/sweep-ops/studio.cjs` (Basic auth), gọi `goScreen` cho cả 99 ID, ghi lỗi trang/console. Lưu ý: trang studio mở ở tab "Ứng dụng Web Trực Tiếp" nên lần này chỉ kiểm không lỗi JS, không kiểm hình từng màn trong studio.
 
 ## Tóm tắt theo vai
-| Độ rộng | Vai (server) | Màn tới được từ menu (BFS) | Màn của vai đạt |
-|---|---|---|---|
-| 1400px | Khách (guest) | 60/99 | 65/65 |
-| 1400px | Chủ quán (merchant) | 77/99 | 17/17 |
-| 1400px | Quản trị (super_admin) | 77/99 | 17/17 |
-| 430px | Khách (guest) | 60/99 | 65/65 |
-| 430px | Chủ quán (merchant) | 77/99 | 17/17 |
-| 430px | Quản trị (super_admin) | 77/99 | 17/17 |
+| Độ rộng | Vai | Tới được từ menu (BFS) | Kiểm đầy đủ | Kiểm thẻ chặn | Đạt |
+|---|---|---|---|---|---|
+| 1400px | Khách | 61/99 | 65 | 34 | 99/99 |
+| 1400px | Người dùng thường (0900000009) | 61/99 | 66 | 33 | 99/99 |
+| 1400px | Chủ quán (0900000002) | 77/99 | 82 | 17 | 99/99 |
+| 1400px | Quản trị (0900000001) | 77/99 | 99 | 0 | 99/99 |
+| 430px | Khách | 61/99 | 65 | 34 | 99/99 |
+| 430px | Người dùng thường (0900000009) | 61/99 | 66 | 33 | 99/99 |
+| 430px | Chủ quán (0900000002) | 77/99 | 82 | 17 | 99/99 |
+| 430px | Quản trị (0900000001) | 77/99 | 99 | 0 | 99/99 |
 
-BFS của Khách tới 60 màn = toàn bộ màn khách trừ M1-S02 (gộp) và 4 màn chỉ mở bằng thao tác (W-S04 tới được bằng bấm quán trong W-S03). Chủ quán / Quản trị tới 77 = màn khách + màn của vai.
+Khách / người dùng thường tới 61 màn từ menu (màn khách + M6-S01 "Nhận quán của tôi" từ menu); chủ quán / quản trị tới 77 (thêm màn của vai). Quản trị (super_admin) mở được cả M6/M7 bằng URL (đóng vai chủ của mọi quán) nên không có màn chặn.
+
+## Lỗi crawl tìm thấy và xử lý
+| Lỗi | Vai / độ rộng | Nhóm | Xử lý |
+|---|---|---|---|
+| M6-S04 Chi nhánh: khách và người dùng chưa có quán thấy khung Cổng Quán rỗng "0 Cơ sở" thay vì thẻ chặn | khách, người dùng · 1400+430 | ops | ĐÃ SỬA (bff9250): tải `/merchant/branches`, 401/403 → thẻ Đăng nhập / Nhận quán |
+| M7-S01…S08: thẻ lỗi chung "Mục này cần đăng nhập bằng tài khoản được cấp quyền" + nút "Thử lại" (người dùng đã đăng nhập vẫn thấy), tiêu đề hiện "M7 · Quảng bá & Chiến dịch" | khách, người dùng · 1400+430 | ops | ĐÃ SỬA (f032f73): 401/403 → thẻ "Quảng bá & chiến dịch" với Đăng nhập / Nhận quán của tôi |
+| M18-S02 tiêu đề màu navy trên nền đen (không đọc được) | mọi vai · 1400+430 | ops | ĐÃ SỬA (8b27396) |
+| M18-S01 tủ mẫu (`is_demo`) chỉ có pill "Dữ liệu demo" ở cuối trang, dưới màn hình đầu | mọi vai | ops | ĐÃ SỬA (8b27396): pill + câu giải thích ngay trên danh sách |
+| M17-S01 KPI/biểu đồ gồm ô demo nhưng pill chỉ ở bản đồ nhiệt bên dưới | quản trị | ops | ĐÃ SỬA (8b27396): pill đầu dãy KPI |
+| Mã module trong chữ hiển thị: "Đang chạy M7" (M6-S05), "Thay đổi chờ M9 duyệt" (M6-S03), "…dùng M16 Menu AI" (M17-S01) | chủ quán, quản trị | ops | ĐÃ SỬA (f70a9cf) |
+
+## Chuyển nhóm khác
+| Việc | Nhóm | Ghi chú |
+|---|---|---|
+| Thẻ lỗi chung của `product_runtime.js` (dòng ~1000) lấy tiêu đề từ `ALL_SCREENS[id].module` → hiện "M7 · …", "M18 · …" khi một màn lỗi/không quyền mà module không tự xử lý | core (`product_runtime.js`) | Nhóm ops đã tự chặn trước ở M6/M7 nên không còn hiện trong crawl; cần sửa gốc để màn khác không lộ mã module |
+| Thanh đầu `/studio` còn ghi "93 Màn Hình & 17 Module", "17 Merchant & Ads (M6–M7)" (thực tế 99 màn, 20 module) | core (studio/`app_shell`) | Chỉ team thấy, không ảnh hưởng người dùng |
+| Không có lỗi crawl nào ở M8, M11–M16 (plan) và W, M1–M5 (core) trong lượt này | — | 4 vai × 2 độ rộng đều đạt |
 
 ## Bảng màn × kết quả
-"✔ menu" = tới được bằng bấm từ menu theo vai, mở không lỗi, không mã màn; "✔ thao tác" = mở bằng thao tác thật. Bố cục = bố cục rộng ≥1024px (grid / split / chat / profile / default).
+✔ = tới được từ menu, mở không lỗi · ✔ thao tác = mở bằng thao tác thật · ✔ URL = mở bằng đường dẫn, không lỗi (vai được phép nhưng không có ở menu) · 🔒 = thẻ chặn đúng · 🔒 (đã sửa) = trước sửa là khung rỗng/thẻ lỗi chung, chạy lại sau sửa đạt.
 
-| Màn | Vai | 1400px | Bố cục 1400 | Khung (px) | 430px |
-|---|---|---|---|---|---|
-| M1-S01 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M1-S02 | Khách | gộp vào M1-S01 ✔ | default | 960 | gộp vào M1-S01 ✔ |
-| M1-S03 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M1-S04 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M1-S05 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M1-S06 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M1-S07 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M1-S08 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M1-S09 | Khách | ✔ menu | profile | 1152 | ✔ menu |
-| M1-S10 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M2-S01 | Khách | ✔ menu | grid | 1152 | ✔ menu |
-| M2-S02 | Khách | ✔ menu | grid | 1152 | ✔ menu |
-| M2-S03 | Khách | ✔ menu | grid | 1152 | ✔ menu |
-| M2-S04 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M2-S05 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M2-S06 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M2-S07 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M2-S08 | Khách | ✔ menu | grid | 1152 | ✔ menu |
-| M3-S01 | Khách | ✔ menu | grid | 1152 | ✔ menu |
-| M3-S02 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M3-S03 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M3-S04 | Khách | ✔ menu | chat | 1120 | ✔ menu |
-| M3-S05 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M3-S06 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M3-S07 | Khách | ✔ thao tác | default | 960 | ✔ thao tác |
-| M4-S01 | Khách | ✔ menu | split | 1152 | ✔ menu |
-| M4-S02 | Khách | ✔ menu | split | 1152 | ✔ menu |
-| M4-S03 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M4-S04 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M4-S05 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M4-S06 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M5-S01 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M5-S02 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M5-S03 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M5-S04 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M5-S05 | Khách | ✔ thao tác | default | 960 | ✔ thao tác |
-| M6-S01 | Chủ quán | ✔ menu | default | 1152 | ✔ menu |
-| M6-S02 | Chủ quán | ✔ menu | default | 1152 | ✔ menu |
-| M6-S03 | Chủ quán | ✔ menu | default | 1152 | ✔ menu |
-| M6-S04 | Chủ quán | ✔ menu | default | 1152 | ✔ menu |
-| M6-S05 | Chủ quán | ✔ menu | default | 1152 | ✔ menu |
-| M6-S06 | Chủ quán | ✔ menu | default | 1152 | ✔ menu |
-| M6-S07 | Chủ quán | ✔ menu | default | 1152 | ✔ menu |
-| M6-S08 | Chủ quán | ✔ menu | default | 1152 | ✔ menu |
-| M6-S09 | Chủ quán | ✔ menu | default | 1152 | ✔ menu |
-| M7-S01 | Chủ quán | ✔ menu | default | 1152 | ✔ menu |
-| M7-S02 | Chủ quán | ✔ menu | default | 1152 | ✔ menu |
-| M7-S03 | Chủ quán | ✔ menu | default | 1152 | ✔ menu |
-| M7-S04 | Chủ quán | ✔ menu | default | 1152 | ✔ menu |
-| M7-S05 | Chủ quán | ✔ menu | default | 1152 | ✔ menu |
-| M7-S06 | Chủ quán | ✔ menu | default | 1152 | ✔ menu |
-| M7-S07 | Chủ quán | ✔ menu | default | 1152 | ✔ menu |
-| M7-S08 | Chủ quán | ✔ menu | default | 1152 | ✔ menu |
-| M8-S01 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M8-S02 | Khách | ✔ thao tác | default | 960 | ✔ thao tác |
-| M8-S03 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M8-S04 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M9-S01 | Quản trị | ✔ menu | default | 1152 | ✔ menu |
-| M9-S02 | Quản trị | ✔ menu | default | 1152 | ✔ menu |
-| M9-S03 | Quản trị | ✔ menu | default | 1152 | ✔ menu |
-| M9-S04 | Quản trị | ✔ menu | default | 1152 | ✔ menu |
-| M9-S05 | Quản trị | ✔ menu | default | 1152 | ✔ menu |
-| M9-S06 | Quản trị | ✔ menu | default | 1152 | ✔ menu |
-| M9-S07 | Quản trị | ✔ menu | default | 1152 | ✔ menu |
-| M9-S08 | Quản trị | ✔ menu | default | 1152 | ✔ menu |
-| M9-S09 | Quản trị | ✔ menu | default | 1152 | ✔ menu |
-| M10-S01 | Quản trị | ✔ menu | default | 1152 | ✔ menu |
-| M10-S02 | Quản trị | ✔ menu | default | 1152 | ✔ menu |
-| M10-S03 | Quản trị | ✔ menu | default | 1152 | ✔ menu |
-| M10-S04 | Quản trị | ✔ menu | default | 1152 | ✔ menu |
-| M10-S05 | Quản trị | ✔ menu | default | 1152 | ✔ menu |
-| M10-S06 | Quản trị | ✔ menu | default | 1152 | ✔ menu |
-| M11-S01 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M11-S02 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M11-S03 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M12-S01 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M12-S02 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M12-S03 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M13-S01 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M13-S02 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M14-S01 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M14-S02 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M15-S01 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M15-S02 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M16-S01 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M16-S02 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M17-S01 | Quản trị | ✔ menu | default | 1152 | ✔ menu |
-| M17-S02 | Quản trị | ✔ menu | default | 1152 | ✔ menu |
-| M18-S01 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M18-S02 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M19-S01 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M19-S02 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M20-S01 | Khách | ✔ menu | default | 960 | ✔ menu |
-| M20-S02 | Khách | ✔ thao tác | default | 960 | ✔ thao tác |
-| W-S01 | Khách | ✔ menu | default | 1152 | ✔ menu |
-| W-S02 | Khách | ✔ menu | default | 1152 | ✔ menu |
-| W-S03 | Khách | ✔ menu | default | 1152 | ✔ menu |
-| W-S04 | Khách | ✔ menu | default | 1152 | ✔ menu |
-| W-S05 | Khách | ✔ menu | default | 1152 | ✔ menu |
+| Màn | Nhóm | 1400 khách | 1400 người dùng | 1400 chủ quán | 1400 quản trị | 430 khách | 430 người dùng | 430 chủ quán | 430 quản trị |
+|---|---|---|---|---|---|---|---|---|---|
+| W-S01 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| W-S02 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| W-S03 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| W-S04 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| W-S05 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M1-S01 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M1-S02 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M1-S03 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M1-S04 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M1-S05 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M1-S06 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M1-S07 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M1-S08 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M1-S09 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M1-S10 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M2-S01 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M2-S02 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M2-S03 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M2-S04 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M2-S05 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M2-S06 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M2-S07 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M2-S08 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M3-S01 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M3-S02 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M3-S03 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M3-S04 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M3-S05 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M3-S06 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M3-S07 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M4-S01 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M4-S02 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M4-S03 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M4-S04 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M4-S05 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M4-S06 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M5-S01 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M5-S02 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M5-S03 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M5-S04 | core | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M5-S05 | core | ✔ thao tác | ✔ thao tác | ✔ thao tác | ✔ thao tác | ✔ thao tác | ✔ thao tác | ✔ thao tác | ✔ thao tác |
+| M6-S01 | ops | 🔒 | ✔ | ✔ | ✔ | 🔒 | ✔ | ✔ | ✔ |
+| M6-S02 | ops | 🔒 | 🔒 | ✔ | ✔ | 🔒 | 🔒 | ✔ | ✔ |
+| M6-S03 | ops | 🔒 | 🔒 | ✔ | ✔ | 🔒 | 🔒 | ✔ | ✔ |
+| M6-S04 | ops | 🔒 (đã sửa) | 🔒 (đã sửa) | ✔ | ✔ | 🔒 (đã sửa) | 🔒 (đã sửa) | ✔ | ✔ |
+| M6-S05 | ops | 🔒 | 🔒 | ✔ | ✔ | 🔒 | 🔒 | ✔ | ✔ |
+| M6-S06 | ops | 🔒 | 🔒 | ✔ | ✔ | 🔒 | 🔒 | ✔ | ✔ |
+| M6-S07 | ops | 🔒 | 🔒 | ✔ | ✔ | 🔒 | 🔒 | ✔ | ✔ |
+| M6-S08 | ops | 🔒 | 🔒 | ✔ | ✔ | 🔒 | 🔒 | ✔ | ✔ |
+| M6-S09 | ops | 🔒 | 🔒 | ✔ | ✔ | 🔒 | 🔒 | ✔ | ✔ |
+| M7-S01 | ops | 🔒 (đã sửa) | 🔒 (đã sửa) | ✔ | ✔ | 🔒 (đã sửa) | 🔒 (đã sửa) | ✔ | ✔ |
+| M7-S02 | ops | 🔒 (đã sửa) | 🔒 (đã sửa) | ✔ | ✔ | 🔒 (đã sửa) | 🔒 (đã sửa) | ✔ | ✔ |
+| M7-S03 | ops | 🔒 (đã sửa) | 🔒 (đã sửa) | ✔ | ✔ | 🔒 (đã sửa) | 🔒 (đã sửa) | ✔ | ✔ |
+| M7-S04 | ops | 🔒 (đã sửa) | 🔒 (đã sửa) | ✔ | ✔ | 🔒 (đã sửa) | 🔒 (đã sửa) | ✔ | ✔ |
+| M7-S05 | ops | 🔒 (đã sửa) | 🔒 (đã sửa) | ✔ | ✔ | 🔒 (đã sửa) | 🔒 (đã sửa) | ✔ | ✔ |
+| M7-S06 | ops | 🔒 (đã sửa) | 🔒 (đã sửa) | ✔ | ✔ | 🔒 (đã sửa) | 🔒 (đã sửa) | ✔ | ✔ |
+| M7-S07 | ops | 🔒 (đã sửa) | 🔒 (đã sửa) | ✔ | ✔ | 🔒 (đã sửa) | 🔒 (đã sửa) | ✔ | ✔ |
+| M7-S08 | ops | 🔒 (đã sửa) | 🔒 (đã sửa) | ✔ | ✔ | 🔒 (đã sửa) | 🔒 (đã sửa) | ✔ | ✔ |
+| M8-S01 | plan | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M8-S02 | plan | ✔ thao tác | ✔ thao tác | ✔ thao tác | ✔ thao tác | ✔ thao tác | ✔ thao tác | ✔ thao tác | ✔ thao tác |
+| M8-S03 | plan | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M8-S04 | plan | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M9-S01 | ops | 🔒 | 🔒 | 🔒 | ✔ | 🔒 | 🔒 | 🔒 | ✔ |
+| M9-S02 | ops | 🔒 | 🔒 | 🔒 | ✔ | 🔒 | 🔒 | 🔒 | ✔ |
+| M9-S03 | ops | 🔒 | 🔒 | 🔒 | ✔ | 🔒 | 🔒 | 🔒 | ✔ |
+| M9-S04 | ops | 🔒 | 🔒 | 🔒 | ✔ | 🔒 | 🔒 | 🔒 | ✔ |
+| M9-S05 | ops | 🔒 | 🔒 | 🔒 | ✔ | 🔒 | 🔒 | 🔒 | ✔ |
+| M9-S06 | ops | 🔒 | 🔒 | 🔒 | ✔ | 🔒 | 🔒 | 🔒 | ✔ |
+| M9-S07 | ops | 🔒 | 🔒 | 🔒 | ✔ | 🔒 | 🔒 | 🔒 | ✔ |
+| M9-S08 | ops | 🔒 | 🔒 | 🔒 | ✔ | 🔒 | 🔒 | 🔒 | ✔ |
+| M9-S09 | ops | 🔒 | 🔒 | 🔒 | ✔ | 🔒 | 🔒 | 🔒 | ✔ |
+| M10-S01 | ops | 🔒 | 🔒 | 🔒 | ✔ | 🔒 | 🔒 | 🔒 | ✔ |
+| M10-S02 | ops | 🔒 | 🔒 | 🔒 | ✔ | 🔒 | 🔒 | 🔒 | ✔ |
+| M10-S03 | ops | 🔒 | 🔒 | 🔒 | ✔ | 🔒 | 🔒 | 🔒 | ✔ |
+| M10-S04 | ops | 🔒 | 🔒 | 🔒 | ✔ | 🔒 | 🔒 | 🔒 | ✔ |
+| M10-S05 | ops | 🔒 | 🔒 | 🔒 | ✔ | 🔒 | 🔒 | 🔒 | ✔ |
+| M10-S06 | ops | 🔒 | 🔒 | 🔒 | ✔ | 🔒 | 🔒 | 🔒 | ✔ |
+| M11-S01 | plan | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M11-S02 | plan | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M11-S03 | plan | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M12-S01 | plan | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M12-S02 | plan | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M12-S03 | plan | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M13-S01 | plan | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M13-S02 | plan | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M14-S01 | plan | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M14-S02 | plan | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M15-S01 | plan | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M15-S02 | plan | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M16-S01 | plan | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M16-S02 | plan | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M17-S01 | ops | 🔒 | 🔒 | 🔒 | ✔ | 🔒 | 🔒 | 🔒 | ✔ |
+| M17-S02 | ops | 🔒 | 🔒 | 🔒 | ✔ | 🔒 | 🔒 | 🔒 | ✔ |
+| M18-S01 | ops | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M18-S02 | ops | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M19-S01 | ops | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M19-S02 | ops | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M20-S01 | ops | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| M20-S02 | ops | ✔ thao tác | ✔ thao tác | ✔ thao tác | ✔ thao tác | ✔ thao tác | ✔ thao tác | ✔ thao tác | ✔ thao tác |
 
-## Lỗi / ghi chú
-- Không màn nào có lỗi trang, lỗi console của ứng dụng, HTTP lỗi tới server, mã màn hiển thị hay kẹt "Đang tải…" ở lần crawl cuối.
-- Sửa trong lúc crawl (Phần 4): (1) W-S01 thanh trên (Tìm Món & Quán, Công thức, Bộ sưu tập 3 Miền) bị ẩn ở mọi độ rộng vì CSS dự phòng `.hidden{display:none!important}` thắng `md:flex` → W-S05 không có đường vào; giờ hiện trên route sản phẩm (điện thoại: một hàng vuốt dưới logo). (2) Điện thoại: các màn thiết kế desktop của Chủ quán / Quản trị (M6, M7, M9, M10, M17) ẩn cả thanh bên → M6-S03…, M9-S02…, M10-S02… không tới được trên điện thoại; giờ giữ nav của chính màn đó thành hàng nút vuốt trên cùng.
-- Trong sandbox ô bản đồ OpenStreetMap bị proxy chặn nên bản đồ về khung minh họa (fallback có sẵn); trên prod Leaflet tải ô thật.
-- Ảnh: `work/app-nav-shots/p4/crawl/1400/*.png`, `work/app-nav-shots/p4/crawl/430/*.png` (ngoài repo, thư mục work của dự án).
+Ảnh: `work/sweep-ops/crawl/<độ rộng>_<vai>/<ID>.png` (trước sửa), `work/sweep-ops/after/` (sau sửa), `work/sweep-ops/studio/`. JSON: `work/sweep-ops/crawl/json/`.
