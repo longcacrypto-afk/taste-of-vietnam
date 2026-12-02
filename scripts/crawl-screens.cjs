@@ -19,6 +19,7 @@ const ACTION = {
   'W-S04': { from: 'W-S03', wdish: true, click: '[onclick*="P2.live.W.place("]' },
   'M20-S02': { from: 'M20-S01', click: '[onclick*="P2.live.M20.openTip("]' },
 };
+const SLOW = +(process.env.CRAWL_SLOW_MS || 3500);
 const CODE = /\b(?:M\d{1,2}|W)-S\d{2}\b/g;
 (async () => {
   const remote = !BASE.includes('localhost') && !BASE.includes('127.0.0.1');
@@ -52,7 +53,7 @@ const CODE = /\b(?:M\d{1,2}|W)-S\d{2}\b/g;
     document.querySelectorAll('#stage-container [onclick], #web-shell-nav [onclick]').forEach((el) => {
       if (!vis(el)) return;
       const c = el.getAttribute('onclick') || '';
-      for (const m of c.matchAll(/(?:goScreen|WEB_SHELL\.go)\(\s*['"]([^'"]+)['"]/g)) ids.add(m[1]);
+      for (const m of c.matchAll(/(?:goScreen|WEB_SHELL\.go|P2\.saveProfile)\(\s*['"]([^'"]+)['"]/g)) ids.add(m[1]);
       if (/P2\.dish\(/.test(c)) ids.add('M2-S04');
       if (/P2\.allPlaces\(/.test(c)) ids.add('M4-S01');
       if (/P2\.place\(/.test(c)) ids.add('M4-S03');
@@ -69,6 +70,7 @@ const CODE = /\b(?:M\d{1,2}|W)-S\d{2}\b/g;
     const id = q.shift();
     await pg.evaluate((i) => goScreen(i), id);
     await pg.waitForTimeout(id === 'M1-S09' || id === 'M3-S01' ? 1500 : 700);
+    if (remote) await pg.waitForTimeout(SLOW); // prod (Render free plan): live screens fill in 3–4 s
     for (let k = 0; k < 6; k++) { if (!(await pg.evaluate(() => !!document.querySelector('#stage-container [role=status]')))) break; await pg.waitForTimeout(500); }
     await pg.waitForTimeout(250);
     if (!MOB) await pg.evaluate(() => { if (document.querySelector('[data-web-nav-group=utilities][aria-expanded=false]')) WEB_SHELL.toggleUtilities(); });
