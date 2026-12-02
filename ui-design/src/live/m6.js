@@ -848,4 +848,12 @@
     });
   }
   window.M9FormsParts = { ...(window.M9FormsParts || {}), claims: mountClaims };
+  // Ô tìm trong khung Cổng Quán: lọc ngay các dòng/thẻ đang hiện trong trang (không gọi API).
+  window.MERCHANT_SEARCH = function (input) {
+    const q = String(input.value || "").trim().toLowerCase();
+    const scope = input.closest(".lg\\:col-span-9") || document.querySelector("#stage-container .lg\\:col-span-9") || document;
+    scope.querySelectorAll("[data-m6-booking],[data-m6-review],[data-m6-claim],tbody tr,.space-y-3 > .flex, .space-y-3 > div.p-3").forEach((el) => {
+      el.style.display = !q || el.textContent.toLowerCase().includes(q) ? "" : "none";
+    });
+  };
 })();
