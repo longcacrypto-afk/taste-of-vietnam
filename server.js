@@ -18,6 +18,37 @@ import { llmHealth } from './src/services/llmClient.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const store = createInitialStore();
+
+// Request body limits (bytes). JSON API bodies are small; only the photo routes carry base64
+// images: validateImages allows ≤4 images × 1,5 MB (FRIDGE_MAX_IMAGES / MAX_IMAGE_BYTES), i.e.
+// ~8 MB of base64 plus JSON — 10 MB covers it. Anything bigger is refused with 413 before parsing.
+export const BODY_LIMIT_BYTES = 1024 * 1024;
+export const IMAGE_BODY_LIMIT_BYTES = 10 * 1024 * 1024;
+const IMAGE_BODY_ROUTES = new Set(['/api/v1/chat', '/api/v1/chat/ingredients', '/api/v1/fridge/photo']);
+export const bodyLimitFor = pathname => (IMAGE_BODY_ROUTES.has(pathname) ? IMAGE_BODY_LIMIT_BYTES : BODY_LIMIT_BYTES);
+const fmtMb = n => (n / (1024 * 1024)).toLocaleString('vi-VN', { maximumFractionDigits: 1 });
+export const tooLargeMessage = limit => `Dữ liệu gửi lên quá lớn (tối đa ${fmtMb(limit)} MB)`;
+
+function sendTooLarge(req, res, limit) {
+  res.writeHead(413, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'close' });
+  res.end(JSON.stringify({ error: tooLargeMessage(limit), code: 'payload_too_large', limit_bytes: limit }));
+  // Stop receiving the rest of the upload once the answer is out.
+  res.on('finish', () => setImmediate(() => req.destroy()));
+}
+
+/** Reads the body up to `limit` bytes. Returns the Buffer, or null when it is too large. */
+async function readBody(req, limit) {
+  const declared = Number(req.headers['content-length']);
+  if (Number.isFinite(declared) && declared > limit) return null;
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) return null;
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
 // Memory mode: the removable demo catalogue (docs/DEMO_CATALOG.md); SEED_DEMO_CATALOG=false skips it.
 if (demoCatalogEnabled()) applyDemoCatalog(store);
 
@@ -69,9 +100,10 @@ export function createAppServer() {
     if (pathname.startsWith('/api/v1/')) {
       let body = {};
       if (['POST', 'PUT', 'PATCH'].includes(req.method)) {
-        const chunks = [];
-        for await (const chunk of req) chunks.push(chunk);
-        const raw = Buffer.concat(chunks).toString('utf8');
+        const limit = bodyLimitFor(pathname);
+        const buf = await readBody(req, limit);
+        if (buf === null) return sendTooLarge(req, res, limit);
+        const raw = buf.toString('utf8');
         if (raw) {
           try { body = JSON.parse(raw); } catch { body = {}; }
         }
