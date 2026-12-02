@@ -16852,6 +16852,15 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     return n > 0 ? "Bộ lọc đang ẩn " + n + " quán (chưa ghi nhận đủ thông tin hoặc không khớp). Bỏ chọn để xem tất cả." : "";
   }
   // </core-filters>
+  // sweep-core: context line for M4-S03/S04/S06 (only values the API returned: hours, phone).
+  const hh2 = (h) => String(h).padStart(2, "0") + ":00";
+  function placeCtx(p, opts = {}) {
+    const parts = [];
+    if (opts.name) parts.push("<b>" + H(p.name) + "</b>");
+    if (Number.isInteger(p.open_hour) && Number.isInteger(p.close_hour)) parts.push("🕒 " + hh2(p.open_hour) + "–" + hh2(p.close_hour) + " (" + hoursNote(p).toLowerCase() + ")");
+    if (opts.phone && /^\+?[\d\s().-]{8,}$/.test(p.phone || "")) parts.push('📞 <a href="tel:' + H(p.phone.replace(/[^\d+]/g, "")) + '" class="underline">' + H(p.phone) + "</a>");
+    return parts.length ? '<div data-place-ctx class="text-[11px] text-[#475569] flex flex-wrap gap-x-2 gap-y-0.5">' + parts.map((x) => "<span>" + x + "</span>").join("") + "</div>" : "";
+  }
   function hoursNote(p) {
     return {
       open: "Quán đang mở theo giờ đã xác minh",
@@ -18037,6 +18046,11 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
       paintSpinResult(root, names, d.reasons);
     }
     if (id === "M3-S06") {
+      // sweep-core: name the dish the feedback is about (it used to ask about "gợi ý hôm nay" with no dish).
+      const q = $$("div,p,h3", root).find((n) => /thấy gợi ý hôm nay thế nào/.test(n.textContent) && !n.children.length);
+      const at = d?.suggestion?.nearest_place?.place_name;
+      if (q && d?.name && !$("[data-fb-ctx]", root))
+        q.insertAdjacentHTML("afterend", `<div data-fb-ctx class="mt-1 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-[#E2E8F0] text-[11px]"><span>🍲 <b>${H(d.name)}</b>${at ? " · " + H(at) : ""}</span></div>`);
       $$("button", root)
         .slice(-3)
         .forEach((b, i) =>
@@ -18432,6 +18446,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
         $("p", root),
         place.address + " · " + Math.round(place.distance_m) + "m",
       );
+      if (!$("[data-place-ctx]", root)) $("p", root)?.insertAdjacentHTML("afterend", placeCtx(place, { phone: true }));
       const badges = $$(".space-y-2 > .flex span", root);
       text(
         badges[0],
@@ -18467,6 +18482,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
       const tpl = root.children[1].cloneNode(true),
         plain = (root.children[2] || root.children[1]).cloneNode(true);
       clearAfter(root, 1);
+      root.insertAdjacentHTML("beforeend", placeCtx(place, { name: true }));
       (place.menu || []).forEach((m, i) => {
         const n = (i === 0 ? tpl : plain).cloneNode(true);
         text($(".font-extrabold", n), m.name || m.dish_id);
@@ -18481,7 +18497,11 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
       if (!(place.menu || []).length)
         root.insertAdjacentHTML("beforeend", "<p>Chưa có thực đơn.</p>");
     }
-    if (id === "M4-S06") click(root.lastElementChild, "P2.report()");
+    if (id === "M4-S06") {
+      click(root.lastElementChild, "P2.report()");
+      // sweep-core: say which place the report is about.
+      if (!$("[data-place-ctx]", root)) root.children[0]?.insertAdjacentHTML("afterend", '<div data-place-ctx class="text-[11px] text-[#475569]">Báo sai cho quán <b>' + H(place.name) + "</b>" + (place.address ? " · " + H(place.address) : "") + "</div>");
+    }
     if (id === "M5-S01") {
       // sweep-core: the design picture (652) is a screenshot of another app; show this place's photo
       // (or the neutral "Chưa có ảnh" tile) instead.
