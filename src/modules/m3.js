@@ -14,6 +14,7 @@ import { llmHealth } from '../services/llmClient.js';
 import { isFridgeIntent, fridgeChatAnswer } from '../services/fridgeChat.js';
 import { fridgePicks } from './m18.js';
 import { mergeFacts, historyFacts, publicMemory, memorySummary, emptyMemory, redactName } from '../services/mamMemory.js';
+import { personalizationOff } from '../services/profileService.js';
 import { validateImages, llmVision, visionReply, visionAvailable, imageDailyLimit, vnDay, visionModel,
   suggestFromIngredients, ingredientsReply, VISION_OFFLINE_REPLY, VISION_FAILED_REPLY } from '../services/mamVision.js';
 import { buildEatingHistory, buildFoodMap, buildInsights, loadEatingSources } from '../services/eatingHistory.js';
@@ -129,16 +130,19 @@ async function textChat(ctx, rawQuery) {
     const budget = Math.max(0, Math.min(2, left));
     const view = await ctx.view();
     // Long-term memory (+ what the feedback history says) and habit insights.
-    let memory = await loadMemory(ms, ctx.authUser, session);
+    // "Đồng ý cá nhân hóa bằng AI" turned off (M1-S10): no long-term memory, no habit insights,
+    // nothing new learned. Allergies/diet from the profile still apply (safety, not personalisation).
+    const noPersonal = personalizationOff(ctx.profile);
+    let memory = noPersonal ? null : await loadMemory(ms, ctx.authUser, session);
     let insights = null;
-    if (userId) {
+    if (userId && !noPersonal) {
       const since = memory?.history_cleared_at || null;
       const hf = historyFacts(view.suggestionHistory || [], since);
       if (hf.length) memory = mergeFacts(memory || emptyMemory(), hf, now);
       try { insights = buildInsights((await eating(ctx, since)).events, { now }); } catch { insights = null; }
     }
     const result = await runMamChat(view, rawQuery, { session, llmBudget: budget, now, memory, insights });
-    const nextMemory = result.memory ? { ...result.memory, history_cleared_at: memory?.history_cleared_at || null } : memory;
+    const nextMemory = noPersonal ? null : result.memory ? { ...result.memory, history_cleared_at: memory?.history_cleared_at || null } : memory;
     if (userId && nextMemory) await saveMemory(ms, ctx.authUser, nextMemory);
     const calls = Array.from({ length: result.llm.calls }, () => now);
     result.turn.reply = replyBrief(result.reply);
@@ -163,7 +167,8 @@ async function textChat(ctx, rawQuery) {
     }
     if (result.llm.usage) console.log(`[MamAI] chat tokens=${result.llm.usage.total_tokens} calls=${result.llm.calls} intent=${result.llm.intent} reply=${result.llm.reply} ${result.llm.latency_ms}ms`);
     const { turn, query, memory: _m, explicit: _e, talk: _t, ...data } = result;
-    data.memory_persisted = Boolean(userId && !isGuest(ctx.authUser));
+    data.memory_persisted = Boolean(userId && !isGuest(ctx.authUser) && !noPersonal);
+    if (noPersonal) data.personalization_off = true;
     data.session_turns = userId ? Math.min(MAX_TURNS, ((session?.turns || []).length) + 1) : 0;
     data.llm.rate_limit = { per_hour: userId ? perUserLimit() : anonLimit(), remaining: Math.max(0, left - result.llm.calls) };
     return { status: result.context.valid ? 200 : 400, data };
@@ -477,6 +482,7 @@ export default {
       try { insights = buildInsights((await eating(ctx, memory?.history_cleared_at || null)).events); } catch { insights = null; }
       return { status: 200, data: { persisted: !isGuest(ctx.authUser), facts: publicMemory(memory), summary: memorySummary(memory, { insights }),
         habit_lines: insights?.lines || [], updated_at: memory?.updated_at || null, history_cleared_at: memory?.history_cleared_at || null,
+        personalization_off: personalizationOff(ctx.profile),
         note: isGuest(ctx.authUser) ? 'Tài khoản khách: Măm chỉ nhớ trong cuộc trò chuyện này.' : null } };
     }
     if (pathname === '/api/v1/chat/memory' && method === 'DELETE') {

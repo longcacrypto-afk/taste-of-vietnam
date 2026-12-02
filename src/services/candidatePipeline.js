@@ -21,10 +21,15 @@ export const UNPRICED_LABEL = 'chưa có giá đi chợ';
 const finite = value => (typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')) && Number.isFinite(Number(value));
 const number = (value, fallback) => value === undefined ? fallback : finite(value) ? Number(value) : NaN;
 const MODES = ['both', 'eat_out', 'cook'];
+export const SOFT_DIETS = ['eat_clean', 'low_fat', 'low_carb', 'high_protein'];
+// eat_clean / low_fat: a light preference for dishes whose recorded calories are ≤ 500 kcal.
+const LIGHT_KCAL = 500;
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snack'];
 
 export function candidateContext(profile = {}, opts = {}) {
-  const diets = [...new Set([profile.diet_mode, opts.diet_mode].filter(d => d && !['balanced', 'normal', 'none'].includes(d)))];
+  // Only vegetarian/vegan filter dishes. Soft goals (eat_clean, low_fat, low_carb, high_protein)
+  // have no dish flag in the catalogue: as a filter they removed every dish.
+  const diets = [...new Set([profile.diet_mode, opts.diet_mode].filter(d => d && !['balanced', 'normal', 'none'].includes(d) && !SOFT_DIETS.includes(d)))];
   const context = {
     mode: opts.mode ?? profile.mode ?? 'both',
     meal_slot: opts.meal_slot ?? profile.meal_slot ?? 'lunch',
@@ -119,6 +124,7 @@ export function buildCandidates(store, opts = {}, { now = Date.now(), placePredi
     if ((profile.regions || []).includes(dish.region)) score += 20;
     if ((dish.weather_fit || []).includes(store.weather?.condition)) score += 15;
     if (Number(dish.spice_level) === profile.spice_level) score += 10;
+    if (['eat_clean', 'low_fat'].includes(profile.diet_mode) && Number(dish.calories) > 0 && Number(dish.calories) <= LIGHT_KCAL) score += 8;
     if (place) score += 15;
     if (!place && unpriced) score -= 10;
     candidates.push({ dish, dish_id: dish.id, price_vnd: unitPrice, nearest_place: place,

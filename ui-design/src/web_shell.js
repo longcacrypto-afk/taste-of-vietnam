@@ -209,7 +209,9 @@
     if (kind === "profile") {
       const settings = root.querySelector('[onclick*="M1-S10"]');
       if (!settings || settings.parentElement !== root) return;
-      columns(root, settings);
+      // Profile: identity + taste on the left; stats, shortcuts, settings on the right (profile_ui.js).
+      const side = root.querySelector(":scope > [data-profile-side]");
+      columns(root, side || settings);
       return;
     }
     if (kind === "split") {
