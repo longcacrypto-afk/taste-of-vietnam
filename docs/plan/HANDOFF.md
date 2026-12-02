@@ -4,6 +4,9 @@ Chủ dự án hết credit Hark tháng này; các lịch tự động của Har
 
 Baseline: `main` = `feat/live-modules` = commit có file này (prod 6cce139). Prod https://taste-of-vietnam.onrender.com đang chạy `792642a` (file docs sau đó không cần deploy). Test gần nhất (30/11 13:50): `npm test` 564/564, `npm run test:db` 187/187.
 
+## Đợt rà soát 12/02 chiều — nhóm core (W, M1–M5) — XONG, merge 48dd1e1 vào `wip/integ-0212` (chưa push: thiếu token GitHub)
+41 màn × 3 vai × 430/1400; chi tiết docs/plan/SWEEP_CORE.md. Sau merge: npm test 685/685, test:db 213/213. Còn chờ anh quyết: ảnh món dùng chung (7 món), `places.is_demo`, combo 4 người gắn giá món đơn (xem ROADMAP mục Đợt rà soát 12/02 chiều). Nhỏ: icon Apple Maps (U+F8FF) hiện ô vuông trên Android/Chromium.
+
 ## Thứ tự việc
 ### 1. Phần 3 — khung web-app desktop (XONG 2026-11-30, xem APP_NAV_PLAN Trạng thái)
 - Màn ≥1024px: `/` và `/app` hiện khung web-app có thanh bên trái: Trang chủ, Khám phá, Măm, Quán gần, Đã lưu, Tiện ích, Profile (+ Quản lý quán / Quản trị theo vai từ `GET /auth/me`, giống `ui-design/src/app_nav.js`). Nội dung là các màn có sẵn (không tạo màn mới).
