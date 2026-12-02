@@ -1,16 +1,40 @@
-# Demo catalogue — 106 món + 40 đồ uống (dữ liệu DEMO, gỡ được)
+# Demo catalogue — 116 món + 40 đồ uống (dữ liệu DEMO, gỡ được)
 
 Bộ dữ liệu demo để app có nhiều món khi chạy thử. **Không phải dữ liệu thật**: mọi dòng có
 `is_demo = TRUE` và bị xoá trọn vẹn khi nạp dữ liệu thật.
 
 | | Số lượng | Bắc | Trung | Nam | Toàn quốc |
 |---|---|---|---|---|---|
-| Món (`category = 'dish'`, `DISH-D001…D106`) | 106 | 29 | 28 | 32 | 17 |
+| Món (`category = 'dish'`, `DISH-D001…D116`) | 116 | 33 | 28 | 33 | 22 |
 | Đồ uống (`category = 'drink'`, `DISH-DR001…DR040`) | 40 | 5 | 2 | 16 | 17 |
 
 Gồm món đường phố, cơm, bún/phở/mì, món nước (26), ăn vặt, chè/tráng miệng (13), món chay
 (8 món chay thuần + chè thuần chay) và đồ uống (cà phê sữa đá, bạc xỉu, trà đá, nước mía,
 sinh tố, trà sữa, nước dừa, sữa đậu nành, rau má…). Không trùng 12 món gốc DISH-101…112.
+
+**Thêm 12/2026 (backlog-3, mâm cơm M11)**: 7 món rau/gỏi/luộc + 3 canh, mỗi món có công thức
+từ trang nguồn và giá đi chợ ước tính từ bảng giá có nguồn (giá cả công thức / số người):
+
+| ID | Món | Vai | Chi phí đi chợ (ước tính) | Nguồn công thức |
+|---|---|---|---|---|
+| D107 | Rau muống luộc | rau | 30.000đ / 4 người | cenfood.vn |
+| D108 | Cải thìa xào tỏi | rau | 9.000đ / 2 (khẩu phần ước tính) | vietgiaitri.com (theo Điện máy XANH) |
+| D109 | Su su xào tỏi | rau | 27.000đ / 3 | cenfood.vn |
+| D110 | Bắp cải luộc chấm trứng | rau | 33.000đ / 4 | naumonngon.com |
+| D111 | Mướp xào tỏi | rau | 18.000đ / 3 | cenfood.vn |
+| D112 | Gỏi ngó sen tôm thịt | rau | 109.000đ / 2 (khẩu phần ước tính) | bluestone.com.vn |
+| D113 | Đậu que xào tỏi | rau | 11.000đ / 2 | dienmayxanh.com |
+| D114 | Canh bí đao nấu tôm | canh | 48.000đ / 2 (khẩu phần ước tính) | phunutoday.vn |
+| D115 | Canh mồng tơi nấu tôm | canh | 68.000đ / 4 | agni.vn |
+| D116 | Canh rau ngót thịt băm | canh | 41.000đ / 3 | cookbeo.com |
+
+Bản duyệt: `docs/data/demo-dishes-added.json` (công thức cấu trúc hoá từ đúng trang nguồn,
+kèm đoạn nguyên văn từng nguyên liệu); `node scripts/add-demo-dishes.mjs add --cache <thư mục
+trang Exa>` kiểm lại với văn bản trang (như bản build nghiên cứu) rồi ghi vào danh mục + công
+thức; `migration 018_demo_vegetable_dishes` đưa vào DB đã seed (idempotent, chỉ khi DB đã có
+dòng demo). `ref_price` của các món này = chi phí đi chợ/người (không có giá quán), `price_basis
+= estimate`. Thêm dòng giá "sấu xanh" (congthuong.vn 05/2026) vào bảng giá. Dị ứng lấy từ mọi
+nguyên liệu (nước mắm → fish, tôm → shrimp+shellfish, trứng → egg, đậu phộng → peanut).
 
 ## File
 - `docs/data/demo-catalog-dishes-drinks.csv` — bản để duyệt: một dòng/món, đủ trường +
@@ -44,13 +68,13 @@ sinh tố, trà sữa, nước dừa, sữa đậu nành, rau má…). Không tr
 - Giá VND: `price_basis=source` = khoảng giá khớp giá được nêu ở `price_source_url`
   (96 dòng); `estimate` = ước tính, không tìm được báo giá dùng được (50 dòng).
   `estimated_price_vnd` = giữa khoảng.
-- **Công thức** (docs/RECIPES_COOKING.md): 141/146 dòng (105/106 món, 36/40 đồ uống) có
+- **Công thức** (docs/RECIPES_COOKING.md): 151/156 dòng (115/116 món, 36/40 đồ uống) có
   công thức lấy từ trang nguồn (`scripts/research-recipes.mjs`; định lượng, nhóm nguyên
   liệu, bước nấu + thời gian, khẩu phần gốc, link nguồn). LLM chỉ cấu trúc hoá văn bản
   nguồn; bản build loại công thức không khớp nguồn. Thời gian bước nguồn không ghi và
   khẩu phần gốc không rõ được đánh dấu **ước tính**; giá đi chợ `market_cost_base` luôn là
   **ước tính** từ bảng giá chợ có nguồn `docs/data/market-prices.csv` (độ phủ ≥85% + kiểm
-  min/max theo người; 86/105 món có công thức đã có giá, còn 19 món + 19 đồ uống "chưa có
+  min/max theo người; 96/115 món có công thức đã có giá, còn 19 món + 19 đồ uống "chưa có
   giá đi chợ"). 5 dòng không có công thức dùng được (DISH-D043, DR007, DR008, DR016, DR017) chỉ
   có tên nguyên liệu chính → UI hiện "Chưa có công thức". Bản duyệt:
   `docs/data/demo-recipes.json` / `.csv`; bản cho app: `src/data/demoRecipesData.js`.

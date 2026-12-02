@@ -30,7 +30,7 @@ after(async () => { if (db) await db.end(); if (store?.repo) await store.repo.po
 test('PG recipes: migration 015 adds dishes.recipe_meta; a fresh demo seed carries every recipe', { skip }, async () => {
   assert.equal(await n("SELECT COUNT(*) n FROM information_schema.columns WHERE table_name = 'dishes' AND column_name = 'recipe_meta'"), 1);
   const first = await seedCatalog(db, { log: () => {}, demo: true });
-  assert.equal(first.demo_dishes, 146);
+  assert.equal(first.demo_dishes, DEMO_CATALOG_ROWS.length);
   const ids = Object.keys(DEMO_RECIPES);
   assert.equal(await n("SELECT COUNT(*) n FROM dishes WHERE is_demo AND jsonb_array_length(recipe_steps) > 0"), ids.length);
   assert.equal(await n("SELECT COUNT(*) n FROM dishes WHERE is_demo AND recipe_meta->>'is_demo' = 'true'"), ids.length);

@@ -229,8 +229,10 @@ export function estimateCost(ingredients, prices, plainFn = defaultPlain) {
     else if (grams === null && p.per_kg !== undefined && p.piece_g) vnd = amount * p.piece_g / 1000 * p.per_kg;
     else if (grams !== null && p.per_unit && p.piece_g) vnd = grams / p.piece_g * p.per_unit.vnd; // e.g. 300 g đậu hũ at đ/miếng (~150 g)
     // A whole bird/fish ("1 con gà ta", "1 con cá lóc") is costed at the same 1 kg it counts for in
-    // coverage (ESTIMATE); parts sold per piece (đùi/cánh/ức/chân "con") are not.
-    if (vnd === null && u === 'con' && p.per_kg !== undefined && !p.piece_g && !/\b(dui|canh|uc|chan|ma)\b/.test(name)) vnd = amount * p.per_kg;
+    // coverage (ESTIMATE); parts sold per piece (đùi/cánh/ức/chân "con") and small animals counted
+    // per piece (tôm, mực, ốc "4 con") are not.
+    if (vnd === null && u === 'con' && p.per_kg !== undefined && !p.piece_g && /\b(ga|vit|ngan|ca|ech|chim)\b/.test(name)
+      && !/\b(dui|canh|uc|chan|ma)\b/.test(name)) vnd = amount * p.per_kg;
     if (vnd === null) continue;
     if (!spoon && !isWater) pricedG += weight;
     total += vnd;

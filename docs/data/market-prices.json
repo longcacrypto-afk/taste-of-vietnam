@@ -1393,6 +1393,22 @@
    "source_url": "https://nongsandungha.com/thuc-pham/giam-gao-ha-noi-tam-duc-500ml/",
    "as_of": "2026-11-30",
    "per_kg": 37000
+  },
+  {
+   "key": "sau",
+   "term": "sấu xanh",
+   "match": [
+    "sấu",
+    "sấu xanh",
+    "quả sấu",
+    "sấu non"
+   ],
+   "piece_g": 25,
+   "piece_g_is_estimate": true,
+   "quote": "Trong khi đó, sấu bánh tẻ bán phổ biến ở mức 35.000 - 60.000 đồng/kg",
+   "source_url": "https://kinhte.congthuong.vn/sau-non-dau-mua-dat-khach-tieu-thuong-duoc-dip-hot-bac-456170.html",
+   "as_of": "2026-05",
+   "per_kg": 35000
   }
  ],
  "not_found": [

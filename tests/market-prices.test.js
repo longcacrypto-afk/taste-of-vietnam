@@ -60,6 +60,8 @@ test('estimateCost: grams at a per-piece price, a whole "con" at 1 kg, parts per
   assert.equal(whole.total, 120000); assert.equal(whole.coverage, 1);
   const part = estimateCost([{ name: 'Đùi gà', amount: 2, unit: 'con' }], prices);
   assert.equal(part.total, null); assert.equal(part.coverage, 0);
+  const shrimp = estimateCost([{ name: 'Tôm tươi', amount: 4, unit: 'con' }], { items: [{ key: 'shrimp', match: ['tôm'], per_kg: 195000 }] });
+  assert.equal(shrimp.total, null, '4 con tôm is not 4 kg');
 });
 
 test('costSanity: Bún bò Nam Bộ 6.000đ for 2 is rejected, 169.000đ for 2 is kept', () => {

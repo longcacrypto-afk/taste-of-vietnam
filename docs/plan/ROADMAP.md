@@ -37,7 +37,7 @@ Agent khác muốn nhận một phần trên: ghi vào mục "Đang làm" và pu
 
 ## 3. Đang làm
 (ghi: tên agent/người — phần — branch — thời điểm bắt đầu)
-- Đang làm: backlog-3 — Hark subagent — bảng giá chợ có nguồn + tính market_cost_base món demo, thêm món rau/gỏi/luộc/canh, M11 desktop lưới 2 cột — wip/backlog-3 — 2026-11-30 16:45 (UTC+07:00)
+- Đang làm: backlog-3 — Hark subagent — bảng giá chợ có nguồn + tính market_cost_base món demo, thêm món rau/gỏi/luộc/canh (migration 017, 018; M11 desktop 2 cột chuyển cho ui-cook) — wip/backlog-3 — 2026-11-30 16:45, phạm vi đổi 2026-12-02 08:29 (UTC+07:00)
 
 ## 4. Backlog (chưa lên lịch)
 - Tính năng AI (docs/AI_FEATURES_RESEARCH.md): ~~dùng đồ sắp hết hạn~~ (xong 30/11, cả chip M3-S04 + câu giải thích AI); hỏi khi nấu/thay thế nguyên liệu; ảnh món → tên + khoảng calo; hóa đơn chợ → tủ lạnh; thực đơn tuần theo ngân sách; chụp menu → dịch; quét mã vạch; ảnh nhãn → cảnh báo dị ứng.

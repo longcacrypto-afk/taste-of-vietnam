@@ -39,7 +39,8 @@ const args = process.argv.slice(2);
 const cmd = args[0];
 const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
 const has = (k) => args.includes(k);
-fs.mkdirSync(CACHE, { recursive: true });
+const isMain = Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) fs.mkdirSync(CACHE, { recursive: true });
 
 const readJson = (f) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null);
 const writeJson = (f, v) => fs.writeFileSync(f, JSON.stringify(v, null, 2) + '\n');
@@ -173,7 +174,7 @@ function groupLabel(g) {
   return short ? short.charAt(0).toUpperCase() + short.slice(1) : 'Nguyên liệu chính';
 }
 
-function validate(d, search, llm) {
+export function validate(d, search, llm) {
   let j;
   try { j = JSON.parse(llm.content); } catch { return { ok: false, reason: 'LLM trả JSON lỗi' }; }
   if (!j.usable) return { ok: false, reason: 'Không có nguồn dùng được: ' + (j.reason || '') };
@@ -215,7 +216,7 @@ function validate(d, search, llm) {
   return { ok: true, j, src, keep, dropped: checked.filter(c => !c.ok).map(c => c.i.name), unstated: checked.filter(c => c.ok && !c.numOk).map(c => c.i.name), servingsInSrc, ingOk, stepOk };
 }
 
-function cleanIngredient(i) {
+export function cleanIngredient(i) {
   const n = normaliseUnit(i.unit, i.amount);
   const name = String(i.name || '').trim().replace(/\s+/g, ' ');
   const g = String(i.group || '').trim();
@@ -228,7 +229,7 @@ function cleanIngredient(i) {
   };
 }
 
-function cleanStep(s, idx) {
+export function cleanStep(s, idx) {
   const type = ['prep', 'cook', 'wait', 'passive'].includes(s.type) ? s.type : 'cook';
   const dur = Number(s.duration_min);
   return {
@@ -372,7 +373,7 @@ function patchAllergens(changes) {
   fs.writeFileSync(jsPath, js.join('\n'));
 }
 const TAG_ORDER = ['shrimp', 'shrimp_paste', 'shellfish', 'fish', 'peanut', 'soy', 'gluten', 'dairy', 'egg'];
-const orderTags = (tags) => [...tags].sort((a, b) => TAG_ORDER.indexOf(a) - TAG_ORDER.indexOf(b));
+export const orderTags = (tags) => [...tags].sort((a, b) => TAG_ORDER.indexOf(a) - TAG_ORDER.indexOf(b));
 function splitCsvLine(line) {
   const out = []; let cell = '', q = false;
   for (let i = 0; i < line.length; i++) {
@@ -384,7 +385,8 @@ function splitCsvLine(line) {
   return out;
 }
 
-if (cmd === 'fetch') await fetchAll();
+if (!isMain) { /* imported (scripts/add-demo-dishes.mjs): helpers only */ }
+else if (cmd === 'fetch') await fetchAll();
 else if (cmd === 'build') build();
 else console.log('usage: node scripts/research-recipes.mjs fetch|build [--ids A,B] [--drinks] [--refresh] [--restructure]');
 export { KITCHEN_UNITS };

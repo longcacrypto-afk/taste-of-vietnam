@@ -1,5 +1,5 @@
 // =============================================================================
-// DEMO CATALOGUE (removable): 106 dishes + 40 drinks researched for demo use, plus a
+// DEMO CATALOGUE (removable): 116 dishes + 40 drinks researched for demo use, plus a
 // few menu links to the existing demo places. Everything here carries is_demo: true.
 //   SEED_DEMO_CATALOG=false  → never loaded (memory) / never seeded (Postgres).
 //   Removal (Postgres): DELETE FROM place_dishes WHERE is_demo; DELETE FROM dishes WHERE is_demo;

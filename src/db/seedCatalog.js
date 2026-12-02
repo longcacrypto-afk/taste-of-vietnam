@@ -5,7 +5,7 @@
 // src/data/seed.js so memory mode and Postgres mode start from the same data.
 // Idempotent: ON CONFLICT DO NOTHING, so re-running never overwrites rows an
 // admin has edited. No user accounts are seeded.
-// Plus the removable DEMO catalogue (106 dishes + 40 drinks, is_demo = TRUE, and their
+// Plus the removable DEMO catalogue (116 dishes + 40 drinks, is_demo = TRUE, and their
 // demo menu links) unless SEED_DEMO_CATALOG=false — see docs/DEMO_CATALOG.md.
 //   npm run db:seed               insert missing demo rows; existing demo rows only get a
 //                                 missing recipe + added allergen flags (docs/RECIPES_COOKING.md)
@@ -127,7 +127,7 @@ export async function seedCatalog(pool, { log = console.log, update = false, dem
 }
 
 /**
- * Demo catalogue (src/data/demoCatalog.js): 106 dishes + 40 drinks, is_demo = TRUE, and
+ * Demo catalogue (src/data/demoCatalog.js): 116 dishes + 40 drinks, is_demo = TRUE, and
  * their demo menu links (place_dishes.is_demo = TRUE) to places that exist. Idempotent:
  * ON CONFLICT DO NOTHING; with update, refreshes only rows that are still demo rows
  * (a row an admin took over by clearing is_demo is never touched).

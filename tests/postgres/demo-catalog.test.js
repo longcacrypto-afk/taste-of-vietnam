@@ -6,6 +6,7 @@ import { createInitialStore } from '../../src/data/seed.js';
 import { initRepository } from '../../src/db/repository.js';
 import { seedCatalog } from '../../src/db/seedCatalog.js';
 import { DEMO_MENU_LINKS } from '../../src/data/demoCatalog.js';
+import { DEMO_CATALOG_ROWS } from '../../src/data/demoCatalogData.js';
 import { registerDemoCatalogTests } from '../contracts/demoCatalog.js';
 import { rawPool, skip, resetDatabase, TEST_DATABASE_URL } from './helpers.js';
 
@@ -20,18 +21,18 @@ before(async () => {
 });
 after(async () => { if (db) await db.end(); if (store?.repo) await store.repo.pool.end(); });
 
-test('PG demo catalogue: SEED_DEMO_CATALOG=false seeds nothing; demo seed inserts 146 rows + menu links once', { skip }, async () => {
+test('PG demo catalogue: SEED_DEMO_CATALOG=false seeds nothing; demo seed inserts every demo row + menu links once', { skip }, async () => {
   assert.equal(await n('SELECT COUNT(*) n FROM dishes'), 12);
   assert.equal(await n('SELECT COUNT(*) n FROM dishes WHERE is_demo'), 0);
   const baseLinks = await n('SELECT COUNT(*) n FROM place_dishes');
   const first = await seedCatalog(db, { log: () => {}, demo: true });
   assert.equal(first.dishes, 0, 'original rows kept');
-  assert.equal(first.demo_dishes, 146);
+  assert.equal(first.demo_dishes, DEMO_CATALOG_ROWS.length);
   assert.equal(first.demo_menu_items, DEMO_MENU_LINKS.length);
   const again = await seedCatalog(db, { log: () => {}, demo: true });
   assert.equal(again.demo_dishes, 0);
   assert.equal(again.demo_menu_items, 0);
-  assert.equal(await n('SELECT COUNT(*) n FROM dishes'), 158);
+  assert.equal(await n('SELECT COUNT(*) n FROM dishes'), 12 + DEMO_CATALOG_ROWS.length);
   assert.equal(await n("SELECT COUNT(*) n FROM dishes WHERE is_demo AND category = 'drink'"), 40);
   assert.equal(await n("SELECT COUNT(*) n FROM dishes WHERE NOT is_demo AND category IS NULL"), 12);
   assert.equal(await n('SELECT COUNT(*) n FROM place_dishes WHERE is_demo'), DEMO_MENU_LINKS.length);
