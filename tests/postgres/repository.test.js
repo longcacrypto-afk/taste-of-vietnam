@@ -65,7 +65,7 @@ test('Migrations: ordered, recorded once, re-running is a no-op; seed loaded 12 
   const applied = (await db.query('SELECT version, name FROM schema_migrations ORDER BY version')).rows.map(r => r.name);
   assert.deepEqual(applied, listMigrationFiles().map(m => m.name));
   assert.ok(applied.includes('003_m9_rbac_reports'));
-  assert.deepEqual(applied, ['001_baseline', '002_p1_core', '003_m9_rbac_reports', '004_m1_google_auth', '006_m5_redirect', '007_m3_safety_approval', '008_m4_places_hours', '009_m9_data_entry', '010_m9_review_reports', '011_catalog_display_backfill', '012_module_records', '013_core_filters', '014_catalog_demo_flag', '015_recipe_meta', '016_market_cost_backfill', '017_demo_market_cost', '018_demo_vegetable_dishes', '019_allergen_backfill', '021_admin_console', '025_community_recipe_calories_optional']);
+  assert.deepEqual(applied, ['001_baseline', '002_p1_core', '003_m9_rbac_reports', '004_m1_google_auth', '006_m5_redirect', '007_m3_safety_approval', '008_m4_places_hours', '009_m9_data_entry', '010_m9_review_reports', '011_catalog_display_backfill', '012_module_records', '013_core_filters', '014_catalog_demo_flag', '015_recipe_meta', '016_market_cost_backfill', '017_demo_market_cost', '018_demo_vegetable_dishes', '019_allergen_backfill', '021_admin_console', '023_dish105_no_app_screenshot', '025_community_recipe_calories_optional']);
   assert.deepEqual(await runMigrations(db, { log: () => {} }), []);
   assert.equal(await count('SELECT COUNT(*) n FROM dishes'), 12);
   assert.equal(await count('SELECT COUNT(*) n FROM places'), 8);
@@ -337,4 +337,17 @@ test('Upgrading a database set up by hand with the old schema.sql + old seed kee
     await pool.end();
     await scratch.drop();
   }
+});
+
+test('sweep-core 023: DISH-105 no longer shows the app screenshot 592 (dish and ingredient), re-run is a no-op', { skip }, async () => {
+  const row = await one("SELECT img_key, ingredients FROM dishes WHERE id = 'DISH-105'");
+  assert.equal(row.img_key, null);
+  assert.ok(!(row.ingredients || []).some(i => i.img_key === '592'));
+  await db.query("UPDATE dishes SET img_key = '592', ingredients = ingredients || '[{\"name\":\"x\",\"img_key\":\"592\"}]'::jsonb WHERE id = 'DISH-105'");
+  const sql = (await import('node:fs')).readFileSync(new URL('../../src/db/migrations/023_dish105_no_app_screenshot.sql', import.meta.url), 'utf8');
+  await db.query(sql); await db.query(sql);
+  const again = await one("SELECT img_key, ingredients FROM dishes WHERE id = 'DISH-105'");
+  assert.equal(again.img_key, null);
+  assert.ok(!again.ingredients.some(i => i.img_key === '592'));
+  await db.query("UPDATE dishes SET ingredients = (SELECT jsonb_agg(e) FROM jsonb_array_elements(ingredients) e WHERE e->>'name' <> 'x') WHERE id = 'DISH-105'");
 });

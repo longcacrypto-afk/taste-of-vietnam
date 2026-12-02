@@ -77,3 +77,21 @@ test("offline cache bypasses Studio and personal API data", () => {
   );
   assert.match(sw, /hnag-v13-existing-ui/);
 });
+
+test('sweep-core: /app is gzipped when the browser accepts it (W-S01 first load), same page as plain', async () => {
+  const { serveUiPage } = await import('../ui-design/servePages.js');
+  const zlib = await import('node:zlib');
+  const call = (headers) => new Promise((resolve) => {
+    const chunks = []; let head = {};
+    const res = { setHeader(k, v) { head[k.toLowerCase()] = v; }, writeHead(code, h = {}) { this.code = code; for (const [k, v] of Object.entries(h)) head[k.toLowerCase()] = v; },
+      end(b) { if (b) chunks.push(Buffer.from(b)); resolve({ code: res.code, head, body: Buffer.concat(chunks) }); } };
+    serveUiPage({ method: 'GET', headers }, res, '/app');
+  });
+  const plain = await call({});
+  const gz = await call({ 'accept-encoding': 'gzip, deflate, br' });
+  assert.equal(gz.head['content-encoding'], 'gzip');
+  assert.equal(plain.head['content-encoding'], undefined);
+  assert.ok(gz.body.length < plain.body.length * 0.7, 'smaller on the wire');
+  assert.equal(zlib.gunzipSync(gz.body).toString('utf8'), plain.body.toString('utf8'));
+  assert.equal(gz.head['cache-control'], 'no-store');
+});

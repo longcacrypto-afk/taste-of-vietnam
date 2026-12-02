@@ -62,12 +62,25 @@ export function m5Contract(setup, options = {}) {
     assert.equal(url.searchParams.has('origin'), false);
     assert.equal(r.data.action_type, 'direction');
   });
+  run('Apple Maps opens Apple Maps (not Google) to the place, as a direction', async c => {
+    const r = await c.redirect({ partner: 'apple_maps', lat: 88, lng: 99 });
+    assert.equal(r.status, 200);
+    const url = new URL(r.data.target_deeplink);
+    assert.equal(url.origin + url.pathname, 'https://maps.apple.com/');
+    assert.equal(url.searchParams.get('daddr'), '10.9598,106.8452');
+    assert.equal(url.searchParams.get('dirflg'), 'd');
+    assert.equal(r.data.fallback_web_url, r.data.target_deeplink);
+    assert.equal(r.data.action_type, 'direction');
+    const noDish = await c.redirect({ partner: 'apple_maps', dish_id: undefined });
+    assert.equal(noDish.status, 200, 'directions need no dish');
+  });
   run('rejects bad Maps coordinates', async c => {
     const place = await c.repo.getPlace('PLACE-401');
     c.repo.getPlace = async () => place;
     for (const lat of [NaN, Infinity, 91, null, '10.2']) {
       place.lat = lat;
       assert.equal((await c.redirect({ partner: 'maps' })).status, 422);
+      assert.equal((await c.redirect({ partner: 'apple_maps' })).status, 422);
     }
   });
   run('builds digits-only tel without UTM, rejects malicious phone values', async c => {

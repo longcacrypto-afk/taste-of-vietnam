@@ -79,12 +79,16 @@ test('M3-S02 reason uses the suggestion: weather chip kept as "sắp có", no ma
   const w = whyText({ ...dish, suggestion: s });
   assert.equal(w.title, s.reason);
   assert.match(w.message, /cách 628m · Giá 50\.000đ · Gợi ý có tài trợ/);
-  assert.deepEqual(JSON.parse(JSON.stringify(w.pills)), ['🌤️ Thời tiết · sắp có', '📍 Cách 628m', '🚫 Đã lọc theo dị ứng đã khai báo']);
+  assert.deepEqual(JSON.parse(JSON.stringify(w.pills)), ['🌤️ Thời tiết · sắp có', '📍 Cách 628m', '🚫 Lọc theo dị ứng đã khai báo'], 'sweep-core: no "Đã lọc" claim without applied_allergies');
   assert.equal(w.weather.live, false);
   for (const v of [w.title, w.message, ...w.pills]) assert.doesNotMatch(v, /°C|98%|trời/i);
   const live = whyText({ ...dish, suggestion: s, live_weather: { label: '31°C · Trời quang', emoji: '☀️' } });
   assert.equal(live.pills[0], '☀️ 31°C · Trời quang', 'provider reading is shown as-is once it returns data (m7: its own emoji)');
   assert.equal(live.weather.live, true);
+  const noAllergy = load({ appState: { liveToday: { applied_allergies: [] } } }).whyText({ ...dish, suggestion: s });
+  assert.equal(noAllergy.pills[2], '🚫 Chưa khai báo dị ứng', 'sweep-core M3-S02: no allergy declared → never "Đã lọc"');
+  const shrimp = load({ appState: { liveToday: { applied_allergies: ['shrimp'] } } }).whyText({ ...dish, suggestion: s });
+  assert.equal(shrimp.pills[2], '🚫 Đã lọc: tôm/hải sản');
   const none = whyText({ ...dish, suggestion: null });
   assert.equal(none.title, 'Món này không có trong gợi ý hôm nay');
   assert.equal(none.pills.length, 3, 'all three original chips stay');

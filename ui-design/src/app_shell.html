@@ -26,7 +26,7 @@
 
     /* Critical Base Layout Fallback */
     img { max-width: 100%; height: auto; }
-    img[data-img="034"] { width: 36px !important; height: 36px !important; border-radius: 12px; object-fit: cover; }
+    img[data-img="034"]:not(.w-24):not(.w-28) { width: 36px !important; height: 36px !important; border-radius: 12px; object-fit: cover; }
     .hidden { display: none !important; }
 
     :root {
@@ -1568,11 +1568,11 @@
           <nav class="bg-white border-t border-[#F1F5F9] px-3 py-1.5 grid grid-cols-5 items-center text-[10px] font-semibold text-[#64748B] shrink-0 relative">
             <button onclick="goScreen('M3-S01')" class="flex flex-col items-center gap-0.5 ${isHome ? 'text-[#F59E0B] font-extrabold' : 'hover:text-[#0F172A]'}">
               ${k ? k.icon('home', 'w-4 h-4') : ''}
-              <span>Home</span>
+              <span>Trang chủ</span>
             </button>
             <button onclick="goScreen('M2-S01')" class="flex flex-col items-center gap-0.5 ${isExplore ? 'text-[#F59E0B] font-extrabold' : 'hover:text-[#0F172A]'}">
               ${k ? k.icon('compass', 'w-4 h-4') : ''}
-              <span>Explore</span>
+              <span>Khám phá</span>
             </button>
             <div class="flex justify-center">
               <button onclick="goScreen('M3-S04')" class="w-11 h-11 -mt-4 rounded-full bg-[#FBBF24] hover:bg-[#F59E0B] text-[#0F172A] shadow-lg flex items-center justify-center transition transform hover:scale-105" title="Mở Măm AI Chef">
@@ -1581,11 +1581,11 @@
             </div>
             <button onclick="goScreen('M2-S08')" class="flex flex-col items-center gap-0.5 ${isSaved ? 'text-[#F59E0B] font-extrabold' : 'hover:text-[#0F172A]'}">
               ${k ? k.icon('bookmark', 'w-4 h-4') : ''}
-              <span>Saved</span>
+              <span>Đã lưu</span>
             </button>
             <button onclick="goScreen('M1-S09')" class="flex flex-col items-center gap-0.5 ${isProfile ? 'text-[#F59E0B] font-extrabold' : 'hover:text-[#0F172A]'}">
               ${k ? k.icon('user', 'w-4 h-4') : ''}
-              <span>Profile</span>
+              <span>Hồ sơ</span>
             </button>
           </nav>
         </div>
