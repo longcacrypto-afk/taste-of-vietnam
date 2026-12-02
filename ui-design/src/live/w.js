@@ -16,7 +16,8 @@
   const MEAL_VI = { breakfast: "Bữa sáng", lunch: "Bữa trưa", dinner: "Bữa tối", snack: "Ăn vặt" };
   // W-S02 sidebar budget chips (the two chips of the design).
   const BUDGETS = { mid: [35000, 60000, "35k – 60k"], low: [0, 34999, "< 35k"] };
-  const w = { dish: null, place: null, q: "", meal: "", budget: "", collection: null, servings: 2 };
+  const w = { dish: null, place: null, q: "", meal: "", budget: "", collection: null, servings: 2, pages: 1 };
+  const PAGE = 50; // W-S02 page size (GET /dishes limit); "Xem thêm" loads the next page.
 
   const soon = (el, why) => {
     if (!el) return;
@@ -194,7 +195,9 @@
     const filters = inCollection
       ? ["Bộ sưu tập " + d.collection.title]
       : [w.q && "“" + w.q + "”", w.meal && MEAL_VI[w.meal], w.budget && BUDGETS[w.budget][2]].filter(Boolean);
-    ctx.text(label, "🔍 " + d.items.length + " món khớp bộ lọc" + (filters.length ? " \"" + filters.join(" · ") + "\"" : "") + (al ? " · Không " + al.toLowerCase() : ""));
+    // sweep-core: the count is the server total (it used to be the 50 loaded rows).
+    const total = Number.isInteger(d.total) ? d.total : d.items.length;
+    ctx.text(label, "🔍 " + total + " món khớp bộ lọc" + (filters.length ? " \"" + filters.join(" · ") + "\"" : "") + (al ? " · Không " + al.toLowerCase() : ""));
     bar.insertAdjacentHTML("beforebegin",
       `<form onsubmit="event.preventDefault();P2.live.W.search(this.q.value)" class="bg-white p-2.5 rounded-2xl border border-[#E2E8F0] flex items-center gap-2"><label for="w-search" class="sr-only">Tìm món</label><input id="w-search" name="q" value="${ctx.H(w.q)}" placeholder="Tìm món, nguyên liệu… (vd: phở, bún bò)" class="flex-1 min-w-0 bg-transparent outline-none px-2"/>${inCollection ? `<button type="button" onclick="P2.live.W.collection('')" class="px-3 py-1.5 rounded-full bg-white border border-[#E2E8F0] font-bold">✕ Bỏ bộ sưu tập</button>` : ""}<button class="px-4 py-1.5 rounded-full bg-[#18181B] text-white font-extrabold">Tìm</button></form>`);
     if (d.collection?.is_demo) label.insertAdjacentHTML("afterend", `<span class="ml-2">${ctx.demoPill()}</span>`);
@@ -212,6 +215,8 @@
       ctx.click(n, `P2.live.W.dish('${ctx.J(a.id)}')`);
       grid.append(n);
     });
+    if (d.items.length && d.items.length < total)
+      main.insertAdjacentHTML("beforeend", `<div class="text-center pt-3"><button type="button" onclick="P2.live.W.more()" class="px-5 py-2 rounded-full bg-white border border-[#E2E8F0] font-extrabold">Xem thêm (${d.items.length}/${total} món)</button></div>`);
     return root;
   }
 
@@ -231,26 +236,30 @@
     const root = ctx.dom(html), dish = d.dish, places = d.places || [];
     const left = root.children[0], right = root.children[1];
     ctx.img(ctx.$("img", left), dish.img_key);
-    setPills(ctx.$(".flex.gap-1\\.5", left), ["Schema.org/Recipe", REGION_VI[dish.region] || "Chưa rõ vùng"]);
+    // sweep-core: no engine label ("Schema.org/Recipe") on screen; the JSON-LD below stays for search engines.
+    setPills(ctx.$(".flex.gap-1\\.5", left), ["Công thức nấu", REGION_VI[dish.region] || "Chưa rõ vùng"]);
     ctx.text(ctx.$("h2", left), dish.name);
     if (dish.is_demo === true) ctx.$("h2", left)?.insertAdjacentHTML("beforebegin", "<div>" + ctx.demoPill() + "</div>"); // keeps "h2 + p" below
     const meta = ctx.$("h2 + p", left);
     ctx.text(meta, "🍴 " + dish.requested_servings + " Khẩu phần · 🔥 " + (dish.calories ?? "—") + " kcal/phần · ⏱️ " + (dish.prep_minutes ?? "—") + " phút · " + (dish.difficulty || "Chưa rõ độ khó"));
     meta?.insertAdjacentHTML("afterend",
-      `<div class="flex flex-wrap items-center gap-1.5 pt-1"><button type="button" onclick="P2.live.W.servings(-1)" aria-label="Bớt khẩu phần" class="w-7 h-7 rounded-full border border-[#E2E8F0] font-extrabold">−</button><span class="font-bold">${dish.requested_servings} khẩu phần</span><button type="button" onclick="P2.live.W.servings(1)" aria-label="Thêm khẩu phần" class="w-7 h-7 rounded-full border border-[#E2E8F0] font-extrabold">+</button><button type="button" onclick="P2.save('${ctx.J(dish.id)}')" class="ml-1 px-3 py-1 rounded-full bg-[#FEF3C7] text-[#B45309] font-extrabold">🔖 Lưu món</button><span class="text-[#64748B]">${dish.market_cost_base == null ? "Chưa có chi phí đi chợ" : "Chi phí đi chợ ước tính " + ctx.money(dish.scaled_market_cost_vnd)}</span></div>`);
+      `<div class="flex flex-wrap items-center gap-1.5 pt-1"><button type="button" onclick="P2.live.W.servings(-1)" aria-label="Bớt khẩu phần" class="w-7 h-7 rounded-full border border-[#E2E8F0] font-extrabold">−</button><span class="font-bold">${dish.requested_servings} khẩu phần</span><button type="button" onclick="P2.live.W.servings(1)" aria-label="Thêm khẩu phần" class="w-7 h-7 rounded-full border border-[#E2E8F0] font-extrabold">+</button><button type="button" onclick="P2.save('${ctx.J(dish.id)}')" class="ml-1 px-3 py-1 rounded-full bg-[#FEF3C7] text-[#B45309] font-extrabold">🔖 Lưu món</button><span class="text-[#64748B]">${dish.market_cost_base == null ? "Chưa có chi phí đi chợ" : "Chi phí đi chợ ước tính ~" + ctx.money(Math.round(dish.scaled_market_cost_vnd / 1000) * 1000)}</span><button type="button" onclick="P2.live.W.cook()" class="px-3 py-1 rounded-full bg-[#18181B] text-white font-extrabold">👩‍🍳 Nấu từng bước</button></div>`);
     const ing = ctx.$(".grid-cols-4", left), tpl = ing.firstElementChild.cloneNode(true);
     ing.innerHTML = "";
     (dish.scaled_ingredients || []).forEach((a) => {
       const n = tpl.cloneNode(true);
       ctx.img(ctx.$("img", n), a.img_key, "ing");
       ctx.text(ctx.$("b", n), a.name);
-      ctx.text(ctx.$("div", n), (a.scaled_amount ?? a.amount) == null ? "" : (a.scaled_amount ?? a.amount) + " " + (a.unit || ""));
+      ctx.text(ctx.$("div", n), a.display || ((a.scaled_amount ?? a.amount) == null ? "" : (a.scaled_amount ?? a.amount) + " " + (a.unit || "")));
       ing.append(n);
     });
     if (!(dish.scaled_ingredients || []).length) ing.outerHTML = '<p class="text-[#64748B]">Chưa có nguyên liệu cho món này.</p>';
     const tipText = ctx.$$(".text-\\[\\#334155\\]", left).pop();
     const steps = dish.steps || [];
-    ctx.text(tipText, steps.length ? steps.map((s, i) => "Bước " + (s.step || i + 1) + (s.duration_min ? " (" + s.duration_min + "p)" : "") + ": " + s.title + ". " + s.text).join(" ") : "Chưa có cách nấu cho món này.");
+    // sweep-core: one line per step (they used to run together in one paragraph).
+    if (tipText && steps.length)
+      tipText.innerHTML = '<ol class="space-y-1.5 list-none">' + steps.map((s, i) => `<li><b>Bước ${ctx.H(String(s.step || i + 1))}${s.duration_min ? " (" + ctx.H(String(s.duration_min)) + "p)" : ""}: ${ctx.H(s.title || "")}.</b> ${ctx.H(s.text || "")}</li>`).join("") + "</ol>";
+    else ctx.text(tipText, "Chưa có cách nấu cho món này.");
     left.insertAdjacentHTML("beforeend", recipeJsonLd(dish));
     // Right: real places nearby that serve this dish.
     ctx.text(ctx.$("h4", right), places.length ? "Muốn đi ăn ngay? " + places.length + " quán gần bạn bán món này:" : "Chưa có quán gần bạn bán món này");
@@ -394,26 +403,28 @@
         bind: bindS01,
       },
       "W-S02": {
-        key: () => [w.q, w.meal, w.budget, w.collection || ""].join("|"),
+        key: () => [w.q, w.meal, w.budget, w.collection || "", w.pages].join("|"),
         async load(ctx) {
           const placesP = ctx.api("/places").catch(() => ({ items: [] }));
           const profileP = ctx.api("/me/profile").catch(() => null);
-          let items, collection = null;
+          let items, collection = null, total = null;
           if (w.collection) {
             collection = await ctx.api("/collections/public/" + encodeURIComponent(w.collection));
             items = collection.dishes || [];
             if (w.q) items = items.filter((d) => d.name.toLowerCase().includes(w.q.toLowerCase()));
           } else {
-            const qs = new URLSearchParams({ limit: "50" });
+            const qs = new URLSearchParams({ limit: String(PAGE) });
             if (w.q) qs.set("q", w.q);
             if (w.meal) qs.set("meal_slot", w.meal);
             if (w.budget) { qs.set("budget_min", BUDGETS[w.budget][0]); qs.set("budget_max", BUDGETS[w.budget][1]); }
-            items = (await ctx.api("/dishes?" + qs)).items || [];
+            const pages = await Promise.all(Array.from({ length: w.pages }, (_, i) => { const q = new URLSearchParams(qs); q.set("page", String(i + 1)); return ctx.api("/dishes?" + q); }));
+            items = pages.flatMap((r) => r.items || []);
+            total = Number.isInteger(pages[0]?.total) ? pages[0].total : null;
           }
           const [places, profile] = await Promise.all([placesP, profileP]);
           const placeCount = {};
           (places.items || []).forEach((p) => (p.menu || []).forEach((m) => { if (m.available) placeCount[m.dish_id] = (placeCount[m.dish_id] || 0) + 1; }));
-          return { items, collection, placeCount, allergies: profile?.hard_allergies || collection?.applied_allergies || [] };
+          return { items, total: total ?? items.length, collection, placeCount, allergies: profile?.hard_allergies || collection?.applied_allergies || [] };
         },
         bind: bindS02,
       },
@@ -461,11 +472,14 @@
       place(ctx, id) { w.place = id; go(ctx, "W-S04"); },
       pickDish(ctx, id) { w.dish = id; ctx.state.dish = id; ctx.reload("W-S04"); },
       servings(ctx, delta) { w.servings = Math.max(1, Math.min(10, w.servings + delta)); ctx.reload("W-S03"); },
-      search(ctx, q) { w.q = String(q || "").trim().slice(0, 200); go(ctx, "W-S02"); },
-      meal(ctx, slot) { w.meal = w.meal === slot ? "" : slot; w.collection = null; go(ctx, "W-S02"); },
-      budget(ctx, key) { w.budget = w.budget === key ? "" : key; ctx.reload("W-S02"); },
-      reset(ctx) { Object.assign(w, { q: "", meal: "", budget: "", collection: null }); ctx.reload("W-S02"); },
-      collection(ctx, id) { w.collection = id || null; w.q = ""; w.meal = ""; w.budget = ""; go(ctx, "W-S02"); },
+      search(ctx, q) { w.q = String(q || "").trim().slice(0, 200); w.pages = 1; go(ctx, "W-S02"); },
+      meal(ctx, slot) { w.meal = w.meal === slot ? "" : slot; w.collection = null; w.pages = 1; go(ctx, "W-S02"); },
+      budget(ctx, key) { w.budget = w.budget === key ? "" : key; w.pages = 1; ctx.reload("W-S02"); },
+      reset(ctx) { Object.assign(w, { q: "", meal: "", budget: "", collection: null, pages: 1 }); ctx.reload("W-S02"); },
+      collection(ctx, id) { w.collection = id || null; w.q = ""; w.meal = ""; w.budget = ""; w.pages = 1; go(ctx, "W-S02"); },
+      more(ctx) { w.pages = Math.min(w.pages + 1, 20); ctx.reload("W-S02"); },
+      // sweep-core W-S03 → M2-S07 cook mode with the same dish and servings.
+      cook(ctx) { const id = currentDish(ctx); ctx.state.dish = id; ctx.state.place = null; ctx.appState.servings = w.servings; go(ctx, "M2-S07"); },
       story(ctx, id) {
         const m14 = window.P2?.live?.M14;
         if (!m14?.pick) return ctx.status("Câu chuyện món chưa mở trong bản này.");

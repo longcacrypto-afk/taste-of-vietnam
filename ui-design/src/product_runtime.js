@@ -200,6 +200,7 @@
     [/Khép kín vòng lặp AI/g, "Xác nhận bữa ăn"],
     [/Gửi về Admin M9-S06/g, "Gửi đội kiểm duyệt"],
     [/\(Guest Mode\)/g, "(chế độ khách)"],
+    [/Bếp Hướng dẫn Step-by-Step/g, "Các bước nấu"],
   ];
   const reword = (s) => WORDING.reduce((t, [re, to]) => t.replace(re, to), s);
   // </m6-wording>
@@ -306,6 +307,14 @@
   function weatherArea(w) {
     return w?.location?.source === "default" && w.location.name ? " · " + w.location.name : "";
   }
+  // sweep-core M3-S02: say "đã lọc" only when the list was really filtered by declared allergies
+  // (applied_allergies of /suggestions/today); otherwise say none is declared.
+  function allergyPill() {
+    const applied = typeof appState === "undefined" ? undefined : appState.liveToday?.applied_allergies;
+    if (!Array.isArray(applied)) return "🚫 Lọc theo dị ứng đã khai báo";
+    const list = [...new Set(applied.map((t) => ALLERGY_VI[t] || t))];
+    return list.length ? "🚫 Đã lọc: " + list.join(", ") : "🚫 Chưa khai báo dị ứng";
+  }
   function whyText(d) {
     const s = d?.suggestion,
       place = s?.nearest_place;
@@ -325,7 +334,7 @@
       title: s.reason || "Hợp điều kiện bữa ăn bạn đã chọn",
       message: where + " · Giá " + money(s.price_vnd ?? d.ref_price) + (s.is_sponsored ? " · Gợi ý có tài trợ" : ""),
       price: s.price_vnd ?? d.ref_price,
-      pills: [weather.text, place && meters(place.distance_m) ? "📍 Cách " + meters(place.distance_m) : "📍 Chưa có quán gần", "🚫 Đã lọc theo dị ứng đã khai báo"],
+      pills: [weather.text, place && meters(place.distance_m) ? "📍 Cách " + meters(place.distance_m) : "📍 Chưa có quán gần", allergyPill()],
       weather,
       place,
     };
@@ -1421,6 +1430,10 @@
         text($(".flex.justify-between > b", n), c.total);
         text($("div.font-extrabold", n), c.name);
         text($("div.text-\\[10px\\]", n), c.detail);
+        // sweep-core: demo catalogue dish (is_demo) or one of the 8 demo places (docs/DEMO_CATALOG.md)
+        // → the "Dữ liệu demo" pill next to the name.
+        $$("[data-demo-pill]", n).forEach((x) => x.remove());
+        if (o.is_demo === true || o.place?.place_id || o.place_id) demoPillAfter($("div.font-extrabold", n), { is_demo: true });
         click(n, o.place?.place_id
           ? `P2.dish('${J(o.dish_id)}','M4-S03');P2.place('${J(o.place.place_id)}')`
           : `P2.dish('${J(o.dish_id)}','M2-S06')`);
