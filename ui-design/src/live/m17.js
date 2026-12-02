@@ -90,6 +90,9 @@
             ctx.text(v, vals[i]?.[0]);
             if (v?.nextElementSibling) ctx.text(v.nextElementSibling, vals[i]?.[1]);
           });
+          // KPIs, trend and language split include the seeded demo cells: say so at the top, not
+          // only on the heat map further down (sweep ops 02/12).
+          if (d.is_demo && kpi && !ws.querySelector("[data-m17-demo-top]")) kpi.insertAdjacentHTML("beforebegin", `<div data-m17-demo-top class="flex items-center gap-2 text-[10px] text-[#64748B]">${ctx.demoPill()}<span>Số liệu dưới đây gồm ô dữ liệu demo cộng sự kiện thật.</span></div>`);
           const content = ws.lastElementChild, grid = content.firstElementChild;
           const [left, right] = grid.children;
           // Line chart: 4 weekly points from the API (hidden weeks are left out).

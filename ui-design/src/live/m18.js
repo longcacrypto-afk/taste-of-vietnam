@@ -319,7 +319,8 @@
           else { cook.disabled = true; cook.classList.add("opacity-50"); }
           if (d.suggestions.length) cook.insertAdjacentHTML("beforebegin", `<div class="space-y-1.5" data-fridge-suggestions>${suggestionChips(ctx, d.suggestions)}</div>`);
           else cook.insertAdjacentHTML("beforebegin", `<div class="text-[10px] text-[#64748B]">Chưa có món trong danh mục khớp với nguyên liệu hiện có.</div>`);
-          if (d.is_demo) root.insertAdjacentHTML("beforeend", `<div>${ctx.demoPill()}</div>`);
+          // Seeded sample fridge: label it where the list starts (it used to sit only below the fold).
+          if (d.is_demo) list.insertAdjacentHTML("beforebegin", `<div data-fridge-demo class="flex items-center gap-2 text-[10px] text-[#64748B]">${ctx.demoPill()}<span>Tủ mẫu để thử — thêm, sửa hoặc xoá từng món để thành tủ của bạn.</span></div>`);
           return root;
         },
       },
@@ -328,7 +329,10 @@
         async load() { return { scan: S.scan, err: S.scanErr, code: S.code }; },
         bind(html, d, ctx) {
           const root = ctx.dom(html);
-          const [, frame, result, save] = root.children;
+          const [head, frame, result, save] = root.children;
+          // Dark scanner screen: the shared header's navy title was invisible on black (sweep ops 02/12).
+          head?.querySelectorAll(".text-center .font-extrabold").forEach((t) => { t.classList.remove("text-[#0F172A]"); t.classList.add("text-white"); });
+          head?.querySelectorAll(".text-center .text-\\[10px\\]").forEach((t) => { t.classList.remove("text-[#64748B]"); t.classList.add("text-white/70"); });
           ctx.$(".text-\\[11px\\]", frame).textContent = "Camera chưa kết nối trên web · nhập 13 số dưới mã vạch";
           frame.insertAdjacentHTML("afterend", `<div class="flex gap-1.5"><input data-sm-code inputmode="numeric" maxlength="13" placeholder="VD: 8934567890120" value="${ctx.H(S.code)}" class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white text-[#0F172A] text-xs font-mono">
             <button type="button" onclick="P2.live.M18.lookup('m')" class="px-3 py-2 rounded-xl bg-[#FBBF24] text-[#18181B] font-extrabold text-[11px]">Tra mã</button></div>`);
