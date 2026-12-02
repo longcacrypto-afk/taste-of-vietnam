@@ -213,7 +213,7 @@ export function consoleContracts(setup, { skip = false } = {}) {
     const { api, store, audit } = await world(t);
     const owner = (method, path, body = {}) => handleApiRequest(store, method, '/api/v1/merchant' + path, new URLSearchParams(), body,
       { authorization: `Bearer ${signToken({ sub: 'owner1' })}` });
-    const c = await owner('POST', '/claim', { place_id: 'PLACE-402', note: 'Tôi là chủ quán' });
+    const c = await owner('POST', '/claim', { place_id: 'PLACE-402', note: 'Tôi là chủ quán', evidence: { contact_name: 'Chủ quán thử', place_phone: '02513999222' } });
     assert.equal(c.status, 201, JSON.stringify(c.data));
     const list = await api('GET', 'claims', 'admin1', {}, 'limit=5');
     assert.equal(list.status, 200);

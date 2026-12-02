@@ -45,4 +45,9 @@ Ký hiệu: **Thật** = gọi API, lưu DB, có hiệu lực · **Demo** = số
 Không phát hiện nút `<button>` không có hành động trên 17 màn (crawl `work/partner/shots.cjs`, 0 lỗi console).
 
 ## 2. Sau khi sửa
-(cập nhật ở cuối phần việc — xem mục 2 bên dưới khi hoàn tất)
+- Nhận quán: `POST /merchant/claim` mở cho tài khoản thường, bắt buộc bằng chứng (họ tên + ít nhất SĐT quán / số giấy phép / link ảnh); quản trị duyệt ở M9-S04 (có audit) → membership owner + vai merchant; rút yêu cầu được.
+- Phân quyền: mọi API chủ quán 403 ngoài quán mình; quảng cáo M7 chỉ cho chiến dịch của quán mình (chủ quán demo Tài giữ tài khoản quảng cáo demo).
+- Thực đơn: món mới bắt buộc nhãn dị ứng (nháp catalogue chờ M9 duyệt); món thư viện lên thực đơn gợi ý.
+- Giờ mở cửa từng ngày (2 ca, nghỉ) có hiệu lực cho "Đang mở"; link Grab/Shopee kiểm đúng trang quán; KM có hạn; ảnh quán chờ duyệt; thống kê thật (xem/gợi ý/lưu/đặt bàn, đếm từ 02/12/2026).
+- Đặt bàn + đánh giá: xử lý ngay trong M6-S02 Tổng quan (xác nhận / từ chối có lý do, trả bàn; trả lời / gỡ phản hồi) — không thêm màn mới (quy tắc chủ dự án). Báo khách qua SMS/Zalo: sandbox.
+- Kiểm: npm test + test:db xanh trên nhánh wip/integ-0212; ảnh chụp M6-S02 1400px với chủ quán demo, xác nhận đặt bàn qua UI.

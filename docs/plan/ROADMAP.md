@@ -1,6 +1,6 @@
 # Roadmap & tiến độ triển khai — Taste of Vietnam
 
-Cập nhật: 2026-12-02 09:20 (UTC+07:00). Prod `main` = `f23426e`. Quy tắc và cách chạy: `AGENTS.md`.
+Cập nhật: 2026-12-02 13:30 (UTC+07:00). Prod `main` = `f23426e` (docs 26df419). Nhánh chờ push: `wip/integ-0212` (Hồ sơ + Quản trị + Cổng Quán, chưa lên prod — thiếu quyền push). Quy tắc và cách chạy: `AGENTS.md`.
 
 ## 1. Đã xong và đang chạy trên prod
 | Ngày | Hạng mục | Commit | Tài liệu |
@@ -32,6 +32,9 @@ Cập nhật: 2026-12-02 09:20 (UTC+07:00). Prod `main` = `f23426e`. Quy tắc v
 | 2026-12-02 | ui-cook: M11 Thực đơn tuần ≥1024px lưới 2 cột (mỗi ngày 1 thẻ mâm cơm, khung 1180px; 430px giữ nguyên) + "💬 Hỏi Măm khi nấu" trong M2-S06/S07 (`POST /dishes/:id/recipe/ask`, hậu kiểm dị ứng/chế độ ăn bằng code, offline từ công thức, chung hạn mức chat) | a04d47d, bf685a5, 4123d33, deploy dep-dc7nk715efls7394c6dg | docs/RECIPES_COOKING.md |
 | 2026-12-02 | QA prod + nợ kỹ thuật (qa-tech): giới hạn body server.js (1 MB JSON, 10 MB route ảnh, 413 tiếng Việt); crawl prod 1400/430 khách 64/65 (M5-S05 chỉ thiếu link giao hàng trên dữ liệu prod), local chủ quán/quản trị 17/17; Măm chat + đọc trả lời + chip tủ lạnh OK; xóa wip/p4-bootpending | 7fea685, 252e8f7 | docs/plan/QA_2026-12-02.md |
 | 2026-12-02 | allergen-fix (AN TOÀN): DISH-105 Canh chua cá lóc thiếu nhãn cá → audit 168 món/đồ uống (`scripts/audit-allergens.mjs`), 11 món thêm nhãn (DISH-102/103/105/106/107/108/109/111, D074, D075, DR006); guard `effectiveAllergens` (nhãn khai báo ∪ suy từ nguyên liệu + tên món) ở mọi đường gợi ý + repository; migration 019 (chỉ thêm); Hỏi Măm khi nấu báo dị ứng của chính món. Prod kiểm: dị ứng cá không còn DISH-105 ở Hôm nay/vòng quay/M11/chat/tủ lạnh/Sắp hết hạn/Explore | f23426e, deploy dep-dc7nuh95efls7395i8a0 | docs/plan/ALLERGEN_AUDIT.md |
+| 2026-12-02 | (CHƯA LÊN PROD — nhánh `wip/integ-0212`) Hồ sơ M1-S09/S10 đủ phần: ảnh đại diện, khẩu vị sửa được, số người ăn, thống kê từ lịch sử thật, đồng ý AI có hiệu lực (Tắt → Măm không nhớ), xác nhận XÓA; sửa 'milk'→dairy, lọc Eat Clean/Low Carb; `GET /me/stats`, `/me/avatar` | aadc4ff, 5ecbd75 | docs/plan/PROFILE_AUDIT.md |
+| 2026-12-02 | (CHƯA LÊN PROD) Khu Quản trị: API + UI trong màn có sẵn (M9-S01 số liệu thật, M9-S02 món ẩn/hiện + nhãn dị ứng có khóa nhãn suy ra, M9-S04 quán + claim có audit, M9-S08 người dùng đổi vai/khóa, M9-S09 dọn demo 2 bước); mọi thao tác có xác nhận + lý do + audit log; `scripts/grant-role.mjs`; migration 021; khách ở màn quản trị chỉ thấy thẻ đăng nhập | 2427b96, 22ce938, f3fe97b, 2b731a0, cca389c | src/api/adminConsole.js |
+| 2026-12-02 | (CHƯA LÊN PROD) Cổng Quán (đối tác): nhận quán có bằng chứng → quản trị duyệt → vai chủ quán; chỉ thao tác quán của mình (cả quảng cáo M7); món mới bắt buộc nhãn dị ứng; giờ mở cửa từng ngày có hiệu lực; link Grab/Shopee; KM có hạn; ảnh quán chờ duyệt; thống kê thật; đặt bàn xác nhận/từ chối (trả bàn) + trả lời đánh giá NGAY TRONG M6-S02 (không thêm màn); ô tìm trong khung | b3ecc64, 55dd850, ac0a2ef | docs/plan/PARTNER_AUDIT.md |
 
 ## 2. Việc tiếp theo (lịch Hark đã TẠM DỪNG 2026-11-30 11:50 — bàn giao cho agent khác, xem docs/plan/HANDOFF.md)
 | Giờ | Việc | Chi tiết |
@@ -56,6 +59,8 @@ Agent khác muốn nhận một phần trên: ghi vào mục "Đang làm" và pu
 ## 5. Quyết định còn chờ chủ dự án
 11. ~~Món chưa có giá đi chợ~~ — ĐÃ LÀM (backlog-3, 12/2026): bảng giá chợ có nguồn `docs/data/market-prices.csv` (34 dòng giá mới có URL + câu trích) → 24/43 món có giá (độ phủ ≥85%, kiểm min/max/người theo vai trò; vd Bún bò Nam Bộ 169.000đ/2 người, bản cũ 6.000đ bị loại). Còn 19 món demo chưa đủ giá (vd Phở gà 77%, Bánh chưng 40%, Cơm gà xối mỡ 19%) — vẫn chỉ qua đường tủ lạnh/M11 với nhãn. Chờ anh: có muốn tìm thêm giá (lá dứa, măng, cùi bưởi, củ năng… chưa có nguồn) không?
 13. allergen-fix (docs/plan/ALLERGEN_AUDIT.md "Cần chủ dự án quyết"): (a) biến thể "nêm muối" có nguồn cho món rau/canh chỉ vướng nước mắm (D107 Rau muống luộc, D109 Su su xào, D111 Mướp xào, D110 Bắp cải luộc, D116 Canh rau ngót, D061 Canh khổ qua) — chưa đổi công thức; (b) thêm `dairy` cho D036/D054/D055 (ngâm gan "sữa tươi hoặc nước muối")?; (c) seed DISH-101 Phở bò / 104 Bánh mì ("nước sốt") / 108 Bò hầm không ghi nước mắm/nước tương dù thực tế hay có — cần nguồn; (d) thêm mã `sesame` (7 món có mè)?
+14. Hồ sơ (PROFILE_AUDIT §4): (a) mặc định đồng ý AI — hiện "Chưa chọn" = Măm vẫn nhớ; theo NĐ 13 nên mặc định TẮT?; (b) thêm dữ liệu dinh dưỡng để Giàu đạm/Low Carb ưu tiên thật?; (c) ảnh đại diện lưu base64 trong Postgres (≤200 KB/người) — chuyển S3/R2 khi đông người?
+15. Cổng Quán: SMS/Zalo báo khách khi quán xác nhận/từ chối đặt bàn (đang sandbox, cần nhà cung cấp + chi phí); tài khoản chủ quán/quản trị thật trên prod để QA — chạy `scripts/grant-role.mjs` với SĐT/email anh chọn.
 12. Chip "🧊 Dùng đồ trong tủ": khi không có token báo cần đăng nhập/chế độ khách; khách (guest token) dùng tủ lạnh demo của mình — đúng ý?
 1. Ngân sách mặc định 70.000đ/người khi khách không nói (prod đang dùng).
 2. Khách vãng lai: trí nhớ Măm có mang sang cuộc trò chuyện mới không (hiện có).
