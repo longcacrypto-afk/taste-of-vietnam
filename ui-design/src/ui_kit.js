@@ -314,10 +314,10 @@ window.UI_KIT = {
               <p class="text-[11px] text-[#64748B] mt-0.5">${pageSubtitle}</p>
             </div>
             <div class="flex items-center gap-2">
-              <div class="px-3 py-1.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center gap-1.5 text-[11px] text-[#64748B]">
+              <label class="px-3 py-1.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center gap-1.5 text-[11px] text-[#64748B]">
                 ${this.icon('search', 'w-3.5 h-3.5')}
-                <span>Tìm món, chi nhánh, chiến dịch...</span>
-              </div>
+                <input type="search" data-merchant-search aria-label="Tìm trong trang" placeholder="Tìm món, chi nhánh, chiến dịch..." oninput="window.MERCHANT_SEARCH&&window.MERCHANT_SEARCH(this)" class="bg-transparent outline-none min-w-0 w-40 text-[11px] text-[#0F172A] placeholder:text-[#64748B]"/>
+              </label>
               <button onclick="goScreen('M6-S06')" class="px-3.5 py-2 rounded-full bg-[#FBBF24] hover:bg-[#F59E0B] text-[#0F172A] font-extrabold text-[11px] flex items-center gap-1 shadow-sm">
                 ${this.icon('scan', 'w-3.5 h-3.5')}
                 <span>Quét Menu OCR</span>

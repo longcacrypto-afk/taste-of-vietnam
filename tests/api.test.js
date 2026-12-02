@@ -655,7 +655,7 @@ test('CRUD-FULL: M6 Menu, M7 Campaign Patch, M9 Dish CRUD, M11 MealPlan PUT, M13
   const store = createInitialStore();
 
   // M6 Menu CRUD
-  const addMenu = await call(store, 'POST', '/api/v1/merchant/menu', new URLSearchParams(), { name: 'Bún Riêu Cua', price_vnd: 48000 });
+  const addMenu = await call(store, 'POST', '/api/v1/merchant/menu', new URLSearchParams(), { name: 'Bún Riêu Cua', price_vnd: 48000, allergen_tags: ['shellfish'] });
   assert.equal(addMenu.status, 201);
   const editMenu = await call(store, 'PUT', `/api/v1/merchant/menu/${addMenu.data.id}`, new URLSearchParams(), { price_vnd: 52000 });
   assert.equal(editMenu.status, 200);

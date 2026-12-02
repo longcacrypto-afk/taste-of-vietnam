@@ -10,6 +10,7 @@ const CLAIMANT = '0900000071', OTHER = '0900000072', STAFF = '0900000003';
 process.env.MERCHANT_PHONES = [process.env.MERCHANT_PHONES, CLAIMANT, OTHER, STAFF].filter(Boolean).join(',');
 const q = (s = '') => new URLSearchParams(s);
 const api = (store, who, method, path, body = {}, search = '') => handleApiRequest(store, method, '/api/v1' + path, q(search), body, who?.headers || {});
+const EV = { evidence: { contact_name: 'Nguyễn Thị Xuân', place_phone: '02513999111' } };
 const vnDate = (plusDays = 0) => new Date(Date.now() + 7 * 3600000 + plusDays * 86400000).toISOString().slice(0, 10);
 
 test('M6 claim: only admins list/approve/reject; approval creates the owner membership', async () => {
@@ -17,9 +18,9 @@ test('M6 claim: only admins list/approve/reject; approval creates the owner memb
   const admin = await loginAdmin(store);
   const c = await login(store, CLAIMANT);
   const other = await login(store, OTHER);
-  const claim = (await api(store, c, 'POST', '/merchant/claim', { place_id: 'PLACE-403', note: 'Chủ quán O Xuân' })).data;
+  const claim = (await api(store, c, 'POST', '/merchant/claim', { place_id: 'PLACE-403', note: 'Chủ quán O Xuân', ...EV })).data;
   assert.equal(claim.status, 'pending_review');
-  const claim2 = (await api(store, other, 'POST', '/merchant/claim', { place_id: 'PLACE-403' })).data;
+  const claim2 = (await api(store, other, 'POST', '/merchant/claim', { place_id: 'PLACE-403', ...EV })).data;
 
   // Not an admin → 403 (merchant / claimant); no token → 401.
   assert.equal((await api(store, c, 'GET', '/merchant/admin/claims')).status, 403);
@@ -66,7 +67,7 @@ test('M6 claim: a place that already has an owner (demo Tài, PLACE-401) is not 
   const store = createInitialStore();
   const admin = await loginAdmin(store);
   const c = await login(store, CLAIMANT);
-  const claim = (await api(store, c, 'POST', '/merchant/claim', { place_id: 'PLACE-401' })).data;
+  const claim = (await api(store, c, 'POST', '/merchant/claim', { place_id: 'PLACE-401', ...EV })).data;
   const r = await api(store, admin, 'POST', `/merchant/admin/claims/${claim.id}/approve`);
   assert.equal(r.status, 409);
   assert.equal(store.moduleRecords.find(x => x.id === claim.id).data.status, 'pending_review');
@@ -76,7 +77,7 @@ test('PDPD delete: removes the user\'s M6 memberships (linked by user id and unl
   const store = createInitialStore();
   const admin = await loginAdmin(store);
   const c = await login(store, CLAIMANT);
-  const claim = (await api(store, c, 'POST', '/merchant/claim', { place_id: 'PLACE-403' })).data;
+  const claim = (await api(store, c, 'POST', '/merchant/claim', { place_id: 'PLACE-403', ...EV })).data;
   const mem = (await api(store, admin, 'POST', `/merchant/admin/claims/${claim.id}/approve`)).data.membership;
   // An owner invites a staff number that has not logged in yet, plus the demo staff Mai logs in (linked).
   const owner = await loginMerchant(store);

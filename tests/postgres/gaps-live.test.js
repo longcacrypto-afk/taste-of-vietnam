@@ -36,7 +36,7 @@ test('Gaps on Postgres: admin approves a claim → owner membership; PDPD delete
   const admin = await login('0900000951');
   assert.equal(admin.role, 'super_admin');
   const m = await login('0900000952');
-  const claim = (await api('POST', '/api/v1/merchant/claim', m, { place_id: 'PLACE-403' })).data;
+  const claim = (await api('POST', '/api/v1/merchant/claim', m, { place_id: 'PLACE-403', evidence: { contact_name: 'Nguyễn Thị Xuân', place_phone: '02513999111' } })).data;
   assert.equal((await api('POST', `/api/v1/merchant/admin/claims/${claim.id}/approve`, m)).status, 403);
   const list = await api('GET', '/api/v1/merchant/admin/claims', admin);
   assert.ok(list.data.items.some(i => i.id === claim.id));
