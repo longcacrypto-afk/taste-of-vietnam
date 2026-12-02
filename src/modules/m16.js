@@ -268,6 +268,18 @@ export function translateLine(raw, L, dishes, fx) {
     ordering_phrase_vi: `Cho tôi một phần ${name}`, ordering_phrase: ORDER[L](title) };
 }
 
+const allergiesOf = profile => (Array.isArray(profile?.hard_allergies) ? profile.hard_allergies.filter(t => typeof t === 'string') : []);
+// Hard filter (owner rule 4): a dish with undeclared tags is unsafe for an allergic user.
+const dishHits = (dish, allergies) => !allergies.length ? [] : !Array.isArray(dish?.allergen_tags) ? ['unknown'] : effectiveAllergens(dish).filter(t => allergies.includes(t));
+/** Mark a translated line that touches the user's own allergies (declared, possible or inferred from the words). */
+function markUserConflict(item, allergies) {
+  if (!allergies.length) return item;
+  const hit = [...new Set([...(item.allergen_tags || []), ...(item.possible_allergen_tags || [])])].filter(t => allergies.includes(t));
+  if (!hit.length) return { ...item, user_allergy_conflict: false };
+  return { ...item, user_allergy_conflict: true, user_allergy_tags: hit,
+    user_allergy_warning_vi: `Không hợp dị ứng của anh (${label(hit, 'VI')}) — đừng gọi món này nếu quán không bỏ được.` };
+}
+
 function phraseCards(L, dishes, profile) {
   const cards = [];
   const allergies = (profile?.hard_allergies || []).filter(t => ALLERGEN_LABEL[t]);
@@ -282,7 +294,8 @@ function phraseCards(L, dishes, profile) {
     cards.push({ id: 'order-' + d.id, kind: 'order', dish_id: d.id, vi, translation: ORDER[L](g[L][0]),
       allergen_tags: d.allergen_tags || [] });
   }
-  for (const p of PHRASES) cards.push({ id: p.id, kind: p.kind, vi: p.vi, translation: p[L] });
+  // The fixed "tôm và đậu phộng" example is replaced by the user's own allergy card when they have one.
+  for (const p of PHRASES) if (!(allergies.length && p.id === 'allergy-shrimp-peanut')) cards.push({ id: p.id, kind: p.kind, vi: p.vi, translation: p[L] });
   return cards;
 }
 
@@ -299,7 +312,8 @@ export default {
       const L = lang(src.target_lang ?? src.lang ?? 'EN');
       if (!L) return util.bad('Ngôn ngữ đích phải là EN, KO, JA hoặc ZH');
       const dishes = await repo.listDishes();
-      let lines = src.lines ?? src.text ?? null, source = 'input', place = null;
+      const allergies = userId ? allergiesOf(profile) : [];
+      let lines = src.lines ?? src.text ?? null, source = 'input', place = null, hidden = 0;
       if (typeof lines === 'string') lines = lines.split(/\r?\n/);
       if (lines !== null && !Array.isArray(lines)) return util.bad('lines phải là danh sách dòng thực đơn');
       if (lines) {
@@ -312,12 +326,15 @@ export default {
         lines = (place.menu || []).filter(m => m.available === true).map(m => `${m.name} ${m.price}`);
         source = 'place_menu';
       } else {
-        // No menu given: the published catalogue dishes as a sample menu.
-        lines = dishes.map(d => `${d.name} ${d.ref_price}`);
+        // No menu given: the published catalogue dishes as a sample menu. This sample is our pick,
+        // so dishes that hit the user's allergies are left out (hard filter), not just flagged.
+        const safe = dishes.filter(d => !dishHits(d, allergies).length);
+        hidden = dishes.length - safe.length;
+        lines = safe.map(d => `${d.name} ${d.ref_price}`);
         source = 'catalogue';
       }
       const fx = await fxRef(ms);
-      const items = lines.map(l => translateLine(l, L, dishes, fx));
+      const items = lines.map(l => markUserConflict(translateLine(l, L, dishes, fx), allergies));
       const counts = { translated: 0, partial: 0, untranslated: 0 };
       items.forEach(i => counts[i.status]++);
       // Usage log for anonymised M17 insights: counts only, never the menu text.
@@ -327,6 +344,7 @@ export default {
         language: L, language_label: LANG_LABEL[L], engine: 'glossary', llm: false, source,
         place_id: place?.id || null, place_name: place?.name || null,
         preserved_original_names: true, counts, items,
+        applied_allergies: allergies, hidden_for_allergies: hidden, user_conflicts: items.filter(i => i.user_allergy_conflict).length,
         fx_note: fx ? `${fx.source}, cập nhật ${fx.as_of}` : null, fx_is_demo: !!fx?.is_demo,
         // Legacy desktop loader shape.
         translated_items: items.map(i => ({ name_vi: i.original_vietnamese_name, translation: i.translated_title || UNTRANSLATED,
@@ -338,7 +356,9 @@ export default {
       if (!L) return util.bad('Ngôn ngữ phải là EN, KO, JA hoặc ZH');
       const dishes = await repo.listDishes();
       const want = util.cleanText(searchParams.get('dish_id') || '', 80);
-      const list = want ? dishes.filter(d => d.id === want) : dishes.slice(0, 4);
+      const allergies = userId ? allergiesOf(profile) : [];
+      // Ordering phrases suggest a dish: never one that hits the user's allergies, never a drink.
+      const list = want ? dishes.filter(d => d.id === want) : dishes.filter(d => d.category !== 'drink' && !dishHits(d, allergies).length).slice(0, 4);
       if (want && !list.length) return util.notFound('Không tìm thấy món');
       const items = phraseCards(L, list, userId ? profile : null);
       return { status: 200, data: { language: L, language_label: LANG_LABEL[L], speech_lang: 'vi-VN', audio: 'client_speech_synthesis', total: items.length, items } };

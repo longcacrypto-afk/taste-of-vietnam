@@ -92,8 +92,10 @@ const pubBooking = b => ({ id: b.id, booking_id: b.id, code: b.code, place_id: b
   place_phone: b.place_phone || null, img_key: b.img_key || null, date: b.date, time: b.time, time_slot: slotLabel(b.date, b.time),
   party_size: b.party_size, has_baby_chair: !!b.has_baby_chair, ac_room: !!b.ac_room, note: b.note || '', status: b.status,
   is_upcoming: b.status === 'confirmed_instant' && vnInstant(b.date, b.time) > Date.now(),
-  confirmation: { mode: 'instant', channel: 'zalo_zns', sandbox: true, sent: false,
-    note: 'Bản demo: chưa gửi Zalo ZNS/SMS thật. Mã đặt chỗ hiển thị trong ứng dụng.' },
+  // The table is held at once; the place then confirms or rejects it in its portal (M6-S02).
+  confirmation: { mode: 'hold_then_place_confirms', channel: 'zalo_zns', sandbox: true, sent: false,
+    note: 'Bàn đã được giữ ngay; quán sẽ xác nhận hoặc từ chối trong Cổng Quán. Trạng thái hiện ở đây và trong Thông báo của ứng dụng — chưa gửi Zalo ZNS/SMS thật (sandbox).' },
+  is_future: vnInstant(b.date, b.time) > Date.now(),
   // The place's answer (merchant portal M6-S02 overview): the table stays held until the place rejects it.
   place_status: b.place_status || (b.status === 'confirmed_instant' ? 'pending' : null),
   place_status_label: PLACE_STATUS_LABEL[b.place_status || (b.status === 'confirmed_instant' ? 'pending' : '')] || null,
@@ -162,7 +164,10 @@ async function bookingRoutes(ctx) {
   if (pathname === '/api/v1/bookings' && method === 'GET') {
     const rows = (await ms.list(M, 'booking', { ownerId: userId })).map(pubBooking)
       .sort((a, b) => Number(b.is_upcoming) - Number(a.is_upcoming) || (a.is_upcoming ? (a.date + a.time).localeCompare(b.date + b.time) : (b.date + b.time).localeCompare(a.date + a.time)));
-    return { status: 200, data: { total: rows.length, bookings: rows, items: rows, upcoming: rows.filter(b => b.is_upcoming) } };
+    // active = what the customer should still see for a future time: held/confirmed bookings and the
+    // ones the place rejected (with its reason), so a rejection never disappears silently.
+    const active = rows.filter(b => b.is_future && (b.is_upcoming || b.status === 'rejected_by_place'));
+    return { status: 200, data: { total: rows.length, bookings: rows, items: rows, upcoming: rows.filter(b => b.is_upcoming), active } };
   }
 
   if (pathname === '/api/v1/bookings' && method === 'POST') {

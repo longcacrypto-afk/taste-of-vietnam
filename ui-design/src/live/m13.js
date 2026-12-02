@@ -76,16 +76,20 @@
     if (!st.date && !slots.slots.some((x) => x.available) && slots.dates[1]) slots = await get(slots.dates[1].date);
     st.effPlace = place.place_id; st.effDate = slots.date;
     if (st.time && !slots.slots.some((x) => x.time === st.time && x.available)) st.time = null;
-    return { places: places.items, place, slots, bookings: mine.upcoming || [] };
+    return { places: places.items, place, slots, bookings: mine.active || mine.upcoming || [] };
   }
   const book = (ctx, after) => write(ctx, () => ctx.api("/bookings", "POST", { place_id: st.effPlace, date: st.effDate, time: st.time, party_size: st.party, has_baby_chair: st.baby }), after, ERR);
 
   async function loadVouchers(ctx) { return ctx.api("/vouchers"); }
+  // The place's answer from its portal (M6-S02): pending → confirmed / rejected (with reason).
+  const PS_TONE = { pending: "bg-[#FEF3C7] text-[#B45309]", confirmed: "bg-[#DCFCE7] text-[#15803D]", rejected: "bg-[#FFE4E6] text-[#BE123C]" };
+  const placePill = (b, ctx) => b.place_status_label ? `<span data-m13-place-status="${ctx.H(b.place_status)}" class="px-1.5 py-0.5 rounded-full text-[9px] font-extrabold ${PS_TONE[b.place_status] || PS_TONE.pending}">${ctx.H(b.place_status_label)}</span>` : "";
   const voucherLine = (v) => `Áp dụng tại ${v.place_names.join(" & ")} · Hạn ${v.expires_label}`;
 
   window.TOV_LIVE.register("M13", {
     screens: {
       "M13-S01": {
+        fresh: true, // re-fetched on every entry (others change it)
         key: () => [st.placeId, st.date, st.party].join(":"),
         load: loadBooking,
         bind(html, d, ctx) {
@@ -108,12 +112,14 @@
             ${s.slots.length ? `<div class="grid grid-cols-4 gap-1.5">${s.slots.map((x) => `<button type="button" ${x.available ? `onclick="P2.live.M13.time('${ctx.J(x.time)}')"` : "disabled"} class="py-1.5 rounded-xl border text-[11px] font-bold ${x.time === st.time ? "bg-[#18181B] text-white border-[#18181B]" : x.available ? "bg-white border-[#E2E8F0]" : "bg-[#F1F5F9] text-[#94A3B8] border-[#F1F5F9] line-through"}">${ctx.H(x.time)}</button>`).join("")}</div>`
               : '<div class="text-center text-[11px] text-[#64748B] py-2">Không còn khung giờ nhận đặt trong ngày này.</div>'}
             <div class="flex flex-wrap items-center gap-1.5 text-[10px] text-[#64748B]">${s.is_demo ? ctx.demoPill() : ""}<span>Tối đa ${ctx.H(s.max_party)} khách / bàn · Giờ gạch ngang đã hết bàn</span></div>`);
+          const info = ctx.$('button[onclick*="M4-S03"]', root.firstElementChild || root);
+          if (info) info.setAttribute("onclick", "P2.live.M13.placeInfo()");
           btn.setAttribute("onclick", "P2.live.M13.book()");
           ctx.text(btn, st.time ? `Xác nhận đặt bàn ${st.time} · ${st.party} người →` : "Chọn giờ để đặt bàn");
           if (!st.time) btn.disabled = true;
           const extra = [];
-          if (st.last) extra.push(`<div class="p-3 rounded-2xl bg-[#DCFCE7] border border-[#86EFAC] text-[#15803D] space-y-0.5"><b>🎉 Đã giữ bàn · Mã ${ctx.H(st.last.code)}</b><div>${ctx.H(st.last.place_name)} · ${ctx.H(st.last.party_size)} khách · ${ctx.H(st.last.time_slot)}</div><div class="text-[10px]">Xác nhận tức thì trong ứng dụng. ${ctx.H(st.last.confirmation.note)}</div></div>`);
-          if (d.bookings.length) extra.push(`<div class="space-y-1.5"><b>Lịch đặt bàn sắp tới</b>${d.bookings.map((b) => `<div class="p-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex justify-between items-center gap-2"><div class="min-w-0"><div class="font-bold">${ctx.H(b.place_name)}</div><div class="text-[10px] text-[#64748B]">${ctx.H(b.time_slot)} · ${ctx.H(b.party_size)} khách${b.has_baby_chair ? " · ghế em bé" : ""} · ${ctx.H(b.code)}</div></div><button type="button" onclick="P2.live.M13.cancel('${ctx.J(b.id)}')" class="shrink-0 px-2.5 py-1 rounded-full bg-white border border-[#E2E8F0] text-[10px] font-bold">Huỷ</button></div>`).join("")}</div>`);
+          if (st.last) extra.push(`<div class="p-3 rounded-2xl bg-[#DCFCE7] border border-[#86EFAC] text-[#15803D] space-y-0.5"><b>🎉 Đã giữ bàn · Mã ${ctx.H(st.last.code)}</b><div>${ctx.H(st.last.place_name)} · ${ctx.H(st.last.party_size)} khách · ${ctx.H(st.last.time_slot)}</div><div class="text-[10px]">Trạng thái: ${ctx.H(st.last.place_status_label || "Chờ quán xác nhận")}. ${ctx.H(st.last.confirmation.note)}</div></div>`);
+          if (d.bookings.length) extra.push(`<div class="space-y-1.5" data-m13-mine><b>Lịch đặt bàn sắp tới</b>${d.bookings.map((b) => `<div class="p-2.5 rounded-xl ${b.place_status === "rejected" ? "bg-[#FFF1F2] border-[#FECDD3]" : "bg-[#F8FAFC] border-[#E2E8F0]"} border flex justify-between items-center gap-2" data-m13-booking="${ctx.H(b.id)}"><div class="min-w-0 space-y-0.5"><div class="flex flex-wrap items-center gap-1.5"><b>${ctx.H(b.place_name)}</b>${placePill(b, ctx)}</div><div class="text-[10px] text-[#64748B]">${ctx.H(b.time_slot)} · ${ctx.H(b.party_size)} khách${b.has_baby_chair ? " · ghế em bé" : ""} · ${ctx.H(b.code)}</div>${b.place_reason ? `<div class="text-[10px] text-[#BE123C]">Lý do quán: ${ctx.H(b.place_reason)} · bàn đã được trả lại, hãy chọn giờ khác.</div>` : ""}</div>${b.is_upcoming ? `<button type="button" onclick="P2.live.M13.cancel('${ctx.J(b.id)}')" class="shrink-0 px-2.5 py-1 rounded-full bg-white border border-[#E2E8F0] text-[10px] font-bold">Huỷ</button>` : ""}</div>`).join("")}</div>`);
           extra.push(`<button type="button" onclick="goScreen('M13-S02')" class="w-full py-2.5 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] font-extrabold">🎟️ Ví voucher quán (M13-S02) →</button>`);
           btn.insertAdjacentHTML("afterend", extra.join(""));
           return root;
@@ -157,7 +163,12 @@
       party(ctx, delta) { st.party = Math.max(1, Math.min(50, st.party + delta)); ctx.reload("M13-S01"); },
       baby(ctx) { st.baby = !st.baby; ctx.reload("M13-S01"); },
       book(ctx) { if (!st.time) return ctx.status("Chọn khung giờ trước."); book(ctx, (b) => { st.last = b; st.time = null; ctx.reload("M13-S01"); }); },
-      cancel(ctx, id) { write(ctx, () => ctx.api("/bookings/" + encodeURIComponent(id), "DELETE"), () => { st.last = null; ctx.reload("M13-S01"); ctx.status("Đã huỷ lượt đặt bàn."); }, { 409: "Lượt đặt đã huỷ hoặc giờ hẹn đã qua." }); },
+      cancel(ctx, id) {
+        if (!window.confirm("Huỷ lượt đặt bàn này? Bàn sẽ được trả lại cho quán.")) return;
+        write(ctx, () => ctx.api("/bookings/" + encodeURIComponent(id), "DELETE"), () => { st.last = null; ctx.reload("M13-S01"); ctx.status("Đã huỷ lượt đặt bàn."); }, { 409: "Lượt đặt đã huỷ, quán đã từ chối hoặc giờ hẹn đã qua." });
+      },
+      // Header ⓘ: open the chosen place's detail (M4-S03) instead of whichever place was open before.
+      placeInfo(ctx) { const id = st.effPlace || st.placeId; if (id && window.P2?.place) window.P2.place(id); else ctx.goScreen("M4-S03"); },
       save(ctx, id) { write(ctx, () => ctx.api("/vouchers/" + encodeURIComponent(id) + "/save", "POST", {}), (v) => { st.openWallet = v.wallet_id; ctx.reload("M13-S02"); }, VERR); },
       open(ctx, walletId) { st.openWallet = walletId; ctx.reload("M13-S02"); },
       redeem(ctx, walletId, method, placeId) {
@@ -195,7 +206,7 @@
           const resBox = document.getElementById("live-booking-result");
           if (resBox && b.bookings.length) {
             resBox.classList.remove("hidden");
-            resBox.innerHTML = `<div class="font-black text-sm">Lịch đặt bàn sắp tới</div>` + b.bookings.map((x) => `<div class="flex items-center justify-between gap-2"><span>${H(x.code)} · ${H(x.place_name)} · ${H(x.party_size)} khách (${H(x.time_slot)})</span><button type="button" onclick="P2.live.M13.deskCancel('${J(x.id)}')" class="px-2 py-0.5 rounded-lg bg-white text-[10px] font-bold">Huỷ</button></div>`).join("") + `<div class="text-[10px] mt-1">Xác nhận tức thì trong ứng dụng · ${H(b.bookings[0].confirmation.note)}</div>${b.slots?.is_demo ? ctx.demoPill() : ""}`;
+            resBox.innerHTML = `<div class="font-black text-sm">Lịch đặt bàn sắp tới</div>` + b.bookings.map((x) => `<div class="flex items-center justify-between gap-2"><span>${H(x.code)} · ${H(x.place_name)} · ${H(x.party_size)} khách (${H(x.time_slot)}) ${placePill(x, ctx)}${x.place_reason ? ` <span class="text-[10px]">Lý do: ${H(x.place_reason)}</span>` : ""}</span>${x.is_upcoming ? `<button type="button" onclick="P2.live.M13.deskCancel('${J(x.id)}')" class="px-2 py-0.5 rounded-lg bg-white text-[10px] font-bold">Huỷ</button>` : ""}</div>`).join("") + `<div class="text-[10px] mt-1">${H(b.bookings[0].confirmation.note)}</div>${b.slots?.is_demo ? ctx.demoPill() : ""}`;
           }
           if (list) list.innerHTML = v.vouchers.map((x) => `
             <div class="p-3.5 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-2">
@@ -230,14 +241,14 @@
             <div>Mã đặt chỗ: <span class="font-mono font-bold">${ctx.H(b.booking_id)}</span></div>
             <div>Quán: <span class="font-bold">${ctx.H(b.place_name)}</span> · ${ctx.H(b.party_size)} khách (${ctx.H(b.time_slot)})</div>
             <div>Ghế trẻ em: <span class="font-bold">${b.has_baby_chair ? "Có chuẩn bị sẵn" : "Không"}</span></div>
-            <div class="text-[10px] text-green-700 mt-1 mb-2">Trạng thái: Xác nhận tức thì (Instant Confirmed)</div>`);
+            <div class="text-[10px] text-green-700 mt-1 mb-2">Trạng thái: ${ctx.H(b.place_status_label || "Chờ quán xác nhận")} — bàn đã được giữ, quán xác nhận trong Cổng Quán.</div>`);
         });
       },
     },
   });
   const M13 = window.TOV_LIVE.modules.M13;
   Object.assign(M13.actions, {
-    deskCancel(ctx, id) { write(ctx, () => ctx.api("/bookings/" + encodeURIComponent(id), "DELETE"), () => window.loadLiveBooking(), { 409: "Lượt đặt đã huỷ hoặc giờ hẹn đã qua." }); },
+    deskCancel(ctx, id) { if (!window.confirm("Huỷ lượt đặt bàn này?")) return; write(ctx, () => ctx.api("/bookings/" + encodeURIComponent(id), "DELETE"), () => window.loadLiveBooking(), { 409: "Lượt đặt đã huỷ hoặc giờ hẹn đã qua." }); },
     deskSave(ctx, id) { write(ctx, () => ctx.api("/vouchers/" + encodeURIComponent(id) + "/save", "POST", {}), (v) => { st.openWallet = v.wallet_id; window.loadLiveBooking(); }, VERR); },
     deskOpen(ctx, walletId) { st.openWallet = st.openWallet === walletId ? null : walletId; window.loadLiveBooking(); },
   });

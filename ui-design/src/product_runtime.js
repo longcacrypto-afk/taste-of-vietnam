@@ -915,6 +915,18 @@
     originalStage();
     polish($("#stage-container"));
   }
+  // Live screens marked `fresh: true` (data other people change: a place answering a booking,
+  // votes, inbox) re-fetch on every entry; the cached copy stays on screen until the new one lands.
+  async function revalidate(id) {
+    const cfg = config(id);
+    if (!cfg) return;
+    if (state.cache[cfg[0]]?.status !== "success") return load(id, true);
+    try {
+      const data = await cfg[1]();
+      if (data && typeof data === "object") state.cache[cfg[0]] = { status: "success", data };
+    } catch (_) { return; }
+    if (config(appState.activeScreenId)?.[0] === cfg[0]) paint();
+  }
   async function load(id, force = false) {
     const cfg = config(id);
     if (!cfg) return;
@@ -2716,7 +2728,7 @@
       if (!ALL_SCREENS[id] || frozenMode(id) === "off")
         return status("Tính năng này chưa mở trong bản hiện tại.");
       originalGo(id);
-      if (frozenMode(id) === "live") load(id);
+      if (frozenMode(id) === "live") { if (window.TOV_LIVE?.screen(id)?.fresh) revalidate(id); else load(id); }
       polish($("#stage-container"));
       widenPreview(id);
       return;

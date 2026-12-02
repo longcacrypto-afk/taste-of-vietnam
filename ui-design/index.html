@@ -1670,7 +1670,7 @@ window.UI_KIT = {
   mobileHeader(title, subtitle, backScreen = 'M3-S01', rightBadge = '') {
     return `
       <div class="flex items-center justify-between pb-1">
-        <button onclick="goScreen('${backScreen}')" class="w-9 h-9 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#0F172A] shadow-sm hover:bg-[#F1F5F9]">
+        <button onclick="goScreen('${backScreen}')" aria-label="Quay lại" class="w-9 h-9 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#0F172A] shadow-sm hover:bg-[#F1F5F9]">
           ${this.icon('arrowLeft', 'w-4 h-4')}
         </button>
         <div class="text-center">
@@ -1681,7 +1681,7 @@ window.UI_KIT = {
           <div class="text-[10px] text-[#64748B]">${subtitle}</div>
         </div>
         <div>
-          ${rightBadge || `<button onclick="goScreen('M3-S04')" class="w-9 h-9 rounded-full bg-[#FEF3C7] text-[#B45309] flex items-center justify-center shadow-sm">${this.icon('chefHat', 'w-4 h-4')}</button>`}
+          ${rightBadge || `<button onclick="goScreen('M3-S04')" aria-label="Hỏi Măm" class="w-9 h-9 rounded-full bg-[#FEF3C7] text-[#B45309] flex items-center justify-center shadow-sm">${this.icon('chefHat', 'w-4 h-4')}</button>`}
         </div>
       </div>
     `;
@@ -12586,7 +12586,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
  * saveLiveNotifications / simulateTestNotification. Web Push is sandbox (in-app only). */
 (function () {
   let current = null; // notification id opened on M8-S02
-  const SLOT = { lunch: "Bữa trưa", dinner: "Bữa tối", test: "Gửi thử" };
+  const SLOT = { lunch: "Bữa trưa", dinner: "Bữa tối", test: "Gửi thử", booking: "Đặt bàn" };
   const ON = "bg-[#DCFCE7] text-[#15803D]", OFF = "bg-[#F1F5F9] text-[#64748B]";
   const hhmm = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Ho_Chi_Minh" }); };
   const dm = (ds) => (ds ? ds.slice(8, 10) + "/" + ds.slice(5, 7) : "");
@@ -12618,6 +12618,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
   window.TOV_LIVE.register("M8", {
     screens: {
       "M8-S01": {
+        fresh: true, // re-fetched on every entry (others change it)
         load: (ctx) => ctx.api("/notifications"),
         bind(html, d, ctx) {
           const root = ctx.dom(html);
@@ -12656,18 +12657,21 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
           if (!n || !n.id) return ctx.stateHtml("M8-S02", "empty");
           const root = ctx.dom(html);
           const t = ctx.$(".font-extrabold.text-xs", root), m = ctx.$(".text-\\[\\#334155\\]", root);
+          const sub = ctx.$(".text-center .text-\\[10px\\]", root);
+          if (sub) ctx.text(sub, `M8-S02 · ${n.booking ? "Trạng thái đặt bàn" : n.weather ? "Ngữ cảnh thời tiết" : "Nhắc bữa"}`);
           ctx.text(t, n.status === "delivered" ? n.tip_title || n.title : n.title);
           ctx.text(m, n.body);
           const dishes = n.dishes || [];
           const extra = [];
-          extra.push(`<div class="flex flex-wrap items-center gap-1.5 text-[10px] text-[#64748B]">${n.is_demo ? ctx.demoPill() : ""}<span class="px-2 py-0.5 rounded-full bg-[#F1F5F9] font-bold">${ctx.H(pillText(n))}</span>${n.weather ? `<span>${ctx.H(n.weather.emoji)} ${ctx.H(n.weather.label)} · ${ctx.H(n.weather.source)}</span>` : n.status === "delivered" ? "<span>Không có dữ liệu thời tiết cho khu vực của bạn</span>" : ""}${n.lunar ? `<span>🪷 Ngày ${n.lunar.day === 1 ? "mùng 1" : "rằm"} tháng ${ctx.H(n.lunar.month)} âm lịch</span>` : ""}</div>`);
+          extra.push(`<div class="flex flex-wrap items-center gap-1.5 text-[10px] text-[#64748B]">${n.is_demo ? ctx.demoPill() : ""}<span class="px-2 py-0.5 rounded-full bg-[#F1F5F9] font-bold">${ctx.H(pillText(n))}</span>${n.weather ? `<span>${ctx.H(n.weather.emoji)} ${ctx.H(n.weather.label)} · ${ctx.H(n.weather.source)}</span>` : n.status === "delivered" && !n.booking ? "<span>Không có dữ liệu thời tiết cho khu vực của bạn</span>" : ""}${n.lunar ? `<span>🪷 Ngày ${n.lunar.day === 1 ? "mùng 1" : "rằm"} tháng ${ctx.H(n.lunar.month)} âm lịch</span>` : ""}</div>`);
           if (n.status === "delivered" && n.title) extra.push(`<div class="p-3 rounded-2xl bg-[#EFF6FF] border border-[#DBEAFE] font-extrabold">${ctx.H(n.title)}</div>`);
           if (dishes.length) extra.push(`<div class="space-y-1.5">${dishes.map((x, i) => `<div class="p-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-between gap-2"><span class="font-bold">${i + 1}. ${ctx.H(x.name)}${x.is_sponsored ? ' <span class="px-1.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#B45309] text-[9px]">Tài trợ</span>' : ""}</span><span class="text-[10px] text-[#64748B] text-right">${x.nearest_place ? ctx.H(x.nearest_place.place_name) + " · " + dist(x.nearest_place.distance_m) : "Tự nấu"}${x.price_vnd ? " · " + ctx.money(x.price_vnd) : ""}</span></div>`).join("")}</div>`);
           if (n.status === "delivered") extra.push(`<div class="text-[10px] text-[#64748B]">Gửi lúc ${ctx.H(hhmm(n.delivered_at))} ${ctx.H(dm(n.local_date))} · ${n.read_at ? "đã đọc" : "chưa đọc"} · ${ctx.H(n.push?.note || "")}</div>`);
           const tip = root.children[1];
           tip.insertAdjacentHTML("afterend", extra.join(""));
           const go = ctx.$('button[onclick*="M3-S01"]', root);
-          if (go && dishes.length) go.textContent = `Xem ngay ${dishes.length} món gợi ý hôm nay →`;
+          if (go && n.booking) { go.setAttribute("onclick", "goScreen('M13-S01')"); go.textContent = "Mở Đặt bàn →"; }
+          else if (go && dishes.length) go.textContent = `Xem ngay ${dishes.length} món gợi ý hôm nay →`;
           else if (go && n.status !== "delivered") go.textContent = "Xem gợi ý hôm nay →";
           return root;
         },
@@ -13609,6 +13613,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
   window.TOV_LIVE.register("M12", {
     screens: {
       "M12-S01": {
+        fresh: true, // re-fetched on every entry (others change it)
         key: () => st.pollId || "first",
         load: loadPoll,
         bind(html, d, ctx) {
@@ -13674,6 +13679,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
         },
       },
       "M12-S03": {
+        fresh: true, // re-fetched on every entry (others change it)
         key: () => st.placeId || "PLACE-401",
         async load(ctx) {
           const id = st.placeId || "PLACE-401";
@@ -13885,16 +13891,20 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     if (!st.date && !slots.slots.some((x) => x.available) && slots.dates[1]) slots = await get(slots.dates[1].date);
     st.effPlace = place.place_id; st.effDate = slots.date;
     if (st.time && !slots.slots.some((x) => x.time === st.time && x.available)) st.time = null;
-    return { places: places.items, place, slots, bookings: mine.upcoming || [] };
+    return { places: places.items, place, slots, bookings: mine.active || mine.upcoming || [] };
   }
   const book = (ctx, after) => write(ctx, () => ctx.api("/bookings", "POST", { place_id: st.effPlace, date: st.effDate, time: st.time, party_size: st.party, has_baby_chair: st.baby }), after, ERR);
 
   async function loadVouchers(ctx) { return ctx.api("/vouchers"); }
+  // The place's answer from its portal (M6-S02): pending → confirmed / rejected (with reason).
+  const PS_TONE = { pending: "bg-[#FEF3C7] text-[#B45309]", confirmed: "bg-[#DCFCE7] text-[#15803D]", rejected: "bg-[#FFE4E6] text-[#BE123C]" };
+  const placePill = (b, ctx) => b.place_status_label ? `<span data-m13-place-status="${ctx.H(b.place_status)}" class="px-1.5 py-0.5 rounded-full text-[9px] font-extrabold ${PS_TONE[b.place_status] || PS_TONE.pending}">${ctx.H(b.place_status_label)}</span>` : "";
   const voucherLine = (v) => `Áp dụng tại ${v.place_names.join(" & ")} · Hạn ${v.expires_label}`;
 
   window.TOV_LIVE.register("M13", {
     screens: {
       "M13-S01": {
+        fresh: true, // re-fetched on every entry (others change it)
         key: () => [st.placeId, st.date, st.party].join(":"),
         load: loadBooking,
         bind(html, d, ctx) {
@@ -13917,12 +13927,14 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
             ${s.slots.length ? `<div class="grid grid-cols-4 gap-1.5">${s.slots.map((x) => `<button type="button" ${x.available ? `onclick="P2.live.M13.time('${ctx.J(x.time)}')"` : "disabled"} class="py-1.5 rounded-xl border text-[11px] font-bold ${x.time === st.time ? "bg-[#18181B] text-white border-[#18181B]" : x.available ? "bg-white border-[#E2E8F0]" : "bg-[#F1F5F9] text-[#94A3B8] border-[#F1F5F9] line-through"}">${ctx.H(x.time)}</button>`).join("")}</div>`
               : '<div class="text-center text-[11px] text-[#64748B] py-2">Không còn khung giờ nhận đặt trong ngày này.</div>'}
             <div class="flex flex-wrap items-center gap-1.5 text-[10px] text-[#64748B]">${s.is_demo ? ctx.demoPill() : ""}<span>Tối đa ${ctx.H(s.max_party)} khách / bàn · Giờ gạch ngang đã hết bàn</span></div>`);
+          const info = ctx.$('button[onclick*="M4-S03"]', root.firstElementChild || root);
+          if (info) info.setAttribute("onclick", "P2.live.M13.placeInfo()");
           btn.setAttribute("onclick", "P2.live.M13.book()");
           ctx.text(btn, st.time ? `Xác nhận đặt bàn ${st.time} · ${st.party} người →` : "Chọn giờ để đặt bàn");
           if (!st.time) btn.disabled = true;
           const extra = [];
-          if (st.last) extra.push(`<div class="p-3 rounded-2xl bg-[#DCFCE7] border border-[#86EFAC] text-[#15803D] space-y-0.5"><b>🎉 Đã giữ bàn · Mã ${ctx.H(st.last.code)}</b><div>${ctx.H(st.last.place_name)} · ${ctx.H(st.last.party_size)} khách · ${ctx.H(st.last.time_slot)}</div><div class="text-[10px]">Xác nhận tức thì trong ứng dụng. ${ctx.H(st.last.confirmation.note)}</div></div>`);
-          if (d.bookings.length) extra.push(`<div class="space-y-1.5"><b>Lịch đặt bàn sắp tới</b>${d.bookings.map((b) => `<div class="p-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex justify-between items-center gap-2"><div class="min-w-0"><div class="font-bold">${ctx.H(b.place_name)}</div><div class="text-[10px] text-[#64748B]">${ctx.H(b.time_slot)} · ${ctx.H(b.party_size)} khách${b.has_baby_chair ? " · ghế em bé" : ""} · ${ctx.H(b.code)}</div></div><button type="button" onclick="P2.live.M13.cancel('${ctx.J(b.id)}')" class="shrink-0 px-2.5 py-1 rounded-full bg-white border border-[#E2E8F0] text-[10px] font-bold">Huỷ</button></div>`).join("")}</div>`);
+          if (st.last) extra.push(`<div class="p-3 rounded-2xl bg-[#DCFCE7] border border-[#86EFAC] text-[#15803D] space-y-0.5"><b>🎉 Đã giữ bàn · Mã ${ctx.H(st.last.code)}</b><div>${ctx.H(st.last.place_name)} · ${ctx.H(st.last.party_size)} khách · ${ctx.H(st.last.time_slot)}</div><div class="text-[10px]">Trạng thái: ${ctx.H(st.last.place_status_label || "Chờ quán xác nhận")}. ${ctx.H(st.last.confirmation.note)}</div></div>`);
+          if (d.bookings.length) extra.push(`<div class="space-y-1.5" data-m13-mine><b>Lịch đặt bàn sắp tới</b>${d.bookings.map((b) => `<div class="p-2.5 rounded-xl ${b.place_status === "rejected" ? "bg-[#FFF1F2] border-[#FECDD3]" : "bg-[#F8FAFC] border-[#E2E8F0]"} border flex justify-between items-center gap-2" data-m13-booking="${ctx.H(b.id)}"><div class="min-w-0 space-y-0.5"><div class="flex flex-wrap items-center gap-1.5"><b>${ctx.H(b.place_name)}</b>${placePill(b, ctx)}</div><div class="text-[10px] text-[#64748B]">${ctx.H(b.time_slot)} · ${ctx.H(b.party_size)} khách${b.has_baby_chair ? " · ghế em bé" : ""} · ${ctx.H(b.code)}</div>${b.place_reason ? `<div class="text-[10px] text-[#BE123C]">Lý do quán: ${ctx.H(b.place_reason)} · bàn đã được trả lại, hãy chọn giờ khác.</div>` : ""}</div>${b.is_upcoming ? `<button type="button" onclick="P2.live.M13.cancel('${ctx.J(b.id)}')" class="shrink-0 px-2.5 py-1 rounded-full bg-white border border-[#E2E8F0] text-[10px] font-bold">Huỷ</button>` : ""}</div>`).join("")}</div>`);
           extra.push(`<button type="button" onclick="goScreen('M13-S02')" class="w-full py-2.5 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] font-extrabold">🎟️ Ví voucher quán (M13-S02) →</button>`);
           btn.insertAdjacentHTML("afterend", extra.join(""));
           return root;
@@ -13966,7 +13978,12 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
       party(ctx, delta) { st.party = Math.max(1, Math.min(50, st.party + delta)); ctx.reload("M13-S01"); },
       baby(ctx) { st.baby = !st.baby; ctx.reload("M13-S01"); },
       book(ctx) { if (!st.time) return ctx.status("Chọn khung giờ trước."); book(ctx, (b) => { st.last = b; st.time = null; ctx.reload("M13-S01"); }); },
-      cancel(ctx, id) { write(ctx, () => ctx.api("/bookings/" + encodeURIComponent(id), "DELETE"), () => { st.last = null; ctx.reload("M13-S01"); ctx.status("Đã huỷ lượt đặt bàn."); }, { 409: "Lượt đặt đã huỷ hoặc giờ hẹn đã qua." }); },
+      cancel(ctx, id) {
+        if (!window.confirm("Huỷ lượt đặt bàn này? Bàn sẽ được trả lại cho quán.")) return;
+        write(ctx, () => ctx.api("/bookings/" + encodeURIComponent(id), "DELETE"), () => { st.last = null; ctx.reload("M13-S01"); ctx.status("Đã huỷ lượt đặt bàn."); }, { 409: "Lượt đặt đã huỷ, quán đã từ chối hoặc giờ hẹn đã qua." });
+      },
+      // Header ⓘ: open the chosen place's detail (M4-S03) instead of whichever place was open before.
+      placeInfo(ctx) { const id = st.effPlace || st.placeId; if (id && window.P2?.place) window.P2.place(id); else ctx.goScreen("M4-S03"); },
       save(ctx, id) { write(ctx, () => ctx.api("/vouchers/" + encodeURIComponent(id) + "/save", "POST", {}), (v) => { st.openWallet = v.wallet_id; ctx.reload("M13-S02"); }, VERR); },
       open(ctx, walletId) { st.openWallet = walletId; ctx.reload("M13-S02"); },
       redeem(ctx, walletId, method, placeId) {
@@ -14004,7 +14021,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
           const resBox = document.getElementById("live-booking-result");
           if (resBox && b.bookings.length) {
             resBox.classList.remove("hidden");
-            resBox.innerHTML = `<div class="font-black text-sm">Lịch đặt bàn sắp tới</div>` + b.bookings.map((x) => `<div class="flex items-center justify-between gap-2"><span>${H(x.code)} · ${H(x.place_name)} · ${H(x.party_size)} khách (${H(x.time_slot)})</span><button type="button" onclick="P2.live.M13.deskCancel('${J(x.id)}')" class="px-2 py-0.5 rounded-lg bg-white text-[10px] font-bold">Huỷ</button></div>`).join("") + `<div class="text-[10px] mt-1">Xác nhận tức thì trong ứng dụng · ${H(b.bookings[0].confirmation.note)}</div>${b.slots?.is_demo ? ctx.demoPill() : ""}`;
+            resBox.innerHTML = `<div class="font-black text-sm">Lịch đặt bàn sắp tới</div>` + b.bookings.map((x) => `<div class="flex items-center justify-between gap-2"><span>${H(x.code)} · ${H(x.place_name)} · ${H(x.party_size)} khách (${H(x.time_slot)}) ${placePill(x, ctx)}${x.place_reason ? ` <span class="text-[10px]">Lý do: ${H(x.place_reason)}</span>` : ""}</span>${x.is_upcoming ? `<button type="button" onclick="P2.live.M13.deskCancel('${J(x.id)}')" class="px-2 py-0.5 rounded-lg bg-white text-[10px] font-bold">Huỷ</button>` : ""}</div>`).join("") + `<div class="text-[10px] mt-1">${H(b.bookings[0].confirmation.note)}</div>${b.slots?.is_demo ? ctx.demoPill() : ""}`;
           }
           if (list) list.innerHTML = v.vouchers.map((x) => `
             <div class="p-3.5 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-2">
@@ -14039,14 +14056,14 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
             <div>Mã đặt chỗ: <span class="font-mono font-bold">${ctx.H(b.booking_id)}</span></div>
             <div>Quán: <span class="font-bold">${ctx.H(b.place_name)}</span> · ${ctx.H(b.party_size)} khách (${ctx.H(b.time_slot)})</div>
             <div>Ghế trẻ em: <span class="font-bold">${b.has_baby_chair ? "Có chuẩn bị sẵn" : "Không"}</span></div>
-            <div class="text-[10px] text-green-700 mt-1 mb-2">Trạng thái: Xác nhận tức thì (Instant Confirmed)</div>`);
+            <div class="text-[10px] text-green-700 mt-1 mb-2">Trạng thái: ${ctx.H(b.place_status_label || "Chờ quán xác nhận")} — bàn đã được giữ, quán xác nhận trong Cổng Quán.</div>`);
         });
       },
     },
   });
   const M13 = window.TOV_LIVE.modules.M13;
   Object.assign(M13.actions, {
-    deskCancel(ctx, id) { write(ctx, () => ctx.api("/bookings/" + encodeURIComponent(id), "DELETE"), () => window.loadLiveBooking(), { 409: "Lượt đặt đã huỷ hoặc giờ hẹn đã qua." }); },
+    deskCancel(ctx, id) { if (!window.confirm("Huỷ lượt đặt bàn này?")) return; write(ctx, () => ctx.api("/bookings/" + encodeURIComponent(id), "DELETE"), () => window.loadLiveBooking(), { 409: "Lượt đặt đã huỷ hoặc giờ hẹn đã qua." }); },
     deskSave(ctx, id) { write(ctx, () => ctx.api("/vouchers/" + encodeURIComponent(id) + "/save", "POST", {}), (v) => { st.openWallet = v.wallet_id; window.loadLiveBooking(); }, VERR); },
     deskOpen(ctx, walletId) { st.openWallet = st.openWallet === walletId ? null : walletId; window.loadLiveBooking(); },
   });
@@ -14080,6 +14097,9 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
               `<div class="flex flex-wrap items-center gap-1.5 text-[10px] text-[#64748B]">${s.is_demo ? ctx.demoPill() : ""}<span>${ctx.H(s.region || "")} · ${ctx.H(s.read_min || 0)} phút đọc</span></div>` +
               (s.body || []).map((p) => `<p class="text-[11px] leading-relaxed">${ctx.H(p)}</p>`).join(""));
           }
+          // Header ⓘ opens the dish of this story (M2-S04), not whichever dish was open before.
+          const info = ctx.$('button[onclick*="M2-S04"]', root.firstElementChild || root);
+          if (info && s.dish_id) info.setAttribute("onclick", `P2.dish('${ctx.J(s.dish_id)}')`);
           if (d.items.length > 1) {
             const chips = d.items.map((it) => `<button type="button" onclick="P2.live.M14.pick('${ctx.J(it.id)}')" class="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full border text-[10px] font-bold ${it.id === s.id ? "bg-[#18181B] text-white border-[#18181B]" : "bg-white border-[#E2E8F0]"}">${ctx.H(it.title)}</button>`).join("");
             ctx.$("button[onclick*=\"M14-S02\"]", root)?.insertAdjacentHTML("beforebegin", `<div class="flex gap-1.5 overflow-x-auto pb-1" data-story-chips>${chips}</div>`);
@@ -14097,6 +14117,8 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
         bind(html, d, ctx) {
           if (!d.items?.length) return ctx.stateHtml("M14-S02", "empty");
           const root = ctx.dom(html);
+          const sub = ctx.$(".text-center .text-\\[10px\\]", root);
+          if (sub && d.title) ctx.text(sub, `M14-S02 · ${d.title}`);
           const cards = ctx.$$(":scope > .p-3", root);
           const tpl = cards[0];
           cards.forEach((c) => c.remove());
@@ -14133,11 +14155,16 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     return d;
   }
   const hours = (s) => (s.open_hour != null && s.close_hour != null ? `${s.open_hour}h–${s.close_hour}h` : "");
+  // Open/closed only from verified hours (server open_status); unverified hours are a reference.
   const openPill = (s, ctx) => !s.available
     ? '<span class="px-1.5 py-0.5 rounded-full bg-[#FFE4E6] text-[#BE123C] text-[9px] font-extrabold">Tạm ngưng</span>'
     : s.open_now
-      ? `<span class="px-1.5 py-0.5 rounded-full bg-[#DCFCE7] text-[#15803D] text-[9px] font-extrabold">Đang mở · ${ctx.H(hours(s))}</span>`
-      : `<span class="px-1.5 py-0.5 rounded-full bg-[#F1F5F9] text-[#64748B] text-[9px] font-extrabold">Đóng cửa lúc này · ${ctx.H(hours(s))}</span>`;
+      ? `<span class="px-1.5 py-0.5 rounded-full bg-[#DCFCE7] text-[#15803D] text-[9px] font-extrabold">Đang mở</span>`
+      : s.open_status === "closed"
+        ? `<span class="px-1.5 py-0.5 rounded-full bg-[#F1F5F9] text-[#64748B] text-[9px] font-extrabold">Đang đóng</span>`
+        : `<span class="px-1.5 py-0.5 rounded-full bg-[#F1F5F9] text-[#64748B] text-[9px] font-extrabold">Giờ chưa xác minh${hours(s) ? " · tham khảo " + ctx.H(hours(s)) : ""}</span>`;
+  // Hard allergy filter: the stop's dish is never recommended to a user allergic to it.
+  const conflictBox = (s, ctx) => !s.allergy_conflict ? "" : `<div class="px-2 py-1 rounded-xl bg-[#FFE4E6] text-[#BE123C] text-[10px] font-bold" data-m15-conflict>⛔ ${s.allergy_conflict_tags?.length ? "Món của trạm có " + ctx.H(algText(s.allergy_conflict_tags)) : "Món của trạm chưa khai báo dị ứng"} — không hợp hồ sơ dị ứng của anh.${s.safe_alternative ? ` Món khác an toàn tại quán: <b>${ctx.H(s.safe_alternative.name)}</b>${s.safe_alternative.price_vnd ? " · " + ctx.H(ctx.money(s.safe_alternative.price_vnd)) : ""}.` : " Quán chưa có món nào khác đã xác minh an toàn — hãy hỏi quán trước khi gọi."}</div>`;
   const ALG = { shrimp: "tôm", peanut: "đậu phộng", egg: "trứng", gluten: "gluten", fish: "cá", shellfish: "hải sản có vỏ", shrimp_paste: "mắm tôm", dairy: "sữa", soy: "đậu nành" };
   const algText = (tags) => (tags || []).map((t) => ALG[t] || t).join(", ");
   const km = (m) => (m == null ? "" : m >= 1000 ? (m / 1000).toFixed(1).replace(".", ",") + " km" : m + " m");
@@ -14195,11 +14222,12 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
             <div class="p-2.5 rounded-2xl border ${s.stamped ? "bg-[#F0FDF4] border-[#86EFAC]" : "bg-[#F8FAFC] border-[#E2E8F0]"} flex gap-2.5">
               <div class="w-7 h-7 rounded-full bg-[#FBBF24] text-[#0F172A] font-black text-[11px] flex items-center justify-center shrink-0">${i + 1}</div>
               <div class="min-w-0 flex-1 space-y-0.5">
-                <div class="flex items-center justify-between gap-2"><b class="text-[11px]">${ctx.H(s.time)} ${ctx.H(s.slot_label)} · ${ctx.H(s.dish_name || "")}</b>${s.stamped ? '<span class="text-[10px] font-extrabold text-[#15803D] shrink-0">💮 Đã đóng dấu</span>' : ""}</div>
-                <div class="text-[10px] text-[#334155]">${ctx.H(s.place_name || "Quán không còn trong danh mục")}${s.price_vnd ? " · " + ctx.H(ctx.money(s.price_vnd)) : ""}</div>
+                <div class="flex items-center justify-between gap-2"><b class="text-[11px]">${ctx.H(s.time)} ${ctx.H(s.slot_label)} · ${s.allergy_conflict ? (s.safe_alternative ? ctx.H(s.safe_alternative.name) : "Chọn món an toàn tại quán") : ctx.H(s.dish_name || "")}</b>${s.stamped ? '<span class="text-[10px] font-extrabold text-[#15803D] shrink-0">💮 Đã đóng dấu</span>' : ""}</div>
+                <div class="text-[10px] text-[#334155]">${ctx.H(s.place_name || "Quán không còn trong danh mục")}${s.price_vnd && !s.allergy_conflict ? " · " + ctx.H(ctx.money(s.price_vnd)) : ""}</div>
                 <div class="text-[10px] text-[#64748B] truncate">${ctx.H(s.address || "")}</div>
                 <div class="flex flex-wrap gap-1 items-center">${openPill(s, ctx)}${s.allergen_tags?.length ? `<span class="px-1.5 py-0.5 rounded-full bg-[#FFE4E6] text-[#BE123C] text-[9px] font-extrabold">Có ${ctx.H(algText(s.allergen_tags))}</span>` : ""}${i > 0 && t.legs_m?.[i - 1] != null ? `<span class="text-[9px] text-[#64748B]">↦ ${ctx.H(km(t.legs_m[i - 1]))} từ trạm trước</span>` : ""}</div>
-                ${s.note ? `<div class="text-[10px] text-[#475569] leading-snug">${ctx.H(s.note)}</div>` : ""}
+                ${conflictBox(s, ctx)}
+                ${s.note && !s.allergy_conflict ? `<div class="text-[10px] text-[#475569] leading-snug">${ctx.H(s.note)}</div>` : ""}
               </div>
             </div>`).join("");
           const prog = t.progress ? `<div class="text-[10px] font-bold text-[#15803D]">Hộ chiếu: đã đóng dấu ${t.progress.stamped}/${t.progress.total} trạm${t.progress.completed ? ` · 🎖️ ${ctx.H(t.badge)}` : ""}</div>` : "";
@@ -14298,8 +14326,8 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
               <div class="flex items-center gap-2 min-w-0">
                 <span class="w-5 h-5 rounded-full bg-[#FBBF24] text-[#0F172A] font-black text-[10px] flex items-center justify-center shrink-0">${idx + 1}</span>
                 <div class="min-w-0">
-                  <div class="font-bold text-[11px]">${ctx.H(st.dish_name || "")}</div>
-                  <div class="text-[10px] text-[var(--text-muted)]">${ctx.H(st.place_name || "")} · ${ctx.H(st.time)} ${ctx.H(st.slot_label)}${st.available ? (st.open_now ? " · đang mở" : " · đóng cửa lúc này") : " · tạm ngưng"}</div>
+                  <div class="font-bold text-[11px]">${st.allergy_conflict ? "⛔ " + ctx.H(st.safe_alternative ? st.safe_alternative.name : "Chọn món an toàn tại quán") : ctx.H(st.dish_name || "")}</div>
+                  <div class="text-[10px] text-[var(--text-muted)]">${ctx.H(st.place_name || "")} · ${ctx.H(st.time)} ${ctx.H(st.slot_label)}${st.available ? (st.open_now ? " · đang mở" : st.open_status === "closed" ? " · đang đóng" : " · giờ chưa xác minh") : " · tạm ngưng"}${st.allergy_conflict ? " · món của trạm không hợp dị ứng của anh" : ""}</div>
                 </div>
               </div>
               <span class="text-xs shrink-0 ${st.stamped ? "text-[#22C55E] font-bold" : "text-[var(--text-muted)]"}">${st.stamped ? "🟢 Đã đóng dấu" : "⚪ Chưa đi"}</span>
@@ -14359,6 +14387,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
       : ""; // the title slot already reads "chưa dịch được"
   function card(i, ctx, desk) {
     const warn = [i.allergen_warning, i.possible_allergen_warning].filter(Boolean);
+    const mine = i.user_allergy_conflict ? `<div class="px-2 py-1 rounded-xl bg-[#BE123C] text-white text-[10px] font-extrabold" data-m16-conflict>⛔ ${ctx.H(i.user_allergy_warning_vi)}</div>` : "";
     const price = i.price_vnd ? `${ctx.money(i.price_vnd)}${i.price_hint ? ` ≈ ${i.price_hint.amount}` : ""}` : "";
     const say = i.ordering_phrase_vi || i.original_vietnamese_name;
     return desk ? `
@@ -14369,7 +14398,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
             <div class="font-bold text-xs ${i.translated_title ? "text-[#22C55E]" : "text-[var(--text-muted)]"} mt-0.5">${ctx.H(i.translated_title || "chưa dịch được")}</div></div>
           ${i.cultural_note ? `<p class="text-[11px] text-[var(--text-muted)] leading-relaxed">${ctx.H(i.cultural_note)}</p>` : ""}
           ${price ? `<div class="text-[11px] font-bold">${ctx.H(price)}</div>` : ""}
-          ${warn.map((w) => `<div class="p-2 rounded-xl bg-amber-500/10 text-amber-600 text-[10px] font-medium border border-amber-500/20">⚠️ ${ctx.H(w)}</div>`).join("")}
+          ${mine}${warn.map((w) => `<div class="p-2 rounded-xl bg-amber-500/10 text-amber-600 text-[10px] font-medium border border-amber-500/20">⚠️ ${ctx.H(w)}</div>`).join("")}
         </div>
         ${say ? `<div class="pt-2 border-t border-[var(--border-subtle)] space-y-1.5"><div class="text-[10px] text-[var(--text-muted)]">Câu gọi món tại quán:</div>
           <div class="p-2 rounded-xl bg-[var(--bg-elevated)] text-[11px] font-medium flex items-center justify-between gap-2"><span class="italic">"${ctx.H(say)}"</span>
@@ -14379,7 +14408,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
         <div class="flex items-start justify-between gap-2"><b class="text-[12px]">${ctx.H(i.original_vietnamese_name)}</b>${price ? `<span class="text-[10px] font-extrabold shrink-0">${ctx.H(price)}</span>` : ""}</div>
         <div class="flex flex-wrap items-center gap-1.5"><span class="text-[11px] font-bold ${i.translated_title ? "text-[#15803D]" : "text-[#94A3B8]"}">${ctx.H(i.translated_title || "chưa dịch được")}</span>${statusPill(i, ctx)}</div>
         ${i.cultural_note ? `<div class="text-[10px] text-[#64748B] leading-snug">${ctx.H(i.cultural_note)}</div>` : ""}
-        ${warn.map((w) => `<div class="px-2 py-1 rounded-xl bg-[#FFE4E6] text-[#BE123C] text-[10px] font-bold">⚠️ ${ctx.H(w)}</div>`).join("")}
+        ${mine}${warn.map((w) => `<div class="px-2 py-1 rounded-xl bg-[#FFE4E6] text-[#BE123C] text-[10px] font-bold">⚠️ ${ctx.H(w)}</div>`).join("")}
         ${say ? `<div class="flex items-center justify-between gap-2 pt-0.5"><span class="text-[10px] italic text-[#334155]">"${ctx.H(say)}"</span><button type="button" onclick="P2.live.M16.speak('${ctx.J(say)}')" class="px-2.5 py-1 rounded-full bg-[#FBBF24] text-[10px] font-extrabold shrink-0">🔊 Đọc</button></div>` : ""}
       </div>`;
   }
@@ -14399,7 +14428,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
             <div class="space-y-1.5">
               <textarea id="m16-menu" rows="3" placeholder="Dán thực đơn tiếng Việt, mỗi món 1 dòng — ví dụ: Phở bò tái nạm 45.000đ" class="w-full px-3 py-2 rounded-2xl border border-[#E2E8F0] bg-white text-xs">${ctx.H(menu)}</textarea>
               <div class="flex gap-2"><button type="button" onclick="P2.live.M16.translate()" class="flex-1 py-2 rounded-full bg-[#18181B] text-white font-extrabold">Dịch thực đơn</button>${menu ? `<button type="button" onclick="P2.live.M16.sample()" class="px-3 py-2 rounded-full bg-white border border-[#E2E8F0] font-bold">Thực đơn mẫu</button>` : ""}</div>
-              <div class="text-[10px] text-[#64748B]">${ctx.H(sourceLine(d))} · Dịch bằng từ điển món (${c.translated || 0} khớp món, ${c.partial || 0} dịch từng từ, ${c.untranslated || 0} chưa dịch được). Tên tiếng Việt luôn được giữ.</div>
+              <div class="text-[10px] text-[#64748B]">${ctx.H(sourceLine(d))} · Dịch bằng từ điển món (${c.translated || 0} khớp món, ${c.partial || 0} dịch từng từ, ${c.untranslated || 0} chưa dịch được). Tên tiếng Việt luôn được giữ.${d.hidden_for_allergies ? ` Đã ẩn ${ctx.H(d.hidden_for_allergies)} món mẫu không hợp dị ứng của anh.` : ""}${d.user_conflicts ? ` ⛔ ${ctx.H(d.user_conflicts)} món không hợp dị ứng của anh.` : ""}</div>
               ${d.fx_note ? `<div class="flex flex-wrap items-center gap-1.5 text-[9px] text-[#94A3B8]">${d.fx_is_demo ? ctx.demoPill() : ""}<span>Quy đổi: ${ctx.H(d.fx_note)}</span></div>` : ""}
             </div>
             <div class="space-y-2" data-m16-items>${(d.items || []).map((i) => card(i, ctx)).join("")}</div>`);
@@ -17460,6 +17489,18 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     originalStage();
     polish($("#stage-container"));
   }
+  // Live screens marked `fresh: true` (data other people change: a place answering a booking,
+  // votes, inbox) re-fetch on every entry; the cached copy stays on screen until the new one lands.
+  async function revalidate(id) {
+    const cfg = config(id);
+    if (!cfg) return;
+    if (state.cache[cfg[0]]?.status !== "success") return load(id, true);
+    try {
+      const data = await cfg[1]();
+      if (data && typeof data === "object") state.cache[cfg[0]] = { status: "success", data };
+    } catch (_) { return; }
+    if (config(appState.activeScreenId)?.[0] === cfg[0]) paint();
+  }
   async function load(id, force = false) {
     const cfg = config(id);
     if (!cfg) return;
@@ -19261,7 +19302,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
       if (!ALL_SCREENS[id] || frozenMode(id) === "off")
         return status("Tính năng này chưa mở trong bản hiện tại.");
       originalGo(id);
-      if (frozenMode(id) === "live") load(id);
+      if (frozenMode(id) === "live") { if (window.TOV_LIVE?.screen(id)?.fresh) revalidate(id); else load(id); }
       polish($("#stage-container"));
       widenPreview(id);
       return;

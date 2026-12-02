@@ -26,6 +26,9 @@
               `<div class="flex flex-wrap items-center gap-1.5 text-[10px] text-[#64748B]">${s.is_demo ? ctx.demoPill() : ""}<span>${ctx.H(s.region || "")} · ${ctx.H(s.read_min || 0)} phút đọc</span></div>` +
               (s.body || []).map((p) => `<p class="text-[11px] leading-relaxed">${ctx.H(p)}</p>`).join(""));
           }
+          // Header ⓘ opens the dish of this story (M2-S04), not whichever dish was open before.
+          const info = ctx.$('button[onclick*="M2-S04"]', root.firstElementChild || root);
+          if (info && s.dish_id) info.setAttribute("onclick", `P2.dish('${ctx.J(s.dish_id)}')`);
           if (d.items.length > 1) {
             const chips = d.items.map((it) => `<button type="button" onclick="P2.live.M14.pick('${ctx.J(it.id)}')" class="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full border text-[10px] font-bold ${it.id === s.id ? "bg-[#18181B] text-white border-[#18181B]" : "bg-white border-[#E2E8F0]"}">${ctx.H(it.title)}</button>`).join("");
             ctx.$("button[onclick*=\"M14-S02\"]", root)?.insertAdjacentHTML("beforebegin", `<div class="flex gap-1.5 overflow-x-auto pb-1" data-story-chips>${chips}</div>`);
@@ -43,6 +46,8 @@
         bind(html, d, ctx) {
           if (!d.items?.length) return ctx.stateHtml("M14-S02", "empty");
           const root = ctx.dom(html);
+          const sub = ctx.$(".text-center .text-\\[10px\\]", root);
+          if (sub && d.title) ctx.text(sub, `M14-S02 · ${d.title}`);
           const cards = ctx.$$(":scope > .p-3", root);
           const tpl = cards[0];
           cards.forEach((c) => c.remove());

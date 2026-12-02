@@ -209,7 +209,7 @@ window.UI_KIT = {
   mobileHeader(title, subtitle, backScreen = 'M3-S01', rightBadge = '') {
     return `
       <div class="flex items-center justify-between pb-1">
-        <button onclick="goScreen('${backScreen}')" class="w-9 h-9 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#0F172A] shadow-sm hover:bg-[#F1F5F9]">
+        <button onclick="goScreen('${backScreen}')" aria-label="Quay lại" class="w-9 h-9 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#0F172A] shadow-sm hover:bg-[#F1F5F9]">
           ${this.icon('arrowLeft', 'w-4 h-4')}
         </button>
         <div class="text-center">
@@ -220,7 +220,7 @@ window.UI_KIT = {
           <div class="text-[10px] text-[#64748B]">${subtitle}</div>
         </div>
         <div>
-          ${rightBadge || `<button onclick="goScreen('M3-S04')" class="w-9 h-9 rounded-full bg-[#FEF3C7] text-[#B45309] flex items-center justify-center shadow-sm">${this.icon('chefHat', 'w-4 h-4')}</button>`}
+          ${rightBadge || `<button onclick="goScreen('M3-S04')" aria-label="Hỏi Măm" class="w-9 h-9 rounded-full bg-[#FEF3C7] text-[#B45309] flex items-center justify-center shadow-sm">${this.icon('chefHat', 'w-4 h-4')}</button>`}
         </div>
       </div>
     `;
