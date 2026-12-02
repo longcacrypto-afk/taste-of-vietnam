@@ -383,7 +383,7 @@
           }).join("");
           const status = [pill(ctx, "● " + p.open_status.label, STATUS_VARIANT[p.open_status.status] || "yellow"),
             p.hours_verified ? pill(ctx, "Giờ đã xác minh", "mint") : greyPill(ctx, "Giờ chưa xác minh"),
-            p.pending_change ? pill(ctx, "Thay đổi chờ M9 duyệt", "orange") : ""].join("");
+            p.pending_change ? pill(ctx, "Thay đổi chờ quản trị duyệt", "orange") : ""].join("");
           left.insertAdjacentHTML("afterbegin", `<div class="flex flex-wrap gap-1.5">${status}</div>`);
           if (p.pending_change) left.insertAdjacentHTML("beforeend", `<div class="text-[10px] text-[#B45309]">Chờ duyệt: ${ctx.H([p.pending_change.name, p.pending_change.address].filter(Boolean).join(" · "))}. Tên và địa chỉ đổi sau khi đội vận hành xác minh.</div>`);
           left.insertAdjacentHTML("beforeend", photosBlock(ctx, d.photos, can));
@@ -463,7 +463,7 @@
             const tags = [
               it.status === "pending_review" ? pill(ctx, "Chờ duyệt", "yellow") : it.available ? pill(ctx, "Còn món", "green") : pill(ctx, "Tạm hết", "rose"),
               it.dish_id ? pill(ctx, "Mã món " + it.dish_id.replace(/^DISH-/, ""), "blue") : greyPill(ctx, "Chưa ghép thư viện món"),
-              it.campaign_active ? pill(ctx, "Đang chạy M7", "orange") : it.on_recommendations ? pill(ctx, "Trên gợi ý", "mint") : "",
+              it.campaign_active ? pill(ctx, "Đang chạy quảng cáo", "orange") : it.on_recommendations ? pill(ctx, "Trên gợi ý", "mint") : "",
             ].join("");
             ctx.$(".flex.gap-1", n).innerHTML = tags;
             ctx.$(".flex.gap-1", n).classList.add("flex-wrap");

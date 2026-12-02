@@ -818,7 +818,7 @@ window.SCREENS_M9_M10_EXP = {
             ${window.UI_KIT.lineChart('Lượt Check-in Food Trail & Tìm kiếm Đặc sản', '+34.2% YoY', '#3B82F6')}
           </div>
           <div class="md:col-span-5 bg-white p-4 rounded-2xl border border-[#E2E8F0] space-y-2 shadow-sm">
-            <div class="font-extrabold">Phân bổ Quốc tịch Du khách dùng M16 Menu AI</div>
+            <div class="font-extrabold">Phân bổ Quốc tịch Du khách dùng Dịch menu AI</div>
             ${window.UI_KIT.donutChart('Quốc tế', '18.4k', [
               { label: 'Hàn Quốc (KO)', pct: '38%', color: '#FBBF24' },
               { label: 'Tiếng Anh (EN)', pct: '32%', color: '#22C55E' },

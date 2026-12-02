@@ -14,3 +14,10 @@ test('M17-S01 KPIs say they include demo cells, at the top', () => {
   const m17 = fs.readFileSync('ui-design/src/live/m17.js', 'utf8');
   assert.match(m17, /d\.is_demo && kpi[^\n]*data-m17-demo-top[^\n]*demoPill\(\)/);
 });
+
+test('no module codes in visible portal / admin copy', () => {
+  const m6 = fs.readFileSync('ui-design/src/live/m6.js', 'utf8');
+  assert.doesNotMatch(m6, /"Đang chạy M7"|"Thay đổi chờ M9 duyệt"/);
+  const exp = fs.readFileSync('ui-design/src/screens_m9_m10_expansion.js', 'utf8');
+  assert.doesNotMatch(exp, /dùng M16 Menu AI/);
+});
