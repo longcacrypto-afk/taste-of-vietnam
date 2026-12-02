@@ -974,6 +974,8 @@
   }
   const originals = {};
   function stateHtml(id, s, nested = false, err = null) {
+    // Khu Quản trị: a blocked admin screen shows only the sign-in card — no inner admin menu (QA 02/12).
+    if (!nested && s === "error" && (err?.status === 401 || err?.status === 403) && window.ADMIN_GATE?.isAdminScreen(id)) return window.ADMIN_GATE.html(id, err.status);
     const msg = s === "loading" ? "Đang tải…" : s === "empty" ? "Chưa có kết quả phù hợp" : (err?.status === 401 || err?.status === 403) ? "Mục này cần đăng nhập bằng tài khoản được cấp quyền." : "Chưa tải được. Kiểm tra mạng rồi thử lại.";
     const needsLogin = s === "error" && (err?.status === 401 || err?.status === 403);
     const card = `<div class="p-5 rounded-3xl bg-[#F8FAFC] border border-[#E2E8F0] text-center space-y-3" role="${s === "loading" ? "status" : "alert"}">${K.mascotSVG("mam", "w-20 h-24 mx-auto")}<div class="font-extrabold">${msg}</div>${s === "error" ? `<button onclick="P2.reload()" class="w-full py-3 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold">Thử lại</button>${needsLogin ? `<button onclick="goScreen('M1-S01')" class="w-full py-2 rounded-full bg-white border border-[#E2E8F0]">Đăng nhập</button>` : ""}` : ""}</div>`;
@@ -2560,17 +2562,24 @@
           },
         );
     },
-    moderateAd(id, decision) {
+    async moderateAd(id, decision) {
       const box=document.querySelector('[data-ad-reason="'+CSS.escape(id)+'"]');
       const typed=(box?.value||"").trim();
       if(decision!=="active" && !typed) { status("Hãy nhập lý do trước khi "+(decision==="rejected"?"từ chối":"tạm dừng")+" chiến dịch."); box?.focus(); return; }
-      const reason=typed||"Đạt các tiêu chí kiểm duyệt M9-S07";
+      // Khu Quản trị: every moderation decision is confirmed first (admin_console.js dialog, reason → audit log).
+      const ok=window.AdminConsole?await window.AdminConsole.confirm({title:(decision==="active"?"Phê duyệt chiến dịch cho chạy?":decision==="rejected"?"Từ chối chiến dịch?":"Tạm dừng chiến dịch?"),
+        danger:decision!=="active",reasonValue:typed||"Đạt các tiêu chí kiểm duyệt M9-S07",confirmLabel:decision==="active"?"Phê duyệt":decision==="rejected"?"Từ chối":"Tạm dừng",
+        message:decision==="active"?"Chiến dịch chỉ hiện trong slot \"Tài trợ\" (tối đa 1/3 số slot, luôn có nhãn Tài trợ).":""}):{reason:typed||"Đạt các tiêu chí kiểm duyệt M9-S07"};
+      if(!ok) return;
+      const reason=ok.reason;
       action(()=>api("/admin/ads/"+encodeURIComponent(id)+"/moderate","POST",{decision,reason}),
         ()=>{delete state.cache.admin;goScreen("M9-S07");status(decision==="active"?"Đã phê duyệt chiến dịch.":decision==="rejected"?"Đã từ chối chiến dịch.":"Đã tạm dừng chiến dịch.");});
     },
-    approvePlace(id, version) {
-      if(!confirm("Duyệt dựa trên bằng chứng đã lưu? Thao tác này không mở lại quán đang tạm dừng.")) return;
-      action(()=>api("/admin/places/"+encodeURIComponent(id)+"/approve","POST",{version,reason:"Duyệt hồ sơ theo bằng chứng đã lưu"}),
+    async approvePlace(id, version) {
+      const ok=window.AdminConsole?await window.AdminConsole.confirm({title:"Duyệt quán dựa trên bằng chứng đã lưu?",message:"Thao tác này không mở lại quán đang tạm dừng.",
+        reasonValue:"Duyệt hồ sơ theo bằng chứng đã lưu",confirmLabel:"Duyệt & cấp tích xanh"}):(confirm("Duyệt dựa trên bằng chứng đã lưu? Thao tác này không mở lại quán đang tạm dừng.")?{reason:"Duyệt hồ sơ theo bằng chứng đã lưu"}:null);
+      if(!ok) return;
+      action(()=>api("/admin/places/"+encodeURIComponent(id)+"/approve","POST",{version,reason:ok.reason}),
         ()=>{delete state.cache.admin;goScreen("M9-S04");});
     },
     review(id, decision, version, dish_id, price) {

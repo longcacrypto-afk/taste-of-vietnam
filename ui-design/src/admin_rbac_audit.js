@@ -36,8 +36,14 @@
     if (form.get("to")) q.set("to", dayEnd(form.get("to")));
     return q;
   }
+  // Vietnamese wording for the action codes (the code stays in the tooltip and the filter).
+  const ACTION_VI = { ASSIGN_ROLE: "đổi vai trò", LOCK_USER: "khóa tài khoản", UNLOCK_USER: "mở khóa tài khoản", HIDE_DISH: "ẩn món",
+    SHOW_DISH: "hiện lại món", UPDATE_DISH_ALLERGENS: "sửa nhãn dị ứng", HIDE_PLACE: "ẩn quán", SHOW_PLACE: "hiện lại quán",
+    APPROVE_CLAIM: "duyệt nhận quán", REJECT_CLAIM: "từ chối nhận quán", PURGE_DEMO_DATA: "dọn dữ liệu demo", MODERATE_AD: "kiểm duyệt quảng cáo",
+    REVIEW_REPORT: "xử lý báo cáo", UNPAUSE_PLACE: "mở lại quán", APPROVE_PLACE: "duyệt quán", GRANT_ROLE_SCRIPT: "đặt vai trò (script)",
+    BOOTSTRAP_SUPER_ADMIN: "cấp quản trị đầu tiên", UPDATE_DISH: "sửa món", CREATE_DISH: "tạo món", DELETE_DISH: "xóa món" };
   function logLine(r, H) {
-    return `<div><span class="text-[#4ADE80]">[${H(vnTime(r.timestamp))}]</span> <b>${H(r.actor || r.actor_id || "—")}</b> ${H(r.action)} <span class="text-[#FBBF24]">${H(r.target || "—")}</span>${r.reason ? " · " + H(r.reason) : ""}</div>`;
+    return `<div><span class="text-[#4ADE80]">[${H(vnTime(r.timestamp))}]</span> <b>${H(r.actor || r.actor_id || "—")}</b> <span title="${H(r.action)}">${H(ACTION_VI[r.action] || r.action)}</span> <span class="text-[#FBBF24]">${H(r.target || "—")}</span>${r.reason ? " · " + H(r.reason) : ""}</div>`;
   }
   window.M9RbacAudit = { roleCounts, auditQuery, logLine, vnTime, dayStart, dayEnd };
 
@@ -52,8 +58,6 @@
     host.className = "space-y-3 mt-3";
     content.after(host);
     let users = [], roles = [];
-    const roleName = id => roles.find(r => r.id === id)?.name || (id === "user" ? "Consumer (user cũ)" : id);
-    const who = u => (u.email || "Chưa có email") + " · " + u.id;
     function drawCards() {
       const n = roleCounts(users);
       cards.forEach((card, i) => {
@@ -64,38 +68,16 @@
         if (p && i === 0 && /AI Gateway/.test(p.textContent)) p.textContent = "Phân quyền & Audit Log";
       });
     }
-    function drawForm() {
-      const real = users.filter(u => !u.guest);
-      host.innerHTML = C.card("Đổi vai trò người dùng", C.form(
-        C.select("user_id", "Tài khoản", real[0]?.id || "", real.map(u => [u.id, who(u) + " · " + roleName(u.role)])) +
-        C.select("role", "Vai trò mới", real[0]?.role || "consumer", roles.map(r => [r.id, r.name])) +
-        C.area("reason", "Lý do đổi vai trò") + C.button("Lưu vai trò"))) +
-        C.card("Tài khoản (" + real.length + ")", `<div class="space-y-1" data-user-list>${real.map(u =>
-          `<div class="flex justify-between gap-2 border-b border-[#E2E8F0] py-1"><span>${H(who(u))}</span><b>${H(roleName(u.role))}</b></div>`).join("") || "Chưa có tài khoản."}</div>`);
-      const f = host.querySelector("form");
-      const userSel = f.elements.namedItem("user_id"), roleSel = f.elements.namedItem("role");
-      userSel?.addEventListener("change", () => {
-        const u = real.find(x => x.id === userSel.value);
-        if (u) roleSel.value = u.role;
-      });
-      f.addEventListener("submit", e => {
-        e.preventDefault();
-        C.run(f, async () => {
-          const data = new FormData(f), reason = String(data.get("reason") || "").trim();
-          if (!data.get("user_id")) throw new Error("Hãy chọn tài khoản.");
-          if (!reason || reason.length > 1000) throw new Error("Cần lý do đổi vai trò, tối đa 1000 ký tự.");
-          const r = await C.api("/admin/rbac/users", "POST", { user_id: data.get("user_id"), role: data.get("role"), reason });
-          users = (await C.api("/admin/rbac/users")).users || [];
-          drawCards(); drawForm();
-          host.querySelector("[data-feedback]").textContent = "Đã đổi vai trò " + r.user_id + " thành " + roleName(r.new_role) + ".";
-          return "Đã lưu.";
-        });
-      });
-    }
+    // Users table (admin_console.js): search / filter / paging, đổi vai user·owner·admin, khóa·mở — each
+    // with a confirm dialog + reason; the cards above keep their live counts.
+    const refreshCounts = () => C.api("/admin/rbac/users").then(u => { users = u.users || []; drawCards(); }).catch(() => {});
     host.textContent = "Đang tải danh sách tài khoản…";
     Promise.all([C.api("/admin/rbac/users"), C.api("/admin/rbac/roles")]).then(([u, r]) => {
       users = u.users || []; roles = r.roles || [];
-      drawCards(); drawForm();
+      drawCards();
+      host.textContent = "";
+      if (window.AdminConsole) window.AdminConsole.usersTable(host, C, refreshCounts);
+      else host.textContent = "Chưa tải được bảng người dùng.";
     }).catch(e => { host.textContent = e.status === 403 ? "Không có quyền xem tài khoản." : "Chưa tải được danh sách tài khoản. Bấm Thử lại ở thanh trạng thái hoặc tải lại trang."; });
   }
 

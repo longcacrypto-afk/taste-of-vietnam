@@ -109,9 +109,9 @@ async function listUsers(repo, q) {
   const term = cleanText(q.get('q') || '', 80);
   if (term) {
     const t = fold(term), digits = term.replace(/\D/g, '');
-    const tail = digits.startsWith('0') ? digits.slice(1) : digits.startsWith('84') ? digits.slice(2) : digits;
+    const tail = digits.length >= 9 && digits.startsWith('0') ? digits.slice(1) : digits.length >= 10 && digits.startsWith('84') ? digits.slice(2) : digits;
     rows = rows.filter(u => fold(u.email).includes(t) || fold(u.name).includes(t) || fold(u.id).includes(t) ||
-      (tail.length >= 6 && String(u.phone || '').replace(/\D/g, '').endsWith(tail)));
+      (tail.length >= 3 && String(u.phone || '').replace(/\D/g, '').endsWith(tail)));
   }
   const p = pageOf(rows.map(publicUser), q, 20);
   return { ...p, users: p.items };
@@ -169,7 +169,7 @@ function dishAllergenView(d) {
 const REGION_KEYS = { bac: ['bac', 'miền bắc', 'mien bac'], trung: ['trung', 'miền trung', 'mien trung'], nam: ['nam', 'miền nam', 'mien nam'] };
 const dishRow = d => ({ id: d.id, name: d.name, region: d.region || null, category: d.category || 'dish', img_key: d.img_key || null,
   allergen_tags: effectiveAllergens(d), calories: d.calories ?? null, ref_price: d.ref_price ?? null, is_demo: d.is_demo === true,
-  hidden: d.admin_hidden === true, cms_status: d.cms?.status || null, safety_status: d.safety_status || null, has_recipe: (d.steps || []).length > 0 });
+  hidden: d.admin_hidden === true, has_embedding: d.has_embedding === true, cms_status: d.cms?.status || null, safety_status: d.safety_status || null, has_recipe: (d.steps || []).length > 0 });
 
 async function listDishes(repo, q) {
   let rows = await repo.listDishes();
