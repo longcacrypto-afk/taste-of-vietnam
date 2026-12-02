@@ -463,14 +463,24 @@
   const mod = window.TOV_LIVE.modules.M7;
   // An account with no place it owns or manages (a cashier, a merchant whose claim is not approved
   // yet) gets only the invite card — never the advertising frame with empty KPIs (sweep ops 02/12).
-  const gate = (ctx) => {
-    const el = ctx.dom(`<div data-m7-gate class="max-w-lg mx-auto my-6 px-2 text-xs"><div class="bg-white p-6 rounded-3xl border border-[#E2E8F0] text-center space-y-3 shadow-sm">${ctx.K.mascotSVG("bep", "w-16 h-20 mx-auto")}<div class="font-extrabold text-base text-[#0F172A]">Quảng bá & chiến dịch</div><div class="text-[12px] text-[#475569]">Chỉ Chủ quán / Quản lý của một quán đã được duyệt mới tạo được quảng cáo cho quán đó. Nhân viên thu ngân không có quyền này.</div><div class="flex flex-wrap justify-center gap-2"><button type="button" onclick="goScreen('M6-S01')" class="px-5 py-2.5 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold">Nhận quán của tôi</button><button type="button" onclick="goScreen('M3-S01')" class="px-5 py-2.5 rounded-full bg-white border border-[#E2E8F0] font-bold">Về trang chủ</button></div></div></div>`);
+  // Guest / plain account (401/403 from /ads/*): the same card with sign-in or claim wording, not
+  // the generic "cần đăng nhập… Thử lại" error card (which also showed the module code in its header).
+  const gate = (ctx, d) => {
+    const signedIn = !!window.TOV_AUTH?.role?.() && window.TOV_AUTH.role() !== "guest";
+    const out = d && d.m7_denied && !signedIn;
+    const msg = out ? "Đăng nhập bằng số điện thoại (hoặc Google) của chủ quán để tạo quảng cáo cho quán."
+      : "Chỉ Chủ quán / Quản lý của một quán đã được duyệt mới tạo được quảng cáo cho quán đó. Nhân viên thu ngân không có quyền này.";
+    const el = ctx.dom(`<div data-m7-gate class="max-w-lg mx-auto my-6 px-2 text-xs"><div class="bg-white p-6 rounded-3xl border border-[#E2E8F0] text-center space-y-3 shadow-sm">${ctx.K.mascotSVG("bep", "w-16 h-20 mx-auto")}<div class="font-extrabold text-base text-[#0F172A]">Quảng bá & chiến dịch</div><div class="text-[12px] text-[#475569]">${ctx.H(msg)}</div><div class="flex flex-wrap justify-center gap-2"><button type="button" onclick="goScreen('M6-S01')" class="px-5 py-2.5 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold">${out ? "Đăng nhập / Nhận quán" : "Nhận quán của tôi"}</button><button type="button" onclick="goScreen('M3-S01')" class="px-5 py-2.5 rounded-full bg-white border border-[#E2E8F0] font-bold">Về trang chủ</button></div></div></div>`);
     return el;
   };
   for (const def of Object.values(mod.screens)) {
     const bind = def.bind;
     if (typeof bind !== "function") continue;
-    def.bind = (html, d, ctx) => (d && d.account && d.account.no_place === true ? gate(ctx) : bind(html, d, ctx));
+    const load = def.load;
+    if (typeof load === "function") def.load = async (ctx, ...a) => {
+      try { return await load(ctx, ...a); } catch (e) { if (e && (e.status === 401 || e.status === 403)) return { m7_denied: true, status: e.status }; throw e; }
+    };
+    def.bind = (html, d, ctx) => (d && (d.m7_denied || (d.account && d.account.no_place === true)) ? gate(ctx, d) : bind(html, d, ctx));
   }
   mod.gate = gate;
   const remount = (ctx) => mod.tabs.merchant.mount(document.getElementById("lpanel-merchant"), ctx);

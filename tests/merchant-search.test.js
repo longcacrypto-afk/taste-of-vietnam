@@ -37,3 +37,10 @@ test('M6-S04 (Chi nhánh) is gated like the other portal screens', () => {
   assert.match(s04, /withShell\(ctx, \(\) => ctx\.api\("\/merchant\/branches"\)\)/, '401/403 → needLogin card, not an empty portal');
   assert.match(s04, /if \(d\.needLogin\) return needLogin/);
 });
+
+test('M7 screens: 401/403 shows the invite card (sign-in or claim), not the generic error card', () => {
+  const m7 = fs.readFileSync('ui-design/src/live/m7.js', 'utf8');
+  assert.match(m7, /e\.status === 401 \|\| e\.status === 403\)\) return \{ m7_denied: true/);
+  assert.match(m7, /d\.m7_denied \|\| \(d\.account && d\.account\.no_place === true\)\) \? gate\(ctx, d\)/);
+  assert.match(m7, /Đăng nhập \/ Nhận quán/);
+});
