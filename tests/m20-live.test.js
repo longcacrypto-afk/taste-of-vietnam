@@ -75,7 +75,7 @@ test('M20: author payout → real VietQR to that account; tipper confirms once; 
   assert.equal(p.data.payout.account_name, 'NGUYEN VAN A');
   assert.equal(p.data.payout.account_number_masked, '•••• 4567');
   assert.ok(!JSON.stringify(p.data).includes('0011001234567'), 'full number not echoed');
-  const rec = await api(store, author, 'POST', '/api/v1/community/recipes', { title: 'Gà kho gừng', ingredients: ['Gà 500g'] });
+  const rec = await api(store, author, 'POST', '/api/v1/community/recipes', { title: 'Gà kho gừng', ingredients: ['Gà 500g'], prep_time_minutes: 40 });
   assert.equal((await api(store, author, 'POST', `/api/v1/community/recipes/${rec.data.id}/tip-intent`, { amount_vnd: 20000 })).status, 400, 'no self-tip');
   const list = await api(store, fan, 'GET', '/api/v1/community/recipes');
   assert.equal(list.data.recipes.find(x => x.id === rec.data.id).payout_ready, true);
@@ -103,4 +103,54 @@ test('M20: legacy one-step POST /tip stays in the core router (unchanged)', asyn
   const r = await api(store, a, 'POST', '/api/v1/community/recipes/CREC-02/tip', { amount_vnd: 20000 });
   assert.equal(r.status, 200);
   assert.equal(r.data.total_tips_vnd, 440000);
+});
+
+test('M20 (sweep ops): community feed applies the hard allergy filter and diet (rule 4)', async () => {
+  const store = createInitialStore();
+  const a = await guest(store);
+  const setP = (b) => handleApiRequest(store, 'PUT', '/api/v1/me/profile', q(), b, a.headers);
+  const ids = async (p = '/api/v1/community/recipes') => (await api(store, a, 'GET', p)).data.recipes.map(x => x.id).sort();
+  assert.deepEqual(await ids(), ['CREC-01', 'CREC-02']);
+  await setP({ hard_allergies: ['egg'] });
+  let r = await api(store, a, 'GET', '/api/v1/community/recipes');
+  assert.deepEqual(r.data.recipes.map(x => x.id), ['CREC-02'], 'Trứng gà → egg');
+  assert.equal(r.data.hidden_by_profile, 1);
+  assert.deepEqual(r.data.applied_allergies, ['egg']);
+  assert.deepEqual(await ids('/api/v1/community/recipes?q=kim chi'), [], 'search cannot bring it back');
+  await setP({ hard_allergies: ['soy'] });
+  assert.deepEqual(await ids(), ['CREC-01'], 'Đậu hũ → soy');
+  // the tip screen still opens (tipping is not eating) but warns
+  const one = await api(store, a, 'GET', '/api/v1/community/recipes/CREC-02');
+  assert.equal(one.status, 200);
+  assert.match(one.data.profile_warning, /dị ứng/);
+  await setP({ hard_allergies: [], diet_mode: 'vegetarian' });
+  assert.deepEqual(await ids(), ['CREC-02'], 'thịt bò → not vegetarian');
+  // a recipe with no ingredient line is unknown → hidden for an allergic user
+  store.communityRecipes.push({ id: 'CREC-X', title: 'Món bí mật', author: 'X', prep_time_minutes: 10, difficulty: 'Dễ', calories: 100, likes_count: 0, tips_received_vnd: 0, ingredients: [] });
+  await setP({ hard_allergies: ['peanut'], diet_mode: 'balanced' });
+  assert.ok(!(await ids()).includes('CREC-X'));
+  await setP({ hard_allergies: [] });
+  assert.ok((await ids()).includes('CREC-X'));
+});
+
+test('M20 (sweep ops): posting a recipe invents nothing (no default kcal / prep time / self-like), needs ingredients', async () => {
+  const store = createInitialStore();
+  const a = await guest(store);
+  assert.equal((await api(store, null, 'POST', '/api/v1/community/recipes', { title: 'Canh', ingredients: ['Bí'], prep_time_minutes: 10 })).status, 401);
+  assert.equal((await api(store, a, 'POST', '/api/v1/community/recipes', { title: 'Canh bí', prep_time_minutes: 10 })).status, 400, 'ingredients required');
+  assert.equal((await api(store, a, 'POST', '/api/v1/community/recipes', { title: 'Canh bí', ingredients: ['Bí đao'] })).status, 400, 'prep time required');
+  assert.equal((await api(store, a, 'POST', '/api/v1/community/recipes', { title: 'Canh bí', ingredients: ['Bí đao'], prep_time_minutes: 10, calories: -5 })).status, 400);
+  const r = await api(store, a, 'POST', '/api/v1/community/recipes', { title: 'Canh bí nấu tôm', ingredients: ['Bí đao 300g', 'Tôm 100g'], prep_time_minutes: 25, difficulty: 'Siêu khó' });
+  assert.equal(r.status, 201);
+  assert.equal(r.data.calories, null);
+  assert.equal(r.data.likes_count, 0);
+  assert.equal(r.data.difficulty, 'Dễ');
+  assert.equal(r.data.author_id, a.user.id);
+  assert.ok(r.data.allergen_tags.includes('shrimp'));
+  const list = await api(store, a, 'GET', '/api/v1/community/recipes');
+  const mine = list.data.recipes.find(x => x.id === r.data.id);
+  assert.equal(mine.is_mine, true);
+  assert.equal(mine.calories, null);
+  await handleApiRequest(store, 'PUT', '/api/v1/me/profile', q(), { hard_allergies: ['shrimp'] }, a.headers);
+  assert.ok(!(await api(store, a, 'GET', '/api/v1/community/recipes')).data.recipes.some(x => x.id === r.data.id), 'own recipe also filtered');
 });

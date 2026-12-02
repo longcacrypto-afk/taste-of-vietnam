@@ -80,3 +80,13 @@ test('M19: intake from dishes marked eaten today, Low-GI flag and fast-carb warn
   assert.equal(r.data.is_demo, true);
   assert.match(r.data.gi_note, /demo/);
 });
+
+test('UI M19 (sweep ops): no screen code in the visible text; intake says which dishes it counts', async () => {
+  const fs = await import('node:fs');
+  const src = fs.readFileSync('ui-design/src/live/m19.js', 'utf8');
+  // only goScreen('M19-S01') targets may carry a code — never the visible label
+  const labels = [...src.matchAll(/>([^<>`]*?)<\/button>/g)].map(m => m[1]);
+  assert.ok(!labels.some(l => /\bM\d{1,2}-S\d{2}\b/.test(l)), labels.filter(l => /M\d/.test(l)).join(' | '));
+  assert.match(src, /chưa có số calo \(tính 0\)/);
+  assert.match(src, /Số liệu vận động đã lưu/);
+});

@@ -229,3 +229,45 @@ test('M18: eggs pair by kind — "Trứng gà ta" matches "Trứng gà" / plain 
   assert.ok(ids.includes('DISH-EGG-GA') && ids.includes('DISH-EGG-PLAIN'), ids.join());
   assert.ok(!ids.includes('DISH-EGG-CUT') && !ids.includes('DISH-EGG-LON') && !ids.includes('DISH-111'), ids.join());
 });
+
+test('M18 (sweep ops): a dish with few fridge ingredients (<30% and >6 missing) ranks after better-covered ones', async () => {
+  const { rankFridgeDishes, isLowCoverage } = await import('../src/modules/m18.js');
+  assert.equal(isLowCoverage(21, 11), true);
+  assert.equal(isLowCoverage(21, 5), false, 'a short recipe is fine');
+  assert.equal(isLowCoverage(50, 8), false);
+  const store = createInitialStore();
+  const a = await guest(store);
+  const r = await api(store, a, 'GET', '/api/v1/fridge/inventory');
+  const items = r.data.use_soon.items;
+  assert.ok(items.length >= 1);
+  for (const it of items) assert.equal(typeof it.coverage_pct, 'number');
+  // within the same expiring-item count, no low-coverage dish comes before a well-covered one
+  for (let i = 1; i < items.length; i++)
+    if (items[i].uses_expiring_count === items[i - 1].uses_expiring_count) assert.ok(!(items[i - 1].low_coverage && !items[i].low_coverage), JSON.stringify(items.map(x => [x.name, x.coverage_pct])));
+  assert.equal(typeof rankFridgeDishes, 'function');
+});
+
+test('UI M18 (sweep ops): EAN-13 checked on the device before any request; Xoá / Đã dùng hết ask first', async () => {
+  const fs = await import('node:fs');
+  const vm = await import('node:vm');
+  const window = {};
+  const ctx = vm.createContext({ window, document: {}, console });
+  vm.runInContext(fs.readFileSync('ui-design/src/live_modules.js', 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync('ui-design/src/live/m18.js', 'utf8'), ctx);
+  const M = window.TOV_LIVE.modules.M18;
+  assert.equal(M.ean13Ok('8934567890120'), true);
+  assert.equal(M.ean13Ok('8930000000001'), ean13Valid('8930000000001'));
+  assert.equal(M.ean13Ok('8934567890123'), false);
+  // remove: the user says no → no request
+  const calls = [];
+  window.confirm = () => false;
+  const c = { api: async (p, m) => { calls.push([p, m || 'GET']); return { items: [{ id: 'X1', name: 'Trứng' }] }; }, action: () => calls.push(['ACTION']), status() {}, reload() {} };
+  await M.actions.remove(c, 'X1', 'm');
+  await M.actions.consume(c, 'X1', 'all', 'm');
+  assert.ok(!calls.some(x => x[0] === 'ACTION' || x[1] === 'DELETE'), JSON.stringify(calls));
+  window.confirm = () => true;
+  await M.actions.remove(c, 'X1', 'm');
+  assert.ok(calls.some(x => x[0] === 'ACTION'));
+  const src = fs.readFileSync('ui-design/src/screens_m9_m10_expansion.js', 'utf8');
+  assert.doesNotMatch(src, /Mẹ AI|Barcode & OCR Scanner|VietQR 1-Click Tipping|Apple Health Sync/);
+});

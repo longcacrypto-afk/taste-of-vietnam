@@ -101,6 +101,17 @@
       const days = v("days"); if (days !== undefined) r.expires_in_days = days === "" ? null : days;
     });
   }
+  // Removing an item cannot be undone: ask first (shared confirm dialog, browser confirm as fallback).
+  const ask = async (title, message, label) => (window.AdminConsole?.confirm
+    ? !!(await window.AdminConsole.confirm({ title, message, reason: false, danger: true, confirmLabel: label }))
+    : window.confirm(title + "\n" + message));
+  /** EAN-13 check digit (same rule as the server) — a wrong code is caught before any request. */
+  function ean13Ok(code) {
+    if (!/^\d{13}$/.test(code)) return false;
+    let t = 0;
+    for (let i = 0; i < 12; i++) t += Number(code[i]) * (i % 2 ? 3 : 1);
+    return (10 - (t % 10)) % 10 === Number(code[12]);
+  }
   const COUNTABLE = new Set(["quả", "miếng", "hộp", "chai", "lon", "gói", "lốc", "bó", "phần", "túi", "con", "khay"]);
 
   const daysText = (it) =>
@@ -152,7 +163,7 @@
     const H = ctx.H, names = u.expiring.map((e) => e.name).join(", ");
     const rows = (u.items || []).map((s) => `<div data-use-soon-dish="${H(s.dish_id)}" class="p-2 rounded-xl bg-white border border-[#FECACA] space-y-1">
         <div class="flex items-center justify-between gap-2"><b class="text-[11px] text-[#0F172A] min-w-0 truncate">🍲 ${H(s.name)}</b>${s.prep_minutes ? `<span class="text-[9px] text-[#64748B] shrink-0">⏱ ${H(s.prep_minutes)} phút</span>` : ""}</div>
-        <div class="text-[10px] text-[#991B1B]">Dùng ${H(s.uses_expiring_count)} đồ sắp hết hạn: ${H(s.uses_expiring.join(", "))}${s.missing_count ? ` <span class="text-[#64748B]">· thiếu ${H(s.missing_count)} nguyên liệu</span>` : ` <span class="text-[#15803D]">· đủ nguyên liệu</span>`}${s.market_cost_known === false ? ` <span class="text-[#64748B]">· ${H(s.market_cost_label || "chưa có giá đi chợ")}</span>` : ""}</div>
+        <div class="text-[10px] text-[#991B1B]">Dùng ${H(s.uses_expiring_count)} đồ sắp hết hạn: ${H(s.uses_expiring.join(", "))}${s.missing_count ? ` <span class="text-[#64748B]">· thiếu ${H(s.missing_count)} nguyên liệu${s.low_coverage ? " (tủ mới có " + H(s.coverage_pct) + "%, cần đi chợ thêm)" : ""}</span>` : ` <span class="text-[#15803D]">· đủ nguyên liệu</span>`}${s.market_cost_known === false ? ` <span class="text-[#64748B]">· ${H(s.market_cost_label || "chưa có giá đi chợ")}</span>` : ""}</div>
         <div class="flex gap-1.5"><button type="button" onclick="P2.dish('${ctx.J(s.dish_id)}')" class="px-2.5 py-1 rounded-lg border border-[#E2E8F0] bg-white text-[10px] font-bold text-[#0F172A]">Xem món</button>
           <button type="button" onclick="P2.dish('${ctx.J(s.dish_id)}','M2-S06')" class="px-2.5 py-1 rounded-lg bg-[#DC2626] text-white text-[10px] font-extrabold">Nấu ngay · công thức</button></div></div>`).join("");
     return `<div data-fridge-use-soon class="p-3 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] space-y-2">
@@ -181,10 +192,15 @@
     S.scan = null;
     S.scanErr = "";
     if (S.code.length !== 13) S.scanErr = "Mã EAN-13 cần đúng 13 chữ số.";
+    else if (!ean13Ok(S.code)) S.scanErr = "Mã không hợp lệ: sai chữ số kiểm tra EAN-13. Kiểm tra lại mã.";
     else {
       try { S.scan = await ctx.api("/fridge/barcode/" + S.code); }
       catch (e) { S.scanErr = e.status === 400 ? "Mã không hợp lệ: sai chữ số kiểm tra EAN-13. Kiểm tra lại mã." : "Chưa tra được mã. Kiểm tra mạng rồi thử lại."; }
     }
+  }
+
+  async function findItem(ctx, id) {
+    try { return ((await ctx.api("/fridge/inventory")).items || []).find((i) => i.id === id) || null; } catch (_) { return null; }
   }
 
   // ─── desktop tab ────────────────────────────────────────────────────────
@@ -396,13 +412,19 @@
           scope === "d" ? renderDesktop(ctx) : ctx.reload("M18-S01");
         });
       },
-      consume(ctx, id, amount, scope) {
+      async consume(ctx, id, amount, scope) {
+        if (amount === "all") {
+          const it = await findItem(ctx, id);
+          if (!(await ask("Đã dùng hết " + (it?.name || "nguyên liệu này") + "?", "Nguyên liệu sẽ được bỏ khỏi tủ lạnh.", "Đã dùng hết"))) return;
+        }
         ctx.action(() => ctx.api("/fridge/inventory/" + encodeURIComponent(id) + "/consume", "POST", { amount }), (r) => {
           ctx.status(r.removed ? `Đã dùng hết ${r.name}, đã bỏ khỏi tủ.` : `Đã trừ ${r.consumed}, còn ${r.remaining}.`);
           scope === "d" ? renderDesktop(ctx) : ctx.reload("M18-S01");
         });
       },
-      remove(ctx, id, scope) {
+      async remove(ctx, id, scope) {
+        const it = await findItem(ctx, id);
+        if (!(await ask("Xoá " + (it?.name || "nguyên liệu này") + " khỏi tủ lạnh?", "Không hoàn tác được. Nếu bạn đã nấu, chọn \"Đã dùng hết\".", "Xoá"))) return;
         ctx.action(() => ctx.api("/fridge/inventory/" + encodeURIComponent(id), "DELETE"), () => {
           ctx.status("Đã xoá khỏi tủ lạnh.");
           scope === "d" ? renderDesktop(ctx) : ctx.reload("M18-S01");
@@ -429,6 +451,7 @@
       },
     },
     photo: { photoBodies, photoErrorText, PHOTO_MAX, photoColsCls, photoColsHead },
+    ean13Ok,
     useSoonBlock,
     fns: {
       loadLiveFridge(ctx, filter) { if (filter) S.dFilter = filter; return renderDesktop(ctx); },

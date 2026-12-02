@@ -5303,7 +5303,7 @@ window.SCREENS_M9_M10_EXP = {
               <span class="px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#16A34A] font-bold text-[10px]">Tươi ngon</span>
             </div>
           </div>
-          <button class="w-full py-2.5 rounded-xl bg-[#FBBF24] font-extrabold text-[#18181B] text-center">Nấu ngay với đồ có sẵn (Mẹ AI gợi ý)</button>
+          <button class="w-full py-2.5 rounded-xl bg-[#FBBF24] font-extrabold text-[#18181B] text-center">Nấu ngay với đồ có sẵn (Măm gợi ý)</button>
         </div>
       `;
     }
@@ -5321,7 +5321,7 @@ window.SCREENS_M9_M10_EXP = {
       const k = window.UI_KIT;
       return `
         <div class="p-4 space-y-3 bg-[#18181B] text-white text-xs">
-          ${k.mobileHeader('Barcode & OCR Scanner', 'M18-S02 · Quét mã vạch nguyên liệu', 'M18-S01')}
+          ${k.mobileHeader('Quét mã vạch', 'M18-S02 · Quét mã vạch nguyên liệu', 'M18-S01')}
           <div class="h-44 rounded-2xl border-2 border-dashed border-[#FBBF24] flex flex-col items-center justify-center space-y-2 relative overflow-hidden bg-black/40">
             <div class="w-36 h-24 border-2 border-[#22C55E] rounded-xl flex items-center justify-center animate-pulse"><span class="text-2xl">📷</span></div>
             <div class="text-[11px] text-white/80">Đặt mã vạch hoặc bao bì vào khung quét</div>
@@ -5348,7 +5348,7 @@ window.SCREENS_M9_M10_EXP = {
       const k = window.UI_KIT;
       return `
         <div class="p-4 space-y-3 bg-white text-[#0F172A] text-xs">
-          ${k.mobileHeader('Dinh dưỡng', 'M19-S01 · Apple Health Sync', 'M1-S09')}
+          ${k.mobileHeader('Dinh dưỡng', 'M19-S01 · Calo & vận động hôm nay', 'M1-S09')}
           <div class="p-3.5 rounded-2xl bg-[#0F172A] text-white flex justify-between items-center">
             <div><div class="text-[10px] text-white/60">ĐỒNG BỘ: Apple Health</div><b class="text-base text-[#FBBF24]">8,420 bước · 480 kcal</b></div>
             <button class="px-3 py-1.5 rounded-xl bg-white/20 text-white font-bold text-[11px]">Đồng bộ</button>
@@ -5384,7 +5384,7 @@ window.SCREENS_M9_M10_EXP = {
       const k = window.UI_KIT;
       return `
         <div class="p-4 space-y-3 bg-white text-[#0F172A] text-xs">
-          ${k.mobileHeader('Macronutrients & Low-GI', 'M19-S02 · Phân bổ Macro chuẩn y khoa', 'M19-S01')}
+          ${k.mobileHeader('Đạm · Tinh bột · Béo & Low-GI', 'M19-S02 · Phân bổ macro tham khảo 30/50/20', 'M19-S01')}
           <div class="grid grid-cols-3 gap-2 text-center">
             <div class="p-2.5 rounded-xl bg-[#EFF6FF] border border-[#DBEAFE]"><div class="text-[10px] text-[#3B82F6]">Đạm (Protein)</div><b class="text-sm text-[#1D4ED8]">120g</b><div class="text-[9px] text-[#64748B]">30%</div></div>
             <div class="p-2.5 rounded-xl bg-[#FFFBEB] border border-[#FEF3C7]"><div class="text-[10px] text-[#F59E0B]">Tinh bột (Carb)</div><b class="text-sm text-[#B45309]">230g</b><div class="text-[9px] text-[#64748B]">50%</div></div>
@@ -5441,7 +5441,7 @@ window.SCREENS_M9_M10_EXP = {
       const k = window.UI_KIT;
       return `
         <div class="p-4 space-y-3 bg-white text-[#0F172A] text-xs">
-          ${k.mobileHeader('VietQR 1-Click Tipping', 'M20-S02 · Thưởng đầu bếp cộng đồng', 'M20-S01')}
+          ${k.mobileHeader('Ủng hộ tác giả', 'M20-S02 · Tip VietQR cho đầu bếp cộng đồng', 'M20-S01')}
           <div class="p-3.5 rounded-2xl bg-[#FFFBEB] border border-[#FCD34D] text-center space-y-2">
             <div class="text-sm font-black text-[#B45309]">Tặng Thưởng Tác Giả: Chef Hưng</div>
             <div class="text-[11px] text-[#78350F]">100% tiền tip chuyển trực tiếp vào tài khoản ngân hàng tác giả</div>
@@ -14816,6 +14816,17 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
       const days = v("days"); if (days !== undefined) r.expires_in_days = days === "" ? null : days;
     });
   }
+  // Removing an item cannot be undone: ask first (shared confirm dialog, browser confirm as fallback).
+  const ask = async (title, message, label) => (window.AdminConsole?.confirm
+    ? !!(await window.AdminConsole.confirm({ title, message, reason: false, danger: true, confirmLabel: label }))
+    : window.confirm(title + "\n" + message));
+  /** EAN-13 check digit (same rule as the server) — a wrong code is caught before any request. */
+  function ean13Ok(code) {
+    if (!/^\d{13}$/.test(code)) return false;
+    let t = 0;
+    for (let i = 0; i < 12; i++) t += Number(code[i]) * (i % 2 ? 3 : 1);
+    return (10 - (t % 10)) % 10 === Number(code[12]);
+  }
   const COUNTABLE = new Set(["quả", "miếng", "hộp", "chai", "lon", "gói", "lốc", "bó", "phần", "túi", "con", "khay"]);
 
   const daysText = (it) =>
@@ -14867,7 +14878,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     const H = ctx.H, names = u.expiring.map((e) => e.name).join(", ");
     const rows = (u.items || []).map((s) => `<div data-use-soon-dish="${H(s.dish_id)}" class="p-2 rounded-xl bg-white border border-[#FECACA] space-y-1">
         <div class="flex items-center justify-between gap-2"><b class="text-[11px] text-[#0F172A] min-w-0 truncate">🍲 ${H(s.name)}</b>${s.prep_minutes ? `<span class="text-[9px] text-[#64748B] shrink-0">⏱ ${H(s.prep_minutes)} phút</span>` : ""}</div>
-        <div class="text-[10px] text-[#991B1B]">Dùng ${H(s.uses_expiring_count)} đồ sắp hết hạn: ${H(s.uses_expiring.join(", "))}${s.missing_count ? ` <span class="text-[#64748B]">· thiếu ${H(s.missing_count)} nguyên liệu</span>` : ` <span class="text-[#15803D]">· đủ nguyên liệu</span>`}${s.market_cost_known === false ? ` <span class="text-[#64748B]">· ${H(s.market_cost_label || "chưa có giá đi chợ")}</span>` : ""}</div>
+        <div class="text-[10px] text-[#991B1B]">Dùng ${H(s.uses_expiring_count)} đồ sắp hết hạn: ${H(s.uses_expiring.join(", "))}${s.missing_count ? ` <span class="text-[#64748B]">· thiếu ${H(s.missing_count)} nguyên liệu${s.low_coverage ? " (tủ mới có " + H(s.coverage_pct) + "%, cần đi chợ thêm)" : ""}</span>` : ` <span class="text-[#15803D]">· đủ nguyên liệu</span>`}${s.market_cost_known === false ? ` <span class="text-[#64748B]">· ${H(s.market_cost_label || "chưa có giá đi chợ")}</span>` : ""}</div>
         <div class="flex gap-1.5"><button type="button" onclick="P2.dish('${ctx.J(s.dish_id)}')" class="px-2.5 py-1 rounded-lg border border-[#E2E8F0] bg-white text-[10px] font-bold text-[#0F172A]">Xem món</button>
           <button type="button" onclick="P2.dish('${ctx.J(s.dish_id)}','M2-S06')" class="px-2.5 py-1 rounded-lg bg-[#DC2626] text-white text-[10px] font-extrabold">Nấu ngay · công thức</button></div></div>`).join("");
     return `<div data-fridge-use-soon class="p-3 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] space-y-2">
@@ -14896,10 +14907,15 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     S.scan = null;
     S.scanErr = "";
     if (S.code.length !== 13) S.scanErr = "Mã EAN-13 cần đúng 13 chữ số.";
+    else if (!ean13Ok(S.code)) S.scanErr = "Mã không hợp lệ: sai chữ số kiểm tra EAN-13. Kiểm tra lại mã.";
     else {
       try { S.scan = await ctx.api("/fridge/barcode/" + S.code); }
       catch (e) { S.scanErr = e.status === 400 ? "Mã không hợp lệ: sai chữ số kiểm tra EAN-13. Kiểm tra lại mã." : "Chưa tra được mã. Kiểm tra mạng rồi thử lại."; }
     }
+  }
+
+  async function findItem(ctx, id) {
+    try { return ((await ctx.api("/fridge/inventory")).items || []).find((i) => i.id === id) || null; } catch (_) { return null; }
   }
 
   // ─── desktop tab ────────────────────────────────────────────────────────
@@ -15111,13 +15127,19 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
           scope === "d" ? renderDesktop(ctx) : ctx.reload("M18-S01");
         });
       },
-      consume(ctx, id, amount, scope) {
+      async consume(ctx, id, amount, scope) {
+        if (amount === "all") {
+          const it = await findItem(ctx, id);
+          if (!(await ask("Đã dùng hết " + (it?.name || "nguyên liệu này") + "?", "Nguyên liệu sẽ được bỏ khỏi tủ lạnh.", "Đã dùng hết"))) return;
+        }
         ctx.action(() => ctx.api("/fridge/inventory/" + encodeURIComponent(id) + "/consume", "POST", { amount }), (r) => {
           ctx.status(r.removed ? `Đã dùng hết ${r.name}, đã bỏ khỏi tủ.` : `Đã trừ ${r.consumed}, còn ${r.remaining}.`);
           scope === "d" ? renderDesktop(ctx) : ctx.reload("M18-S01");
         });
       },
-      remove(ctx, id, scope) {
+      async remove(ctx, id, scope) {
+        const it = await findItem(ctx, id);
+        if (!(await ask("Xoá " + (it?.name || "nguyên liệu này") + " khỏi tủ lạnh?", "Không hoàn tác được. Nếu bạn đã nấu, chọn \"Đã dùng hết\".", "Xoá"))) return;
         ctx.action(() => ctx.api("/fridge/inventory/" + encodeURIComponent(id), "DELETE"), () => {
           ctx.status("Đã xoá khỏi tủ lạnh.");
           scope === "d" ? renderDesktop(ctx) : ctx.reload("M18-S01");
@@ -15144,6 +15166,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
       },
     },
     photo: { photoBodies, photoErrorText, PHOTO_MAX, photoColsCls, photoColsHead },
+    ean13Ok,
     useSoonBlock,
     fns: {
       loadLiveFridge(ctx, filter) { if (filter) S.dFilter = filter; return renderDesktop(ctx); },
@@ -15198,6 +15221,15 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     if (d.low_gi_swaps?.length) parts.push("Hoặc: " + d.low_gi_swaps.map((x) => ctx.H(x.tip)).join("; "));
     return parts.join(". ") || "Chưa có món phù hợp sau khi lọc dị ứng.";
   };
+  // What "Calo nạp hôm nay" is made of: the dishes marked "Đã ăn" today (Lịch sử ăn uống), and
+  // which of them have no calorie figure in the catalogue (counted as 0, said out loud).
+  const intakeNote = (ctx, d) => {
+    const e = d.eaten_today || [];
+    if (!e.length) return `<div data-m19-intake class="text-[10px] text-[#64748B]">Chưa có món nào được đánh dấu "Đã ăn" hôm nay.</div>`;
+    const unknown = e.filter((x) => x.calories === null || x.calories === undefined).length;
+    return `<div data-m19-intake class="text-[10px] text-[#64748B]">Từ ${e.length} món đã ăn: ${ctx.H(e.map((x) => x.name).filter(Boolean).slice(0, 4).join(", "))}${e.length > 4 ? "…" : ""}${unknown ? ` · ${unknown} món chưa có số calo (tính 0)` : ""}</div>`;
+  };
+  const historyList = (ctx, d) => (d.history?.length ? `<div data-m19-history class="p-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-1 text-[10px] text-[#334155]"><b class="text-[11px] text-[#0F172A]">Số liệu vận động đã lưu</b>${d.history.map((h) => `<div class="flex justify-between gap-2"><span>${ctx.H(String(h.date || "").split("-").reverse().join("/"))} · ${ctx.H(h.source_label)}</span><span class="shrink-0">${n(h.daily_steps)} bước · ${n(h.active_calories_burned)} kcal</span></div>`).join("")}</div>` : "");
   const after = (ctx, scope) => (scope === "d" ? renderDesktop(ctx) : (ctx.reload("M19-S01"), ctx.reload("M19-S02")));
 
   async function renderDesktop(ctx) {
@@ -15264,10 +15296,12 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
         bind(html, d, ctx) {
           const root = ctx.dom(html);
           const [, dark, grid, tip] = root.children;
-          ctx.$(".text-\\[10px\\]", dark).textContent = "ĐỒNG BỘ: " + (d.connected_wearable || "chưa có số liệu hôm nay");
+          ctx.$(".text-\\[10px\\]", dark).textContent = "VẬN ĐỘNG HÔM NAY: " + (d.connected_wearable || "chưa có số liệu");
           ctx.$("b", dark).textContent = `${n(d.daily_steps)} bước · ${n(d.active_calories_burned)} kcal`;
           const btn = ctx.$("button", dark);
           btn.setAttribute("onclick", "P2.live.M19.toggle('syncOpen')");
+          btn.textContent = S.syncOpen ? "Đóng" : "Nhập số liệu";
+          btn.setAttribute("aria-expanded", S.syncOpen ? "true" : "false");
           if (S.syncOpen) dark.insertAdjacentHTML("afterend", syncForm(ctx, d, "m"));
           const [goal, tdee] = grid.children;
           ctx.$(".text-base", goal).textContent = `${n(d.target_calories_daily)} kcal`;
@@ -15275,12 +15309,14 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
           ctx.$(".text-\\[10px\\]", tdee).textContent = "TDEE thực tế (BMR × 1.2 + vận động)";
           grid.insertAdjacentHTML("afterend", `<div class="p-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex justify-between items-center text-[11px]">
               <span>🍽️ Calo nạp hôm nay (món đã ăn)</span><b>${n(d.intake_today_kcal)}${d.target_calories_daily ? " / " + n(d.target_calories_daily) : ""} kcal</b></div>
+            ${intakeNote(ctx, d)}
             ${d.needs_profile || S.editProfile ? profileForm(ctx, d, "m") : `<div class="text-[10px] text-[#64748B]">BMR ${n(d.bmr)} kcal (Mifflin-St Jeor) · ${ctx.H(d.goal_label)} · <button type="button" onclick="P2.live.M19.toggle('editProfile')" class="underline font-bold">Sửa hồ sơ</button></div>`}`);
           const over = d.remaining_kcal !== null && d.remaining_kcal < 0;
           if (over) tip.className = tip.className.replace("bg-[#F0FDF4]", "bg-[#FEF2F2]").replace("border-[#BBF7D0]", "border-[#FECACA]");
           const t = ctx.$("div", tip);
           t.textContent = d.recommendation;
           if (over) t.className = t.className.replace("text-[#15803D]", "text-[#B91C1C]");
+          tip.insertAdjacentHTML("afterend", historyList(ctx, d));
           return root;
         },
       },
@@ -15298,7 +15334,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
             p.textContent = `${pc[k]}%`;
             p.insertAdjacentHTML("afterend", `<div class="text-[9px] text-[#64748B]">đã nạp ${n(im[k])}g</div>`);
           });
-          if (d.needs_profile) grid.insertAdjacentHTML("afterend", `<div class="text-[10px] text-[#64748B]">Cần hồ sơ thể trạng để tính mục tiêu. <button type="button" onclick="goScreen('M19-S01')" class="underline font-bold">Nhập ở M19-S01</button></div>`);
+          if (d.needs_profile) grid.insertAdjacentHTML("afterend", `<div class="text-[10px] text-[#64748B]">Cần hồ sơ thể trạng để tính mục tiêu. <button type="button" onclick="goScreen('M19-S01')" class="underline font-bold">Nhập hồ sơ thể trạng</button></div>`);
           ctx.$("div.font-extrabold", box).insertAdjacentHTML("afterend",
             `<div class="text-[10px]"><button type="button" onclick="P2.live.M19.lowGi(${d.blood_sugar_support ? "false" : "true"})" class="px-2 py-0.5 rounded-full font-bold ${d.blood_sugar_support ? "bg-[#DCFCE7] text-[#15803D]" : "bg-white border border-[#E2E8F0] text-[#64748B]"}">${d.blood_sugar_support ? "Chế độ Low-GI: Bật" : "Chế độ Low-GI: Tắt · bật"}</button></div>`);
           ctx.$(".text-\\[11px\\]", box).innerHTML = lowGiText(ctx, d);
@@ -15350,7 +15386,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
  * confirms the transfer themselves), desktop tab "community" (loadLiveCommunity, tipLiveRecipe,
  * openLiveCreateRecipeModal) incl. the author's payout account and posting a recipe. */
 (function () {
-  const S = { tag: "", maxMin: 0, q: "", current: null, tip: null, dTip: null, dCreate: false, dPayout: false };
+  const S = { tag: "", maxMin: 0, q: "", current: null, tip: null, dTip: null, dCreate: false, dPayout: false, mCreate: false, mPayout: false, open: {} };
   const PRESETS = [10000, 20000, 50000, 100000];
   const k = (v) => `${Math.round((v || 0) / 1000).toLocaleString("en-US")}k đ`;
   const val = (sel) => document.querySelector(sel)?.value ?? "";
@@ -15380,6 +15416,40 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
       <div class="opacity-80">${ctx.H(tip.note)}</div>${tip.status === "CONFIRMED_BY_TIPPER" ? `<div class="font-bold text-[#15803D]">✓ Bạn đã xác nhận chuyển khoản</div>` : ""}</div>`;
   };
 
+  const kcal = (r) => (r.calories === null || r.calories === undefined ? "chưa ghi kcal" : `${r.calories} kcal`);
+  const ALLERGY = { shrimp: "tôm", shellfish: "hải sản có vỏ", shrimp_paste: "mắm tôm/ruốc", peanut: "đậu phộng", egg: "trứng", dairy: "sữa", soy: "đậu nành", gluten: "gluten", fish: "cá" };
+  const profileNote = (ctx, d) => (d.hidden_by_profile ? `<div data-m20-hidden class="text-[10px] text-[#64748B]">Đã ẩn ${ctx.H(d.hidden_by_profile)} công thức có thành phần bạn dị ứng${d.applied_diet ? " hoặc không hợp chế độ ăn" : ""} (hoặc chưa ghi nguyên liệu).</div>` : "");
+  // Mobile M20-S01 forms (same API as the desktop tab): post a recipe, the author's payout account.
+  function createForm(scope) {
+    const a = `data-r${scope}`;
+    return `<div data-m20-create class="p-3 rounded-2xl bg-white border border-[#FBBF24] space-y-2 text-[#0F172A]">
+      <b class="text-[11px]">✍️ Đăng công thức mới</b>
+      <input ${a}-title maxlength="120" class="${field}" placeholder="Tên món (VD: Bún sườn nấu sấu)">
+      <div class="grid grid-cols-3 gap-1.5"><input ${a}-min type="number" min="1" max="1440" class="${field}" placeholder="Phút nấu *">
+        <input ${a}-kcal type="number" min="0" max="10000" class="${field}" placeholder="kcal/phần">
+        <select ${a}-diff class="${field}"><option>Rất dễ</option><option selected>Dễ</option><option>Trung bình</option><option>Khó</option></select></div>
+      <input ${a}-zw maxlength="40" class="${field}" placeholder="Mẹo Zero-Waste (không bắt buộc)">
+      <textarea ${a}-ing rows="3" class="${field}" placeholder="Nguyên liệu *, mỗi dòng một thứ (dùng để kiểm tra dị ứng)"></textarea>
+      <div class="text-[9px] text-[#64748B]">Công thức hiện với tên hồ sơ của bạn. Không ghi kcal thì hiện "chưa ghi kcal".</div>
+      <div class="flex gap-1.5"><button type="button" onclick="P2.live.M20.createRecipe('${scope}')" class="flex-1 py-1.5 rounded-lg bg-[#FBBF24] text-[#18181B] font-extrabold text-[11px]">Đăng công thức</button>
+        <button type="button" onclick="P2.live.M20.toggle('${scope === "m" ? "mCreate" : "dCreate"}')" class="px-3 py-1.5 rounded-lg border border-[#E2E8F0] text-[11px] font-bold">Huỷ</button></div></div>`;
+  }
+  function payoutForm(ctx, payout, scope) {
+    const banks = payout?.banks || {}, cur = payout?.payout;
+    return `<div data-m20-payout class="p-3 rounded-2xl bg-white border border-[#FBBF24] space-y-2 text-[#0F172A]">
+      <b class="text-[11px]">🏦 Tài khoản nhận tip cho công thức của bạn</b>
+      <div class="text-[10px] text-[#64748B]">Người ủng hộ quét VietQR và chuyển thẳng vào tài khoản này. Tiền không đi qua ứng dụng.${cur ? ` Đang dùng: ${ctx.H(cur.bank_name)} ${ctx.H(cur.account_number_masked)}.` : ""}</div>
+      <select data-p${scope}-bin class="${field}">${Object.entries(banks).map(([b, n]) => `<option value="${ctx.H(b)}" ${cur?.bank_bin === b ? "selected" : ""}>${ctx.H(n)} (${ctx.H(b)})</option>`).join("")}</select>
+      <input data-p${scope}-acc inputmode="numeric" class="${field}" placeholder="Số tài khoản">
+      <input data-p${scope}-name class="${field}" placeholder="Tên chủ tài khoản (không dấu)" value="${ctx.H(cur?.account_name || "")}">
+      <div class="flex gap-1.5"><button type="button" onclick="P2.live.M20.savePayout('${scope}')" class="flex-1 py-1.5 rounded-lg bg-[#18181B] text-white font-extrabold text-[11px]">Lưu tài khoản</button>
+        ${cur ? `<button type="button" onclick="P2.live.M20.removePayout('${scope}')" class="px-3 py-1.5 rounded-lg border border-[#FECACA] text-[#B91C1C] text-[11px] font-bold">Xoá</button>` : ""}
+        <button type="button" onclick="P2.live.M20.toggle('${scope === "m" ? "mPayout" : "dPayout"}')" class="px-3 py-1.5 rounded-lg border border-[#E2E8F0] text-[11px] font-bold">Đóng</button></div></div>`;
+  }
+  const askOk = async (title, message, label) => (window.AdminConsole?.confirm
+    ? !!(await window.AdminConsole.confirm({ title, message, reason: false, confirmLabel: label }))
+    : window.confirm(title + "\n" + message));
+
   async function pickRecipe(ctx) {
     if (S.current) return S.current;
     const l = await ctx.api("/community/recipes");
@@ -15406,7 +15476,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
         <button onclick="P2.live.M20.search('d')" class="px-3 py-1.5 rounded-xl text-xs font-bold border border-[var(--border-subtle)]">Tìm</button>
         <button onclick="P2.live.M20.toggle('dPayout')" class="ml-auto px-3 py-1.5 rounded-xl text-xs font-bold border border-[var(--border-subtle)]">🏦 Tài khoản nhận tip${payout?.payout ? ": " + H(payout.payout.bank_name) + " " + H(payout.payout.account_number_masked) : ""}</button>
         ${list.recipes.some((r) => r.is_demo) ? ctx.demoPill() : ""}
-      </div>
+      </div>${profileNote(ctx, list)}
       ${S.dPayout ? `<div class="p-4 rounded-2xl bg-[var(--bg-elevated)] border border-[#FBBF24] space-y-2 text-xs max-w-lg">
         <div class="font-extrabold">Tài khoản ngân hàng nhận tip cho công thức của bạn</div>
         <div class="text-[11px] text-[var(--text-muted)]">Người ủng hộ quét VietQR và chuyển thẳng vào tài khoản này. Tiền không đi qua ứng dụng.</div>
@@ -15441,7 +15511,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
               </div>
               <div class="font-black text-sm text-[var(--text-main)]">${H(r.title)}</div>
               ${r.zero_waste_tag ? `<div class="inline-block px-2.5 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300">♻️ ${H(r.zero_waste_tag)}</div>` : ""}
-              <div class="flex items-center gap-3 text-[11px] text-[var(--text-muted)] pt-1"><span>⏱️ ${H(r.prep_time_minutes)} phút</span><span>•</span><span>Độ khó: ${H(r.difficulty)}</span><span>•</span><span>🔥 ${H(r.calories)} kcal</span></div>
+              <div class="flex items-center gap-3 text-[11px] text-[var(--text-muted)] pt-1"><span>⏱️ ${H(r.prep_time_minutes)} phút</span><span>•</span><span>Độ khó: ${H(r.difficulty)}</span><span>•</span><span>🔥 ${H(kcal(r))}</span></div>
               <div class="flex flex-wrap gap-1.5 pt-1">${(r.ingredients || []).map((i) => `<span class="px-2 py-0.5 rounded-md bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[10px]">${H(i)}</span>`).join("")}</div>
             </div>
             <div class="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2">
@@ -15455,15 +15525,22 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
   window.TOV_LIVE.register("M20", {
     screens: {
       "M20-S01": {
-        key: () => [S.tag, S.maxMin, S.q].join("|"),
-        load: (ctx) => ctx.api(listPath()),
+        key: () => [S.tag, S.maxMin, S.q, S.mCreate, S.mPayout].join("|"),
+        async load(ctx) {
+          const list = await ctx.api(listPath());
+          const payout = S.mPayout ? await ctx.api("/community/payout-account").catch(() => null) : null;
+          return { ...list, payout };
+        },
         bind(html, d, ctx) {
           const root = ctx.dom(html);
           const card = root.children[1];
           const chip = (on, label, js) => `<button type="button" onclick="${js}" class="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full border text-[10px] font-bold ${on ? "bg-[#18181B] text-white border-[#18181B]" : "bg-white border-[#E2E8F0]"}">${label}</button>`;
           card.insertAdjacentHTML("beforebegin", `<div class="flex gap-1.5"><input data-cm-q value="${ctx.H(S.q)}" placeholder="Tìm món, nguyên liệu, tác giả" class="flex-1 min-w-0 px-3 py-1.5 rounded-xl border border-[#E2E8F0] text-[11px]" onkeydown="if(event.key==='Enter')P2.live.M20.search('m')">
             <button type="button" onclick="P2.live.M20.search('m')" class="px-3 py-1.5 rounded-xl bg-[#18181B] text-white text-[11px] font-bold">Tìm</button></div>
-            <div class="flex gap-1.5 overflow-x-auto pb-1">${chip(!S.tag && !S.maxMin, "Tất cả", "P2.live.M20.filter('','0','m')")}${chip(S.tag === "zero_waste", "♻️ Zero-Waste", "P2.live.M20.filter('zero_waste','0','m')")}${chip(S.maxMin === 20, "⏱️ ≤ 20 phút", "P2.live.M20.filter('','20','m')")}</div>`);
+            <div class="flex gap-1.5 overflow-x-auto pb-1">${chip(!S.tag && !S.maxMin, "Tất cả", "P2.live.M20.filter('','0','m')")}${chip(S.tag === "zero_waste", "♻️ Zero-Waste", "P2.live.M20.filter('zero_waste','0','m')")}${chip(S.maxMin === 20, "⏱️ ≤ 20 phút", "P2.live.M20.filter('','20','m')")}</div>
+            <div class="flex gap-1.5"><button type="button" onclick="P2.live.M20.toggle('mCreate')" aria-expanded="${S.mCreate}" class="flex-1 py-1.5 rounded-xl border border-[#E2E8F0] bg-white font-bold text-[11px]">✍️ Đăng công thức</button>
+              <button type="button" onclick="P2.live.M20.toggle('mPayout')" aria-expanded="${S.mPayout}" class="flex-1 py-1.5 rounded-xl border border-[#E2E8F0] bg-white font-bold text-[11px]">🏦 Tài khoản nhận tip</button></div>
+            ${S.mCreate ? createForm("m") : ""}${S.mPayout ? (d.payout ? payoutForm(ctx, d.payout, "m") : `<div class="text-[10px] text-[#64748B]">Đăng nhập để khai báo tài khoản nhận tip.</div>`) : ""}${profileNote(ctx, d)}`);
           card.remove();
           if (!d.recipes.length) root.insertAdjacentHTML("beforeend", `<div class="p-3 rounded-2xl bg-[#F8FAFC] border border-dashed border-[#E2E8F0] text-center text-[11px] text-[#64748B]">Không có công thức phù hợp bộ lọc.</div>`);
           d.recipes.forEach((r) => {
@@ -15475,14 +15552,17 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
             title.textContent = r.title;
             if (r.zero_waste_tag) zw.textContent = "♻️ " + r.zero_waste_tag; else zw.remove();
             const [time, likes] = foot.children;
-            time.textContent = `⏱️ ${r.prep_time_minutes} phút · ${r.calories} kcal · ${r.difficulty}`;
+            time.textContent = `⏱️ ${r.prep_time_minutes} phút · ${kcal(r)} · ${r.difficulty}`;
             const like = document.createElement("button");
             like.type = "button";
             like.className = likes.className + (r.liked_by_me ? " text-[#DC2626]" : "");
             like.textContent = `${r.liked_by_me ? "❤️ Đã thích" : "🤍 Thích"} · ${r.likes_count}`;
             if (r.liked_by_me) like.disabled = true; else like.setAttribute("onclick", `P2.live.M20.like('${ctx.J(r.id)}','m')`);
             likes.replaceWith(like);
-            if (!r.is_mine) foot.insertAdjacentHTML("afterend", `<button type="button" onclick="P2.live.M20.openTip('${ctx.J(r.id)}')" class="w-full py-1.5 rounded-xl bg-[#FBBF24] text-[#18181B] font-extrabold text-[11px]">💸 Tip VietQR cho tác giả</button>`);
+            const ings = r.ingredients || [];
+            title.insertAdjacentHTML("afterend", `<button type="button" onclick="P2.live.M20.openIngs('${ctx.J(r.id)}')" aria-expanded="${!!S.open[r.id]}" class="text-[10px] font-bold underline text-[#475569]">${S.open[r.id] ? "Ẩn nguyên liệu" : `Nguyên liệu (${ings.length})`}</button>${S.open[r.id] ? `<div data-m20-ings class="flex flex-wrap gap-1">${ings.map((i) => `<span class="px-1.5 py-0.5 rounded-md bg-white border border-[#E2E8F0] text-[10px]">${ctx.H(i)}</span>`).join("") || '<span class="text-[10px] text-[#64748B]">Tác giả chưa ghi nguyên liệu.</span>'}${(r.allergen_tags || []).length ? `<span class="text-[10px] text-[#B45309] w-full">Có thể chứa: ${ctx.H(r.allergen_tags.map((t) => ALLERGY[t] || t).join(", "))}</span>` : ""}</div>` : ""}`);
+            if (r.is_mine) foot.insertAdjacentHTML("afterend", `<div class="text-[10px] text-[#15803D] font-bold">Công thức của bạn${r.payout_ready ? " · đã có tài khoản nhận tip" : " · chưa có tài khoản nhận tip"}</div>`);
+            else foot.insertAdjacentHTML("afterend", `<button type="button" onclick="P2.live.M20.openTip('${ctx.J(r.id)}')" class="w-full py-1.5 rounded-xl bg-[#FBBF24] text-[#18181B] font-extrabold text-[11px]">💸 Tip VietQR cho tác giả</button>`);
             root.append(n);
           });
           if (d.recipes.some((r) => r.is_demo)) root.insertAdjacentHTML("beforeend", `<div>${ctx.demoPill()}</div>`);
@@ -15502,7 +15582,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
           const [title, sub, qr, amounts] = box.children;
           const tip = S.tip && S.tip.recipe_id === r.id ? S.tip : null;
           title.textContent = "Tặng Thưởng Tác Giả: " + r.author;
-          title.insertAdjacentHTML("afterend", `<div class="text-[11px] font-bold text-[#0F172A]">${ctx.H(r.title)}</div>`);
+          title.insertAdjacentHTML("afterend", `<div class="text-[11px] font-bold text-[#0F172A]">${ctx.H(r.title)}</div>${r.profile_warning ? `<div role="alert" class="text-[10px] font-bold text-[#B91C1C]">⚠️ ${ctx.H(r.profile_warning)}</div>` : ""}`);
           if (!r.payout_ready) sub.textContent = "Tác giả chưa khai báo tài khoản nhận tip · chế độ sandbox, không phát sinh chuyển khoản";
           qr.outerHTML = qrBox(ctx, tip);
           const tpl = amounts.children[1];
@@ -15551,8 +15631,10 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
           scope === "d" ? renderDesktop(ctx) : ctx.reload("M20-S02");
         });
       },
-      confirm(ctx, scope) {
+      async confirm(ctx, scope) {
         if (!S.tip) return;
+        if (!(await askOk("Bạn đã chuyển " + Number(S.tip.amount_vnd).toLocaleString("vi-VN") + "đ cho tác giả?",
+          "Chỉ bấm khi app ngân hàng đã báo chuyển thành công. Ứng dụng không kiểm tra với ngân hàng; tổng tip của tác giả tăng theo xác nhận của bạn.", "Tôi đã chuyển khoản"))) return;
         ctx.action(() => ctx.api("/community/tips/" + encodeURIComponent(S.tip.tip_id) + "/confirm", "POST"), (t) => {
           S.tip = t;
           ctx.status("Đã ghi nhận bạn xác nhận chuyển khoản. Cảm ơn bạn đã ủng hộ tác giả!");
@@ -15560,18 +15642,38 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
         });
       },
       closeTip(ctx) { S.dTip = null; renderDesktop(ctx); },
-      toggle(ctx, key) { S[key] = !S[key]; renderDesktop(ctx); },
-      savePayout(ctx) {
-        const body = { bank_bin: val("[data-pd-bin]"), account_number: val("[data-pd-acc]").replace(/\s+/g, ""), account_name: val("[data-pd-name]") };
+      toggle(ctx, key) { S[key] = !S[key]; key.startsWith("m") ? ctx.reload("M20-S01") : renderDesktop(ctx); },
+      openIngs(ctx, id) { S.open[id] = !S.open[id]; ctx.reload("M20-S01"); },
+      savePayout(ctx, scope = "d") {
+        const body = { bank_bin: val(`[data-p${scope}-bin]`), account_number: val(`[data-p${scope}-acc]`).replace(/\s+/g, ""), account_name: val(`[data-p${scope}-name]`) };
         if (!/^\d{6,19}$/.test(body.account_number)) return ctx.status("Số tài khoản cần 6–19 chữ số.");
-        ctx.action(() => ctx.api("/community/payout-account", "PUT", body), () => { S.dPayout = false; ctx.status("Đã lưu tài khoản nhận tip."); renderDesktop(ctx); });
+        if (String(body.account_name).trim().length < 3) return ctx.status("Nhập tên chủ tài khoản (không dấu).");
+        ctx.action(() => ctx.api("/community/payout-account", "PUT", body), () => {
+          ctx.status("Đã lưu tài khoản nhận tip.");
+          if (scope === "m") { S.mPayout = false; ctx.reload("M20-S01"); } else { S.dPayout = false; renderDesktop(ctx); }
+        });
       },
-      createRecipe(ctx) {
-        const body = { title: val("[data-rd-title]").trim(), prep_time_minutes: Number(val("[data-rd-min]")) || undefined, calories: Number(val("[data-rd-kcal]")) || undefined,
-          difficulty: val("[data-rd-diff]"), zero_waste_tag: val("[data-rd-zw]").trim() || undefined,
-          ingredients: val("[data-rd-ing]").split("\n").map((s) => s.trim()).filter(Boolean) };
+      async removePayout(ctx, scope = "m") {
+        if (!(await askOk("Xoá tài khoản nhận tip?", "Từ giờ người ủng hộ chỉ nhận mã sandbox cho công thức của bạn cho tới khi bạn khai báo lại.", "Xoá tài khoản"))) return;
+        ctx.action(() => ctx.api("/community/payout-account", "DELETE"), () => {
+          ctx.status("Đã xoá tài khoản nhận tip.");
+          if (scope === "m") ctx.reload("M20-S01"); else renderDesktop(ctx);
+        });
+      },
+      async createRecipe(ctx, scope = "d") {
+        const a = `[data-r${scope}-`;
+        const num = (k) => { const v = val(a + k + "]").trim(); return v === "" ? undefined : Number(v); };
+        const body = { title: val(a + "title]").trim(), prep_time_minutes: num("min"), calories: num("kcal"),
+          difficulty: val(a + "diff]"), zero_waste_tag: val(a + "zw]").trim() || undefined,
+          ingredients: val(a + "ing]").split("\n").map((s) => s.trim()).filter(Boolean) };
         if (body.title.length < 2) return ctx.status("Nhập tên công thức (ít nhất 2 ký tự).");
-        ctx.action(() => ctx.api("/community/recipes", "POST", body), () => { S.dCreate = false; ctx.status("Đã đăng công thức lên Bếp Sáng Tạo."); renderDesktop(ctx); });
+        if (!(body.prep_time_minutes >= 1)) return ctx.status("Nhập số phút nấu.");
+        if (!body.ingredients.length) return ctx.status("Ghi ít nhất 1 nguyên liệu, mỗi dòng một thứ.");
+        if (!(await askOk("Đăng công thức \"" + body.title + "\"?", "Công thức hiện công khai trong Bếp cộng đồng với tên hồ sơ của bạn.", "Đăng"))) return;
+        ctx.action(() => ctx.api("/community/recipes", "POST", body), () => {
+          ctx.status("Đã đăng công thức lên Bếp cộng đồng.");
+          if (scope === "m") { S.mCreate = false; ctx.reload("M20-S01"); } else { S.dCreate = false; renderDesktop(ctx); }
+        });
       },
     },
     fns: {
