@@ -1491,17 +1491,15 @@
         n.querySelectorAll("span").forEach((s) => {
           if (isPill(s)) s.remove();
         });
-        const chosen = multi ? (p[key] || []).includes(value) : p[key] === value;
+        const has = (v) => (Array.isArray(v) ? v.every((x) => (p[key] || []).includes(x)) : (p[key] || []).includes(v));
+        const chosen = multi ? has(value) : p[key] === value;
         if (chosen && pillHtml && !/🚫|^\+$/.test(samplePill.textContent.trim()))
           (pillParent || $(".justify-between", n) || n).setAttribute("data-p2-pill", "1");
         n.innerHTML = n.innerHTML.replace(/ ✓/g, "");
         const slot = n.matches("[data-p2-pill]") ? n : $("[data-p2-pill]", n);
         if (slot) { slot.removeAttribute("data-p2-pill"); slot.insertAdjacentHTML("beforeend", pillHtml); }
         click(n, `P2.choose('${key}',${JSON.stringify(value)},${multi})`);
-        n.setAttribute(
-          "aria-pressed",
-          String(multi ? (p[key] || []).includes(value) : p[key] === value),
-        );
+        n.setAttribute("aria-pressed", String(chosen));
         n.style.border =
           n.getAttribute("aria-pressed") === "true"
             ? "2px solid #FBBF24"
@@ -1511,13 +1509,24 @@
     if (id === "M1-S03")
       choices(root.children[2], ["bac", "trung", "nam"], "regions", true);
     if (id === "M1-S04") choices(root.children[2], [0, 1, 2, 3], "spice_level");
-    if (id === "M1-S05")
+    if (id === "M1-S05") {
+      // <profile> "Sữa / Lactose" is the catalogue tag "dairy" (was "milk": the server refused it).
+      // "Tôm / Hải sản" covers shrimp + shellfish; three more tags the filter knows get their own tile.
+      const grid = $(".grid-cols-2", root);
+      const tpl = grid?.lastElementChild;
+      if (tpl) [["Cua / Mực / Sò", "🦀"], ["Cá / Nước mắm", "🐟"], ["Mắm tôm / Mắm ruốc", "🦐"]].forEach(([label]) => {
+        const n = tpl.cloneNode(true);
+        text($("span", n), label);
+        grid.append(n);
+      });
       choices(
-        $(".grid-cols-2", root),
-        ["shrimp", "peanut", "milk", "gluten", "egg", "soy"],
+        grid,
+        [["shrimp", "shellfish"], "peanut", "dairy", "gluten", "egg", "soy", "shellfish", "fish", "shrimp_paste"],
         "hard_allergies",
         true,
       );
+      grid?.insertAdjacentHTML("afterend", '<p data-prof-note class="text-[10px] text-[#64748B]">Áp dụng ngay sau khi lưu cho Hôm nay, Măm, Vòng quay, Thực đơn tuần, Tủ lạnh và Khám phá.</p>');
+    }
     if (id === "M1-S06")
       choices(
         $(".grid-cols-3", root),
@@ -1531,6 +1540,8 @@
         ],
         "diet_mode",
       );
+    if (id === "M1-S06")
+      $(".grid-cols-3", root)?.insertAdjacentHTML("afterend", '<p data-prof-note class="text-[10px] text-[#64748B]">Ăn chay: chỉ gợi ý món chay. Eat Clean / Ít dầu mỡ: ưu tiên món ≤ 500 kcal (khi món có số calo). Giàu đạm / Low Carb: chỉ lưu vào hồ sơ, chưa đủ dữ liệu dinh dưỡng để lọc.</p>');
     if (id === "M1-S07") {
       const holder = root.children[2],
         chosen = budgetIndex(p);
@@ -1550,7 +1561,11 @@
       "M1-S06": "M1-S07",
       "M1-S07": "M1-S08",
     }[id];
-    if (next) click(root.lastElementChild, `P2.saveProfile('${next}')`);
+    if (next) {
+      click(root.lastElementChild, `P2.saveProfile('${next}')`);
+      root.insertAdjacentHTML("beforeend", '<button type="button" data-prof-save-back onclick="P2.saveProfile(\'M1-S09\')" class="w-full py-2 rounded-full bg-white border border-[#E2E8F0] text-[#334155] font-bold">Lưu & về Hồ sơ</button>');
+    }
+    if (id === "M1-S03") { const b = $('[onclick*="M1-S02"]', root); if (b) b.setAttribute("onclick", "goScreen('M1-S09')"); }
     if (id === "M1-S08") {
       const buttons = $$("button", root).filter((b) =>
         (b.getAttribute("onclick") || "").includes("M3-S01"),
@@ -1608,13 +1623,15 @@
         "Ngân sách " + money(p.budget_min) + " – " + money(p.budget_max),
       );
       const tags = $$(".grid-cols-2 b", root);
-      text(tags[0], (p.hard_allergies || []).map(v => ({shrimp:"Tôm / hải sản",peanut:"Đậu phộng",milk:"Sữa",gluten:"Gluten",egg:"Trứng",soy:"Đậu nành"})[v] || v).join(", ") || "Chưa chọn dị ứng");
-      text(tags[1], "Mức cay " + p.spice_level + " · " + ({balanced:"Cân bằng",vegetarian:"Ăn chay",eat_clean:"Ăn sạch",high_protein:"Giàu đạm",low_fat:"Ít béo",low_carb:"Ít tinh bột"}[p.diet_mode] || "Chưa chọn chế độ"));
+      text(tags[0], (p.hard_allergies || []).map(v => ({shrimp:"Tôm",shellfish:"Cua/mực/sò",peanut:"Đậu phộng",dairy:"Sữa",milk:"Sữa",gluten:"Gluten",egg:"Trứng",soy:"Đậu nành",fish:"Cá/nước mắm",shrimp_paste:"Mắm tôm/ruốc"})[v] || v).join(", ") || "Chưa chọn dị ứng");
+      text(tags[1], "Mức cay " + p.spice_level + " · " + ({balanced:"Cân bằng",vegetarian:"Ăn chay",vegan:"Thuần chay",eat_clean:"Ăn sạch",high_protein:"Giàu đạm",low_fat:"Ít béo",low_carb:"Ít tinh bột"}[p.diet_mode] || "Chưa chọn chế độ"));
+      $$(".grid-cols-2 > div", root).forEach((n, i) => { if (i < 2) { n.setAttribute("onclick", `goScreen('${i ? "M1-S06" : "M1-S05"}')`); n.setAttribute("role", "button"); n.setAttribute("tabindex", "0"); n.setAttribute("aria-label", i ? "Sửa độ cay & chế độ ăn" : "Sửa dị ứng"); n.style.cursor = "pointer"; } });
       const banner = $(".bg-\\[\\#18181B\\] span", root);
       if (banner && banner.textContent.includes("94%"))
         text(banner, "Khẩu vị đã lưu");
       const card=$(".bg-\\[\\#18181B\\]",root);
       if(card) { click(card,"goScreen('M1-S03')");card.setAttribute("aria-label","Chỉnh sửa khẩu vị"); }
+      window.PROFILE_UI?.s09(root, p); // avatar, taste rows, stats, shortcuts, logout (profile_ui.js)
     }
     if (id === "M1-S10") {
       // The original status pill becomes the switch itself: same pill, real saved value.
@@ -1638,8 +1655,9 @@
       if (download)
         download.outerHTML =
           '<button onclick="P2.exportData()" class="font-bold text-[#1D4ED8]">Tải về</button>';
-      click(root.lastElementChild, "P2.deleteAccount()");
-      window.MAM_UI?.memoryRows(root); // "Măm nhớ gì về tôi" + "Xoá trí nhớ" (mam_ui.js)
+      click(root.lastElementChild, "PROFILE_UI.askDelete()");
+      window.MAM_UI?.memoryRows(root);
+      window.PROFILE_UI?.s10(root, p); // account row, consent wording, logout, delete confirmation (profile_ui.js) // "Măm nhớ gì về tôi" + "Xoá trí nhớ" (mam_ui.js)
       // Meal reminders (M8): the original row shows the saved schedule from M8-S04's API;
       // "Sửa →" opens M8-S04. With the flag off the row stays, marked "sắp có".
       if (!FEATURES.mealReminders)
@@ -2368,9 +2386,10 @@
       const p = state.cache.profile.data;
       if (multi) {
         const a = p[key] || [];
-        p[key] = a.includes(value)
-          ? a.filter((v) => v !== value)
-          : [...a, value];
+        const vals = Array.isArray(value) ? value : [value];
+        p[key] = vals.every((v) => a.includes(v))
+          ? a.filter((v) => !vals.includes(v))
+          : [...new Set([...a, ...vals])];
       } else p[key] = value;
       paint();
     },
@@ -2383,24 +2402,29 @@
       action(
         () => api("/me/profile", "PATCH", state.cache.profile.data),
         (p) => {
-          state.cache.profile = { status: "success", data: p };
-          delete state.cache.today;
+          P2.profileSaved(p);
           goScreen(next);
         },
       );
     },
+    // <profile> A saved profile change (allergy, diet, budget, location…) drops every cached list
+    // built from the old one, so Hôm nay / Khám phá / Quán gần / live modules reload with it.
+    profileSaved(p) {
+      for (const k of Object.keys(state.cache)) if (!["areas", "mealSchedule"].includes(k)) delete state.cache[k];
+      state.cache.profile = { status: "success", data: p };
+      window.PROFILE_UI?.invalidate();
+    },
     area(id) {
       const a = state.cache.areas?.data?.items?.find((x) => x.id === id);
       if (!a) return status("Khu vực này không còn trong danh sách. Bấm Thử lại để tải lại.", true);
-      Object.assign(state.cache.profile.data, { lat: a.lat, lng: a.lng, location_set: true });
+      Object.assign(state.cache.profile.data, { lat: a.lat, lng: a.lng, location_set: true, area_name: String(a.name || "").slice(0, 80) || null });
       P2.saveProfile("M3-S01");
     },
     consent(on) {
       action(
         () => api("/me/profile", "PATCH", { pdpd_consent: on === true }),
         (p) => {
-          state.cache.profile = { status: "success", data: p };
-          delete state.cache.today;
+          P2.profileSaved(p);
           paint();
           status(p.pdpd_consent ? "Đã bật đồng ý cá nhân hóa." : "Đã tắt đồng ý cá nhân hóa.");
         },
@@ -2418,6 +2442,7 @@
             lat: pos.coords.latitude,
             lng: pos.coords.longitude,
             location_set: true,
+            area_name: "Vị trí GPS",
           });
           P2.saveProfile("M3-S01");
         },
@@ -2547,8 +2572,9 @@
         },
       );
     },
-    deleteAccount() {
-      if (confirm("Xóa vĩnh viễn tài khoản và dữ liệu? Không thể hoàn tác."))
+    deleteAccount(confirmed = false) {
+      // M1-S10 asks first in its own panel (PROFILE_UI.askDelete: type XÓA); old callers keep confirm().
+      if (confirmed === true || confirm("Xóa vĩnh viễn tài khoản và dữ liệu? Không thể hoàn tác."))
         action(
           () => api("/me", "DELETE"),
           () => {
