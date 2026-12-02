@@ -18,9 +18,9 @@ test('M20 over Postgres: likes once, VietQR tip confirmed once updates total_tip
     const guest = async () => { const g = await call('POST', '/api/v1/auth/guest'); return { id: g.data.guest_id, h: { authorization: `Bearer ${g.data.access_token}` } }; };
     const author = await guest(), fan = await guest();
     await call('PUT', '/api/v1/community/payout-account', { bank_bin: '970415', account_number: '1020304050', account_name: 'Tran Thi B' }, author.h);
-    const rec = await call('POST', '/api/v1/community/recipes', { title: 'Canh chua cá lóc' }, author.h);
+    const rec = await call('POST', '/api/v1/community/recipes', { title: 'Canh chua cá lóc', ingredients: ['Cá lóc 500g'], prep_time_minutes: 30 }, author.h);
     await Promise.all([1, 2, 3].map(() => call('POST', `/api/v1/community/recipes/${rec.data.id}/like`, {}, fan.h)));
-    assert.equal((await pool.query('SELECT likes_count FROM community_recipes WHERE id=$1', [rec.data.id])).rows[0].likes_count, 2);
+    assert.equal((await pool.query('SELECT likes_count FROM community_recipes WHERE id=$1', [rec.data.id])).rows[0].likes_count, 1, 'starts at 0 (no self-like), fan likes once');
     const t = await call('POST', `/api/v1/community/recipes/${rec.data.id}/tip-intent`, { amount_vnd: 20000 }, fan.h);
     assert.equal(t.data.vietqr.bank_name, 'VietinBank');
     assert.equal(Number((await pool.query('SELECT total_tips_vnd FROM community_recipes WHERE id=$1', [rec.data.id])).rows[0].total_tips_vnd), 0);

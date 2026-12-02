@@ -127,7 +127,7 @@ test('Community recipes: only the author or an admin can edit or delete one', as
   const author = await guest(store);
   const other = await guest(store);
   const admin = await loginAdmin(store);
-  const created = await hit(store, 'POST', '/api/v1/community/recipes', author.headers, { title: 'Canh chua nhà làm' });
+  const created = await hit(store, 'POST', '/api/v1/community/recipes', author.headers, { title: 'Canh chua nhà làm', ingredients: ['Cá lóc'], prep_time_minutes: 30 });
   assert.equal(created.status, 201);
   const path = `/api/v1/community/recipes/${created.data.id}`;
   assert.equal((await hit(store, 'PATCH', path, other.headers, { title: 'Bị sửa' })).status, 403);

@@ -50,7 +50,7 @@ test('DELETE /me also removes the user\'s order redirects and own recipes', asyn
   const store = createInitialStore();
   const a = await guest(store);
   await handleApiRequest(store, 'POST', '/api/v1/orders/redirect', q(), { place_id: 'PLACE-401', dish_id: 'DISH-101' }, a.headers);
-  const rec = await handleApiRequest(store, 'POST', '/api/v1/community/recipes', q(), { title: 'Món riêng' }, a.headers);
+  const rec = await handleApiRequest(store, 'POST', '/api/v1/community/recipes', q(), { title: 'Món riêng', ingredients: ['Rau muống'], prep_time_minutes: 10 }, a.headers);
   await handleApiRequest(store, 'DELETE', '/api/v1/me', q(), {}, a.headers);
   assert.ok(!store.orderRedirects.some(o => o.user_id === a.user.id));
   assert.ok(!store.communityRecipes.some(r => r.id === rec.data.id));

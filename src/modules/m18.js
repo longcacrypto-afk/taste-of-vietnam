@@ -172,6 +172,12 @@ export async function useSoon(ctx, items, limit = 4) {
   return out;
 }
 
+// A dish that needs many more things than the fridge has (QA 02/12: "Canh chua chay" with 3/14
+// ingredients in the top 3) is not "nấu ngay": it stays in the list but after every dish with a
+// reasonable share of its ingredients in the fridge (same expiring-item count).
+export const LOW_COVERAGE_PCT = 30, LOW_COVERAGE_MISSING = 6;
+export const isLowCoverage = (pct, missing) => pct < LOW_COVERAGE_PCT && missing > LOW_COVERAGE_MISSING;
+
 /**
  * Cookable catalogue dishes that use live fridge items, through the shared candidate gate
  * (allergy hard filter, diet, safety, no drinks, has a recipe; recipes without a market cost
@@ -195,12 +201,13 @@ export function rankFridgeDishes(view, items, { requireExpiring = false } = {}) 
     const matched = live.filter(it => usesItem(it, ings));
     if (!matched.length) continue;
     const missing = ings.filter(g => !live.some(it => itemMatchesIng(it.name, g)));
-    out.push({ dish_id: d.id, name: d.name, img_key: d.img_key || null, calories: d.calories ?? null, prep_minutes: d.prep_minutes ?? null,
+    const coverage = ings.length ? Math.round(((ings.length - missing.length) / ings.length) * 100) : 0;
+    out.push({ coverage_pct: coverage, low_coverage: isLowCoverage(coverage, missing.length), dish_id: d.id, name: d.name, img_key: d.img_key || null, calories: d.calories ?? null, prep_minutes: d.prep_minutes ?? null,
       uses_expiring: used.map(i => i.name), uses_expiring_count: used.length, matched: matched.map(i => i.name),
       missing: missing.slice(0, 6), missing_count: Math.max(0, ings.length - matched.length), has_recipe: true,
       ...(hasCost(d) ? {} : { market_cost_known: false, market_cost_label: UNPRICED_LABEL }), ...(d.is_demo === true ? { is_demo: true } : {}) });
   }
-  out.sort((a, b) => b.uses_expiring_count - a.uses_expiring_count || b.matched.length - a.matched.length
+  out.sort((a, b) => b.uses_expiring_count - a.uses_expiring_count || (a.low_coverage - b.low_coverage) || b.matched.length - a.matched.length
     || a.missing_count - b.missing_count || (a.prep_minutes ?? 999) - (b.prep_minutes ?? 999) || a.dish_id.localeCompare(b.dish_id));
   return out;
 }
@@ -254,7 +261,7 @@ async function fridgePhoto(ctx) {
   const droppedNote = dropped.length ? ` Đã bỏ ${dropped.length} thứ không phải nguyên liệu (${dropped.slice(0, 3).join(', ')}${dropped.length > 3 ? '…' : ''}).` : '';
   return { status: 200, data: { kind: 'vision', vision_type: r.vision.type, items, saved: false, dropped_non_food: dropped,
     message: !food ? 'Ảnh này không giống tủ lạnh hay nguyên liệu, Măm chưa thêm gì. Chụp lại đồ trong tủ nhé.'
-      : items.length ? `Măm thấy ${items.length} nguyên liệu. Sửa tên, số lượng, hạn dùng hoặc bỏ chọn rồi bấm "Lưu vào tủ lạnh".${warn.length ? ` ⚠️ ${warn.map(i => i.name).join(', ')} trùng dị ứng trong hồ sơ.` : ''}${droppedNote}`
+      : items.length ? `Măm thấy ${items.length} nguyên liệu. Sửa tên, số lượng, hạn dùng hoặc bỏ chọn rồi bấm "Lưu vào tủ lạnh".${warn.length ? ` ⚠️ ${warn.map(i => i.name).join(', ')} trùng dị ứng trong hồ sơ.` : ''}${items.some(i => i.maybe_empty) ? ` ${items.filter(i => i.maybe_empty).map(i => i.name).join(', ')} có thể là chai/lon đã hết nên Măm để bỏ chọn — xem lại rồi chọn nếu còn.` : ''}${droppedNote}`
       : dropped.length ? `Măm chỉ thấy bao bì, vật chứa hoặc đồ dùng, chưa thấy nguyên liệu nào.${droppedNote} Chụp gần đồ ăn hơn nhé.`
       : 'Măm chưa nhận ra rõ nguyên liệu nào. Chụp gần và sáng hơn nhé.',
     applied_allergies: allergies.map(t => ({ tag: t, label: ALLERGY_VI[t] || t })), llm, images_today } };

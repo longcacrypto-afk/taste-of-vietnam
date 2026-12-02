@@ -86,7 +86,7 @@ test('Restart survival: accounts, tokens, profile, history, collections, recipes
   await call('PUT', '/api/v1/me/profile', { token, body: { name: 'Anh Tuấn', hard_allergies: ['peanut'], budget_max: 70000 } });
   await call('POST', '/api/v1/suggestions/feedback', { token, body: { dish_id: 'DISH-103', action: 'eaten' } });
   await call('POST', '/api/v1/me/collections', { token, body: { dish_id: 'DISH-104' } });
-  const recipe = await call('POST', '/api/v1/community/recipes', { token, body: { title: 'Cá kho tộ nhà làm', ingredients: ['Cá lóc'] } });
+  const recipe = await call('POST', '/api/v1/community/recipes', { token, body: { title: 'Cá kho tộ nhà làm', ingredients: ['Cá lóc'], prep_time_minutes: 45 } });
   assert.equal(recipe.status, 201);
 
   const aOtp = await call('POST', '/api/v1/auth/otp/request', { body: { phone: ADMIN_PHONE } });

@@ -105,7 +105,10 @@ test('sidebar (>=1024px): main entries + role rows from GET /auth/me', async () 
   assert.doesNotMatch(guest, /M\d{1,2}-S\d{2}<|>\s*M\d{1,2}-S\d{2}/, 'no screen codes as visible text');
 
   const user = await sidebarFor('user');
-  assert.doesNotMatch(user, /data-web-nav-role/);
+  // sweep ops: a plain account sees only "Nhận quán" (M6-S01) under Quản lý quán, no admin group
+  assert.match(user, /data-web-nav-role="merchant"/);
+  assert.doesNotMatch(user, /data-web-nav-role="admin"/);
+  assert.ok(navIds(user).includes('M6-S01') && !navIds(user).some((i) => /^M7-|^M6-S0[2-9]/.test(i)));
   assert.ok(!navIds(user).includes('M1-S01'));
 
   const merchant = await sidebarFor('merchant_owner');

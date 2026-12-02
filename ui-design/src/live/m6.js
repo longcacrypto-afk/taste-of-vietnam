@@ -2,6 +2,14 @@
  * The original templates (screens_web_m6_m7.js, UI_KIT.merchantShell) are bound to API data.
  * The desktop "merchant" tab belongs to the M7 module and is not mounted here. */
 (function () {
+  // Allergen codes → Vietnamese (an owner never reads "shrimp_paste").
+  const ALG_VI = { shrimp: "tôm", shellfish: "hải sản có vỏ", shrimp_paste: "mắm tôm/ruốc", fish: "cá", egg: "trứng", soy: "đậu nành", peanut: "đậu phộng", dairy: "sữa", milk: "sữa", gluten: "gluten (bột mì)", sesame: "mè" };
+  const algVi = (tags) => (tags || []).map((t) => ALG_VI[t] || t).join(", ");
+  // Local date (Asia/Ho_Chi_Minh) for the date inputs; the server checks the same day.
+  const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Ho_Chi_Minh" });
+  const askOk = async (title, message, label) => (window.AdminConsole?.confirm
+    ? !!(await window.AdminConsole.confirm({ title, message, reason: false, danger: true, confirmLabel: label }))
+    : window.confirm(title + "\n" + message));
   let cur = null; // place chosen in the portal (null = the API picks the first owned place)
   let ver = 0; // bumped after every write so every M6 screen reloads fresh data
   let days = 7; // M6-S08 window
@@ -57,7 +65,7 @@
     const br = d.branches || [];
     const place = br.find((b) => b.id === placeId) || br[0];
     const brand = ctx.$("aside .text-\\[\\#4ADE80\\]", root);
-    if (brand) brand.textContent = place ? "● " + place.name + (place.is_verified ? " (Verified)" : "") : "● Chưa gán quán";
+    if (brand) brand.textContent = place ? "● " + place.name + (place.is_verified ? " (Đã xác minh)" : "") : "● Chưa gán quán";
     ctx.$$("aside nav button", root).forEach((b) => {
       if ((b.getAttribute("onclick") || "").includes("M6-S04")) {
         const s = ctx.$("span span:last-child", b);
@@ -375,7 +383,7 @@
           }).join("");
           const status = [pill(ctx, "● " + p.open_status.label, STATUS_VARIANT[p.open_status.status] || "yellow"),
             p.hours_verified ? pill(ctx, "Giờ đã xác minh", "mint") : greyPill(ctx, "Giờ chưa xác minh"),
-            p.pending_change ? pill(ctx, "Thay đổi chờ M9 duyệt", "orange") : ""].join("");
+            p.pending_change ? pill(ctx, "Thay đổi chờ quản trị duyệt", "orange") : ""].join("");
           left.insertAdjacentHTML("afterbegin", `<div class="flex flex-wrap gap-1.5">${status}</div>`);
           if (p.pending_change) left.insertAdjacentHTML("beforeend", `<div class="text-[10px] text-[#B45309]">Chờ duyệt: ${ctx.H([p.pending_change.name, p.pending_change.address].filter(Boolean).join(" · "))}. Tên và địa chỉ đổi sau khi đội vận hành xác minh.</div>`);
           left.insertAdjacentHTML("beforeend", photosBlock(ctx, d.photos, can));
@@ -405,7 +413,9 @@
       // ── M6-S04 branches ──────────────────────────────────────────────────
       "M6-S04": {
         key,
-        load: (ctx) => withShell(ctx, async () => ({})),
+        // Same gate as the other portal screens: a guest / account with no place gets the sign-in or
+        // claim card (401/403 from /merchant/branches), never an empty portal frame.
+        load: (ctx) => withShell(ctx, () => ctx.api("/merchant/branches")),
         bind(html, d, ctx) {
           const root = ctx.dom(html);
           if (d.needLogin) return needLogin(root, ctx, d);
@@ -424,6 +434,7 @@
             ctx.text(ctx.$("p", n), `${b.address} · ${b.menu_available} món đang phục vụ${b.rating ? " · " + String(b.rating).replace(".", ",") + "★" : ""} · ${b.role_label}`);
             n.classList.add("cursor-pointer");
             n.setAttribute("onclick", `P2.live.M6.pickPlace('${ctx.J(b.id)}','M6-S03')`);
+            n.setAttribute("data-m6-row", "");
             grid.append(n);
           });
           return root;
@@ -439,7 +450,7 @@
           if (d.needLogin) return needLogin(root, ctx, d);
           const m = d.data;
           shell(root, ctx, d, m.place_id, m.is_demo);
-          subtitle(root, ctx, `${m.place_name} · ${m.items.length} món. Món đã ghép Thư viện M2 kế thừa tag dị ứng; Còn món / Tạm hết của món trên gợi ý được đồng bộ ngay.`);
+          subtitle(root, ctx, `${m.place_name} · ${m.items.length} món. Món đã ghép Thư viện món kế thừa nhãn dị ứng; Còn món / Tạm hết của món trên gợi ý được đồng bộ ngay.`);
           const grid = ctx.$(":scope > .grid", body(root, ctx));
           const tpl = grid.firstElementChild;
           grid.innerHTML = "";
@@ -451,15 +462,15 @@
             else im.outerHTML = '<div class="w-full h-32 rounded-xl bg-[#F1F5F9] flex items-center justify-center text-2xl" aria-hidden="true">🍽️</div>';
             const tags = [
               it.status === "pending_review" ? pill(ctx, "Chờ duyệt", "yellow") : it.available ? pill(ctx, "Còn món", "green") : pill(ctx, "Tạm hết", "rose"),
-              it.dish_id ? pill(ctx, "Dish #" + it.dish_id.replace(/^DISH-/, ""), "blue") : greyPill(ctx, "Chưa ghép M2"),
-              it.campaign_active ? pill(ctx, "Đang chạy M7", "orange") : it.on_recommendations ? pill(ctx, "Trên gợi ý", "mint") : "",
+              it.dish_id ? pill(ctx, "Mã món " + it.dish_id.replace(/^DISH-/, ""), "blue") : greyPill(ctx, "Chưa ghép thư viện món"),
+              it.campaign_active ? pill(ctx, "Đang chạy quảng cáo", "orange") : it.on_recommendations ? pill(ctx, "Trên gợi ý", "mint") : "",
             ].join("");
             ctx.$(".flex.gap-1", n).innerHTML = tags;
             ctx.$(".flex.gap-1", n).classList.add("flex-wrap");
             const [nm, pr] = ctx.$$(".flex.justify-between span", n);
             ctx.text(nm, it.name);
             ctx.text(pr, ctx.money(it.price_vnd));
-            const allergy = it.allergen_tags.length ? "Dị ứng: " + it.allergen_tags.join(", ") : it.allergen_note || "";
+            const allergy = it.allergen_tags.length ? "Dị ứng: " + algVi(it.allergen_tags) : it.allergen_note || "";
             if (allergy) ctx.$(".flex.justify-between", n).insertAdjacentHTML("afterend", `<div class="text-[10px] text-[#B45309]">${ctx.H(allergy)}</div>`);
             const btn = ctx.$("button", n);
             if (it.status === "pending_review") {
@@ -468,10 +479,11 @@
               btn.textContent = it.available ? "Báo Tạm hết" : "Bật lại Còn món";
               btn.setAttribute("onclick", `P2.live.M6.toggleItem('${ctx.J(it.id)}',${!it.available})`);
             }
+            n.setAttribute("data-m6-row", "");
             if (canEdit) btn.insertAdjacentHTML("afterend", `<div class="flex gap-1.5"><input data-m6-price="${ctx.H(it.id)}" type="number" min="0" step="1000" value="${ctx.H(it.price_vnd)}" aria-label="Giá mới" class="${input("flex-1 min-w-0")}"/><button type="button" onclick="P2.live.M6.savePrice('${ctx.J(it.id)}')" class="px-3 py-1.5 rounded-full bg-white border border-[#E2E8F0] text-[11px] font-extrabold">Lưu giá</button></div>`);
             grid.append(n);
           });
-          if (canEdit) grid.insertAdjacentHTML("beforeend", `<div class="bg-white p-3.5 rounded-2xl border border-dashed border-[#CBD5E1] space-y-2 shadow-sm"><div class="font-extrabold text-sm">+ Thêm món mới</div><input id="m6-new-name" type="text" maxlength="80" placeholder="Tên món" class="${input("w-full")}"/><input id="m6-new-price" type="number" min="0" step="1000" placeholder="Giá (đ)" class="${input("w-full")}"/><input id="m6-new-cat" type="text" maxlength="40" placeholder="Nhóm (Món nước, Món thêm…)" class="${input("w-full")}"/><button type="button" onclick="P2.live.M6.addItem()" class="w-full py-2 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold">Thêm vào thực đơn</button></div>`);
+          if (canEdit) grid.insertAdjacentHTML("beforeend", `<div data-m6-keep class="bg-white p-3.5 rounded-2xl border border-dashed border-[#CBD5E1] space-y-2 shadow-sm"><div class="font-extrabold text-sm">+ Thêm món mới</div><input id="m6-new-name" type="text" maxlength="80" placeholder="Tên món" class="${input("w-full")}"/><input id="m6-new-price" type="number" min="0" step="1000" placeholder="Giá (đ)" class="${input("w-full")}"/><input id="m6-new-cat" type="text" maxlength="40" placeholder="Nhóm (Món nước, Món thêm…)" class="${input("w-full")}"/><button type="button" onclick="P2.live.M6.addItem()" class="w-full py-2 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold">Thêm vào thực đơn</button></div>`);
           if (!m.items.length && !canEdit) grid.innerHTML = '<div class="text-[11px] text-[#64748B]">Chưa có món.</div>';
           return root;
         },
@@ -486,7 +498,7 @@
           if (d.needLogin) return needLogin(root, ctx, d);
           const o = d.data, s = o.latest;
           shell(root, ctx, d, o.place_id, o.is_demo);
-          subtitle(root, ctx, "Dán chữ trên bảng giá (hoặc chọn ảnh — đọc ảnh đang ở chế độ thử). AI tách tên món, giá và ghép Thư viện M2; món chưa chắc sẽ chờ duyệt.");
+          subtitle(root, ctx, "Dán chữ trên bảng giá (hoặc chọn ảnh — đọc ảnh đang ở chế độ thử). AI tách tên món, giá và ghép Thư viện món; món chưa chắc sẽ chờ duyệt.");
           const [imgCol, listCol] = ctx.$$(":scope > .grid > div", body(root, ctx));
           const badge = ctx.$("span", imgCol);
           if (badge) badge.textContent = s?.sandbox ? "✨ Ảnh: kết quả mẫu (sandbox)" : "✨ Bảng giá của quán";
@@ -510,7 +522,7 @@
               : pill(ctx, `Chờ duyệt (${conf}%)`, "yellow")}`;
             const tags = [...(it.dish_tags || []), it.calories ? it.calories + " kcal" : ""].filter(Boolean).join(" · ");
             sub.textContent = it.dish_id
-              ? `Ghép ${it.dish_name}${tags ? " · tag: " + tags : ""}${it.allergen_tags.length ? " · Dị ứng: " + it.allergen_tags.join(", ") : ""}`
+              ? `Ghép ${it.dish_name}${tags ? " · tag: " + tags : ""}${it.allergen_tags.length ? " · Dị ứng: " + algVi(it.allergen_tags) : ""}`
               : "Chưa ghép được món chuẩn M2 — cần người duyệt" + (it.price_vnd === null ? " · chưa đọc được giá" : "");
             ctx.text(ctx.$(":scope > span", n), it.price_vnd === null ? "Chưa rõ giá" : ctx.money(it.price_vnd));
             btn.before(n);
@@ -539,7 +551,7 @@
           if (d.needLogin) return needLogin(root, ctx, d);
           const { promo, menu } = d.data;
           shell(root, ctx, d, promo.place_id, promo.is_demo);
-          subtitle(root, ctx, `${promo.place_name} · Món đặc biệt và ưu đãi được lưu cho quán; bộ máy gợi ý M3 chưa đọc tín hiệu này.`);
+          subtitle(root, ctx, `${promo.place_name} · Món đặc biệt và ưu đãi được lưu cho quán; phần gợi ý món của app chưa dùng tín hiệu này.`);
           const grid = ctx.$(":scope > .grid", body(root, ctx));
           const [specCard, promoCard] = ctx.$$(":scope > div", grid);
           const sp = promo.daily_special[0];
@@ -558,15 +570,17 @@
             else im.outerHTML = '<div class="w-16 h-16 rounded-xl bg-[#F1F5F9] flex items-center justify-center text-xl shrink-0" aria-hidden="true">🏷️</div>';
             const box = ctx.$(".space-y-1", n);
             const tag = box.firstElementChild;
-            tag.outerHTML = pill(ctx, (p.tag || (p.discount_pct ? `Giảm ${p.discount_pct}%` : "Khuyến mãi")) + (p.active ? "" : " · Tạm dừng"), p.active ? "green" : "rose");
+            tag.outerHTML = pill(ctx, (p.tag || (p.discount_pct ? `Giảm ${p.discount_pct}%` : "Khuyến mãi")) + (p.state === "expired" ? " · Hết hạn" : p.active ? "" : " · Tạm dừng"), p.state === "running" ? "green" : p.state === "scheduled" ? "yellow" : "rose");
             ctx.text(ctx.$(".font-extrabold", n), p.title);
             ctx.text(ctx.$(".text-\\[11px\\]", n), [p.detail, p.start_time && p.end_time ? `${p.start_time} – ${p.end_time}` : ""].filter(Boolean).join(" · "));
-            if (canEdit) box.insertAdjacentHTML("beforeend", `<button type="button" onclick="P2.live.M6.togglePromo('${ctx.J(p.id)}',${!p.active})" class="mt-1 px-3 py-1 rounded-full bg-white border border-[#E2E8F0] text-[10px] font-extrabold">${p.active ? "Tạm dừng" : "Bật lại"}</button>`);
+            box.insertAdjacentHTML("beforeend", `<div data-m6-promo-period class="text-[10px] text-[#64748B]">${ctx.H(p.state_label || "")}${p.period_label ? " · " + ctx.H(p.period_label) : ""}</div>`);
+            n.setAttribute("data-m6-row", "");
+            if (canEdit && p.state !== "expired") box.insertAdjacentHTML("beforeend", `<button type="button" onclick="P2.live.M6.togglePromo('${ctx.J(p.id)}',${!p.active})" class="mt-1 px-3 py-1 rounded-full bg-white border border-[#E2E8F0] text-[10px] font-extrabold">${p.active ? "Tạm dừng" : "Bật lại"}</button>`);
             grid.append(n);
           });
           if (canEdit) {
             const opts = menu.items.filter((i) => i.status !== "pending_review").map((i) => `<option value="${ctx.H(i.id)}">${ctx.H(i.name)} · ${ctx.money(i.price_vnd)}</option>`).join("");
-            body(root, ctx).insertAdjacentHTML("beforeend", `<div class="grid grid-cols-1 md:grid-cols-2 gap-4"><div class="bg-white p-4 rounded-2xl border border-dashed border-[#FBBF24] space-y-2"><b>🔥 Đặt món đặc biệt hôm nay</b><select id="m6-sp-item" class="${input("w-full")}">${opts}</select><input id="m6-sp-detail" type="text" maxlength="200" placeholder="Ưu đãi kèm (VD: Tặng 1 đĩa quẩy)" class="${input("w-full")}"/><div class="flex gap-1.5"><input id="m6-sp-start" type="time" class="${input("flex-1 min-w-0")}"/><input id="m6-sp-end" type="time" class="${input("flex-1 min-w-0")}"/></div><button type="button" onclick="P2.live.M6.setSpecial()" class="w-full py-2 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold">Đặt làm món hôm nay</button></div><div class="bg-white p-4 rounded-2xl border border-dashed border-[#CBD5E1] space-y-2"><b>🏷️ Thêm khuyến mãi</b><input id="m6-pr-title" type="text" maxlength="120" placeholder="Tiêu đề (VD: Giảm 15% bữa tối)" class="${input("w-full")}"/><input id="m6-pr-detail" type="text" maxlength="200" placeholder="Điều kiện áp dụng" class="${input("w-full")}"/><div class="flex gap-1.5"><input id="m6-pr-disc" type="number" min="0" max="90" placeholder="% giảm" class="${input("w-20")}"/><input id="m6-pr-start" type="time" class="${input("flex-1 min-w-0")}"/><input id="m6-pr-end" type="time" class="${input("flex-1 min-w-0")}"/></div><button type="button" onclick="P2.live.M6.addPromo()" class="w-full py-2 rounded-full bg-[#22C55E] text-white font-extrabold">Thêm khuyến mãi</button></div></div>`);
+            body(root, ctx).insertAdjacentHTML("beforeend", `<div class="grid grid-cols-1 md:grid-cols-2 gap-4"><div class="bg-white p-4 rounded-2xl border border-dashed border-[#FBBF24] space-y-2"><b>🔥 Đặt món đặc biệt hôm nay</b><select id="m6-sp-item" class="${input("w-full")}">${opts}</select><input id="m6-sp-detail" type="text" maxlength="200" placeholder="Ưu đãi kèm (VD: Tặng 1 đĩa quẩy)" class="${input("w-full")}"/><div class="grid grid-cols-2 gap-1.5 text-[10px] text-[#64748B]"><label class="space-y-0.5"><span>Từ giờ (không bắt buộc)</span><input id="m6-sp-start" type="time" aria-label="Giờ bắt đầu" class="${input("w-full min-w-0")}"/></label><label class="space-y-0.5"><span>Đến giờ</span><input id="m6-sp-end" type="time" aria-label="Giờ kết thúc" class="${input("w-full min-w-0")}"/></label></div><button type="button" onclick="P2.live.M6.setSpecial()" class="w-full py-2 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold">Đặt làm món hôm nay</button></div><div class="bg-white p-4 rounded-2xl border border-dashed border-[#CBD5E1] space-y-2"><b>🏷️ Thêm khuyến mãi</b><input id="m6-pr-title" type="text" maxlength="120" placeholder="Tiêu đề (VD: Giảm 15% bữa tối)" class="${input("w-full")}"/><input id="m6-pr-detail" type="text" maxlength="200" placeholder="Điều kiện áp dụng" class="${input("w-full")}"/><div class="grid grid-cols-2 gap-1.5 text-[10px] text-[#64748B]"><label class="space-y-0.5"><span>Từ ngày</span><input id="m6-pr-from" type="date" min="${today()}" value="${today()}" aria-label="Ngày bắt đầu" class="${input("w-full min-w-0")}"/></label><label class="space-y-0.5"><span>Đến ngày (bắt buộc, tối đa 180 ngày)</span><input id="m6-pr-until" type="date" min="${today()}" aria-label="Ngày kết thúc" class="${input("w-full min-w-0")}"/></label></div><div class="grid grid-cols-3 gap-1.5 text-[10px] text-[#64748B]"><label class="space-y-0.5"><span>% giảm</span><input id="m6-pr-disc" type="number" min="0" max="90" placeholder="0–90" class="${input("w-full min-w-0")}"/></label><label class="space-y-0.5"><span>Từ giờ</span><input id="m6-pr-start" type="time" aria-label="Giờ bắt đầu" class="${input("w-full min-w-0")}"/></label><label class="space-y-0.5"><span>Đến giờ</span><input id="m6-pr-end" type="time" aria-label="Giờ kết thúc" class="${input("w-full min-w-0")}"/></label></div><button type="button" onclick="P2.live.M6.addPromo()" class="w-full py-2 rounded-full bg-[#22C55E] text-white font-extrabold">Thêm khuyến mãi</button></div></div>`);
           }
           return root;
         },
@@ -610,7 +624,7 @@
           if (d.needLogin) return needLogin(root, ctx, d);
           const s = d.data;
           shell(root, ctx, d, s.place_id, s.is_demo);
-          subtitle(root, ctx, `${s.place_name} · Owner toàn quyền, Manager quản lý thực đơn & khuyến mãi, Staff chỉ báo Còn món / Tạm hết.`);
+          subtitle(root, ctx, `${s.place_name} · Chủ quán toàn quyền, Quản lý sửa thực đơn & khuyến mãi, Nhân viên chỉ báo Còn món / Tạm hết.`);
           const box = ctx.$(":scope > div", body(root, ctx));
           const tpl = box.firstElementChild;
           box.innerHTML = "";
@@ -623,10 +637,11 @@
             if (s.can_manage && m.role !== "owner")
               ctl = `<div class="flex items-center gap-1.5 shrink-0">${ctl}<select aria-label="Đổi vai trò" onchange="P2.live.M6.setRole('${ctx.J(m.id)}',this.value)" class="p-1 rounded-lg border border-[#E2E8F0] text-[10px] font-bold"><option value="staff" ${m.role === "staff" ? "selected" : ""}>Staff</option><option value="manager" ${m.role === "manager" ? "selected" : ""}>Manager</option></select><button type="button" onclick="P2.live.M6.removeStaff('${ctx.J(m.id)}')" class="px-2 py-1 rounded-lg bg-white border border-[#FECACA] text-[#B91C1C] text-[10px] font-bold">Xoá</button></div>`;
             tag.outerHTML = ctl;
+            n.setAttribute("data-m6-row", "");
             box.append(n);
           });
           if (s.can_manage)
-            box.insertAdjacentHTML("beforeend", `<div class="p-3 rounded-xl border border-dashed border-[#CBD5E1] flex flex-wrap gap-2 items-center"><input id="m6-st-name" type="text" maxlength="80" placeholder="Họ tên" class="${input("flex-1 min-w-[120px]")}"/><input id="m6-st-phone" type="tel" placeholder="Số điện thoại" class="${input("flex-1 min-w-[120px]")}"/><select id="m6-st-role" class="${input()}"><option value="staff">Staff</option><option value="manager">Manager</option></select><button type="button" onclick="P2.live.M6.addStaff()" class="px-4 py-2 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold text-[11px]">Thêm nhân viên</button><div class="w-full text-[10px] text-[#64748B]">Chưa gửi SMS mời (sandbox): nhân viên đăng nhập bằng số này sau khi số được cấp quyền chủ quán.</div></div>`);
+            box.insertAdjacentHTML("beforeend", `<div data-m6-keep class="p-3 rounded-xl border border-dashed border-[#CBD5E1] flex flex-wrap gap-2 items-center"><input id="m6-st-name" type="text" maxlength="80" placeholder="Họ tên" class="${input("flex-1 min-w-[120px]")}"/><input id="m6-st-phone" type="tel" placeholder="Số điện thoại" class="${input("flex-1 min-w-[120px]")}"/><select id="m6-st-role" class="${input()}"><option value="staff">Staff</option><option value="manager">Manager</option></select><button type="button" onclick="P2.live.M6.addStaff()" class="px-4 py-2 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold text-[11px]">Thêm nhân viên</button><div class="w-full text-[10px] text-[#64748B]">Chưa gửi SMS mời (sandbox): nhân viên đăng nhập bằng số này sau khi số được cấp quyền chủ quán.</div></div>`);
           return root;
         },
       },
@@ -783,7 +798,10 @@
         write(ctx, () => send("/merchant/promotions" + P(), "POST", { type: "daily_special", menu_item_id: val("#m6-sp-item"), detail: val("#m6-sp-detail"), start_time: val("#m6-sp-start"), end_time: val("#m6-sp-end") }), "Đã đặt món đặc biệt hôm nay.");
       },
       addPromo(ctx) {
-        write(ctx, () => send("/merchant/promotions" + P(), "POST", { title: val("#m6-pr-title"), detail: val("#m6-pr-detail"), discount_pct: val("#m6-pr-disc"), start_time: val("#m6-pr-start"), end_time: val("#m6-pr-end") }), "Đã thêm khuyến mãi.");
+        if (!val("#m6-pr-title").trim()) return ctx.status("Nhập tiêu đề khuyến mãi.");
+        if (!val("#m6-pr-until")) return ctx.status("Chọn ngày kết thúc: khuyến mãi luôn có hạn (tối đa 180 ngày).");
+        write(ctx, () => send("/merchant/promotions" + P(), "POST", { title: val("#m6-pr-title"), detail: val("#m6-pr-detail"), discount_pct: val("#m6-pr-disc"), start_time: val("#m6-pr-start"), end_time: val("#m6-pr-end"),
+          valid_from: val("#m6-pr-from") || undefined, valid_until: val("#m6-pr-until") }), "Đã thêm khuyến mãi.");
       },
       togglePromo(ctx, id, active) {
         write(ctx, () => send("/merchant/promotions/" + encodeURIComponent(id), "PATCH", { active }));
@@ -793,7 +811,10 @@
         write(ctx, () => send("/merchant/staff" + P(), "POST", { name: val("#m6-st-name"), phone: val("#m6-st-phone"), role: val("#m6-st-role") }), "Đã thêm nhân viên (chưa gửi SMS mời — sandbox).");
       },
       setRole(ctx, id, role) { write(ctx, () => send("/merchant/staff/" + encodeURIComponent(id), "PATCH", { role }), "Đã đổi vai trò."); },
-      removeStaff(ctx, id) { write(ctx, () => send("/merchant/staff/" + encodeURIComponent(id), "DELETE"), "Đã xoá nhân viên."); },
+      async removeStaff(ctx, id) {
+        if (!(await askOk("Xoá nhân viên này khỏi quán?", "Người này mất quyền vào Cổng Quán ngay. Thêm lại được sau.", "Xoá nhân viên"))) return;
+        write(ctx, () => send("/merchant/staff/" + encodeURIComponent(id), "DELETE"), "Đã xoá nhân viên.");
+      },
     },
   });
 })();
@@ -849,11 +870,38 @@
   }
   window.M9FormsParts = { ...(window.M9FormsParts || {}), claims: mountClaims };
   // Ô tìm trong khung Cổng Quán: lọc ngay các dòng/thẻ đang hiện trong trang (không gọi API).
+  // Bỏ dấu cả hai phía ("pho" ra "Phở", "dang" ra "Đặng"); chỉ ẩn dòng dữ liệu (data-m6-row, đặt
+  // bàn, đánh giá, yêu cầu nhận quán, dòng bảng) — không bao giờ ẩn form nhập (Thêm món, Thêm nhân
+  // viên…); báo "Không tìm thấy" khi không dòng nào khớp.
+  const searchNorm = (v) => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase().replace(/\s+/g, " ").trim();
+  window.MERCHANT_SEARCH_NORM = searchNorm;
   window.MERCHANT_SEARCH = function (input) {
-    const q = String(input.value || "").trim().toLowerCase();
+    const q = searchNorm(input.value);
     const scope = input.closest(".lg\\:col-span-9") || document.querySelector("#stage-container .lg\\:col-span-9") || document;
-    scope.querySelectorAll("[data-m6-booking],[data-m6-review],[data-m6-claim],tbody tr,.space-y-3 > .flex, .space-y-3 > div.p-3").forEach((el) => {
-      el.style.display = !q || el.textContent.toLowerCase().includes(q) ? "" : "none";
+    const marked = [...scope.querySelectorAll("[data-m6-row],[data-m6-booking],[data-m6-review],[data-m6-claim],tbody tr")];
+    // Màn chưa đánh dấu dòng (khuyến mãi, chiến dịch…): thẻ danh sách không chứa ô nhập chữ/số.
+    const loose = [...scope.querySelectorAll(".space-y-3 > div.p-3, .space-y-3 > .flex")]
+      .filter((el) => !marked.some((m) => m === el || m.contains(el) || el.contains(m)) && !el.querySelector("input:not([type=checkbox]):not([type=radio]),textarea,select"));
+    const rows = [...marked, ...loose]
+      .filter((el) => !el.matches("[data-m6-keep]") && !el.closest("[data-m6-keep]") && !el.querySelector("[data-m6-keep]"));
+    let shown = 0;
+    rows.forEach((el) => {
+      const hit = !q || searchNorm(el.textContent).includes(q);
+      el.style.display = hit ? "" : "none";
+      if (hit) shown++;
     });
+    let note = scope.querySelector("[data-m6-search-empty]");
+    if (q && rows.length && !shown) {
+      if (!note) {
+        note = document.createElement("div");
+        note.setAttribute("data-m6-search-empty", "");
+        note.setAttribute("role", "status");
+        note.className = "p-3 rounded-xl bg-white border border-[#E2E8F0] text-[11px] text-[#64748B]";
+        const bar = scope.querySelector("[data-merchant-search]")?.closest(".bg-white");
+        (bar || scope.firstElementChild || scope).insertAdjacentElement(bar ? "afterend" : "afterbegin", note);
+      }
+      note.textContent = "Không tìm thấy “" + String(input.value).trim() + "” trong trang này. Xoá ô tìm để xem lại tất cả.";
+      note.style.display = "";
+    } else if (note) note.style.display = "none";
   };
 })();

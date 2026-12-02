@@ -252,7 +252,7 @@ window.UI_KIT = {
       { id: 'M6-S07', label: 'Món đặc biệt & KM', icon: 'flame' },
       { id: 'M6-S08', label: 'Thống kê Quán', icon: 'chart' },
       { id: 'M6-S09', label: 'Nhân viên & Quyền', icon: 'users' },
-      { id: 'M7-S01', label: 'Quảng bá M7 (ROAS)', icon: 'megaphone', badge: '7x' },
+      { id: 'M7-S01', label: 'Quảng bá (ROAS)', icon: 'megaphone' },
       { id: 'M7-S02', label: 'DS Chiến dịch', icon: 'calendar' },
       { id: 'M7-S03', label: 'Tạo Quảng cáo', icon: 'plus' },
       { id: 'M7-S06', label: 'Preview Tài trợ', icon: 'sparkles' },
@@ -270,8 +270,8 @@ window.UI_KIT = {
                 ${this.icon('chefHat', 'w-5 h-5')}
               </div>
               <div>
-                <div class="font-extrabold text-sm leading-none">Merchant Portal</div>
-                <div class="text-[10px] text-[#4ADE80] font-semibold mt-1">● Phở Phát Tài (Verified)</div>
+                <div class="font-extrabold text-sm leading-none">Cổng Quán</div>
+                <div class="text-[10px] text-[#4ADE80] font-semibold mt-1">● Phở Phát Tài (Đã xác minh)</div>
               </div>
             </div>
 
@@ -297,7 +297,7 @@ window.UI_KIT = {
             <div class="shrink-0">${this.mascotSVG('bep', 'w-12 h-14')}</div>
             <div class="text-[10px] text-gray-300 leading-snug">
               <b class="text-[#FBBF24] block">Bếp AI Hỗ trợ Quán</b>
-              Chụp ảnh bảng giá để AI OCR tự cập nhật thực đơn trong 5 giây!
+              Dán chữ trên bảng giá để AI tách món & giá, món chưa chắc sẽ chờ duyệt.
             </div>
           </div>
         </aside>
@@ -365,7 +365,7 @@ window.UI_KIT = {
       { id: 'M9-S04', label: 'Duyệt Quán Mới', icon: 'store', badge: '8' },
       { id: 'M9-S05', label: 'Duyệt AI Menu OCR', icon: 'scan', badge: '12' },
       { id: 'M9-S06', label: 'Báo sai từ User', icon: 'alert', badge: '5' },
-      { id: 'M9-S07', label: 'Kiểm duyệt Ads M7', icon: 'megaphone' },
+      { id: 'M9-S07', label: 'Kiểm duyệt quảng cáo', icon: 'megaphone' },
       { id: 'M9-S08', label: 'Người dùng & RBAC', icon: 'users' },
       { id: 'M9-S09', label: 'Audit Log & AI Config', icon: 'shield' },
       { id: 'M10-S01', label: 'Analytics Tổng quan', icon: 'chart' },
@@ -373,7 +373,7 @@ window.UI_KIT = {
       { id: 'M10-S03', label: 'Độ chính xác AI (94%)', icon: 'sparkles' },
       { id: 'M10-S04', label: 'Conversion Đối tác', icon: 'pin' },
       { id: 'M10-S05', label: 'Hiệu quả Quảng cáo', icon: 'megaphone' },
-      { id: 'M10-S06', label: 'Live Events (14)', icon: 'clock' },
+      { id: 'M10-S06', label: 'Sự kiện trực tiếp', icon: 'clock' },
       { id: 'M17-S01', label: 'B2G Du lịch & Brand', icon: 'globe' },
       { id: 'M17-S02', label: 'Chiến dịch Thương hiệu', icon: 'star' }
     ];

@@ -275,7 +275,7 @@ window.SCREENS_WEB_M6_M7 = {
       return `
         <div class="bg-[#18181B] text-white rounded-3xl p-6 border border-[#27272A] grid grid-cols-1 md:grid-cols-12 gap-6 items-center text-xs shadow-xl">
           <div class="md:col-span-6 space-y-3">
-            <span class="px-3 py-1 rounded-full bg-[#22C55E] text-white font-bold text-[10px] inline-flex items-center gap-1">${k.icon('sparkles', 'w-3 h-3')} Cổng Đối Tác Quán Ăn · M6-S01</span>
+            <span class="px-3 py-1 rounded-full bg-[#22C55E] text-white font-bold text-[10px] inline-flex items-center gap-1">${k.icon('sparkles', 'w-3 h-3')} Cổng Đối Tác Quán Ăn</span>
             <h2 class="text-2xl font-extrabold leading-tight">Đưa quán của bạn đến đúng thực khách đang thèm món</h2>
             <p class="text-gray-300">Tiếp cận hàng chục ngàn người dùng hỏi "Hôm nay ăn gì?" trong bán kính 3km quanh quán mỗi ngày.</p>
             <div class="flex items-center gap-3 pt-2">
@@ -287,7 +287,7 @@ window.SCREENS_WEB_M6_M7 = {
             </div>
           </div>
           <div class="md:col-span-6 bg-white text-[#0F172A] p-6 rounded-3xl space-y-3.5 shadow-xl">
-            <h3 class="font-extrabold text-base">Đăng nhập Quản lý Quán (Merchant Portal)</h3>
+            <h3 class="font-extrabold text-base">Đăng nhập Quản lý Quán (Cổng Quán)</h3>
             <div><label class="text-[11px] font-bold text-[#64748B]">Email / Số điện thoại chủ quán</label><input type="text" value="phophattai.bienhoa@gmail.com" class="w-full p-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] font-bold mt-1" readonly /></div>
             <div><label class="text-[11px] font-bold text-[#64748B]">Mật khẩu</label><input type="password" value="••••••••••••" class="w-full p-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] font-bold mt-1" readonly /></div>
             <button onclick="goScreen('M6-S02')" class="w-full py-3 rounded-full bg-[#FBBF24] hover:bg-[#F59E0B] text-[#0F172A] font-extrabold shadow-md">

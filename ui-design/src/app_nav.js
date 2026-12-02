@@ -3,7 +3,7 @@
  *   M3-S01 (Home)    "Tiện ích" icon row → M3-S03, M4-S01, M11–M16, M18–M20, W-S01.
  *   Sub-screens with no other way in (SUBLINKS): one link on the screen that leads to them.
  *   M1-S09 (Profile) role rows, copies of the screen's own settings button:
- *                    "Quản lý quán" (merchant roles) → M6-S02, M6-S01, M7-S01
+ *                    "Quản lý quán" (merchant roles) → M6-S02, M6-S01, M7-S01; a plain account (user) → M6-S01 (nhận quán)
  *                    "Quản trị" (admin roles) → M9-S01; super_admin also M10-S01, M17-S01
  *                    "Đăng nhập" for a guest session → M1-S01
  * Role comes from GET /api/v1/auth/me (the server's answer, not a client guess).
@@ -31,6 +31,8 @@
     const out = [];
     if (!role || role === "guest" || role === "user_guest")
       out.push({ group: "account", id: "M1-S01", label: "🔐 Đăng nhập tài khoản →" });
+    // A plain signed-in account can claim its place (M6-S01: evidence → admin review → Chủ quán).
+    if (role === "user") out.push({ group: "merchant", id: "M6-S01", label: "🔑 Nhận quán của tôi (chủ quán) →" });
     if (MERCHANT_ROLES.includes(role)) {
       out.push({ group: "merchant", id: "M6-S02", label: "🏪 Tổng quan quán của tôi →" });
       out.push({ group: "merchant", id: "M6-S01", label: "🔑 Nhận quán / xác minh chủ quán →" });

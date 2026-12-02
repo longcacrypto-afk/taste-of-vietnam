@@ -122,7 +122,7 @@ const PERMS = {
   staff: ['read', 'availability', 'booking']
 };
 const RANK = { staff: 1, manager: 2, owner: 3 };
-const ROLE_LABEL = { owner: 'Owner', manager: 'Manager', staff: 'Staff' };
+const ROLE_LABEL = { owner: 'Chủ quán', manager: 'Quản lý', staff: 'Nhân viên' };
 const ROLE_RIGHTS = {
   owner: 'Toàn quyền quản lý thực đơn, chi nhánh, nhân viên & chiến dịch quảng bá M7',
   manager: 'Quản lý hồ sơ, thực đơn, món đặc biệt & xem thống kê chi nhánh được giao',
@@ -1010,7 +1010,7 @@ async function route(ctx) {
     const daily = dailyOut(all);
     return { status: 200, data: { place_id: t.placeId, place_name: t.place.name, promotions: all.filter(p => p.type !== 'daily_special'),
       daily_special: daily, specials: all.filter(p => p.type === 'daily_special'), is_demo: isDemo(all),
-      message: 'Danh sách món đặc biệt hôm nay', signal_note: 'Lưu ở Cổng Quán; bộ máy gợi ý M3 chưa đọc tín hiệu này.' } };
+      message: 'Danh sách món đặc biệt hôm nay', signal_note: 'Lưu ở Cổng Quán; phần gợi ý món của app chưa dùng tín hiệu này.' } };
   }
   if ((sub === '/promotions' || sub === '/daily-special') && method === 'POST') {
     const t = await placeFor(ctx, acc, 'promo'); if (t.error) return t.error;

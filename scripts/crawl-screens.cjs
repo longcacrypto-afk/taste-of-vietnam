@@ -1,8 +1,10 @@
 // Phần 4 crawl (Playwright, optional — not part of npm test): open every screen in ALL_SCREENS at one width for one
 // role, check page/console errors, visible screen codes, stuck loading, and reachability from the menu (sidebar ≥1024px,
 // Home + bottom bar <1024px; visible clickables only). The 5 screens opened only by an action are opened by that action.
-// Usage: node scripts/crawl-screens.cjs http://127.0.0.1:4400 1400|430 guest|merchant|admin [ID,ID]  (server with
-// ADMIN_PHONES=0900000001 MERCHANT_PHONES=0900000002; run merchant and admin one after the other: same OTP phone).
+// Usage: node scripts/crawl-screens.cjs http://127.0.0.1:4400 1400|430 guest|user|merchant|admin [ID,ID]  (server with
+// ADMIN_PHONES=0900000001 MERCHANT_PHONES=0900000002; "user" = CRAWL_USER_PHONE or 0900000009, a plain signed-in account (0900000003 is a cashier on a demo place)).
+// CRAWL_ALL=1: open EVERY screen for the role — screens of the role (or open to everyone) get the full check, the
+// others must show only the sign-in / no-permission card (gate) without errors, codes or the portal frame.
 // Writes /tmp/crawl_<width>_<role>.json and screenshots in $OUT/<width>/.
 const { chromium, devices } = require('playwright');
 const fs = require('fs');
@@ -10,8 +12,13 @@ const [BASE, W_, ROLE, ONLY] = process.argv.slice(2);
 const W = +W_, MOB = W < 1024;
 const OUT = (process.env.OUT || 'crawl-shots') + '/' + W + (process.env.TAG || '');
 fs.mkdirSync(OUT, { recursive: true });
-const PHONES = { guest: null, merchant: '0900000002', admin: '0900000001' };
+const PHONES = { guest: null, user: process.env.CRAWL_USER_PHONE || '0900000009', merchant: '0900000002', admin: '0900000001' };
 const OWN = (id) => /^M(6|7)-/.test(id) ? 'merchant' : /^M(9|10|17)-/.test(id) ? 'admin' : 'guest';
+// Which screens a role may use. M6-S01 (sign in / claim a place) is open to every signed-in account.
+// super_admin acts as owner on every place (src/modules/m6.js), so M6/M7 open in full for it, by URL (not in its menu).
+const ALLOWED = (role, id) => OWN(id) === 'guest' || OWN(id) === role || (id === 'M6-S01' && role !== 'guest') || (role === 'admin' && OWN(id) === 'merchant');
+const ALL = process.env.CRAWL_ALL === '1';
+const GATE = /Đăng nhập|chưa quản lý quán|chỉ dành cho|chưa được cấp quyền|chưa có quyền|Nhận quán của tôi/;
 const ACTION = {
   'M3-S07': { from: 'M3-S06', dish: true, click: '[onclick*="P2.feedback("]' },
   'M5-S05': { from: 'M5-S02', dish: true, click: '[onclick*="P2.order("]' },
@@ -81,10 +88,11 @@ const CODE = /\b(?:M\d{1,2}|W)-S\d{2}\b/g;
   }
   // ---- open + check every screen ----
   const res = [];
-  const ids = ONLY ? ONLY.split(',') : all.filter((i) => OWN(i) === ROLE);
+  const ids = ONLY ? ONLY.split(',') : ALL ? all : all.filter((i) => OWN(i) === ROLE || (ROLE === 'user' && OWN(i) === 'guest'));
   for (const id of ids) {
     errs = []; http = [];
-    const r = { id, role, width: W, reach: ONLY ? null : (seen.has(id) ? 'menu' : ACTION[id] ? 'action' : 'NO'), via: via[id] || null };
+    const expect = ALLOWED(ROLE, id) ? 'full' : 'gate';
+    const r = { id, role, width: W, expect, reach: ONLY || expect === 'gate' ? null : (seen.has(id) ? 'menu' : ACTION[id] ? 'action' : 'NO'), via: via[id] || null };
     try {
       await pg.evaluate(() => goScreen('M3-S01')); await pg.waitForTimeout(300);
       const a = ACTION[id];
@@ -110,6 +118,8 @@ const CODE = /\b(?:M\d{1,2}|W)-S\d{2}\b/g;
           codes: [...new Set(txt.match(/\b(?:M\d{1,2}|W)-S\d{2}\b/g) || [])],
           loading: /Đang tải…/.test(st?.innerText || '') && !!st.querySelector('[role=status]'),
           errorCard: /Chưa tải được|Mục này cần đăng nhập/.test(st?.innerText || ''),
+          gateText: (st?.innerText || '').slice(0, 4000),
+          portalFrame: !!st?.querySelector('aside') && /Merchant Portal|Cổng Quán\n|Hàng đợi Duyệt AI|Admin Console/.test(st?.innerText || ''),
           empty: (st?.innerText || '').trim().length < 20,
           overflowX: document.documentElement.scrollWidth > window.innerWidth + 2,
           layout: document.body.dataset.webLayout || '',
@@ -121,9 +131,21 @@ const CODE = /\b(?:M\d{1,2}|W)-S\d{2}\b/g;
       await pg.screenshot({ path: `${OUT}/${id}.png` });
     } catch (e) { r.crash = String(e.message || e).slice(0, 200); }
     r.errs = [...new Set(errs)]; r.http = [...new Set(http)];
-    r.ok = !r.crash && !r.errs.length && !r.codes?.length && r.active === id && !r.loading && !r.empty && r.reach !== 'NO';
+    if (expect === 'gate') {
+      r.gate = GATE.test(r.gateText || '');
+      r.http = r.http.filter((h) => !/^40[13] /.test(h)); // the gate is the expected answer to 401/403
+      r.ok = !r.crash && !r.errs.length && !r.codes?.length && r.active === id && !r.loading && r.gate && !r.portalFrame && !r.http.length;
+    } else {
+      const merged = id === 'M1-S02' && r.active === 'M1-S01'; // SMS OTP entry lives inside M1-S01
+      if (merged) { r.reach = 'merged'; r.active = id; }
+      // Signed-in roles: the sign-in screen is (correctly) not in their menu; it opens after "Đăng xuất".
+      if (id === 'M1-S01' && ROLE !== 'guest' && r.reach === 'NO') r.reach = 'signed-in';
+      if (ROLE === 'admin' && OWN(id) === 'merchant' && r.reach === 'NO') r.reach = 'url';
+      r.ok = !r.crash && !r.errs.length && !r.codes?.length && r.active === id && !r.loading && !r.empty && !r.errorCard && r.reach !== 'NO' && !r.http.length;
+    }
+    delete r.gateText;
     res.push(r);
-    process.stdout.write(`${id} ${r.ok ? 'OK' : 'FAIL'} ${r.reach} ${r.active} ${r.codes?.join('|') || ''} ${r.errs.join(' ; ').slice(0, 120)} ${r.http.join(' ; ').slice(0, 120)}\n`);
+    process.stdout.write(`${id} ${r.ok ? 'OK' : 'FAIL'} ${expect} ${r.reach} ${r.active} ${r.codes?.join('|') || ''} ${r.errs.join(' ; ').slice(0, 120)} ${r.http.join(' ; ').slice(0, 120)}\n`);
   }
   fs.writeFileSync(`/tmp/crawl_${W}_${ROLE}${process.env.TAG || ''}.json`, JSON.stringify({ role, width: W, reached: [...seen], total: all.length, res }, null, 1));
   await b.close();
