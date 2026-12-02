@@ -35,6 +35,7 @@ import { handleDishRoutes } from './dishRoutes.js';
 import { weatherForProfile } from '../services/weatherProvider.js';
 import { areasFromPlaces } from '../services/areas.js';
 import { handleModuleRoute, exportModuleData, deleteModuleData } from '../modules/index.js';
+import { recordPlaceEvents } from '../services/placeStats.js';
 
 // User-supplied text: drop HTML tags and stray angle brackets / control chars, trim, cap length.
 // (The UI also escapes on output; this keeps stored data clean for other clients like Flutter.)
@@ -111,7 +112,15 @@ async function buildView(repo, store, authUser, extra = {}) {
   });
 }
 
+// Every API call: route it, then count place views / suggestion impressions / saves for the
+// merchant portal (src/services/placeStats.js; never fails the request).
 export async function handleApiRequest(store, method, pathname, searchParams, body = {}, headers = {}) {
+  const res = await routeApiRequest(store, method, pathname, searchParams, body, headers);
+  if (res && res.status === 200) await recordPlaceEvents(getRepository(store), method, pathname, body, res);
+  return res;
+}
+
+async function routeApiRequest(store, method, pathname, searchParams, body = {}, headers = {}) {
   let repo = getRepository(store);
   // Who is calling? (null = anonymous)
   const authUser = await authenticate(repo, headers);

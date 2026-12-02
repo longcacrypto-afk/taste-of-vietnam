@@ -263,7 +263,9 @@ async function gamification(ctx) {
 const pubReview = (r, userId) => ({ id: r.id, place_id: r.place_id, place_name: r.place_name, author_name: r.author_name,
   rating: r.rating, text: r.text, dish_id: r.dish_id || null, distance_m: r.distance_m, verified: !!r.verified,
   badge: '✔ Đã ghé quán (GPS)', img_key: r.img_key || null, visited_at: r.visited_at || r.created_at,
-  is_mine: !!userId && r.owner_id === userId, is_demo: !!r.is_demo });
+  is_mine: !!userId && r.owner_id === userId, is_demo: !!r.is_demo,
+  // Reply written by the place's owner/manager in the merchant portal (M6-S11).
+  reply: r.reply && r.reply.text ? { text: r.reply.text, at: r.reply.at, label: 'Phản hồi của quán' } : null });
 
 async function reviewStats(ms, placeId, userId) {
   const items = (await ms.list(M, 'review')).filter(r => r.place_id === placeId)

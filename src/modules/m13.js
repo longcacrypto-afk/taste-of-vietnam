@@ -84,12 +84,20 @@ async function release(ms, placeId, date, time, bookingId) {
   });
 }
 
+/** Merchant portal (M6): give back the table a booking held (owner rejected the booking). */
+export async function releaseBookingSlot(ms, bk) { await release(ms, bk.place_id, bk.date, bk.time, bk.id); }
+export const PLACE_STATUS_LABEL = { pending: 'Chờ quán xác nhận', confirmed: 'Quán đã xác nhận', rejected: 'Quán đã từ chối' };
+
 const pubBooking = b => ({ id: b.id, booking_id: b.id, code: b.code, place_id: b.place_id, place_name: b.place_name, place_address: b.place_address,
   place_phone: b.place_phone || null, img_key: b.img_key || null, date: b.date, time: b.time, time_slot: slotLabel(b.date, b.time),
   party_size: b.party_size, has_baby_chair: !!b.has_baby_chair, ac_room: !!b.ac_room, note: b.note || '', status: b.status,
   is_upcoming: b.status === 'confirmed_instant' && vnInstant(b.date, b.time) > Date.now(),
   confirmation: { mode: 'instant', channel: 'zalo_zns', sandbox: true, sent: false,
     note: 'Bản demo: chưa gửi Zalo ZNS/SMS thật. Mã đặt chỗ hiển thị trong ứng dụng.' },
+  // The place's answer (merchant portal M6-S10): the table stays held until the place rejects it.
+  place_status: b.place_status || (b.status === 'confirmed_instant' ? 'pending' : null),
+  place_status_label: PLACE_STATUS_LABEL[b.place_status || (b.status === 'confirmed_instant' ? 'pending' : '')] || null,
+  place_reason: b.place_reason || null,
   created_at: b.created_at, cancelled_at: b.cancelled_at || null });
 
 function readBooking(body, util, base = {}) {
@@ -183,6 +191,7 @@ async function bookingRoutes(ctx) {
     if (!bk || bk.module !== M || bk.kind !== 'booking') return util.notFound('Không tìm thấy lượt đặt bàn');
     if (bk.owner_id !== userId) return util.forbidden('Đây không phải lượt đặt bàn của bạn');
     if (method === 'GET') return { status: 200, data: pubBooking(bk) };
+    if (bk.status === 'rejected_by_place') return { status: 409, data: { error: 'Quán đã từ chối lượt đặt này' + (bk.place_reason ? `: ${bk.place_reason}` : '') } };
     if (bk.status !== 'confirmed_instant') return { status: 409, data: { error: 'Lượt đặt đã huỷ' } };
     if (vnInstant(bk.date, bk.time) <= Date.now()) return { status: 409, data: { error: 'Giờ hẹn đã qua, không sửa/huỷ được' } };
     if (method === 'DELETE') {
