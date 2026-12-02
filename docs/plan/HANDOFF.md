@@ -41,7 +41,7 @@ Baseline: `main` = `feat/live-modules` = commit có file này (prod 6cce139). Pr
 - Giá: `docs/data/market-prices.csv` là NGUỒN CHÍNH (URL + câu trích + tháng mỗi dòng) → `node scripts/build-market-prices.mjs` → `.json`. `research-market-prices.mjs build` cần `--force` (sẽ ghi đè). `node scripts/price-demo-recipes.mjs [--dry] [--migration NNN]` chỉ điền món demo chưa có giá (độ phủ ≥85% + `marketCostSanity.js`), giữ định dạng file sinh. 24/43 món có giá; còn 19 món + 19 đồ uống "chưa có giá đi chợ". Migration 017.
 - Món mới D107–D116 (7 rau + 3 canh): spec duyệt `docs/data/demo-dishes-added.json`, `node scripts/add-demo-dishes.mjs add --cache <dir Exa>` kiểm với trang nguồn (cache Exa ở work/b3/recipes/cache, không commit) rồi `migration 018_…`. 018 chỉ chèn khi DB đã có dòng demo (DB mới nhận từ seed).
 - `research-recipes.mjs build` dựng lại từ cache (không có trong repo) với ngưỡng giá cũ 70% → sau build phải chạy lại hai script trên.
-- Còn: món demo mới dùng ảnh mặc định (phở); dị ứng cá+hải sản → chỉ 2 rau/2 canh hợp lệ (lặp); DISH-105 Canh chua cá lóc vẫn qua lọc dị ứng cá (quyết định 9).
+- Còn: món demo mới dùng ảnh mặc định (phở); dị ứng cá+hải sản → chỉ 2 rau/1 canh hợp lệ (lặp). DISH-105 lọt lọc dị ứng cá: ĐÃ SỬA (3h).
 
 ### 3f. ui-cook — XONG 2026-12-02 (prod 4123d33, deploy dep-dc7nk715efls7394c6dg live, /health healthy, postgres; npm test 607/607, test:db 192/192)
 - M11-S01 ≥1024px: `layoutFor('M11-S01') = 'week'` (web_shell.js) → CSS `body.web-app-mode[data-web-layout="week"]` (app_shell.html): khung 1180px, `[data-m11-week]` lưới 2 cột, mỗi ngày một `[data-m11-daycard]` (thẻ ngày + mâm). live/m11.js chỉ bọc mỗi ngày trong một div `space-y-2` — 430px giống cũ, logic M11 không đổi. Test: tests/ui-m11-week-grid.test.js.
@@ -53,6 +53,13 @@ Baseline: `main` = `feat/live-modules` = commit có file này (prod 6cce139). Pr
 - Prod không có tài khoản demo chủ quán/quản trị (SMS OTP chưa cấu hình) → QA vai đó chạy local (`ADMIN_PHONES=0900000001 MERCHANT_PHONES=0900000002`); prod chỉ kiểm cổng chặn khách (403 + thẻ đăng nhập).
 - `scripts/crawl-screens.cjs`: BFS nhận `P2.saveProfile('M1-S04')`, chờ thêm `CRAWL_SLOW_MS` (3500) khi chạy với URL prod. Playwright không có trong package.json: cài riêng (`npm i playwright` ở thư mục tạm + `npx playwright install chromium` + `sudo npx playwright install-deps chromium`), chạy với `NODE_PATH=<tạm>/node_modules`.
 - Đã xóa remote `wip/p4-bootpending`.
+
+### 3h. allergen-fix — XONG 2026-12-02 (prod f23426e, deploy dep-dc7nuh95efls7395i8a0 live, /health healthy, postgres; npm test 614/614, test:db xanh theo lô ~196, gaps-live/m13 "deserialize" flaky chạy lại pass)
+- `node scripts/audit-allergens.mjs` — so nhãn mọi món với tên nguyên liệu công thức + nguyên liệu chính catalogue + tên món (`allergenLexicon.js`). Mô tả/bước chỉ "xem lại" (danh sách `REVIEWED` trong script, có lý do); gợi ý mới chưa duyệt → exit 1. `tests/allergen-safety.test.js` giữ 0 thiếu nhãn.
+- Guard: `effectiveAllergens(dish)` / `withEffectiveAllergens` / `inferredDishAllergens` trong `src/services/allergenLexicon.js` (chỉ thêm; `allergen_tags` không phải mảng = chưa khai báo, giữ nguyên). Dùng ở `buildCandidates`, `isDishSafeForUser`, M12 poll (snapshot + tên món), mamVision, M2 `allergy_conflicts` + `dish_allergy_conflicts` trong `/recipe/ask`, M10, M16, expansionServices, dishContract. `postgresRepository.dishFromRow` và `memoryRepository.listDishes/getDish` trả nhãn đã hợp (memory: sửa tại chỗ). Hệ quả: admin bỏ một nhãn mà nguyên liệu/tên món vẫn suy ra → đọc lại vẫn thấy (đúng quy tắc 4).
+- Migration `019_allergen_backfill.sql`: 11 món, nối thêm nhãn thiếu (giữ thứ tự cũ), idempotent (tests/postgres/allergen-backfill.test.js).
+- Test cũ đổi theo dữ liệu đúng: api.test QA-10 dùng hồ sơ ẩn danh (dị ứng tôm+đậu phộng thật), m7-live pause/resume dùng hồ sơ không dị ứng (CMP-701 = Bún bò Huế có mắm ruốc), w-live ẩn 3 món, ui-m2-real-data nạp catalogue demo.
+- Còn/cần quyết: ROADMAP quyết định 13 (biến thể nêm muối, dairy D036/D054/D055, nguồn cho seed 101/104/108, mã sesame).
 
 ### 4. Backlog và quyết định chờ chủ dự án: `docs/plan/ROADMAP.md` mục 4–5.
 
