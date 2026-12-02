@@ -21,6 +21,7 @@ import { buildCandidates } from '../services/candidatePipeline.js';
 import { getPlaceOpenStatus } from '../services/placeHours.js';
 import { matchesVietnameseQuery } from '../services/textUtils.js';
 import { getTodaySuggestions, isDishSafeForUser } from '../services/recommender.js';
+import { effectiveAllergens } from '../services/allergenLexicon.js';
 import { runAiFoodChat } from '../services/intentParser.js';
 import { updateMealReminderSchedule } from '../services/expansionServices.js';
 import { generateDishStory } from '../services/geminiService.js';
@@ -367,10 +368,23 @@ async function routeApiRequest(store, method, pathname, searchParams, body = {},
     return { status: 200, data: { total: items.length, items } };
   }
 
+  // sweep-core (dị ứng lọc cứng mọi đường): a place's menu never lists a dish that carries one of the
+  // caller's declared allergens (or has no allergen data while allergies are declared); the count of
+  // hidden rows is returned so the screen can say so. Ordering such a dish is refused below.
+  const allergyList = profile?.hard_allergies || [];
+  const allergySafe = d => !allergyList.length || (!!d && Array.isArray(d.allergen_tags) && !effectiveAllergens(d).some(t => allergyList.includes(t)));
+  const menuForCaller = async places => {
+    if (!allergyList.length) return places;
+    const byId = new Map((await repo.listDishes()).map(d => [d.id, d]));
+    return places.map(p => {
+      const menu = (p.menu || []).filter(m => allergySafe(byId.get(m.dish_id)));
+      return { ...p, menu, allergy_hidden_count: (p.menu || []).length - menu.length };
+    });
+  };
   if (pathname === '/api/v1/places' && method === 'GET') {
     const query = parsePlaceQuery(searchParams, profile);
     if (query.error) return { status: 400, data: { error: query.error } };
-    const items = await repo.findPlacesNear(query);
+    const items = await menuForCaller(await repo.findPlacesNear(query));
     // center: the point and radius this search used (the caller's own chosen/GPS position),
     // so the M4-S02/M5-S03 map can draw "you are here" and the search radius.
     // null when the search ran from the default seed point (no chosen location, no lat/lng given).
@@ -390,7 +404,8 @@ async function routeApiRequest(store, method, pathname, searchParams, body = {},
     if (query.error) return { status: 400, data: { error: query.error } };
     const place = await repo.getPlace(placeMatch[1]);
     if (!place) return { status: 404, data: { error: 'Place not found' } };
-    return { status: 200, data: { ...placeWithStatus(place), distance_m: placeDistance(place, query.lat, query.lng) } };
+    const [safe] = await menuForCaller([place]);
+    return { status: 200, data: { ...placeWithStatus(safe), distance_m: placeDistance(place, query.lat, query.lng) } };
   }
 
   const reportMatch = pathname.match(/^\/api\/v1\/places\/([^/]+)\/reports$/);
@@ -427,6 +442,8 @@ async function routeApiRequest(store, method, pathname, searchParams, body = {},
     if (!place.is_verified || place.is_paused || place.is_open_override === false ||
         (place.status && !['active', 'verified'].includes(place.status)))
       return { status: 409, data: { error: 'Place unavailable' } };
+    if (dish && !allergySafe(dish))
+      return { status: 409, data: { error: 'Món có thành phần anh đã khai báo dị ứng' } };
     if (dish && !(place.menu || []).some(m => m.dish_id === dish.id && m.available === true))
       return { status: 409, data: { error: 'Dish unavailable at this place' } };
     const links = buildRedirect(place, partner);

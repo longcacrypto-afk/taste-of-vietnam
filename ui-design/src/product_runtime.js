@@ -1915,6 +1915,7 @@
         } else n.setAttribute("aria-disabled", "true");
         root.append(n);
       });
+      if (place.allergy_hidden_count > 0) root.insertAdjacentHTML("beforeend", '<p data-allergy-hidden class="text-[11px] text-[#B91C1C]">🚫 Đã ẩn ' + place.allergy_hidden_count + ' món có thành phần anh khai báo dị ứng.</p>');
       if (!(place.menu || []).length)
         root.insertAdjacentHTML("beforeend", "<p>Chưa có thực đơn.</p>");
     }
@@ -1934,6 +1935,7 @@
         }
         root.append(n);
       });
+      if (place.allergy_hidden_count > 0) root.insertAdjacentHTML("beforeend", '<p data-allergy-hidden class="text-[11px] text-[#B91C1C]">🚫 Đã ẩn ' + place.allergy_hidden_count + ' món có thành phần anh khai báo dị ứng.</p>');
       if (!(place.menu || []).length)
         root.insertAdjacentHTML("beforeend", "<p>Chưa có thực đơn.</p>");
     }
