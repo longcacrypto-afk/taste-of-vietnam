@@ -75,6 +75,9 @@ test('cookAsk: sanitizeAnswer drops allergen / diet / link / money / shop senten
   const d = sanitizeAnswer('Thay bằng thịt ba chỉ. Thêm nấm cho ngọt.', { diet: 'vegetarian' });
   assert.equal(d.reply, 'Thêm nấm cho ngọt.'); assert.match(d.warnings[0], /chay/);
   assert.equal(sanitizeAnswer('Xào 3 phút. Đun 2 đĩa nhỏ. Hạ lửa lúc 18:30.', {}).kept, 3, 'minutes / dishes / clock are not money');
+  const sw = sanitizeAnswer('Thay nước mắm bằng muối và chút đường. Thay dầu hào bằng nước tương. Không cần nước mắm.', { allergies: ['fish', 'soy', 'shellfish'] });
+  assert.equal(sw.reply, 'Thay nước mắm bằng muối và chút đường.', '"thay <allergen> bằng <safe>" kept; unsafe replacement or other mention dropped');
+  assert.equal(sw.dropped.allergy, 2);
   const long = sanitizeAnswer('Một câu. Hai câu. Ba câu. Bốn câu.', {});
   assert.equal(long.reply, 'Một câu. Hai câu. Ba câu.');
 });
