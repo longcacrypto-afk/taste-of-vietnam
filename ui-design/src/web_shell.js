@@ -85,12 +85,14 @@
   //           own map / list, rendered by its own render(); no new screen)
   //   chat    Măm M3-S04: a wide centred chat column
   //   profile Profile M1-S09: two columns
+  //   week    Thực đơn tuần M11-S01: one mâm-cơm card per day in a 2-column grid (CSS only)
   //   default every other screen: a ~960px content column (desktop-design screens stay full width)
   function layoutFor(id) {
     if (/^(M3-S01|M2-S0[1238])$/.test(id)) return "grid";
     if (/^M4-S0[12]$/.test(id)) return "split";
     if (id === "M3-S04") return "chat";
     if (id === "M1-S09") return "profile";
+    if (id === "M11-S01") return "week";
     return "default";
   }
   const api = (window.WEB_SHELL = { pathFor, parse, NAV, MOD_SLUG, NAMED, DISH, PLACE, layoutFor });
@@ -192,7 +194,7 @@
     if (!wide()) return;
     const root = screenRoot();
     const kind = layoutFor(id);
-    if (!root || root.dataset.webWide || kind === "default" || kind === "chat") return;
+    if (!root || root.dataset.webWide || kind === "default" || kind === "chat" || kind === "week") return;
     root.dataset.webWide = kind;
     if (kind === "grid") {
       root.querySelectorAll(".grid.grid-cols-2").forEach((g) => {

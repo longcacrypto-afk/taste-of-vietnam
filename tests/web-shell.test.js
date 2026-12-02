@@ -185,7 +185,7 @@ test('Phần 4: home (M3-S01) loading shows a skeleton, no back button / "Gợi 
   assert.doesNotMatch(branch, /mobileHeader|Gợi ý bữa ăn/);
 });
 
-test('Phần 4: wide layout per screen (grid / split / chat / profile / default) and CSS only under web-app-mode', () => {
+test('Phần 4: wide layout per screen (grid / split / chat / profile / week / default) and CSS only under web-app-mode', () => {
   const { win } = boot({ width: 1400 });
   const L = win.WEB_SHELL.layoutFor;
   for (const id of ['M3-S01', 'M2-S01', 'M2-S02', 'M2-S03', 'M2-S08']) assert.equal(L(id), 'grid', id);
@@ -193,7 +193,8 @@ test('Phần 4: wide layout per screen (grid / split / chat / profile / default)
   assert.equal(L('M4-S02'), 'split');
   assert.equal(L('M3-S04'), 'chat');
   assert.equal(L('M1-S09'), 'profile');
-  for (const id of ['M2-S04', 'M11-S01', 'M18-S01', 'M3-S03', 'M9-S01']) assert.equal(L(id), 'default', id);
+  assert.equal(L('M11-S01'), 'week');
+  for (const id of ['M2-S04', 'M11-S02', 'M18-S01', 'M3-S03', 'M9-S01']) assert.equal(L(id), 'default', id);
   const shell = read('app_shell.html');
   const css = shell.slice(shell.indexOf('Phần 4 wide layouts'), shell.indexOf('The global .hidden fallback'));
   assert.ok(css.length > 200);

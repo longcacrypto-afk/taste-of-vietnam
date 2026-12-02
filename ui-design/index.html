@@ -138,6 +138,11 @@
     body.web-app-mode[data-web-layout="split"] .phone-frame,
     body.web-app-mode[data-web-layout="profile"] .phone-frame { max-width: 1180px !important; }
     body.web-app-mode[data-web-layout="chat"] .phone-frame { max-width: 1120px !important; }
+    body.web-app-mode[data-web-layout="week"] .phone-frame { max-width: 1180px !important; }
+    body.web-app-mode[data-web-layout="week"] [data-m11-week] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+    body.web-app-mode[data-web-layout="week"] [data-m11-week] > * { margin-top: 0 !important; }
+    body.web-app-mode[data-web-layout="week"] [data-m11-daycard] { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 20px; padding: 10px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); }
+    body.web-app-mode[data-web-layout="week"] [data-m11-daycard][data-m11-today] { border-color: #F59E0B; }
     body.web-app-mode #stage-container .phone-frame > .overflow-y-auto > * { padding-left: 24px; padding-right: 24px; }
     body.web-app-mode [data-web-grid] { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)) !important; gap: 14px !important; }
     body.web-app-mode [data-web-home-sug] { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
@@ -12852,7 +12857,17 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
           const [t0, t1, t2] = cards;
           cards.forEach((c) => c.remove());
           st.plan = d;
-          d.days.forEach((day, i) => list.append(dayCard(ctx, t0, t1, t2, day, i), slotRows(ctx, day)));
+          // One wrapper per day (day card + its mâm rows): same look on phones (space-y-2 inside);
+          // on wide screens (web-app ≥1024px, body[data-web-layout="week"]) the list is a 2-column grid.
+          list.setAttribute("data-m11-week", "");
+          d.days.forEach((day, i) => {
+            const w = document.createElement("div");
+            w.className = "space-y-2";
+            w.setAttribute("data-m11-daycard", day.date);
+            if (day.is_today) w.setAttribute("data-m11-today", "");
+            w.append(dayCard(ctx, t0, t1, t2, day, i), slotRows(ctx, day));
+            list.append(w);
+          });
           list.insertAdjacentHTML("beforebegin", `<div class="flex items-center justify-between gap-2 text-[11px]">
             <div class="flex items-center gap-1.5 font-bold">👥 <button type="button" onclick="P2.live.M11.servings(${d.servings - 1})" ${d.servings <= 1 ? "disabled" : ""} class="w-6 h-6 rounded-full border border-[#E2E8F0]">−</button><span>${ctx.H(d.servings)} người</span><button type="button" onclick="P2.live.M11.servings(${d.servings + 1})" ${d.servings >= 12 ? "disabled" : ""} class="w-6 h-6 rounded-full border border-[#E2E8F0]">+</button></div>
             <button type="button" onclick="P2.live.M11.regenAll()" title="Món đã ghim 📌 được giữ" class="px-3 py-1 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] font-bold">🔄 Lên lại cả tuần</button></div>
@@ -19292,12 +19307,14 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
   //           own map / list, rendered by its own render(); no new screen)
   //   chat    Măm M3-S04: a wide centred chat column
   //   profile Profile M1-S09: two columns
+  //   week    Thực đơn tuần M11-S01: one mâm-cơm card per day in a 2-column grid (CSS only)
   //   default every other screen: a ~960px content column (desktop-design screens stay full width)
   function layoutFor(id) {
     if (/^(M3-S01|M2-S0[1238])$/.test(id)) return "grid";
     if (/^M4-S0[12]$/.test(id)) return "split";
     if (id === "M3-S04") return "chat";
     if (id === "M1-S09") return "profile";
+    if (id === "M11-S01") return "week";
     return "default";
   }
   const api = (window.WEB_SHELL = { pathFor, parse, NAV, MOD_SLUG, NAMED, DISH, PLACE, layoutFor });
@@ -19399,7 +19416,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     if (!wide()) return;
     const root = screenRoot();
     const kind = layoutFor(id);
-    if (!root || root.dataset.webWide || kind === "default" || kind === "chat") return;
+    if (!root || root.dataset.webWide || kind === "default" || kind === "chat" || kind === "week") return;
     root.dataset.webWide = kind;
     if (kind === "grid") {
       root.querySelectorAll(".grid.grid-cols-2").forEach((g) => {
