@@ -1,4 +1,5 @@
 import { publicDish, publicPlace } from './dataEntry.js';
+import { effectiveAllergens } from './allergenLexicon.js';
 // One candidate gate for Today, chat and decision games. No network/provider calls.
 import { getPlaceOpenStatus, isPlaceEligible } from './placeHours.js';
 import { haversineDistanceMeters } from './textUtils.js';
@@ -88,7 +89,8 @@ export function buildCandidates(store, opts = {}, { now = Date.now(), placePredi
     const allergies = profile.hard_allergies || [];
     if (dish.safety_status === 'rejected' || (approvalRequired && dish.safety_status !== 'approved')
       || ((allergies.length > 0 || approvalRequired || allergens !== undefined) && (!Array.isArray(allergens) || allergens.some(t => typeof t !== 'string')))) { reject('safety'); continue; }
-    if ((allergens || []).some(t => allergies.includes(t))) { reject('allergy'); continue; }
+    // Hard filter on declared ∪ recipe-implied allergens (allergen-fix: a dish missing a tag never slips through).
+    if (effectiveAllergens(dish).some(t => allergies.includes(t))) { reject('allergy'); continue; }
     if ((profile.disliked_dish_ids || []).includes(dish.id)) { reject('disliked'); continue; }
     const flags = Array.isArray(dish.diet_flags) ? dish.diet_flags : [];
     if (!context.diets.every(d => flags.includes(d) || (d === 'vegetarian' && flags.includes('vegan')))) { reject('diet'); continue; }

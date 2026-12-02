@@ -42,8 +42,11 @@ test('QA-05 & M3-S01: GET /api/v1/suggestions/today returns 3 items under p95 < 
 
 test('QA-10 & QA-11: Hard Allergy Filter blocks allergens in BOTH natural and Sponsored slots, and Sponsored <= 1/3', async () => {
   const store = createInitialStore();
-  // User is allergic to shrimp and peanut
-  const res = await call(store, 'GET', '/api/v1/suggestions/today', new URLSearchParams());
+  // User is allergic to shrimp and peanut (the anonymous default profile; the admin session from
+  // call() has no allergies, so it would not exercise the filter — allergen-fix 12/2026).
+  assert.deepEqual(store.userProfile.hard_allergies, ['shrimp', 'peanut']);
+  const res = await handleApiRequest(store, 'GET', '/api/v1/suggestions/today', new URLSearchParams());
+  assert.ok(res.data.items.length > 0);
   for (const item of res.data.items) {
     assert.ok(!item.allergen_tags.includes('shrimp'), `Dish ${item.name} violated shrimp allergy filter`);
     assert.ok(!item.allergen_tags.includes('peanut'), `Dish ${item.name} violated peanut allergy filter`);

@@ -14,6 +14,13 @@ import { recordCampaignClick } from '../services/expansionServices.js';
 import { processSuccessfulPayment } from '../services/paymentService.js';
 
 import { applyCollectionOperation } from '../services/collectionOps.js';
+import { withEffectiveAllergens } from '../services/allergenLexicon.js';
+
+function widenAllergens(d) {
+  const w = withEffectiveAllergens(d);
+  if (w !== d) d.allergen_tags = w.allergen_tags;
+  return d;
+}
 
 const MAX_GUESTS = 10000; // cap in-memory guest accounts
 
@@ -173,9 +180,11 @@ export class MemoryRepository {
   }
 
   // ── dishes ─────────────────────────────────────────────────────────────────
-  async listDishes() { return this.store.dishes; }
+  // allergen_tags widened in place with recipe-implied allergens (allergen-fix; only adds, like the
+  // Postgres mapper). Same objects, so updateDish keeps mutating the stored dish.
+  async listDishes() { this.store.dishes.forEach(widenAllergens); return this.store.dishes; }
 
-  async getDish(id) { return this.store.dishes.find(d => d.id === id) || null; }
+  async getDish(id) { return widenAllergens(this.store.dishes.find(d => d.id === id) || null); }
 
   async createDish(dish) {
     dish = { safety_status: 'pending', ...dish };

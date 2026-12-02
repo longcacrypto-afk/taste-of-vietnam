@@ -69,7 +69,7 @@ export function createInitialStore() {
         prep_minutes: 30,
         difficulty: 'Trung bình',
         spice_level: 0,
-        allergen_tags: ['egg'],
+        allergen_tags: ['egg', 'fish'], // + fish: nước mắm (allergen-fix 12/2026)
         is_soup: false, // món nước (M2-S02 filter)
         weather_fit: ['any', 'hot_sunny'],
         tags: ['Phổ biến', 'Chắc bụng'],
@@ -99,7 +99,7 @@ export function createInitialStore() {
         prep_minutes: 35,
         difficulty: 'Trung bình',
         spice_level: 1,
-        allergen_tags: [], // Safe!
+        allergen_tags: ['shrimp_paste', 'shrimp', 'shellfish'], // mắm ruốc Huế + chả cua (allergen-fix 12/2026; trước đây [] là sai)
         is_soup: true, // món nước (M2-S02 filter)
         weather_fit: ['rain_cool', 'any'],
         tags: ['Giàu Đạm', 'Đậm đà'],
@@ -158,7 +158,7 @@ export function createInitialStore() {
         prep_minutes: 25,
         difficulty: 'Dễ nấu',
         spice_level: 1,
-        allergen_tags: [], // Cá đồng nước ngọt (không phải Tôm/Giáp xác)
+        allergen_tags: ['fish'], // Cá lóc (cá nước ngọt vẫn là CÁ) — allergen-fix 12/2026, trước đây [] làm món lọt bộ lọc dị ứng cá
         is_soup: true, // món nước (M2-S02 filter)
         weather_fit: ['rain_cool', 'hot_sunny', 'any'],
         tags: ['Cơm gia đình', 'Ít béo'],
@@ -188,7 +188,7 @@ export function createInitialStore() {
         prep_minutes: 30,
         difficulty: 'Trung bình',
         spice_level: 1,
-        allergen_tags: ['shrimp'], // Chứa Tôm/Cua -> Phải bị chặn bởi Hard Filter!
+        allergen_tags: ['shrimp', 'shellfish', 'soy'], // Tôm/Cua + đậu hũ -> Phải bị chặn bởi Hard Filter!
         is_soup: true, // món nước (M2-S02 filter)
         weather_fit: ['rain_cool', 'any'],
         tags: ['Truyền thống', 'Hải sản'],
@@ -213,7 +213,7 @@ export function createInitialStore() {
         prep_minutes: 15,
         difficulty: 'Dễ nấu',
         spice_level: 0,
-        allergen_tags: ['shrimp', 'peanut'], // Chứa cả Tôm & Đậu phộng -> Phải bị chặn!
+        allergen_tags: ['shrimp', 'shellfish', 'peanut'], // Chứa cả Tôm & Đậu phộng -> Phải bị chặn!
         is_soup: false, // món nước (M2-S02 filter)
         weather_fit: ['hot_sunny'],
         tags: ['Thanh mát', 'Low Calorie'],
@@ -235,7 +235,7 @@ export function createInitialStore() {
         prep_minutes: 30,
         difficulty: 'Dễ nấu',
         spice_level: 0, // Không cay, hợp trẻ nhỏ!
-        allergen_tags: [],
+        allergen_tags: ['gluten'], // bánh mì ăn kèm (allergen-fix 12/2026)
         weather_fit: ['rain_cool', 'any'],
         tags: ['Gia đình & Bé', 'Giàu Đạm'],
         img_key: '034',
@@ -262,7 +262,7 @@ export function createInitialStore() {
         prep_minutes: 25,
         difficulty: 'Trung bình',
         spice_level: 1,
-        allergen_tags: ['shrimp', 'egg'],
+        allergen_tags: ['shrimp', 'shellfish', 'egg', 'fish'], // tôm + nước mắm chấm (allergen-fix 12/2026)
         diet_flags: [],
         is_soup: false, // món nước (M2-S02 filter)
         weather_fit: ['rain_cool', 'any'],
@@ -324,7 +324,7 @@ export function createInitialStore() {
         prep_minutes: 30,
         difficulty: 'Trung bình',
         spice_level: 1,
-        allergen_tags: ['egg'],
+        allergen_tags: ['egg', 'peanut'], // trứng cút + đậu phộng rang ăn kèm (allergen-fix 12/2026)
         diet_flags: [],
         weather_fit: ['any'],
         tags: ['Đậm đà', 'Đặc sản'],
@@ -591,7 +591,7 @@ export function createInitialStore() {
       {
         id: 'CMP-701',
         place_id: 'PLACE-403',
-        dish_id: 'DISH-103', // Bún bò Huế O Xuân (Safe, no shrimp/peanut)
+        dish_id: 'DISH-103', // Bún bò Huế O Xuân (có mắm ruốc → bị chặn với người dị ứng tôm)
         title: 'Bún Bò Huế Ngày Mưa Mát',
         badge_label: 'Tài trợ',
         radius_m: 3000,
@@ -619,7 +619,7 @@ export function createInitialStore() {
       {
         id: 'CMP-703',
         place_id: 'PLACE-408',
-        dish_id: 'DISH-111', // Mì Quảng Gà Ta (Safe, no major allergens)
+        dish_id: 'DISH-111', // Mì Quảng Gà Ta (trứng cút + đậu phộng rang)
         title: 'Mì Quảng Gà Ta Đậm Đà Xứ Quảng',
         badge_label: 'Tài trợ',
         radius_m: 3000,

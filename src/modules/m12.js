@@ -8,6 +8,7 @@
 //   M12-S03 GPS-verified review: accepted only within 500 m of the place (haversine), stored
 //           and listed per place.
 import crypto from 'node:crypto';
+import { effectiveAllergens } from '../services/allergenLexicon.js';
 import { buildCandidates } from '../services/candidatePipeline.js';
 import { publicPlace } from '../services/dataEntry.js';
 import { haversineDistanceMeters } from '../services/textUtils.js';
@@ -32,7 +33,7 @@ const seed = () => [
     ],
     options: [
       { id: 'OPT-1', dish_id: 'DISH-101', name: 'Phở Bò Tái Nạm Hà Nội', img_key: '298', allergen_tags: [], place_id: 'PLACE-401', place_name: 'Phở Gia Truyền Phát Tài' },
-      { id: 'OPT-2', dish_id: 'DISH-103', name: 'Bún Bò Huế O Xuân', img_key: '310', allergen_tags: [], place_id: 'PLACE-403', place_name: 'Bún Bò Huế O Xuân' },
+      { id: 'OPT-2', dish_id: 'DISH-103', name: 'Bún Bò Huế O Xuân', img_key: '310', allergen_tags: ['shrimp_paste', 'shrimp', 'shellfish'], place_id: 'PLACE-403', place_name: 'Bún Bò Huế O Xuân' },
       { id: 'OPT-3', dish_id: 'DISH-112', name: 'Chả Giò Nấm Hạt Sen Chay', img_key: '034', allergen_tags: ['gluten'], place_id: 'PLACE-407', place_name: 'Quán Cơm Chay An Lành' }
     ],
     votes: { 'demo-member-1': 'OPT-1', 'demo-member-2': 'OPT-1', 'demo-member-3': 'OPT-2' } } },
@@ -51,13 +52,15 @@ const seed = () => [
 // ---------------------------------------------------------------------------
 const memberName = (user, n) => String(user?.profile?.name || '').trim().slice(0, 40) || `Thành viên ${n}`;
 const unionAllergies = members => [...new Set(members.flatMap(m => m.allergies || []))].sort();
-const conflicts = (opt, allergies) => allergies.length > 0 && (!Array.isArray(opt.allergen_tags) || opt.allergen_tags.some(t => allergies.includes(t)));
+// Option snapshots keep the tags they were created with; the dish name adds what it implies (allergen-fix).
+const optTags = opt => (Array.isArray(opt.allergen_tags) ? effectiveAllergens({ name: opt.name, allergen_tags: opt.allergen_tags }) : null);
+const conflicts = (opt, allergies) => allergies.length > 0 && (!optTags(opt) || optTags(opt).some(t => allergies.includes(t)));
 
 function presentPoll(p, userId) {
   const combined = unionAllergies(p.members || []);
   const options = (p.options || []).map(o => {
     const bad = conflicts(o, combined);
-    const hit = bad && Array.isArray(o.allergen_tags) ? o.allergen_tags.filter(t => combined.includes(t)) : [];
+    const hit = bad && optTags(o) ? optTags(o).filter(t => combined.includes(t)) : [];
     return { ...o, blocked: bad, blocked_reason: bad ? (hit.length ? 'Chứa ' + hit.map(t => ALLERGY_VI[t] || t).join(', ') + ' (dị ứng của thành viên)' : 'Thiếu nhãn dị ứng') : null };
   });
   const valid = new Set(options.filter(o => !o.blocked).map(o => o.id));
@@ -88,7 +91,7 @@ async function pollCandidates(ctx, allergies, mealSlot) {
   const r = buildCandidates({ ...view, userProfile: profile, suggestionHistory: [] },
     { mode: 'both', meal_slot: mealSlot, budget_min: 0, budget_max: 100000000 });
   return { ...r, items: r.candidates.map(c => ({ dish_id: c.dish_id, name: c.dish.name, img_key: c.dish.img_key || null,
-    allergen_tags: c.dish.allergen_tags, place_id: c.nearest_place?.place_id || null, place_name: c.nearest_place?.place_name || null,
+    allergen_tags: effectiveAllergens(c.dish), place_id: c.nearest_place?.place_id || null, place_name: c.nearest_place?.place_name || null,
     distance_m: c.nearest_place?.distance_m ?? null, price_vnd: c.price_vnd, option_type: c.option_type })) };
 }
 

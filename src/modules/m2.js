@@ -14,6 +14,8 @@
 // The core router keeps GET /dishes/:id and /dishes/:id/ingredients (src/api/dishRoutes.js).
 // =============================================================================
 import { scaleRecipe, isClock } from '../services/recipeScaler.js';
+import { effectiveAllergens } from '../services/allergenLexicon.js';
+import { ALLERGY_VI as ALLERGY_LABEL_VI } from '../services/cookAsk.js';
 import { answerCookQuestion, MAX_QUESTION_CHARS, QUICK_ASKS } from '../services/cookAsk.js';
 import { cleanQuery, redactPii } from '../services/mamAi.js';
 import { mamLlmLeft, chargeMamLlm } from './m3.js';
@@ -55,7 +57,7 @@ export default {
       const data = scaleRecipe(dish, raw === null ? null : Number(raw), { start: searchParams.get('start'), eatAt: searchParams.get('eat_at') });
       // Hard allergies still apply here: say which of the user's allergens the dish has.
       const allergies = Array.isArray(profile?.hard_allergies) ? profile.hard_allergies : [];
-      data.allergy_conflicts = (dish.allergen_tags || []).filter(t => allergies.includes(t));
+      data.allergy_conflicts = effectiveAllergens(dish).filter(t => allergies.includes(t));
       data.safe_for_user = data.allergy_conflicts.length === 0;
       return { status: 200, data };
     }
@@ -85,6 +87,13 @@ export default {
       if (data.llm.calls) await chargeMamLlm(ms, userId, data.llm.calls, data.llm.usage?.total_tokens || 0, now);
       if (data.llm.usage) console.log(`[MamAI] cook ask tokens=${data.llm.usage.total_tokens} ${data.llm.error || 'ok'} ${data.llm.latency_ms ?? 0}ms`);
       data.dish_id = dish.id;
+      // The dish itself (declared ∪ recipe-implied allergens) against the user's allergies (allergen-fix).
+      data.dish_allergy_conflicts = effectiveAllergens(dish).filter(t => allergies.includes(t));
+      if (data.dish_allergy_conflicts.length) {
+        const w = `⚠️ Món này có ${data.dish_allergy_conflicts.map(t => ALLERGY_LABEL_VI[t] || t).join(', ')} — thuộc nhóm bạn khai dị ứng. Măm không khuyên nấu món này cho bạn.`;
+        data.warnings = [...(data.warnings || []), w];
+        data.reply = `${w}\n${data.reply}`;
+      }
       data.llm.rate_limit = { per_hour: q.per_hour, remaining: Math.max(0, q.left - data.llm.calls) };
       return { status: 200, data };
     }

@@ -13,7 +13,7 @@
 import { chatCompletion, llmAvailable, llmConfig, DEFAULT_MODEL } from './llmClient.js';
 import { buildCandidates } from './candidatePipeline.js';
 import { removeVietnameseTones } from './textUtils.js';
-import { allergensForIngredient } from './allergenLexicon.js';
+import { allergensForIngredient, effectiveAllergens } from './allergenLexicon.js';
 
 export const MAX_IMAGES = 3;
 export const MAX_IMAGE_BYTES = 1.5 * 1024 * 1024;
@@ -208,7 +208,7 @@ export function suggestFromIngredients(view, names, { limit = 3 } = {}) {
   }
   const out = [];
   for (const dish of seen.values()) {
-    if ((dish.allergen_tags || []).some(t => allergies.includes(t))) continue;
+    if (effectiveAllergens(dish).some(t => allergies.includes(t))) continue;
     const ings = (dish.ingredients || []).filter(i => i && i.name);
     if (!ings.length) continue;
     if (allergies.length && ings.some(i => itemAllergyWarnings(i.name, allergies).length)) continue;
@@ -248,7 +248,7 @@ export function visionReply(v, view, { who = 'bạn' } = {}) {
     const d = v.dish_guess ? matchCatalogueDish(v.dish_guess, dishes) : null;
     if (d) {
       const cal = Number.isFinite(d.calories) && d.calories > 0 ? d.calories : null;
-      const hit = (d.allergen_tags || []).filter(t => allergies.includes(t)).map(t => ALLERGY_VI[t] || t);
+      const hit = effectiveAllergens(d).filter(t => allergies.includes(t)).map(t => ALLERGY_VI[t] || t);
       const reply = `Trông giống món ${d.name}.` + (cal ? ` Theo dữ liệu món của Măm, khoảng ${cal} kcal/suất; ảnh không đo được cỡ phần nên thực tế có thể chênh nhiều.` : ' Măm chưa có dữ liệu calo cho món này.')
         + (hit.length ? `\nLưu ý: món này thường có ${hit.join(', ')} — trùng dị ứng trong hồ sơ của ${who}.` : '');
       const hasRecipe = Array.isArray(d.steps) && d.steps.length > 0;

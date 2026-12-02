@@ -12,6 +12,7 @@ import { placeWithStatus, validCoordinates, placeMatchesFilters } from '../servi
 import { isPlaceEligible } from '../services/placeHours.js';
 
 import { removeVietnameseTones } from '../services/textUtils.js';
+import { withEffectiveAllergens } from '../services/allergenLexicon.js';
 
 import { applyCollectionOperation } from '../services/collectionOps.js';
 
@@ -31,7 +32,9 @@ function userFromRow(r) {
 }
 
 export function dishFromRow(r) {
-  return dropNulls({
+  // allergen_tags = stored flags ∪ what the recipe's ingredient names / dish name imply (allergen-fix;
+  // only adds, src/services/allergenLexicon.js effectiveAllergens).
+  return withEffectiveAllergens(dropNulls({
     id: r.id,
     name: r.name,
     region: r.region,
@@ -61,7 +64,7 @@ export function dishFromRow(r) {
     steps: r.recipe_steps,
     // Migration 015 (docs/RECIPES_COOKING.md); null when not entered.
     recipe_meta: r.recipe_meta ?? null
-  });
+  }));
 }
 
 /** API dish object -> column values (only the keys present in `d`). */

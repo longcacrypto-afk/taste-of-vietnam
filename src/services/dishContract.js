@@ -2,6 +2,7 @@ import { scaleIngredient, scaleRecipe } from './recipeScaler.js';
 // M2 catalogue contract. Nutrition is per serving; recipe amounts/cost are per base recipe.
 import { matchesVietnameseQuery } from './textUtils.js';
 import { isDishSafeForUser } from './recommender.js';
+import { effectiveAllergens } from './allergenLexicon.js';
 
 export const MEALS = ['breakfast', 'lunch', 'dinner', 'snack'];
 export const DIETS = ['balanced', 'vegetarian', 'vegan', 'low_carb', 'eat_clean'];
@@ -41,7 +42,7 @@ export function parseDishQuery(params) {
 
 export function isSeafoodFree(d) {
   if (!Array.isArray(d.allergen_tags)) return false;
-  return !d.allergen_tags.some(t => SEAFOOD_TAGS.includes(t)) && !(d.tags || []).includes('Hải sản');
+  return !effectiveAllergens(d).some(t => SEAFOOD_TAGS.includes(t)) && !(d.tags || []).includes('Hải sản');
 }
 
 export function filterDishes(dishes, f, profile) {

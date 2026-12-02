@@ -12,6 +12,7 @@
 // ad campaigns' counters, completed ad payments). Demo events are flagged is_demo and the
 // responses say how many of the counted events were demo.
 import { extractVietnameseIntent } from '../services/intentParser.js';
+import { effectiveAllergens } from '../services/allergenLexicon.js';
 import { runVietnameseIntentBenchmark } from '../services/expansionServices.js';
 import { getTodaySuggestions } from '../services/recommender.js';
 import { scopeStoreToUser } from '../services/authService.js';
@@ -364,7 +365,7 @@ async function runAi(ctx) {
     let sp = 0;
     for (const it of out.items) {
       items++;
-      if ((it.allergen_tags || []).some(t => allergies.includes(t))) allergyViol++;
+      if (effectiveAllergens(it).some(t => allergies.includes(t))) allergyViol++;
       if (it.nearest_place) {
         // Violation: a paused / reported-closed / force-closed place, or "open" shown while its hours say closed.
         const raw = placeById.get(it.nearest_place.place_id);

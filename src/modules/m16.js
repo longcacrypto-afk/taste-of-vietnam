@@ -6,6 +6,8 @@
 // line with no known word is returned as 'chưa dịch được' — nothing is ever invented.
 // The Vietnamese name is always kept. Each request is logged (counts only, no menu text)
 // for the anonymised M17 insights.
+import { effectiveAllergens } from '../services/allergenLexicon.js';
+
 const M = 'M16';
 export const LANGS = ['EN', 'KO', 'JA', 'ZH'];
 const LANG_LABEL = { EN: 'English', KO: '한국어', JA: '日本語', ZH: '中文' };
@@ -233,7 +235,7 @@ export function translateLine(raw, L, dishes, fx) {
   if (dish) {
     const g = DISH_GLOSSARY[dish.id];
     const [title, note] = g?.[L] || [null, null];
-    const tags = dish.allergen_tags || [];
+    const tags = effectiveAllergens(dish);
     const extra = allergensFromText([dish.name, dish.description, ...(dish.ingredients || []).map(i => i.name)].join(' , '))
       .filter(t => !tags.includes(t) && !(t === 'shellfish' && tags.includes('shrimp')));
     const phraseVi = `Cho tôi một ${g?.container || 'phần'} ${hit.exact ? name : dish.name}`;

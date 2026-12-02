@@ -1,11 +1,12 @@
 // M3 response adapter: every selectable dish has passed the shared candidate gate.
 import { buildCandidates, eligiblePlaces, candidateContext } from './candidatePipeline.js';
+import { effectiveAllergens } from './allergenLexicon.js';
 
 // Legacy catalogue/semantic helper; recommendation approval lives in buildCandidates.
 export function isDishSafeForUser(dish, userProfile) {
   const allergies = userProfile.hard_allergies || [];
   if (allergies.length && !Array.isArray(dish.allergen_tags)) return false;
-  return !(dish.allergen_tags || []).some(tag => allergies.includes(tag))
+  return !effectiveAllergens(dish).some(tag => allergies.includes(tag))
     && !(userProfile.disliked_dish_ids || []).includes(dish.id);
 }
 export function getRecentlyEatenDishIds(store, withinDays = 3) {
@@ -24,7 +25,7 @@ export function suggestionItem(candidate, weather = null) {
   const { dish: d, nearest_place: place } = candidate;
   return { dish_id: d.id, name: d.name, description: d.description, price_vnd: candidate.price_vnd,
     calories: d.calories, prep_minutes: d.prep_minutes, difficulty: d.difficulty, tags: d.tags,
-    allergen_tags: d.allergen_tags, img_key: d.img_key, is_sponsored: false, badge_label: 'Gợi ý tự nhiên',
+    allergen_tags: effectiveAllergens(d), img_key: d.img_key, is_sponsored: false, badge_label: 'Gợi ý tự nhiên',
     reason: `${place ? `Quán cách ${Math.round(place.distance_m)}m` : 'Có công thức tự nấu'} · Hợp điều kiện đã chọn${weatherReason(d, weather)}`,
     nearest_place: place, open_places_count: candidate.open_places.length, score: candidate.score,
     ...(d.is_demo === true ? { is_demo: true } : {}) };

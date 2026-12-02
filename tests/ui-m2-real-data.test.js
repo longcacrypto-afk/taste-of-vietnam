@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { handleApiRequest } from '../src/api/router.js';
 import { createInitialStore } from '../src/data/seed.js';
+import { applyDemoCatalog } from '../src/data/demoCatalog.js';
 
 const runtime = fs.readFileSync('ui-design/src/product_runtime.js', 'utf8');
 const helpers = runtime.slice(runtime.indexOf('  // <m2-real-data>'), runtime.indexOf('  // </m2-real-data>'));
@@ -95,6 +96,9 @@ test('M3-S02 reason uses the suggestion: weather chip kept as "sắp có", no ma
 
 test('M2-S03 binds only the three region cards (not header buttons) to API totals per region', async () => {
   const store = createInitialStore();
+  // The 12 original dishes have no Central dish left for the shrimp+peanut default profile since allergen-fix
+  // (Bún bò Huế has mắm ruốc, Mì Quảng has peanuts, Bánh xèo has shrimp); the demo catalogue gives every region dishes.
+  applyDemoCatalog(store);
   const api = async (path) => {
     const url = new URL(path, 'http://local');
     return (await handleApiRequest(store, 'GET', '/api/v1' + url.pathname, url.searchParams)).data;

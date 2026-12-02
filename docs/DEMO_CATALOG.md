@@ -80,6 +80,12 @@ nguyên liệu (nước mắm → fish, tôm → shrimp+shellfish, trứng → e
   `docs/data/demo-recipes.json` / `.csv`; bản cho app: `src/data/demoRecipesData.js`.
 - Công thức chỉ **thêm** nhãn dị ứng (14 món, `docs/data/demo-recipes-allergen-changes.csv`,
   vd. dầu hào → `shellfish`), không bao giờ bỏ nhãn.
+- **Audit + guard dị ứng (allergen-fix, 12/2026)** — xem `docs/plan/ALLERGEN_AUDIT.md`.
+  `node scripts/audit-allergens.mjs` so nhãn của mọi món (seed DISH-101..112, demo, đồ uống) với
+  nguyên liệu công thức + tên món (`src/services/allergenLexicon.js`); `tests/allergen-safety.test.js`
+  giữ "0 món thiếu nhãn". Mọi bộ lọc cứng dùng `effectiveAllergens(dish)` = nhãn khai báo ∪ nhãn suy
+  từ tên nguyên liệu/tên món (repository Postgres/memory cũng trả `allergen_tags` đã hợp), nên món
+  thiếu nhãn vẫn không lọt. Migration `019_allergen_backfill.sql` bổ sung nhãn trên DB cũ (chỉ thêm).
 
 ## Hành vi trong app
 - Đồ uống tìm được ở M2 (tìm kiếm có/không dấu), nhưng **không bao giờ** là gợi ý bữa ăn
