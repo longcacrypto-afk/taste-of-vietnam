@@ -39,7 +39,34 @@ export function priceRecipes(recipes, rows, prices, onlyIds = null) {
   return report;
 }
 
-const csvCell = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+
+/** Same serialisation as scripts/research-recipes.mjs build: one `"DISH-…":{…}` per line. */
+export function serializeAppRecipes(recipes) {
+  return JSON.stringify(recipes, null, 0).replace(/\},"DISH/g, '},\n"DISH');
+}
+
+/** Set market_cost_base / market_cost_coverage of the priced rows only; every other byte unchanged. */
+export function patchCsv(text, rep) {
+  const lines = text.split('\n');
+  const cols = lines[0].split(',');
+  const iCost = cols.indexOf('market_cost_base'), iCov = cols.indexOf('market_cost_coverage');
+  return lines.map((ln, n) => {
+    if (n === 0 || !ln) return ln;
+    const x = rep[ln.split(',')[0]]; if (!x) return ln;
+    const cells = splitCsvLine(ln);
+    cells[iCost] = String(x.total); cells[iCov] = String(Math.round(x.coverage * 100) / 100);
+    return cells.join(',');
+  }).join('\n');
+}
+// Split one CSV line keeping each cell's raw text (quotes included), so untouched cells round-trip.
+function splitCsvLine(ln) {
+  const out = []; let cell = '', q = false;
+  for (const c of ln) {
+    if (c === '"') q = !q;
+    if (c === ',' && !q) { out.push(cell); cell = ''; } else cell += c;
+  }
+  out.push(cell); return out;
+}
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const prices = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/data/market-prices.json'), 'utf8'));
@@ -49,41 +76,23 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   const priced = report.filter(x => x.ok);
   console.log(`priced ${priced.length}/${report.length}`);
   if (process.argv.includes('--dry')) process.exit(0);
-  // App copy (same header, one JSON object).
+  // Keep each file in the exact format its generator writes (scripts/research-recipes.mjs build):
+  // app copy = one recipe per line; JSON copy = 2-space indent; CSV = only the priced rows' cost
+  // cells change. So the diff shows only the price lines.
   const file = path.join(ROOT, 'src/data/demoRecipesData.js');
   const src = fs.readFileSync(file, 'utf8');
   const head = src.slice(0, src.indexOf('export const DEMO_RECIPES'));
-  fs.writeFileSync(file, head + 'export const DEMO_RECIPES = ' + JSON.stringify(recipes) + ';\n');
-  // Reviewable copies.
+  fs.writeFileSync(file, head + `export const DEMO_RECIPES = ${serializeAppRecipes(recipes)};\n`);
+  const rep = Object.fromEntries(priced.map(x => [x.id, x]));
   const jf = path.join(ROOT, 'docs/data/demo-recipes.json');
   const j = JSON.parse(fs.readFileSync(jf, 'utf8'));
-  const rep = Object.fromEntries(report.map(x => [x.id, x]));
   for (const r of j.recipes) {
     const x = rep[r.dish_id]; if (!x) continue;
-    r.market_cost_coverage = x.coverage;
-    if (x.ok) { r.market_cost_base = x.total; r.market_cost_basis = BASIS; }
-    else r.market_cost_basis = `Chưa đủ giá nguyên liệu để ước tính (${x.reason})`;
+    r.market_cost_base = x.total; r.market_cost_coverage = Math.round(x.coverage * 100) / 100; r.market_cost_basis = BASIS;
   }
-  fs.writeFileSync(jf, JSON.stringify(j, null, 1) + '\n');
+  fs.writeFileSync(jf, JSON.stringify(j, null, 2) + '\n');
   const cf = path.join(ROOT, 'docs/data/demo-recipes.csv');
-  const lines = fs.readFileSync(cf, 'utf8').split('\n');
-  const cols = lines[0].split(',');
-  const iCost = cols.indexOf('market_cost_base'), iCov = cols.indexOf('market_cost_coverage');
-  const byJ = Object.fromEntries(j.recipes.map(r => [r.dish_id, r]));
-  const out = [lines[0]];
-  for (const ln of lines.slice(1)) {
-    if (!ln) continue;
-    const id = ln.split(',')[0];
-    const x = rep[id];
-    if (!x) { out.push(ln); continue; }
-    // Re-serialise this row from the JSON copy (cells may be quoted).
-    const r = byJ[id];
-    out.push([r.dish_id, r.name, r.category, r.status, r.reason || '', r.base_servings ?? '', r.base_servings_is_estimate ?? '', r.prep_time ?? '', r.cook_time ?? '', r.difficulty ?? '',
-      (r.ingredients || []).map(i => `${i.name} ${i.amount ?? ''} ${i.unit}`.replace(/\s+/g, ' ').trim()).join('; '), (r.steps || []).length,
-      r.market_cost_base ?? '', r.status === 'ok', r.market_cost_coverage ?? '', (r.allergen_flags_added || []).join(';'), (r.source_urls || [])[0] || '', 'true'].map(csvCell).join(','));
-    void iCost; void iCov;
-  }
-  fs.writeFileSync(cf, out.join('\n') + '\n');
+  fs.writeFileSync(cf, patchCsv(fs.readFileSync(cf, 'utf8'), rep));
   const mig = arg('--migration');
   if (mig && priced.length) {
     const sql = `-- Chi phí đi chợ (market_cost_base, ƯỚC TÍNH) cho món DEMO chưa có giá, tính từ bảng giá chợ có nguồn

@@ -2,7 +2,8 @@
 // =============================================================================
 // OFFLINE MARKET PRICE TABLE for recipe cost estimates (docs/RECIPES_COOKING.md)
 //   node scripts/research-market-prices.mjs fetch    # Exa + LLM, cached in scripts/.cache/prices/
-//   node scripts/research-market-prices.mjs build    # → docs/data/market-prices.json
+//   node scripts/research-market-prices.mjs build --force  # OLD → docs/data/market-prices.json (overwrites the CSV build!)
+// Source of the table is docs/data/market-prices.csv → node scripts/build-market-prices.mjs.
 // One Exa search per ingredient ("giá … 1kg"), the LLM only copies a quoted retail price
 // (VND + quantity) out of the page text; the build keeps a price only when the quote and the
 // number really appear in that page. piece_g (weight of one quả/củ/tép…) is a kitchen
@@ -167,5 +168,10 @@ function build() {
 }
 
 if (process.argv[2] === 'fetch') await fetchAll();
-else if (process.argv[2] === 'build') build();
+else if (process.argv[2] === 'build') {
+  // docs/data/market-prices.csv (sourced, reviewed) is the source of the table since backlog-3;
+  // its build is scripts/build-market-prices.mjs. This old build would overwrite that table.
+  if (!process.argv.includes('--force')) { console.error('market-prices.json is built from docs/data/market-prices.csv: run node scripts/build-market-prices.mjs (this build needs --force and would overwrite it).'); process.exitCode = 1; }
+  else build();
+}
 else console.log('usage: node scripts/research-market-prices.mjs fetch|build');

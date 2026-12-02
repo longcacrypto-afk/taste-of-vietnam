@@ -20,7 +20,10 @@ thêm vài control nhỏ trong màn. Không có "Hỏi Măm" trên từng bướ
     (Ướp, Nước chấm, Ăn kèm…).
   - `scaled_market_cost_vnd` = `market_cost_base × servings/base` (làm tròn nghìn) và
     `market_cost_is_estimate` (demo luôn là **ước tính**). `null` khi không có giá.
-  - Món có công thức nhưng `market_cost_base` null (độ phủ giá nguyên liệu <70%, không tự tính để tránh giá sai): đường ngân sách (Hôm nay, chat, M11) loại; đường tủ lạnh (`allow_unpriced_recipe`) cho qua với nhãn "chưa có giá đi chợ". Migration 016 điền giá DISH-101..112 cho DB cũ.
+  - Món có công thức nhưng `market_cost_base` null (chưa đủ giá nguyên liệu, không tự tính để tránh giá sai): đường ngân sách (Hôm nay, chat) loại; M11 và đường tủ lạnh (`allow_unpriced_recipe`) cho qua với nhãn "chưa có giá đi chợ". Migration 016 điền giá DISH-101..112 cho DB cũ.
+  - **Bảng giá chợ có nguồn (backlog-3, 12/2026)**: `docs/data/market-prices.csv` là **nguồn chính** (mỗi dòng: nguyên liệu, đơn vị kg/lít/quả/ổ/bó/miếng, giá, URL nguồn, tháng, câu trích nguyên văn; `piece_g` = khối lượng 1 quả/củ/miếng là ước tính bếp; dòng không tìm được nguồn để trống giá → không tính). `node scripts/build-market-prices.mjs` → `market-prices.json`. `scripts/research-market-prices.mjs build` (cách cũ) **không được** ghi đè bảng này (cần `--force`).
+  - `node scripts/price-demo-recipes.mjs [--dry] [--migration NNN_tên]` chỉ điền món demo **chưa có giá**, khi bảng giá phủ ≥85% khối lượng nguyên liệu chính (`COVERAGE_MIN`, bỏ nước và gia vị đo bằng muỗng) **và** chi phí/người nằm trong khoảng theo vai trò mâm (`src/services/marketCostSanity.js`: món đơn 10–150k, mặn 8–150k, canh 3–100k, rau 2–60k, tráng miệng 3–60k). Ví dụ Bún bò Nam Bộ: bảng cũ ra 6.000đ/2 người → bị loại; bảng mới 169.000đ/2 người (phủ 100%). Script giữ đúng định dạng file sinh (mỗi món 1 dòng trong `demoRecipesData.js`, JSON thụt 2, CSV chỉ đổi ô giá) để diff chỉ còn dòng giá. `estimateCost` thêm: gram với giá theo miếng (`piece_g`), "bìa" = miếng, nguyên con gà/cá tính 1 kg (đùi/cánh/ức "con" không đoán).
+  - Kết quả: 24/43 món demo trước đây chưa có giá nay có giá (86/105 món demo có công thức đã có giá; còn 19 món + 19 đồ uống "chưa có giá"). DB cũ: migration `017_demo_market_cost.sql` (idempotent, chỉ dòng `is_demo` còn NULL, quy theo `base_servings` của dòng). Test: `tests/market-prices.test.js`, `tests/postgres/demo-market-cost.test.js`.
   - `timing`: sơ chế (prep) × f^0.7, nấu (cook) × f^0.4, chờ/thụ động (ướp, ninh, hầm,
     hấp) không đổi; `critical_path_min` tính bước `parallel_ok` chạy song song;
     `active_min`, `passive_min`, `saved_by_parallel_min`, `has_estimated_durations`.
@@ -66,12 +69,12 @@ M2-S06/S07 giao cho `TOV_COOK.bind`.
   chạy): mỗi món 1 tìm kiếm Exa, LLM chỉ **cấu trúc hoá** công thức trong văn bản tìm
   được; `build` loại công thức có nguyên liệu/định lượng/bước không khớp trang nguồn,
   chuẩn hoá đơn vị, ước tính giá đi chợ từ `docs/data/market-prices.json`
-  (`scripts/research-market-prices.mjs`), chỉ **thêm** nhãn dị ứng.
+  (từ 12/2026 sinh từ `docs/data/market-prices.csv`, xem trên), chỉ **thêm** nhãn dị ứng.
 - Kết quả: 141/146 dòng demo có công thức (105/106 món, 36/40 đồ uống). Bỏ qua 5:
   DISH-D043, DISH-DR007, DR008, DR016, DR017 (bước không khớp nguồn / nguồn thiếu định
   lượng) → hiện "Chưa có công thức". 51 công thức có khẩu phần gốc ước tính; 369/697 bước
   có thời gian ước tính (`duration_is_estimate`); 62 công thức không đủ giá để ước tính
-  chi phí (hiện "chưa có giá").
+  chi phí (hiện "chưa có giá") — sau backlog-3 còn 38 (19 món, 19 đồ uống).
 - 14 món được thêm nhãn dị ứng do công thức có nguyên liệu (`docs/data/demo-recipes-allergen-changes.csv`, vd. dầu hào → shellfish).
 - File: `docs/data/demo-recipes.json` (đầy đủ, kể cả dòng bị loại), `docs/data/demo-recipes.csv`
   (tóm tắt), `src/data/demoRecipesData.js` (bản cho app, sinh tự động),

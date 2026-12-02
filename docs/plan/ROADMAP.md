@@ -48,7 +48,7 @@ Agent khác muốn nhận một phần trên: ghi vào mục "Đang làm" và pu
 - Giới hạn kích thước body toàn server (`server.js`).
 
 ## 5. Quyết định còn chờ chủ dự án
-11. Món chưa có giá đi chợ (43 món demo, độ phủ giá nguyên liệu <70%): hiện chỉ đường tủ lạnh cho qua với nhãn; Hôm nay/chat có ngân sách/thực đơn tuần vẫn loại. Muốn bổ sung bảng giá `docs/data/market-prices.json` để tính không?
+11. ~~Món chưa có giá đi chợ~~ — ĐÃ LÀM (backlog-3, 12/2026): bảng giá chợ có nguồn `docs/data/market-prices.csv` (34 dòng giá mới có URL + câu trích) → 24/43 món có giá (độ phủ ≥85%, kiểm min/max/người theo vai trò; vd Bún bò Nam Bộ 169.000đ/2 người, bản cũ 6.000đ bị loại). Còn 19 món demo chưa đủ giá (vd Phở gà 77%, Bánh chưng 40%, Cơm gà xối mỡ 19%) — vẫn chỉ qua đường tủ lạnh/M11 với nhãn. Chờ anh: có muốn tìm thêm giá (lá dứa, măng, cùi bưởi, củ năng… chưa có nguồn) không?
 12. Chip "🧊 Dùng đồ trong tủ": khi không có token báo cần đăng nhập/chế độ khách; khách (guest token) dùng tủ lạnh demo của mình — đúng ý?
 1. Ngân sách mặc định 70.000đ/người khi khách không nói (prod đang dùng).
 2. Khách vãng lai: trí nhớ Măm có mang sang cuộc trò chuyện mới không (hiện có).

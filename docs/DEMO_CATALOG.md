@@ -20,8 +20,12 @@ sinh tố, trà sữa, nước dừa, sữa đậu nành, rau má…). Không tr
 - `src/data/demoCatalog.js` — bật/tắt, các liên kết menu demo, nạp/gỡ cho chế độ memory.
 - `src/db/migrations/014_catalog_demo_flag.sql` — cột mới.
 - `src/data/demoRecipesData.js`, `docs/data/demo-recipes.{json,csv}`,
-  `docs/data/demo-recipes-allergen-changes.csv`, `docs/data/market-prices.json` — công
-  thức demo (docs/RECIPES_COOKING.md); `015_recipe_meta.sql`.
+  `docs/data/demo-recipes-allergen-changes.csv` — công thức demo (docs/RECIPES_COOKING.md);
+  `015_recipe_meta.sql`.
+- `docs/data/market-prices.csv` (bảng giá chợ có nguồn, **nguồn chính**) →
+  `docs/data/market-prices.json` (`scripts/build-market-prices.mjs`);
+  `scripts/price-demo-recipes.mjs` tính giá món demo chưa có giá;
+  `017_demo_market_cost.sql` đưa giá đó vào DB đã seed.
 
 ## Nguồn & độ tin cậy
 - Nghiên cứu bằng Exa (11/2026): mỗi món 1 truy vấn công thức + 1 truy vấn giá, 3 kết quả
@@ -45,8 +49,9 @@ sinh tố, trà sữa, nước dừa, sữa đậu nành, rau má…). Không tr
   liệu, bước nấu + thời gian, khẩu phần gốc, link nguồn). LLM chỉ cấu trúc hoá văn bản
   nguồn; bản build loại công thức không khớp nguồn. Thời gian bước nguồn không ghi và
   khẩu phần gốc không rõ được đánh dấu **ước tính**; giá đi chợ `market_cost_base` luôn là
-  **ước tính** từ `docs/data/market-prices.json` (62 công thức không đủ giá → "chưa có
-  giá"). 5 dòng không có công thức dùng được (DISH-D043, DR007, DR008, DR016, DR017) chỉ
+  **ước tính** từ bảng giá chợ có nguồn `docs/data/market-prices.csv` (độ phủ ≥85% + kiểm
+  min/max theo người; 86/105 món có công thức đã có giá, còn 19 món + 19 đồ uống "chưa có
+  giá đi chợ"). 5 dòng không có công thức dùng được (DISH-D043, DR007, DR008, DR016, DR017) chỉ
   có tên nguyên liệu chính → UI hiện "Chưa có công thức". Bản duyệt:
   `docs/data/demo-recipes.json` / `.csv`; bản cho app: `src/data/demoRecipesData.js`.
 - Công thức chỉ **thêm** nhãn dị ứng (14 món, `docs/data/demo-recipes-allergen-changes.csv`,
