@@ -1092,6 +1092,15 @@
   function clearAfter(root, count) {
     [...root.children].slice(count).forEach((n) => n.remove());
   }
+  // sweep-core: a dish opened directly (link, saved list, history) that carries one of the user's
+  // declared allergens (allergy_conflict from GET /dishes/:id) says so at the top, in red.
+  function allergyBanner(root, d) {
+    if (!root || $("[data-allergy-banner]", root)) return;
+    const hit = (d?.allergy_conflict || []).map((t) => ALLERGY_VI[t] || t);
+    const msg = hit.length ? "Món này có " + [...new Set(hit)].join(", ") + ", thành phần anh đã khai báo dị ứng. Măm không gợi ý món này cho anh."
+      : d?.allergy_unknown ? "Món này chưa có dữ liệu thành phần dị ứng. Hãy hỏi kỹ quán trước khi ăn." : "";
+    if (msg) root.insertAdjacentHTML("afterbegin", `<div data-allergy-banner role="alert" class="m-3 p-3 rounded-2xl bg-[#FEE2E2] border border-[#FCA5A5] text-[#991B1B] text-[11px] font-bold">🚫 ${H(msg)}</div>`);
+  }
   // Demo catalogue rows (is_demo from the API): the existing "Dữ liệu demo" pill next to
   // the dish name. Inline style (same look as DEMO_PILL) so no screen selector picks it up.
   const DISH_DEMO_PILL='<span data-demo-pill style="display:inline-block;margin:2px 0 0 4px;padding:1px 8px;border-radius:9999px;background:#E0F2FE;color:#075985;font-size:10px;font-weight:800;line-height:1.5;white-space:nowrap;vertical-align:middle">Dữ liệu demo</span>';
@@ -1290,6 +1299,7 @@
       const title = $("h3", root);
       text(title, d.name);
       demoPillAfter(title, d);
+      allergyBanner(root, d);
       const hero = $("img", root);
       img(hero, d.img_key);
       if (id === "M2-S04") {

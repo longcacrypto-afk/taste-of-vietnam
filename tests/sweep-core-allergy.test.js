@@ -39,3 +39,13 @@ test('no declared allergy: the full menu stays', async () => {
   assert.ok(one.data.menu.some(m => m.dish_id === 'DISH-105'));
   assert.equal(one.data.allergy_hidden_count, undefined);
 });
+
+test('a dish opened directly names the caller\'s allergens it carries (no silent show)', async () => {
+  const store = createInitialStore();
+  const call = await user(store, ['fish']);
+  const d = await call('GET', '/api/v1/dishes/DISH-105');
+  assert.equal(d.status, 200);
+  assert.deepEqual(d.data.allergy_conflict, ['fish']);
+  const safe = await call('GET', '/api/v1/dishes/DISH-104');
+  assert.equal(safe.data.allergy_conflict, undefined);
+});

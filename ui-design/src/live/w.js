@@ -240,6 +240,8 @@
     setPills(ctx.$(".flex.gap-1\\.5", left), ["Công thức nấu", REGION_VI[dish.region] || "Chưa rõ vùng"]);
     ctx.text(ctx.$("h2", left), dish.name);
     if (dish.is_demo === true) ctx.$("h2", left)?.insertAdjacentHTML("beforebegin", "<div>" + ctx.demoPill() + "</div>"); // keeps "h2 + p" below
+    // sweep-core: the dish carries one of the user's declared allergens (opened directly).
+    if ((dish.allergy_conflict || []).length) left.insertAdjacentHTML("afterbegin", `<div data-allergy-banner role="alert" class="mb-3 p-3 rounded-2xl bg-[#FEE2E2] border border-[#FCA5A5] text-[#991B1B] font-bold">🚫 Món này có ${ctx.H(allergyText(dish.allergy_conflict).toLowerCase())}, thành phần anh đã khai báo dị ứng.</div>`);
     const meta = ctx.$("h2 + p", left);
     ctx.text(meta, "🍴 " + dish.requested_servings + " Khẩu phần · 🔥 " + (dish.calories ?? "—") + " kcal/phần · ⏱️ " + (dish.prep_minutes ?? "—") + " phút · " + (dish.difficulty || "Chưa rõ độ khó"));
     meta?.insertAdjacentHTML("afterend",
