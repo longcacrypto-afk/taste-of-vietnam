@@ -30,7 +30,8 @@
     html(id, status) {
       const K = window.UI_KIT;
       const head = K && K.mobileHeader ? K.mobileHeader("Quản trị", "", "M3-S01") : "";
-      const signedIn = status === 403;
+      const role = window.APP_NAV && window.APP_NAV.role;
+      const signedIn = status === 403 && !!role && role !== "guest"; // a guest session also gets 403
       return `<div class="p-4 space-y-3.5 bg-white text-[#0F172A] text-xs" data-admin-gate>${head}
         <div class="p-5 rounded-3xl bg-[#F8FAFC] border border-[#E2E8F0] text-center space-y-3" role="alert">
           ${K && K.mascotSVG ? K.mascotSVG("mam", "w-20 h-24 mx-auto") : ""}
