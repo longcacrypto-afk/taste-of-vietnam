@@ -11685,6 +11685,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
             ctx.text(ctx.$("p", n), `${b.address} · ${b.menu_available} món đang phục vụ${b.rating ? " · " + String(b.rating).replace(".", ",") + "★" : ""} · ${b.role_label}`);
             n.classList.add("cursor-pointer");
             n.setAttribute("onclick", `P2.live.M6.pickPlace('${ctx.J(b.id)}','M6-S03')`);
+            n.setAttribute("data-m6-row", "");
             grid.append(n);
           });
           return root;
@@ -11729,10 +11730,11 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
               btn.textContent = it.available ? "Báo Tạm hết" : "Bật lại Còn món";
               btn.setAttribute("onclick", `P2.live.M6.toggleItem('${ctx.J(it.id)}',${!it.available})`);
             }
+            n.setAttribute("data-m6-row", "");
             if (canEdit) btn.insertAdjacentHTML("afterend", `<div class="flex gap-1.5"><input data-m6-price="${ctx.H(it.id)}" type="number" min="0" step="1000" value="${ctx.H(it.price_vnd)}" aria-label="Giá mới" class="${input("flex-1 min-w-0")}"/><button type="button" onclick="P2.live.M6.savePrice('${ctx.J(it.id)}')" class="px-3 py-1.5 rounded-full bg-white border border-[#E2E8F0] text-[11px] font-extrabold">Lưu giá</button></div>`);
             grid.append(n);
           });
-          if (canEdit) grid.insertAdjacentHTML("beforeend", `<div class="bg-white p-3.5 rounded-2xl border border-dashed border-[#CBD5E1] space-y-2 shadow-sm"><div class="font-extrabold text-sm">+ Thêm món mới</div><input id="m6-new-name" type="text" maxlength="80" placeholder="Tên món" class="${input("w-full")}"/><input id="m6-new-price" type="number" min="0" step="1000" placeholder="Giá (đ)" class="${input("w-full")}"/><input id="m6-new-cat" type="text" maxlength="40" placeholder="Nhóm (Món nước, Món thêm…)" class="${input("w-full")}"/><button type="button" onclick="P2.live.M6.addItem()" class="w-full py-2 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold">Thêm vào thực đơn</button></div>`);
+          if (canEdit) grid.insertAdjacentHTML("beforeend", `<div data-m6-keep class="bg-white p-3.5 rounded-2xl border border-dashed border-[#CBD5E1] space-y-2 shadow-sm"><div class="font-extrabold text-sm">+ Thêm món mới</div><input id="m6-new-name" type="text" maxlength="80" placeholder="Tên món" class="${input("w-full")}"/><input id="m6-new-price" type="number" min="0" step="1000" placeholder="Giá (đ)" class="${input("w-full")}"/><input id="m6-new-cat" type="text" maxlength="40" placeholder="Nhóm (Món nước, Món thêm…)" class="${input("w-full")}"/><button type="button" onclick="P2.live.M6.addItem()" class="w-full py-2 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold">Thêm vào thực đơn</button></div>`);
           if (!m.items.length && !canEdit) grid.innerHTML = '<div class="text-[11px] text-[#64748B]">Chưa có món.</div>';
           return root;
         },
@@ -11823,6 +11825,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
             ctx.text(ctx.$(".font-extrabold", n), p.title);
             ctx.text(ctx.$(".text-\\[11px\\]", n), [p.detail, p.start_time && p.end_time ? `${p.start_time} – ${p.end_time}` : ""].filter(Boolean).join(" · "));
             box.insertAdjacentHTML("beforeend", `<div data-m6-promo-period class="text-[10px] text-[#64748B]">${ctx.H(p.state_label || "")}${p.period_label ? " · " + ctx.H(p.period_label) : ""}</div>`);
+            n.setAttribute("data-m6-row", "");
             if (canEdit && p.state !== "expired") box.insertAdjacentHTML("beforeend", `<button type="button" onclick="P2.live.M6.togglePromo('${ctx.J(p.id)}',${!p.active})" class="mt-1 px-3 py-1 rounded-full bg-white border border-[#E2E8F0] text-[10px] font-extrabold">${p.active ? "Tạm dừng" : "Bật lại"}</button>`);
             grid.append(n);
           });
@@ -11885,10 +11888,11 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
             if (s.can_manage && m.role !== "owner")
               ctl = `<div class="flex items-center gap-1.5 shrink-0">${ctl}<select aria-label="Đổi vai trò" onchange="P2.live.M6.setRole('${ctx.J(m.id)}',this.value)" class="p-1 rounded-lg border border-[#E2E8F0] text-[10px] font-bold"><option value="staff" ${m.role === "staff" ? "selected" : ""}>Staff</option><option value="manager" ${m.role === "manager" ? "selected" : ""}>Manager</option></select><button type="button" onclick="P2.live.M6.removeStaff('${ctx.J(m.id)}')" class="px-2 py-1 rounded-lg bg-white border border-[#FECACA] text-[#B91C1C] text-[10px] font-bold">Xoá</button></div>`;
             tag.outerHTML = ctl;
+            n.setAttribute("data-m6-row", "");
             box.append(n);
           });
           if (s.can_manage)
-            box.insertAdjacentHTML("beforeend", `<div class="p-3 rounded-xl border border-dashed border-[#CBD5E1] flex flex-wrap gap-2 items-center"><input id="m6-st-name" type="text" maxlength="80" placeholder="Họ tên" class="${input("flex-1 min-w-[120px]")}"/><input id="m6-st-phone" type="tel" placeholder="Số điện thoại" class="${input("flex-1 min-w-[120px]")}"/><select id="m6-st-role" class="${input()}"><option value="staff">Staff</option><option value="manager">Manager</option></select><button type="button" onclick="P2.live.M6.addStaff()" class="px-4 py-2 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold text-[11px]">Thêm nhân viên</button><div class="w-full text-[10px] text-[#64748B]">Chưa gửi SMS mời (sandbox): nhân viên đăng nhập bằng số này sau khi số được cấp quyền chủ quán.</div></div>`);
+            box.insertAdjacentHTML("beforeend", `<div data-m6-keep class="p-3 rounded-xl border border-dashed border-[#CBD5E1] flex flex-wrap gap-2 items-center"><input id="m6-st-name" type="text" maxlength="80" placeholder="Họ tên" class="${input("flex-1 min-w-[120px]")}"/><input id="m6-st-phone" type="tel" placeholder="Số điện thoại" class="${input("flex-1 min-w-[120px]")}"/><select id="m6-st-role" class="${input()}"><option value="staff">Staff</option><option value="manager">Manager</option></select><button type="button" onclick="P2.live.M6.addStaff()" class="px-4 py-2 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold text-[11px]">Thêm nhân viên</button><div class="w-full text-[10px] text-[#64748B]">Chưa gửi SMS mời (sandbox): nhân viên đăng nhập bằng số này sau khi số được cấp quyền chủ quán.</div></div>`);
           return root;
         },
       },
@@ -12117,12 +12121,39 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
   }
   window.M9FormsParts = { ...(window.M9FormsParts || {}), claims: mountClaims };
   // Ô tìm trong khung Cổng Quán: lọc ngay các dòng/thẻ đang hiện trong trang (không gọi API).
+  // Bỏ dấu cả hai phía ("pho" ra "Phở", "dang" ra "Đặng"); chỉ ẩn dòng dữ liệu (data-m6-row, đặt
+  // bàn, đánh giá, yêu cầu nhận quán, dòng bảng) — không bao giờ ẩn form nhập (Thêm món, Thêm nhân
+  // viên…); báo "Không tìm thấy" khi không dòng nào khớp.
+  const searchNorm = (v) => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase().replace(/\s+/g, " ").trim();
+  window.MERCHANT_SEARCH_NORM = searchNorm;
   window.MERCHANT_SEARCH = function (input) {
-    const q = String(input.value || "").trim().toLowerCase();
+    const q = searchNorm(input.value);
     const scope = input.closest(".lg\\:col-span-9") || document.querySelector("#stage-container .lg\\:col-span-9") || document;
-    scope.querySelectorAll("[data-m6-booking],[data-m6-review],[data-m6-claim],tbody tr,.space-y-3 > .flex, .space-y-3 > div.p-3").forEach((el) => {
-      el.style.display = !q || el.textContent.toLowerCase().includes(q) ? "" : "none";
+    const marked = [...scope.querySelectorAll("[data-m6-row],[data-m6-booking],[data-m6-review],[data-m6-claim],tbody tr")];
+    // Màn chưa đánh dấu dòng (khuyến mãi, chiến dịch…): thẻ danh sách không chứa ô nhập chữ/số.
+    const loose = [...scope.querySelectorAll(".space-y-3 > div.p-3, .space-y-3 > .flex")]
+      .filter((el) => !marked.some((m) => m === el || m.contains(el) || el.contains(m)) && !el.querySelector("input:not([type=checkbox]):not([type=radio]),textarea,select"));
+    const rows = [...marked, ...loose]
+      .filter((el) => !el.matches("[data-m6-keep]") && !el.closest("[data-m6-keep]") && !el.querySelector("[data-m6-keep]"));
+    let shown = 0;
+    rows.forEach((el) => {
+      const hit = !q || searchNorm(el.textContent).includes(q);
+      el.style.display = hit ? "" : "none";
+      if (hit) shown++;
     });
+    let note = scope.querySelector("[data-m6-search-empty]");
+    if (q && rows.length && !shown) {
+      if (!note) {
+        note = document.createElement("div");
+        note.setAttribute("data-m6-search-empty", "");
+        note.setAttribute("role", "status");
+        note.className = "p-3 rounded-xl bg-white border border-[#E2E8F0] text-[11px] text-[#64748B]";
+        const bar = scope.querySelector("[data-merchant-search]")?.closest(".bg-white");
+        (bar || scope.firstElementChild || scope).insertAdjacentElement(bar ? "afterend" : "afterbegin", note);
+      }
+      note.textContent = "Không tìm thấy “" + String(input.value).trim() + "” trong trang này. Xoá ô tìm để xem lại tất cả.";
+      note.style.display = "";
+    } else if (note) note.style.display = "none";
   };
 })();
 
