@@ -115,6 +115,8 @@ export async function handleApiRequest(store, method, pathname, searchParams, bo
   let repo = getRepository(store);
   // Who is calling? (null = anonymous)
   const authUser = await authenticate(repo, headers);
+  // Khu Quản trị (migration 021): a locked account is refused on every call, including /auth/me.
+  if (authUser?.locked_at) return { status: 403, data: { error: 'Tài khoản đã bị khóa. Liên hệ quản trị viên để được mở lại.', code: 'account_locked' } };
   const denied = checkAccess(method, pathname, authUser);
   if (denied) return denied;
   const rawBody = body;

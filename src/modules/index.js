@@ -34,6 +34,9 @@ async function modules() {
 
 export const DEMO_NOTE = 'Dữ liệu demo';
 const seededStores = new WeakSet();
+// Khu Quản trị "Dọn dữ liệu demo" (src/api/adminConsole.js) leaves this non-demo marker row:
+// once present, module demo records are never seeded again (even after a restart).
+export const DEMO_PURGED_ID = 'SYS-DEMO-PURGED';
 const seeding = new WeakMap();
 
 /** Insert each module's demo records once (when that module has none). */
@@ -44,6 +47,7 @@ export async function ensureDemoData(repo, { force = false } = {}) {
   if (!seeding.has(key)) {
     seeding.set(key, (async () => {
       const ms = moduleStore(repo);
+      if (!force && await ms.get(DEMO_PURGED_ID)) { seededStores.add(key); return; }
       for (const mod of await modules()) {
         if (!mod.seed) continue;
         if (await ms.count(mod.id) > 0) continue;
