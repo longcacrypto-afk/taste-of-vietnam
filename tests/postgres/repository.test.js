@@ -251,14 +251,14 @@ test('M7 click guard, VietQR order and signed webhook credit exactly once (even 
 
 test('M20 recipes: create, like, tip, edit by author, delete — all in community_recipes', { skip }, async () => {
   const a = await guest();
-  const rec = await api('POST', '/api/v1/community/recipes', { headers: a.headers, body: { title: '<b>Gà kho gừng</b>', ingredients: ['Gà 500g'] } });
+  const rec = await api('POST', '/api/v1/community/recipes', { headers: a.headers, body: { title: '<b>Gà kho gừng</b>', ingredients: ['Gà 500g'], prep_time_minutes: 40 } });
   assert.equal(rec.status, 201);
   assert.equal(rec.data.title, 'Gà kho gừng');
   await api('POST', `/api/v1/community/recipes/${rec.data.id}/like`, { headers: a.headers });
   await api('POST', `/api/v1/community/recipes/${rec.data.id}/tip`, { headers: a.headers, body: { amount_vnd: 20000 } });
   const row = await one('SELECT author_id, likes_count, total_tips_vnd FROM community_recipes WHERE id = $1', [rec.data.id]);
   assert.equal(row.author_id, a.id);
-  assert.equal(row.likes_count, 2);
+  assert.equal(row.likes_count, 1, 'no self-like on create (sweep ops): one like from the other account');
   assert.equal(Number(row.total_tips_vnd), 20000);
   const b = await guest();
   assert.equal((await api('DELETE', `/api/v1/community/recipes/${rec.data.id}`, { headers: b.headers })).status, 403);
@@ -275,7 +275,7 @@ test('DELETE /me deletes the account rows (Nghị định 13/2023); money record
   await api('POST', '/api/v1/suggestions/feedback', { headers: u.headers, body: { dish_id: 'DISH-101', action: 'liked' } });
   await api('POST', '/api/v1/me/collections', { headers: u.headers, body: { dish_id: 'DISH-104' } });
   await api('POST', '/api/v1/orders/redirect', { headers: u.headers, body: { place_id: 'PLACE-401', dish_id: 'DISH-101' } });
-  await api('POST', '/api/v1/community/recipes', { headers: u.headers, body: { title: 'Món của tôi' } });
+  await api('POST', '/api/v1/community/recipes', { headers: u.headers, body: { title: 'Món của tôi', ingredients: ['Rau'], prep_time_minutes: 10 } });
   await api('POST', '/api/v1/places/PLACE-402/reports', { headers: u.headers, body: { reason: 'Đóng cửa' } });
   await api('POST', '/api/v1/ads/campaigns/CMP-702/click', { headers: u.headers, body: { fingerprint: 'dev-del' } });
   await db.query(`INSERT INTO payment_orders (order_id, order_code, campaign_id, amount_vnd, created_by) VALUES ('ORD-DEL', 424242, 'CMP-701', 1000, $1)`, [u.id]);

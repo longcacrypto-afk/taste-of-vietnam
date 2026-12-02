@@ -225,7 +225,7 @@
         { label: "Vùng miền", render: (d) => H(REGION_VI[d.region] || d.region || "—") },
         { label: "Tag Dị ứng (Hard Filter)", render: (d) => d.allergen_tags.length ? d.allergen_tags.map((t) => pill(ALLERGEN_VI[t] || t, "yellow")).join(" ") : pill("Không có nhãn", "green") },
         { label: "Kcal & Giá", render: (d) => H((d.calories ?? "—") + " kcal · " + money(d.ref_price)) },
-        { label: "Vector DB", render: (d) => (d.has_embedding ? '<span class="font-mono text-[10px] text-[#16A34A]">pgvector ✔</span>' : '<span class="text-[10px] text-[#94A3B8]" title="Chưa tạo vector tìm kiếm cho món này.">Chưa có vector · sắp có</span>') },
+        { label: "Vector DB", render: (d) => (d.has_embedding ? '<span class="font-mono text-[10px] text-[#16A34A]">pgvector ✔</span>' : '<span class="text-[10px] text-[#94A3B8]" title="Chưa tạo vector tìm kiếm cho món này.">Chưa tạo vector</span>') },
         { label: "Thao tác", render: (d) => `<div class="flex flex-wrap gap-1.5"><button type="button" data-act="allergens" class="${BTN_W}">Nhãn dị ứng</button>${d.hidden ? `<button type="button" data-act="show" class="${BTN_Y}">Hiện lại</button>` : `<button type="button" data-act="hide" class="${BTN_R}">Ẩn món</button>`}</div>` },
       ],
       onAction: (act, d) => act === "allergens" ? allergenDialog(C, d)

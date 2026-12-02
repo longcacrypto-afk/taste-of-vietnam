@@ -2,6 +2,14 @@
  * The original templates (screens_web_m6_m7.js, UI_KIT.merchantShell) are bound to API data.
  * The desktop "merchant" tab belongs to the M7 module and is not mounted here. */
 (function () {
+  // Allergen codes → Vietnamese (an owner never reads "shrimp_paste").
+  const ALG_VI = { shrimp: "tôm", shellfish: "hải sản có vỏ", shrimp_paste: "mắm tôm/ruốc", fish: "cá", egg: "trứng", soy: "đậu nành", peanut: "đậu phộng", dairy: "sữa", milk: "sữa", gluten: "gluten (bột mì)", sesame: "mè" };
+  const algVi = (tags) => (tags || []).map((t) => ALG_VI[t] || t).join(", ");
+  // Local date (Asia/Ho_Chi_Minh) for the date inputs; the server checks the same day.
+  const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Ho_Chi_Minh" });
+  const askOk = async (title, message, label) => (window.AdminConsole?.confirm
+    ? !!(await window.AdminConsole.confirm({ title, message, reason: false, danger: true, confirmLabel: label }))
+    : window.confirm(title + "\n" + message));
   let cur = null; // place chosen in the portal (null = the API picks the first owned place)
   let ver = 0; // bumped after every write so every M6 screen reloads fresh data
   let days = 7; // M6-S08 window
@@ -57,7 +65,7 @@
     const br = d.branches || [];
     const place = br.find((b) => b.id === placeId) || br[0];
     const brand = ctx.$("aside .text-\\[\\#4ADE80\\]", root);
-    if (brand) brand.textContent = place ? "● " + place.name + (place.is_verified ? " (Verified)" : "") : "● Chưa gán quán";
+    if (brand) brand.textContent = place ? "● " + place.name + (place.is_verified ? " (Đã xác minh)" : "") : "● Chưa gán quán";
     ctx.$$("aside nav button", root).forEach((b) => {
       if ((b.getAttribute("onclick") || "").includes("M6-S04")) {
         const s = ctx.$("span span:last-child", b);
@@ -439,7 +447,7 @@
           if (d.needLogin) return needLogin(root, ctx, d);
           const m = d.data;
           shell(root, ctx, d, m.place_id, m.is_demo);
-          subtitle(root, ctx, `${m.place_name} · ${m.items.length} món. Món đã ghép Thư viện M2 kế thừa tag dị ứng; Còn món / Tạm hết của món trên gợi ý được đồng bộ ngay.`);
+          subtitle(root, ctx, `${m.place_name} · ${m.items.length} món. Món đã ghép Thư viện món kế thừa nhãn dị ứng; Còn món / Tạm hết của món trên gợi ý được đồng bộ ngay.`);
           const grid = ctx.$(":scope > .grid", body(root, ctx));
           const tpl = grid.firstElementChild;
           grid.innerHTML = "";
@@ -451,7 +459,7 @@
             else im.outerHTML = '<div class="w-full h-32 rounded-xl bg-[#F1F5F9] flex items-center justify-center text-2xl" aria-hidden="true">🍽️</div>';
             const tags = [
               it.status === "pending_review" ? pill(ctx, "Chờ duyệt", "yellow") : it.available ? pill(ctx, "Còn món", "green") : pill(ctx, "Tạm hết", "rose"),
-              it.dish_id ? pill(ctx, "Dish #" + it.dish_id.replace(/^DISH-/, ""), "blue") : greyPill(ctx, "Chưa ghép M2"),
+              it.dish_id ? pill(ctx, "Mã món " + it.dish_id.replace(/^DISH-/, ""), "blue") : greyPill(ctx, "Chưa ghép thư viện món"),
               it.campaign_active ? pill(ctx, "Đang chạy M7", "orange") : it.on_recommendations ? pill(ctx, "Trên gợi ý", "mint") : "",
             ].join("");
             ctx.$(".flex.gap-1", n).innerHTML = tags;
@@ -459,7 +467,7 @@
             const [nm, pr] = ctx.$$(".flex.justify-between span", n);
             ctx.text(nm, it.name);
             ctx.text(pr, ctx.money(it.price_vnd));
-            const allergy = it.allergen_tags.length ? "Dị ứng: " + it.allergen_tags.join(", ") : it.allergen_note || "";
+            const allergy = it.allergen_tags.length ? "Dị ứng: " + algVi(it.allergen_tags) : it.allergen_note || "";
             if (allergy) ctx.$(".flex.justify-between", n).insertAdjacentHTML("afterend", `<div class="text-[10px] text-[#B45309]">${ctx.H(allergy)}</div>`);
             const btn = ctx.$("button", n);
             if (it.status === "pending_review") {
@@ -486,7 +494,7 @@
           if (d.needLogin) return needLogin(root, ctx, d);
           const o = d.data, s = o.latest;
           shell(root, ctx, d, o.place_id, o.is_demo);
-          subtitle(root, ctx, "Dán chữ trên bảng giá (hoặc chọn ảnh — đọc ảnh đang ở chế độ thử). AI tách tên món, giá và ghép Thư viện M2; món chưa chắc sẽ chờ duyệt.");
+          subtitle(root, ctx, "Dán chữ trên bảng giá (hoặc chọn ảnh — đọc ảnh đang ở chế độ thử). AI tách tên món, giá và ghép Thư viện món; món chưa chắc sẽ chờ duyệt.");
           const [imgCol, listCol] = ctx.$$(":scope > .grid > div", body(root, ctx));
           const badge = ctx.$("span", imgCol);
           if (badge) badge.textContent = s?.sandbox ? "✨ Ảnh: kết quả mẫu (sandbox)" : "✨ Bảng giá của quán";
@@ -510,7 +518,7 @@
               : pill(ctx, `Chờ duyệt (${conf}%)`, "yellow")}`;
             const tags = [...(it.dish_tags || []), it.calories ? it.calories + " kcal" : ""].filter(Boolean).join(" · ");
             sub.textContent = it.dish_id
-              ? `Ghép ${it.dish_name}${tags ? " · tag: " + tags : ""}${it.allergen_tags.length ? " · Dị ứng: " + it.allergen_tags.join(", ") : ""}`
+              ? `Ghép ${it.dish_name}${tags ? " · tag: " + tags : ""}${it.allergen_tags.length ? " · Dị ứng: " + algVi(it.allergen_tags) : ""}`
               : "Chưa ghép được món chuẩn M2 — cần người duyệt" + (it.price_vnd === null ? " · chưa đọc được giá" : "");
             ctx.text(ctx.$(":scope > span", n), it.price_vnd === null ? "Chưa rõ giá" : ctx.money(it.price_vnd));
             btn.before(n);
@@ -539,7 +547,7 @@
           if (d.needLogin) return needLogin(root, ctx, d);
           const { promo, menu } = d.data;
           shell(root, ctx, d, promo.place_id, promo.is_demo);
-          subtitle(root, ctx, `${promo.place_name} · Món đặc biệt và ưu đãi được lưu cho quán; bộ máy gợi ý M3 chưa đọc tín hiệu này.`);
+          subtitle(root, ctx, `${promo.place_name} · Món đặc biệt và ưu đãi được lưu cho quán; phần gợi ý món của app chưa dùng tín hiệu này.`);
           const grid = ctx.$(":scope > .grid", body(root, ctx));
           const [specCard, promoCard] = ctx.$$(":scope > div", grid);
           const sp = promo.daily_special[0];
@@ -558,15 +566,16 @@
             else im.outerHTML = '<div class="w-16 h-16 rounded-xl bg-[#F1F5F9] flex items-center justify-center text-xl shrink-0" aria-hidden="true">🏷️</div>';
             const box = ctx.$(".space-y-1", n);
             const tag = box.firstElementChild;
-            tag.outerHTML = pill(ctx, (p.tag || (p.discount_pct ? `Giảm ${p.discount_pct}%` : "Khuyến mãi")) + (p.active ? "" : " · Tạm dừng"), p.active ? "green" : "rose");
+            tag.outerHTML = pill(ctx, (p.tag || (p.discount_pct ? `Giảm ${p.discount_pct}%` : "Khuyến mãi")) + (p.state === "expired" ? " · Hết hạn" : p.active ? "" : " · Tạm dừng"), p.state === "running" ? "green" : p.state === "scheduled" ? "yellow" : "rose");
             ctx.text(ctx.$(".font-extrabold", n), p.title);
             ctx.text(ctx.$(".text-\\[11px\\]", n), [p.detail, p.start_time && p.end_time ? `${p.start_time} – ${p.end_time}` : ""].filter(Boolean).join(" · "));
-            if (canEdit) box.insertAdjacentHTML("beforeend", `<button type="button" onclick="P2.live.M6.togglePromo('${ctx.J(p.id)}',${!p.active})" class="mt-1 px-3 py-1 rounded-full bg-white border border-[#E2E8F0] text-[10px] font-extrabold">${p.active ? "Tạm dừng" : "Bật lại"}</button>`);
+            box.insertAdjacentHTML("beforeend", `<div data-m6-promo-period class="text-[10px] text-[#64748B]">${ctx.H(p.state_label || "")}${p.period_label ? " · " + ctx.H(p.period_label) : ""}</div>`);
+            if (canEdit && p.state !== "expired") box.insertAdjacentHTML("beforeend", `<button type="button" onclick="P2.live.M6.togglePromo('${ctx.J(p.id)}',${!p.active})" class="mt-1 px-3 py-1 rounded-full bg-white border border-[#E2E8F0] text-[10px] font-extrabold">${p.active ? "Tạm dừng" : "Bật lại"}</button>`);
             grid.append(n);
           });
           if (canEdit) {
             const opts = menu.items.filter((i) => i.status !== "pending_review").map((i) => `<option value="${ctx.H(i.id)}">${ctx.H(i.name)} · ${ctx.money(i.price_vnd)}</option>`).join("");
-            body(root, ctx).insertAdjacentHTML("beforeend", `<div class="grid grid-cols-1 md:grid-cols-2 gap-4"><div class="bg-white p-4 rounded-2xl border border-dashed border-[#FBBF24] space-y-2"><b>🔥 Đặt món đặc biệt hôm nay</b><select id="m6-sp-item" class="${input("w-full")}">${opts}</select><input id="m6-sp-detail" type="text" maxlength="200" placeholder="Ưu đãi kèm (VD: Tặng 1 đĩa quẩy)" class="${input("w-full")}"/><div class="flex gap-1.5"><input id="m6-sp-start" type="time" class="${input("flex-1 min-w-0")}"/><input id="m6-sp-end" type="time" class="${input("flex-1 min-w-0")}"/></div><button type="button" onclick="P2.live.M6.setSpecial()" class="w-full py-2 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold">Đặt làm món hôm nay</button></div><div class="bg-white p-4 rounded-2xl border border-dashed border-[#CBD5E1] space-y-2"><b>🏷️ Thêm khuyến mãi</b><input id="m6-pr-title" type="text" maxlength="120" placeholder="Tiêu đề (VD: Giảm 15% bữa tối)" class="${input("w-full")}"/><input id="m6-pr-detail" type="text" maxlength="200" placeholder="Điều kiện áp dụng" class="${input("w-full")}"/><div class="flex gap-1.5"><input id="m6-pr-disc" type="number" min="0" max="90" placeholder="% giảm" class="${input("w-20")}"/><input id="m6-pr-start" type="time" class="${input("flex-1 min-w-0")}"/><input id="m6-pr-end" type="time" class="${input("flex-1 min-w-0")}"/></div><button type="button" onclick="P2.live.M6.addPromo()" class="w-full py-2 rounded-full bg-[#22C55E] text-white font-extrabold">Thêm khuyến mãi</button></div></div>`);
+            body(root, ctx).insertAdjacentHTML("beforeend", `<div class="grid grid-cols-1 md:grid-cols-2 gap-4"><div class="bg-white p-4 rounded-2xl border border-dashed border-[#FBBF24] space-y-2"><b>🔥 Đặt món đặc biệt hôm nay</b><select id="m6-sp-item" class="${input("w-full")}">${opts}</select><input id="m6-sp-detail" type="text" maxlength="200" placeholder="Ưu đãi kèm (VD: Tặng 1 đĩa quẩy)" class="${input("w-full")}"/><div class="grid grid-cols-2 gap-1.5 text-[10px] text-[#64748B]"><label class="space-y-0.5"><span>Từ giờ (không bắt buộc)</span><input id="m6-sp-start" type="time" aria-label="Giờ bắt đầu" class="${input("w-full min-w-0")}"/></label><label class="space-y-0.5"><span>Đến giờ</span><input id="m6-sp-end" type="time" aria-label="Giờ kết thúc" class="${input("w-full min-w-0")}"/></label></div><button type="button" onclick="P2.live.M6.setSpecial()" class="w-full py-2 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold">Đặt làm món hôm nay</button></div><div class="bg-white p-4 rounded-2xl border border-dashed border-[#CBD5E1] space-y-2"><b>🏷️ Thêm khuyến mãi</b><input id="m6-pr-title" type="text" maxlength="120" placeholder="Tiêu đề (VD: Giảm 15% bữa tối)" class="${input("w-full")}"/><input id="m6-pr-detail" type="text" maxlength="200" placeholder="Điều kiện áp dụng" class="${input("w-full")}"/><div class="grid grid-cols-2 gap-1.5 text-[10px] text-[#64748B]"><label class="space-y-0.5"><span>Từ ngày</span><input id="m6-pr-from" type="date" min="${today()}" value="${today()}" aria-label="Ngày bắt đầu" class="${input("w-full min-w-0")}"/></label><label class="space-y-0.5"><span>Đến ngày (bắt buộc, tối đa 180 ngày)</span><input id="m6-pr-until" type="date" min="${today()}" aria-label="Ngày kết thúc" class="${input("w-full min-w-0")}"/></label></div><div class="grid grid-cols-3 gap-1.5 text-[10px] text-[#64748B]"><label class="space-y-0.5"><span>% giảm</span><input id="m6-pr-disc" type="number" min="0" max="90" placeholder="0–90" class="${input("w-full min-w-0")}"/></label><label class="space-y-0.5"><span>Từ giờ</span><input id="m6-pr-start" type="time" aria-label="Giờ bắt đầu" class="${input("w-full min-w-0")}"/></label><label class="space-y-0.5"><span>Đến giờ</span><input id="m6-pr-end" type="time" aria-label="Giờ kết thúc" class="${input("w-full min-w-0")}"/></label></div><button type="button" onclick="P2.live.M6.addPromo()" class="w-full py-2 rounded-full bg-[#22C55E] text-white font-extrabold">Thêm khuyến mãi</button></div></div>`);
           }
           return root;
         },
@@ -610,7 +619,7 @@
           if (d.needLogin) return needLogin(root, ctx, d);
           const s = d.data;
           shell(root, ctx, d, s.place_id, s.is_demo);
-          subtitle(root, ctx, `${s.place_name} · Owner toàn quyền, Manager quản lý thực đơn & khuyến mãi, Staff chỉ báo Còn món / Tạm hết.`);
+          subtitle(root, ctx, `${s.place_name} · Chủ quán toàn quyền, Quản lý sửa thực đơn & khuyến mãi, Nhân viên chỉ báo Còn món / Tạm hết.`);
           const box = ctx.$(":scope > div", body(root, ctx));
           const tpl = box.firstElementChild;
           box.innerHTML = "";
@@ -783,7 +792,10 @@
         write(ctx, () => send("/merchant/promotions" + P(), "POST", { type: "daily_special", menu_item_id: val("#m6-sp-item"), detail: val("#m6-sp-detail"), start_time: val("#m6-sp-start"), end_time: val("#m6-sp-end") }), "Đã đặt món đặc biệt hôm nay.");
       },
       addPromo(ctx) {
-        write(ctx, () => send("/merchant/promotions" + P(), "POST", { title: val("#m6-pr-title"), detail: val("#m6-pr-detail"), discount_pct: val("#m6-pr-disc"), start_time: val("#m6-pr-start"), end_time: val("#m6-pr-end") }), "Đã thêm khuyến mãi.");
+        if (!val("#m6-pr-title").trim()) return ctx.status("Nhập tiêu đề khuyến mãi.");
+        if (!val("#m6-pr-until")) return ctx.status("Chọn ngày kết thúc: khuyến mãi luôn có hạn (tối đa 180 ngày).");
+        write(ctx, () => send("/merchant/promotions" + P(), "POST", { title: val("#m6-pr-title"), detail: val("#m6-pr-detail"), discount_pct: val("#m6-pr-disc"), start_time: val("#m6-pr-start"), end_time: val("#m6-pr-end"),
+          valid_from: val("#m6-pr-from") || undefined, valid_until: val("#m6-pr-until") }), "Đã thêm khuyến mãi.");
       },
       togglePromo(ctx, id, active) {
         write(ctx, () => send("/merchant/promotions/" + encodeURIComponent(id), "PATCH", { active }));
@@ -793,7 +805,10 @@
         write(ctx, () => send("/merchant/staff" + P(), "POST", { name: val("#m6-st-name"), phone: val("#m6-st-phone"), role: val("#m6-st-role") }), "Đã thêm nhân viên (chưa gửi SMS mời — sandbox).");
       },
       setRole(ctx, id, role) { write(ctx, () => send("/merchant/staff/" + encodeURIComponent(id), "PATCH", { role }), "Đã đổi vai trò."); },
-      removeStaff(ctx, id) { write(ctx, () => send("/merchant/staff/" + encodeURIComponent(id), "DELETE"), "Đã xoá nhân viên."); },
+      async removeStaff(ctx, id) {
+        if (!(await askOk("Xoá nhân viên này khỏi quán?", "Người này mất quyền vào Cổng Quán ngay. Thêm lại được sau.", "Xoá nhân viên"))) return;
+        write(ctx, () => send("/merchant/staff/" + encodeURIComponent(id), "DELETE"), "Đã xoá nhân viên.");
+      },
     },
   });
 })();

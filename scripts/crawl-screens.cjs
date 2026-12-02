@@ -15,7 +15,8 @@ fs.mkdirSync(OUT, { recursive: true });
 const PHONES = { guest: null, user: '0900000003', merchant: '0900000002', admin: '0900000001' };
 const OWN = (id) => /^M(6|7)-/.test(id) ? 'merchant' : /^M(9|10|17)-/.test(id) ? 'admin' : 'guest';
 // Which screens a role may use. M6-S01 (sign in / claim a place) is open to every signed-in account.
-const ALLOWED = (role, id) => OWN(id) === 'guest' || OWN(id) === role || (id === 'M6-S01' && role !== 'guest');
+// super_admin acts as owner on every place (src/modules/m6.js), so M6/M7 open in full for it, by URL (not in its menu).
+const ALLOWED = (role, id) => OWN(id) === 'guest' || OWN(id) === role || (id === 'M6-S01' && role !== 'guest') || (role === 'admin' && OWN(id) === 'merchant');
 const ALL = process.env.CRAWL_ALL === '1';
 const GATE = /Đăng nhập|chưa quản lý quán|chỉ dành cho|chưa được cấp quyền|chưa có quyền|Nhận quán của tôi/;
 const ACTION = {
@@ -118,7 +119,7 @@ const CODE = /\b(?:M\d{1,2}|W)-S\d{2}\b/g;
           loading: /Đang tải…/.test(st?.innerText || '') && !!st.querySelector('[role=status]'),
           errorCard: /Chưa tải được|Mục này cần đăng nhập/.test(st?.innerText || ''),
           gateText: (st?.innerText || '').slice(0, 4000),
-          portalFrame: !!st?.querySelector('aside') && /Merchant Portal|Hàng đợi Duyệt AI|Admin Console/.test(st?.innerText || ''),
+          portalFrame: !!st?.querySelector('aside') && /Merchant Portal|Cổng Quán\n|Hàng đợi Duyệt AI|Admin Console/.test(st?.innerText || ''),
           empty: (st?.innerText || '').trim().length < 20,
           overflowX: document.documentElement.scrollWidth > window.innerWidth + 2,
           layout: document.body.dataset.webLayout || '',
@@ -139,6 +140,7 @@ const CODE = /\b(?:M\d{1,2}|W)-S\d{2}\b/g;
       if (merged) { r.reach = 'merged'; r.active = id; }
       // Signed-in roles: the sign-in screen is (correctly) not in their menu; it opens after "Đăng xuất".
       if (id === 'M1-S01' && ROLE !== 'guest' && r.reach === 'NO') r.reach = 'signed-in';
+      if (ROLE === 'admin' && OWN(id) === 'merchant' && r.reach === 'NO') r.reach = 'url';
       r.ok = !r.crash && !r.errs.length && !r.codes?.length && r.active === id && !r.loading && !r.empty && !r.errorCard && r.reach !== 'NO' && !r.http.length;
     }
     delete r.gateText;

@@ -61,6 +61,9 @@ assert.deepEqual(BOTTOM, ['M3-S01', 'M2-S01', 'M3-S04', 'M2-S08', 'M1-S09']);
 function reach(role, nav = NAV) {
   const NAV = nav;
   const out = (id) => {
+    // A plain account on the claim screen (M6-S01) sees only the claim form: the server answers 403
+    // to every other merchant page, so the static links of the M6 template lead nowhere for it.
+    if (role === 'user' && id === 'M6-S01') return [...BOTTOM];
     const e = new Set(edges[id]);
     if (ALL[id].platform === 'mobile') BOTTOM.forEach((b) => e.add(b));
     if (id === 'M3-S01') NAV.UTILITIES.forEach((u) => e.add(u.id));
@@ -92,25 +95,27 @@ test('Home "Tiện ích" row: the 12 planned screens, friendly Vietnamese labels
   }
 });
 
-test('Profile role rows: merchant → M6/M7, admin → M9 (+M10/M17 for super_admin), none for a customer', () => {
+test('Profile role rows: merchant → M6/M7, admin → M9 (+M10/M17 for super_admin), a customer only "Nhận quán" (M6-S01)', () => {
   const ids = (r) => NAV.profileEntries(r).map((e) => e.id);
   assert.deepEqual(ids('guest'), ['M1-S01']);
-  assert.deepEqual(ids('user'), []);
+  assert.deepEqual(ids('user'), ['M6-S01'], 'sweep ops: a plain account can claim its place');
   for (const r of ['merchant', 'merchant_owner', 'merchant_staff']) assert.deepEqual(ids(r), ['M6-S02', 'M6-S01', 'M7-S01']);
   assert.deepEqual(ids('super_admin'), ['M9-S01', 'M10-S01', 'M17-S01']);
   assert.deepEqual(ids('content_moderator'), ['M9-S01']);
   assert.deepEqual(ids('ops_admin'), ['M9-S01']);
   for (const r of ['guest', 'user', 'merchant'])
     assert.ok(!ids(r).some((id) => /^(M9|M10|M17)-/.test(id)), r + ' sees no admin row');
-  for (const r of ['guest', 'user', 'super_admin'])
+  for (const r of ['guest', 'super_admin'])
     assert.ok(!ids(r).some((id) => /^M[67]-/.test(id)), r + ' sees no merchant row');
+  assert.ok(!ids('user').some((id) => /^M7-|^M6-S0[2-9]/.test(id)), 'user: only the claim screen');
 });
 
 test('BFS from Home: a guest / customer reaches every customer screen and nothing else', () => {
   for (const role of ['guest', 'user']) {
     const r = reach(role);
     assert.deepEqual(missing(r, CONSUMER), [], role + ' unreachable');
-    assert.deepEqual([...r].filter((id) => /^(M6|M7|M9|M10|M17)-/.test(id)), [], role + ' must not reach merchant/admin');
+    // a signed-in customer reaches only the claim screen (M6-S01) of the merchant area
+    assert.deepEqual([...r].filter((id) => /^(M6|M7|M9|M10|M17)-/.test(id) && !(role === 'user' && id === 'M6-S01')), [], role + ' must not reach merchant/admin');
   }
 });
 
