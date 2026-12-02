@@ -42,6 +42,9 @@ Nhánh `wip/sw-core` (từ `wip/integ-0212` 663463b). Migration được giao: *
 ## Test
 Kết quả cuối (266189f, 2026-12-02 ~14:45): `npm test` **664/664 xanh**; `test:db` (tov_sw_core) **212/212 xanh** (lần đầu 209/1 trước khi cập nhật danh sách migration → đã thêm 023 vào `tests/postgres/repository.test.js` + test migration 023). Test mới: `tests/sweep-core-allergy.test.js`, Apple Maps trong `tests/helpers/m5Contract.js` (memory + PG), gzip trong `tests/ui-pages.test.js`, M3-S02 trong `tests/ui-m2-real-data.test.js`.
 
+## Ảnh chụp cuối (vai khách)
+41 màn × 430/1400 = 82 ảnh trong `work/sweep-core/after/*_{430,1400}.png`, 0 lỗi console. Ghi nhận khi xem: M5-S03 nút Apple Maps dùng ký tự logo Apple (U+F8FF) hiện ô vuông trên Chromium/Android (thiết bị Apple hiện đúng) — để nguyên, cân nhắc thay bằng SVG; M4-S04 các món chưa có ảnh riêng dùng ảnh chung (xem mục Cần anh quyết 1); quán demo chưa có pill (mục 2).
+
 ## Cần anh quyết
 1. **Ảnh món dùng chung**: 7 món core dùng ảnh món khác (Mì Quảng và Bò hầm dùng ảnh phở, Bánh xèo/Bún riêu dùng ảnh bún bò, Chả giò dùng ảnh cơm tấm…). Cách đã làm cho DISH-105 (NULL → ô "Chưa có ảnh") áp cho cả 7 thì app trông trống hơn nhưng không sai. Đề xuất: NULL + tìm ảnh thật có giấy phép.
 2. **8 quán seed là quán demo** (tên, SĐT, link đối tác bịa — docs/DEMO_CATALOG.md) nhưng API không có cờ `is_demo` cho quán, nên M4/M5 không hiện pill "Dữ liệu demo". Đề xuất: thêm cột `places.is_demo` + pill ở M4-S01..S06, M5.
