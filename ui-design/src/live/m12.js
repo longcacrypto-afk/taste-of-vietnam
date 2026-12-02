@@ -30,6 +30,7 @@
   window.TOV_LIVE.register("M12", {
     screens: {
       "M12-S01": {
+        fresh: true, // re-fetched on every entry (others change it)
         key: () => st.pollId || "first",
         load: loadPoll,
         bind(html, d, ctx) {
@@ -95,6 +96,7 @@
         },
       },
       "M12-S03": {
+        fresh: true, // re-fetched on every entry (others change it)
         key: () => st.placeId || "PLACE-401",
         async load(ctx) {
           const id = st.placeId || "PLACE-401";

@@ -89,6 +89,7 @@
   window.TOV_LIVE.register("M13", {
     screens: {
       "M13-S01": {
+        fresh: true, // re-fetched on every entry (others change it)
         key: () => [st.placeId, st.date, st.party].join(":"),
         load: loadBooking,
         bind(html, d, ctx) {

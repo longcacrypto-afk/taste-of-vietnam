@@ -1670,7 +1670,7 @@ window.UI_KIT = {
   mobileHeader(title, subtitle, backScreen = 'M3-S01', rightBadge = '') {
     return `
       <div class="flex items-center justify-between pb-1">
-        <button onclick="goScreen('${backScreen}')" class="w-9 h-9 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#0F172A] shadow-sm hover:bg-[#F1F5F9]">
+        <button onclick="goScreen('${backScreen}')" aria-label="Quay lại" class="w-9 h-9 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#0F172A] shadow-sm hover:bg-[#F1F5F9]">
           ${this.icon('arrowLeft', 'w-4 h-4')}
         </button>
         <div class="text-center">
@@ -1681,7 +1681,7 @@ window.UI_KIT = {
           <div class="text-[10px] text-[#64748B]">${subtitle}</div>
         </div>
         <div>
-          ${rightBadge || `<button onclick="goScreen('M3-S04')" class="w-9 h-9 rounded-full bg-[#FEF3C7] text-[#B45309] flex items-center justify-center shadow-sm">${this.icon('chefHat', 'w-4 h-4')}</button>`}
+          ${rightBadge || `<button onclick="goScreen('M3-S04')" aria-label="Hỏi Măm" class="w-9 h-9 rounded-full bg-[#FEF3C7] text-[#B45309] flex items-center justify-center shadow-sm">${this.icon('chefHat', 'w-4 h-4')}</button>`}
         </div>
       </div>
     `;
@@ -12618,6 +12618,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
   window.TOV_LIVE.register("M8", {
     screens: {
       "M8-S01": {
+        fresh: true, // re-fetched on every entry (others change it)
         load: (ctx) => ctx.api("/notifications"),
         bind(html, d, ctx) {
           const root = ctx.dom(html);
@@ -12662,7 +12663,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
           ctx.text(m, n.body);
           const dishes = n.dishes || [];
           const extra = [];
-          extra.push(`<div class="flex flex-wrap items-center gap-1.5 text-[10px] text-[#64748B]">${n.is_demo ? ctx.demoPill() : ""}<span class="px-2 py-0.5 rounded-full bg-[#F1F5F9] font-bold">${ctx.H(pillText(n))}</span>${n.weather ? `<span>${ctx.H(n.weather.emoji)} ${ctx.H(n.weather.label)} · ${ctx.H(n.weather.source)}</span>` : n.status === "delivered" ? "<span>Không có dữ liệu thời tiết cho khu vực của bạn</span>" : ""}${n.lunar ? `<span>🪷 Ngày ${n.lunar.day === 1 ? "mùng 1" : "rằm"} tháng ${ctx.H(n.lunar.month)} âm lịch</span>` : ""}</div>`);
+          extra.push(`<div class="flex flex-wrap items-center gap-1.5 text-[10px] text-[#64748B]">${n.is_demo ? ctx.demoPill() : ""}<span class="px-2 py-0.5 rounded-full bg-[#F1F5F9] font-bold">${ctx.H(pillText(n))}</span>${n.weather ? `<span>${ctx.H(n.weather.emoji)} ${ctx.H(n.weather.label)} · ${ctx.H(n.weather.source)}</span>` : n.status === "delivered" && !n.booking ? "<span>Không có dữ liệu thời tiết cho khu vực của bạn</span>" : ""}${n.lunar ? `<span>🪷 Ngày ${n.lunar.day === 1 ? "mùng 1" : "rằm"} tháng ${ctx.H(n.lunar.month)} âm lịch</span>` : ""}</div>`);
           if (n.status === "delivered" && n.title) extra.push(`<div class="p-3 rounded-2xl bg-[#EFF6FF] border border-[#DBEAFE] font-extrabold">${ctx.H(n.title)}</div>`);
           if (dishes.length) extra.push(`<div class="space-y-1.5">${dishes.map((x, i) => `<div class="p-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-between gap-2"><span class="font-bold">${i + 1}. ${ctx.H(x.name)}${x.is_sponsored ? ' <span class="px-1.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#B45309] text-[9px]">Tài trợ</span>' : ""}</span><span class="text-[10px] text-[#64748B] text-right">${x.nearest_place ? ctx.H(x.nearest_place.place_name) + " · " + dist(x.nearest_place.distance_m) : "Tự nấu"}${x.price_vnd ? " · " + ctx.money(x.price_vnd) : ""}</span></div>`).join("")}</div>`);
           if (n.status === "delivered") extra.push(`<div class="text-[10px] text-[#64748B]">Gửi lúc ${ctx.H(hhmm(n.delivered_at))} ${ctx.H(dm(n.local_date))} · ${n.read_at ? "đã đọc" : "chưa đọc"} · ${ctx.H(n.push?.note || "")}</div>`);
@@ -13612,6 +13613,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
   window.TOV_LIVE.register("M12", {
     screens: {
       "M12-S01": {
+        fresh: true, // re-fetched on every entry (others change it)
         key: () => st.pollId || "first",
         load: loadPoll,
         bind(html, d, ctx) {
@@ -13677,6 +13679,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
         },
       },
       "M12-S03": {
+        fresh: true, // re-fetched on every entry (others change it)
         key: () => st.placeId || "PLACE-401",
         async load(ctx) {
           const id = st.placeId || "PLACE-401";
@@ -13901,6 +13904,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
   window.TOV_LIVE.register("M13", {
     screens: {
       "M13-S01": {
+        fresh: true, // re-fetched on every entry (others change it)
         key: () => [st.placeId, st.date, st.party].join(":"),
         load: loadBooking,
         bind(html, d, ctx) {
@@ -14093,6 +14097,9 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
               `<div class="flex flex-wrap items-center gap-1.5 text-[10px] text-[#64748B]">${s.is_demo ? ctx.demoPill() : ""}<span>${ctx.H(s.region || "")} · ${ctx.H(s.read_min || 0)} phút đọc</span></div>` +
               (s.body || []).map((p) => `<p class="text-[11px] leading-relaxed">${ctx.H(p)}</p>`).join(""));
           }
+          // Header ⓘ opens the dish of this story (M2-S04), not whichever dish was open before.
+          const info = ctx.$('button[onclick*="M2-S04"]', root.firstElementChild || root);
+          if (info && s.dish_id) info.setAttribute("onclick", `P2.dish('${ctx.J(s.dish_id)}')`);
           if (d.items.length > 1) {
             const chips = d.items.map((it) => `<button type="button" onclick="P2.live.M14.pick('${ctx.J(it.id)}')" class="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full border text-[10px] font-bold ${it.id === s.id ? "bg-[#18181B] text-white border-[#18181B]" : "bg-white border-[#E2E8F0]"}">${ctx.H(it.title)}</button>`).join("");
             ctx.$("button[onclick*=\"M14-S02\"]", root)?.insertAdjacentHTML("beforebegin", `<div class="flex gap-1.5 overflow-x-auto pb-1" data-story-chips>${chips}</div>`);
@@ -14110,6 +14117,8 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
         bind(html, d, ctx) {
           if (!d.items?.length) return ctx.stateHtml("M14-S02", "empty");
           const root = ctx.dom(html);
+          const sub = ctx.$(".text-center .text-\\[10px\\]", root);
+          if (sub && d.title) ctx.text(sub, `M14-S02 · ${d.title}`);
           const cards = ctx.$$(":scope > .p-3", root);
           const tpl = cards[0];
           cards.forEach((c) => c.remove());
@@ -17480,6 +17489,18 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     originalStage();
     polish($("#stage-container"));
   }
+  // Live screens marked `fresh: true` (data other people change: a place answering a booking,
+  // votes, inbox) re-fetch on every entry; the cached copy stays on screen until the new one lands.
+  async function revalidate(id) {
+    const cfg = config(id);
+    if (!cfg) return;
+    if (state.cache[cfg[0]]?.status !== "success") return load(id, true);
+    try {
+      const data = await cfg[1]();
+      if (data && typeof data === "object") state.cache[cfg[0]] = { status: "success", data };
+    } catch (_) { return; }
+    if (config(appState.activeScreenId)?.[0] === cfg[0]) paint();
+  }
   async function load(id, force = false) {
     const cfg = config(id);
     if (!cfg) return;
@@ -19281,7 +19302,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
       if (!ALL_SCREENS[id] || frozenMode(id) === "off")
         return status("Tính năng này chưa mở trong bản hiện tại.");
       originalGo(id);
-      if (frozenMode(id) === "live") load(id);
+      if (frozenMode(id) === "live") { if (window.TOV_LIVE?.screen(id)?.fresh) revalidate(id); else load(id); }
       polish($("#stage-container"));
       widenPreview(id);
       return;

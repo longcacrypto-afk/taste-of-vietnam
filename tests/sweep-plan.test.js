@@ -134,3 +134,19 @@ test('UI wiring: M13 shows the place answer, M8 booking note opens Đặt bàn, 
   const m16 = fs.readFileSync(new URL('../ui-design/src/live/m16.js', import.meta.url), 'utf8');
   assert.match(m16, /data-m16-conflict/);
 });
+
+test('UI wiring: fresh re-fetch on entry for screens others change; header buttons labelled', () => {
+  const rt = fs.readFileSync(new URL('../ui-design/src/product_runtime.js', import.meta.url), 'utf8');
+  assert.match(rt, /async function revalidate\(id\)/);
+  assert.match(rt, /screen\(id\)\?\.fresh\) revalidate\(id\)/);
+  for (const [f, id] of [['m13', 'M13-S01'], ['m8', 'M8-S01'], ['m12', 'M12-S01'], ['m12', 'M12-S03']]) {
+    const src = fs.readFileSync(new URL(`../ui-design/src/live/${f}.js`, import.meta.url), 'utf8');
+    assert.match(src, new RegExp(`"${id}": \\{\\n\\s+fresh: true`), id);
+  }
+  const kit = fs.readFileSync(new URL('../ui-design/src/ui_kit.js', import.meta.url), 'utf8');
+  assert.match(kit, /aria-label="Quay lại"/);
+  assert.match(kit, /aria-label="Hỏi Măm"/);
+  const m14 = fs.readFileSync(new URL('../ui-design/src/live/m14.js', import.meta.url), 'utf8');
+  assert.match(m14, /P2\.dish\('/);
+  assert.match(m14, /M14-S02 · \$\{d\.title\}/);
+});
