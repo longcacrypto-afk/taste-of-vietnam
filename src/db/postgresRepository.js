@@ -28,7 +28,9 @@ const hourToTime = (h, fallback) => `${String(Number.isFinite(Number(h)) ? Math.
 // ── row <-> API object mappers ───────────────────────────────────────────────
 function userFromRow(r) {
   if (!r) return null;
-  return { id: r.id, role: r.role, phone: r.phone, guest: r.is_guest, created_at: iso(r.created_at), identity_verified: r.identity_verified, email:r.email,google_sub:r.google_sub,profile: r.profile };
+  return { id: r.id, role: r.role, phone: r.phone, guest: r.is_guest, created_at: iso(r.created_at), identity_verified: r.identity_verified, email:r.email,google_sub:r.google_sub,profile: r.profile,
+    // admin (migration 021): a locked account is refused on every API call (router.js).
+    ...(r.locked_at ? { locked_at: iso(r.locked_at), locked_reason: r.locked_reason || null, locked_by: r.locked_by || null } : {}) };
 }
 
 export function dishFromRow(r) {
@@ -63,7 +65,9 @@ export function dishFromRow(r) {
     ingredients: r.ingredients,
     steps: r.recipe_steps,
     // Migration 015 (docs/RECIPES_COOKING.md); null when not entered.
-    recipe_meta: r.recipe_meta ?? null
+    recipe_meta: r.recipe_meta ?? null,
+    // admin (migration 021): hidden from every consumer read (publicRepository); only reported when set.
+    admin_hidden: r.admin_hidden === true ? true : null
   }));
 }
 
@@ -116,6 +120,7 @@ function placeFromRow(r) {
     links: r.links || {},
     menu: r.menu || []
   };
+  if (r.admin_hidden === true) out.admin_hidden = true; // admin (migration 021), only when set
   if (r.distance_m !== undefined) {
     out.distance_m = r.distance_m == null ? null : Math.round(Number(r.distance_m));
   }
@@ -576,6 +581,51 @@ export class PostgresRepository {
 
   async listUsers() {
     return (await this.q('SELECT id,role,is_guest,created_at,email FROM users ORDER BY created_at,id')).rows.map(r => ({id:r.id,role:r.role,guest:r.is_guest,created_at:iso(r.created_at),email:r.email || null}));
+  }
+
+  // ── admin console (docs/plan/ADMIN_AUDIT.md, migration 021) ────────────────
+  /** Every account for the admin table (search/filter/paging happen in src/api/adminConsole.js). */
+  async listUsersForAdmin() {
+    return (await this.q(`SELECT id,role,is_guest,created_at,email,phone,locked_at,locked_reason,locked_by,
+        profile->>'display_name' AS display_name, profile->>'name' AS profile_name FROM users ORDER BY created_at DESC,id`)).rows
+      .map(r => ({ id: r.id, role: r.role, guest: r.is_guest, created_at: iso(r.created_at), email: r.email || null, phone: r.phone || null,
+        name: r.display_name || r.profile_name || null, locked_at: iso(r.locked_at) || null, locked_reason: r.locked_reason || null, locked_by: r.locked_by || null }));
+  }
+  async setUserLock(id, lock) {
+    const r = await this.q(lock
+      ? 'UPDATE users SET locked_at=NOW(),locked_reason=$2,locked_by=$3,updated_at=NOW() WHERE id=$1 RETURNING *'
+      : 'UPDATE users SET locked_at=NULL,locked_reason=NULL,locked_by=NULL,updated_at=NOW() WHERE id=$1 RETURNING *',
+      lock ? [id, lock.reason, lock.by] : [id]);
+    return userFromRow(r.rows[0]);
+  }
+  async setDishHidden(id, hidden) {
+    const r = await this.q('UPDATE dishes SET admin_hidden=$2,updated_at=NOW() WHERE id=$1 RETURNING *', [id, !!hidden]);
+    return r.rows[0] ? dishFromRow(r.rows[0]) : null;
+  }
+  async setPlaceHidden(id, hidden) {
+    const n = (await this.q('UPDATE places SET admin_hidden=$2 WHERE id=$1', [id, !!hidden])).rowCount;
+    return n ? this.getPlace(id) : null;
+  }
+  async countOrderRedirects() {
+    const r = (await this.q(`SELECT COUNT(*)::int AS n, COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '7 days')::int AS n7,
+      COUNT(*) FILTER (WHERE confirmed_at IS NOT NULL)::int AS confirmed FROM order_redirects`)).rows[0];
+    return { total: r.n, last_7d: r.n7, confirmed: r.confirmed };
+  }
+  /** Rows flagged is_demo (the documented clean-up: place_dishes, dishes, module_records). */
+  async demoDataCounts() {
+    const one = async sql => Number((await this.q(sql)).rows[0].n);
+    return { place_dishes: await one('SELECT COUNT(*)::int AS n FROM place_dishes WHERE is_demo'),
+      dishes: await one('SELECT COUNT(*)::int AS n FROM dishes WHERE is_demo'),
+      module_records: await one('SELECT COUNT(*)::int AS n FROM module_records WHERE is_demo') };
+  }
+  async purgeDemoData() {
+    const del = async sql => (await this.q(sql)).rowCount;
+    const place_dishes = await del('DELETE FROM place_dishes WHERE is_demo');
+    const ids = (await this.q('SELECT id FROM dishes WHERE is_demo')).rows.map(r => r.id);
+    if (ids.length) await this.q('UPDATE saved_collections SET dish_ids = ARRAY(SELECT x FROM unnest(dish_ids) x WHERE NOT (x = ANY($1::text[]))) WHERE dish_ids && $1::text[]', [ids]);
+    const dishes = await del('DELETE FROM dishes WHERE is_demo');
+    const module_records = await del('DELETE FROM module_records WHERE is_demo');
+    return { place_dishes, dishes, module_records };
   }
 
   async atomic(fn) {

@@ -277,6 +277,52 @@ export class MemoryRepository {
     return r;
   }
   async listUsers() { return Object.values(this.store.users || {}).map(({id,role,guest,created_at,email})=>({id,role,guest,created_at,email:email || null})); }
+  // ── admin console (docs/plan/ADMIN_AUDIT.md; Postgres: migration 021) ──
+  async listUsersForAdmin() {
+    return Object.values(this.store.users || {}).map(u => ({ id: u.id, role: u.role, guest: !!u.guest, created_at: u.created_at, email: u.email || null,
+      phone: u.phone || null, name: u.profile?.display_name || u.profile?.name || null, locked_at: u.locked_at || null,
+      locked_reason: u.locked_reason || null, locked_by: u.locked_by || null }))
+      .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')) || a.id.localeCompare(b.id));
+  }
+  async setUserLock(id, lock) {
+    const u = await this.getUser(id);
+    if (!u) return null;
+    if (lock) Object.assign(u, { locked_at: new Date().toISOString(), locked_reason: lock.reason, locked_by: lock.by });
+    else { delete u.locked_at; delete u.locked_reason; delete u.locked_by; }
+    return u;
+  }
+  async setDishHidden(id, hidden) {
+    const d = this.store.dishes.find(x => x.id === id);
+    if (!d) return null;
+    if (hidden) d.admin_hidden = true; else delete d.admin_hidden;
+    return this.getDish(id);
+  }
+  async setPlaceHidden(id, hidden) {
+    const p = this.store.places.find(x => x.id === id);
+    if (!p) return null;
+    if (hidden) p.admin_hidden = true; else delete p.admin_hidden;
+    return p;
+  }
+  async countOrderRedirects() {
+    const rows = this.store.orderRedirects || [], since = Date.now() - 7 * 86400000;
+    return { total: rows.length, last_7d: rows.filter(r => Date.parse(r.created_at || r.clicked_at) > since).length,
+      confirmed: rows.filter(r => r.confirmed_at).length };
+  }
+  async demoDataCounts() {
+    return { place_dishes: this.store.places.reduce((n, p) => n + (p.menu || []).filter(m => m.is_demo === true).length, 0),
+      dishes: this.store.dishes.filter(d => d.is_demo === true).length,
+      module_records: (this.store.moduleRecords || []).filter(r => r.is_demo).length };
+  }
+  async purgeDemoData() {
+    const before = await this.demoDataCounts();
+    const ids = new Set(this.store.dishes.filter(d => d.is_demo === true).map(d => d.id));
+    for (const p of this.store.places) if (Array.isArray(p.menu)) p.menu = p.menu.filter(m => m.is_demo !== true && !ids.has(m.dish_id));
+    this.store.dishes = this.store.dishes.filter(d => !ids.has(d.id));
+    for (const u of Object.values(this.store.users || {}))
+      for (const c of u.savedCollections || []) c.dish_ids = (c.dish_ids || []).filter(id => !ids.has(id));
+    if (this.store.moduleRecords) this.store.moduleRecords.splice(0, this.store.moduleRecords.length, ...this.store.moduleRecords.filter(r => !r.is_demo));
+    return before;
+  }
   async atomic(fn) {
     const prior=this.pending || Promise.resolve();
     let release; this.pending=new Promise(r=>{release=r;});

@@ -1,0 +1,386 @@
+// =============================================================================
+// KHU QUẢN TRỊ — console API (docs/plan/ADMIN_AUDIT.md). Runs inside handleAdminRoute
+// (src/api/adminRoutes.js): the caller's role is re-read under the role-grant lock and checked
+// against ADMIN_ROUTES (src/services/adminPolicy.js) before anything here runs, and every change
+// returns `audit` so its rbac_audit_logs row (who, when, what, before/after, reason) is written
+// in the same transaction as the change.
+//
+//   GET  /admin/stats                         real counts from the DB (no invented figure)
+//   GET  /admin/users?q&role&status&limit&offset          (super_admin)
+//   POST /admin/users/:id/role   {role, reason}          user|owner|admin or an exact role id
+//   POST /admin/users/:id/lock   {reason} · /unlock {reason}
+//   GET  /admin/catalog/dishes?q&region&visibility&demo&allergen&limit&offset
+//   GET  /admin/dishes/:id/allergens · POST {allergen_tags, reason}   (inferred tags are locked)
+//   POST /admin/dishes/:id/visibility {hidden, reason}
+//   GET  /admin/catalog/places?q&status&limit&offset · POST /admin/places/:id/visibility {hidden, reason}
+//   GET  /admin/claims?status&limit&offset · POST /admin/claims/:id/approve|reject {reason}
+//   GET  /admin/demo-data (counts + confirm token) · POST /admin/demo-data/purge (2-step)
+// =============================================================================
+import crypto from 'node:crypto';
+import { PolicyError, ROLES } from '../services/adminPolicy.js';
+import { cleanText } from './router.js';
+import { moduleStore } from '../modules/moduleStore.js';
+import { DEMO_PURGED_ID } from '../modules/index.js';
+import { allergensForIngredient, effectiveAllergens } from '../services/allergenLexicon.js';
+import { vnDay } from '../services/mamVision.js';
+import { removeVietnameseTones } from '../services/textUtils.js';
+
+const ok = data => ({ status: 200, data });
+const changed = (data, action, target, before, after, reason) =>
+  ({ status: 200, data, audit: { action, target, before: structuredClone(before ?? null), after: structuredClone(after ?? null), reason } });
+
+export const ALLERGEN_VOCAB = ['shrimp', 'shellfish', 'shrimp_paste', 'fish', 'egg', 'soy', 'peanut', 'gluten', 'dairy'];
+export const ALLERGEN_VI = { shrimp: 'Tôm', shellfish: 'Hải sản có vỏ', shrimp_paste: 'Mắm tôm/ruốc', fish: 'Cá', egg: 'Trứng',
+  soy: 'Đậu nành', peanut: 'Đậu phộng', gluten: 'Gluten', dairy: 'Sữa' };
+// Simple roles the owner asked for → the exact M9 role ids (src/services/adminPolicy.js ROLES).
+export const SIMPLE_ROLES = { user: 'consumer', owner: 'merchant_owner', admin: 'super_admin' };
+export const roleGroup = r => (['content_moderator', 'ops_admin', 'super_admin', 'admin'].includes(r) ? 'admin'
+  : ['merchant', 'merchant_owner', 'merchant_staff'].includes(r) ? 'owner' : r === 'guest' ? 'guest' : 'user');
+export const DEMO_CONFIRM_TEXT = 'XÓA DỮ LIỆU DEMO';
+
+function reasonOf(body, min = 3) {
+  if (typeof body.reason !== 'string' || body.reason.length > 1000) throw new PolicyError(400, 'Cần lý do bằng chữ, tối đa 1000 ký tự');
+  const s = cleanText(body.reason, 1000);
+  if (s.length < min) throw new PolicyError(400, `Cần nêu lý do (ít nhất ${min} ký tự)`);
+  return s;
+}
+function paging(q, def = 20) {
+  const n = (v, d, min, max) => { const x = Number(v); return Number.isFinite(x) ? Math.min(max, Math.max(min, Math.trunc(x))) : d; };
+  return { limit: n(q.get('limit'), def, 1, 100), offset: n(q.get('offset'), 0, 0, 1e6) };
+}
+const pageOf = (rows, q, def) => { const { limit, offset } = paging(q, def); return { total: rows.length, limit, offset, items: rows.slice(offset, offset + limit) }; };
+const fold = s => removeVietnameseTones(String(s || '')).toLowerCase();
+const maskPhone = p => (p ? String(p).replace(/^(\+84)(\d{2})\d+(\d{3})$/, '0$2****$3') : null);
+
+// ── stats ────────────────────────────────────────────────────────────────────
+async function stats(repo) {
+  const ms = moduleStore(repo);
+  const [users, dishes, places, campaigns, reports, ocr, convs, sessions, bookings, claims, redirects] = await Promise.all([
+    repo.listUsersForAdmin(), repo.listDishes(), repo.listPlaces(), repo.listCampaigns(), repo.listUserReports(), repo.listOcrQueue(),
+    ms.list('M3', 'conversation'), ms.list('M3', 'chat_session'), ms.list('M13', 'booking'), ms.list('M6', 'claim'), repo.countOrderRedirects()]);
+  const real = users.filter(u => !u.guest);
+  const byGroup = { user: 0, owner: 0, admin: 0 };
+  for (const u of real) byGroup[roleGroup(u.role)] = (byGroup[roleGroup(u.role)] || 0) + 1;
+  const food = dishes.filter(d => d.category !== 'drink');
+  const today = vnDay();
+  const count = (rows, f) => rows.filter(f).length;
+  const campaignCounts = {};
+  for (const c of campaigns) campaignCounts[c.status] = (campaignCounts[c.status] || 0) + 1;
+  return {
+    generated_at: new Date().toISOString(),
+    users: { total: real.length, guests: users.length - real.length, by_group: byGroup, locked: count(real, u => u.locked_at),
+      new_7d: count(real, u => Date.parse(u.created_at) > Date.now() - 7 * 86400000) },
+    places: { total: places.length, verified: count(places, p => p.is_verified === true), paused: count(places, p => p.is_open_override === false),
+      hidden: count(places, p => p.admin_hidden === true), pending_verification: count(places, p => !p.is_verified && p.cms?.status !== 'archived') },
+    dishes: { total: food.length, drinks: dishes.length - food.length, demo: count(dishes, d => d.is_demo === true),
+      hidden: count(dishes, d => d.admin_hidden === true), with_recipe: count(food, d => (d.steps || []).length > 0) },
+    mam_chat: { conversations: convs.length, user_messages: convs.reduce((n, c) => n + (c.messages || []).filter(m => m.role === 'user').length, 0),
+      note: 'Cuộc trò chuyện đã lưu (người dùng có tài khoản/khách có token); chat ẩn danh không lưu nên không đếm.' },
+    ai_images: { today: sessions.reduce((n, s) => n + (s.image_day === today ? s.image_count || 0 : 0), 0),
+      users_today: count(sessions, s => s.image_day === today && s.image_count > 0), day: today,
+      llm_tokens_total: sessions.reduce((n, s) => n + (s.tokens_total || 0), 0),
+      note: 'Bộ đếm ảnh chỉ giữ ngày hiện tại (hạn mức theo ngày); token cộng dồn theo phiên chat của từng người.' },
+    bookings: { total: count(bookings, b => !b.is_demo), demo: count(bookings, b => b.is_demo), cancelled: count(bookings, b => b.status === 'cancelled' && !b.is_demo) },
+    order_redirects: { ...redirects, note: 'Lượt chuyển sang ứng dụng giao hàng/gọi/chỉ đường — không phải đơn đã thanh toán.' },
+    ads: { total: campaigns.length, pending_review: campaignCounts.pending_review || 0, active: campaignCounts.active || 0, by_status: campaignCounts },
+    claims: { pending_review: count(claims, c => c.status === 'pending_review'), total: claims.length },
+    reports: { pending: count(reports, r => ['pending_review', 'auto_paused'].includes(r.status)), total: reports.length },
+    ocr: { pending_review: count(ocr, o => o.status === 'pending_review') }
+  };
+}
+
+// ── users ────────────────────────────────────────────────────────────────────
+const publicUser = u => ({ id: u.id, role: u.role, group: roleGroup(u.role), guest: !!u.guest, created_at: u.created_at, email: u.email || null,
+  phone_masked: maskPhone(u.phone), name: u.name || null, locked: !!u.locked_at, locked_at: u.locked_at || null, locked_reason: u.locked_reason || null });
+
+async function listUsers(repo, q) {
+  let rows = await repo.listUsersForAdmin();
+  if (q.get('guests') !== 'include') rows = rows.filter(u => !u.guest);
+  const role = cleanText(q.get('role') || '', 32);
+  if (role) {
+    if (!['user', 'owner', 'admin', 'guest'].includes(role) && !ROLES.some(r => r.id === role)) throw new PolicyError(400, 'Vai trò lọc không hợp lệ');
+    rows = rows.filter(u => (['user', 'owner', 'admin', 'guest'].includes(role) ? roleGroup(u.role) === role : u.role === role));
+  }
+  const status = cleanText(q.get('status') || '', 16);
+  if (status) {
+    if (!['active', 'locked'].includes(status)) throw new PolicyError(400, 'Trạng thái lọc không hợp lệ');
+    rows = rows.filter(u => (status === 'locked') === !!u.locked_at);
+  }
+  const term = cleanText(q.get('q') || '', 80);
+  if (term) {
+    const t = fold(term), digits = term.replace(/\D/g, '');
+    const tail = digits.startsWith('0') ? digits.slice(1) : digits.startsWith('84') ? digits.slice(2) : digits;
+    rows = rows.filter(u => fold(u.email).includes(t) || fold(u.name).includes(t) || fold(u.id).includes(t) ||
+      (tail.length >= 6 && String(u.phone || '').replace(/\D/g, '').endsWith(tail)));
+  }
+  const p = pageOf(rows.map(publicUser), q, 20);
+  return { ...p, users: p.items };
+}
+
+async function lastActiveSuperAdmins(repo, exceptId) {
+  return (await repo.listUsersForAdmin()).filter(u => u.role === 'super_admin' && !u.locked_at && u.id !== exceptId).length;
+}
+
+async function userAction(repo, actor, id, action, body) {
+  const reason = reasonOf(body);
+  const before = await repo.getUser(id);
+  if (!before) throw new PolicyError(404, 'Không tìm thấy tài khoản');
+  if (before.guest) throw new PolicyError(400, 'Không thao tác trên tài khoản khách');
+  const snap = u => ({ id: u.id, role: u.role, locked: !!u.locked_at, locked_reason: u.locked_reason || null });
+  if (action === 'role') {
+    const role = SIMPLE_ROLES[body.role] || body.role;
+    if (typeof role !== 'string' || !ROLES.some(r => r.id === role)) throw new PolicyError(400, 'Vai trò không hợp lệ (user, owner, admin)');
+    if (id === actor.id && role !== actor.role) throw new PolicyError(409, 'Không tự đổi vai trò của chính mình');
+    if (role === before.role) throw new PolicyError(409, 'Tài khoản đã có vai trò này');
+    const after = await repo.assignRole(id, role);
+    return changed({ updated: true, user: publicUser({ ...after, ...(await findAdminRow(repo, id)) }) }, 'ASSIGN_ROLE', id, snap(before), snap(after), reason);
+  }
+  if (action === 'lock') {
+    if (id === actor.id) throw new PolicyError(409, 'Không tự khóa tài khoản của chính mình');
+    if (before.locked_at) throw new PolicyError(409, 'Tài khoản đã bị khóa');
+    if (before.role === 'super_admin' && await lastActiveSuperAdmins(repo, id) < 1) throw new PolicyError(409, 'Không thể khóa quản trị viên cấp cao cuối cùng');
+    const after = await repo.setUserLock(id, { reason, by: actor.id });
+    return changed({ updated: true, user: publicUser({ ...(await findAdminRow(repo, id)) }) }, 'LOCK_USER', id, snap(before), snap(after), reason);
+  }
+  if (!before.locked_at) throw new PolicyError(409, 'Tài khoản đang không bị khóa');
+  const after = await repo.setUserLock(id, null);
+  return changed({ updated: true, user: publicUser({ ...(await findAdminRow(repo, id)) }) }, 'UNLOCK_USER', id, snap(before), snap(after), reason);
+}
+const findAdminRow = async (repo, id) => (await repo.listUsersForAdmin()).find(u => u.id === id) || {};
+
+// ── dishes ───────────────────────────────────────────────────────────────────
+/** Why each tag is implied: the dish name and recipe/main ingredient names (allergenLexicon). */
+export function allergenReasons(dish) {
+  const because = {};
+  const add = (tag, why) => { (because[tag] ||= []).includes(why) || because[tag].push(why); };
+  if (dish?.name) allergensForIngredient(dish.name).forEach(t => add(t, 'tên món "' + dish.name + '"'));
+  for (const i of Array.isArray(dish?.ingredients) ? dish.ingredients : []) {
+    const n = typeof i === 'string' ? i : i?.name;
+    if (n) allergensForIngredient(n).forEach(t => add(t, 'nguyên liệu "' + n + '"'));
+  }
+  return because;
+}
+function dishAllergenView(d) {
+  const because = allergenReasons(d);
+  const tags = effectiveAllergens(d);
+  return { id: d.id, name: d.name, allergen_tags: tags, locked: Object.keys(because).sort(),
+    because, missing: Object.keys(because).filter(t => !tags.includes(t)), vocabulary: ALLERGEN_VOCAB, labels: ALLERGEN_VI };
+}
+const REGION_KEYS = { bac: ['bac', 'miền bắc', 'mien bac'], trung: ['trung', 'miền trung', 'mien trung'], nam: ['nam', 'miền nam', 'mien nam'] };
+const dishRow = d => ({ id: d.id, name: d.name, region: d.region || null, category: d.category || 'dish', img_key: d.img_key || null,
+  allergen_tags: effectiveAllergens(d), calories: d.calories ?? null, ref_price: d.ref_price ?? null, is_demo: d.is_demo === true,
+  hidden: d.admin_hidden === true, cms_status: d.cms?.status || null, safety_status: d.safety_status || null, has_recipe: (d.steps || []).length > 0 });
+
+async function listDishes(repo, q) {
+  let rows = await repo.listDishes();
+  const term = cleanText(q.get('q') || '', 80);
+  if (term) { const t = fold(term); rows = rows.filter(d => fold(d.name).includes(t) || fold(d.id).includes(t)); }
+  const region = cleanText(q.get('region') || '', 16);
+  if (region) {
+    if (!REGION_KEYS[region]) throw new PolicyError(400, 'Vùng miền lọc không hợp lệ');
+    rows = rows.filter(d => REGION_KEYS[region].includes(String(d.region || '').toLowerCase()));
+  }
+  const vis = cleanText(q.get('visibility') || '', 16);
+  if (vis) {
+    if (!['visible', 'hidden'].includes(vis)) throw new PolicyError(400, 'Lọc hiển thị không hợp lệ');
+    rows = rows.filter(d => (vis === 'hidden') === (d.admin_hidden === true));
+  }
+  const demo = cleanText(q.get('demo') || '', 8);
+  if (demo) {
+    if (!['demo', 'real'].includes(demo)) throw new PolicyError(400, 'Lọc dữ liệu demo không hợp lệ');
+    rows = rows.filter(d => (demo === 'demo') === (d.is_demo === true));
+  }
+  const allergen = cleanText(q.get('allergen') || '', 20);
+  if (allergen) {
+    if (!ALLERGEN_VOCAB.includes(allergen)) throw new PolicyError(400, 'Nhãn dị ứng lọc không hợp lệ');
+    rows = rows.filter(d => effectiveAllergens(d).includes(allergen));
+  }
+  const kind = cleanText(q.get('category') || '', 8);
+  if (kind) rows = rows.filter(d => (kind === 'drink') === (d.category === 'drink'));
+  const p = pageOf(rows.map(dishRow), q, 20);
+  return { ...p, dishes: p.items, labels: ALLERGEN_VI };
+}
+
+async function dishVisibility(repo, id, body) {
+  const reason = reasonOf(body);
+  if (typeof body.hidden !== 'boolean') throw new PolicyError(400, 'Cần hidden true/false');
+  const before = await repo.getDish(id);
+  if (!before) throw new PolicyError(404, 'Không tìm thấy món');
+  if ((before.admin_hidden === true) === body.hidden) throw new PolicyError(409, body.hidden ? 'Món đã đang ẩn' : 'Món đang hiển thị');
+  const after = await repo.setDishHidden(id, body.hidden);
+  return changed({ dish: dishRow(after) }, body.hidden ? 'HIDE_DISH' : 'SHOW_DISH', id, { hidden: before.admin_hidden === true },
+    { hidden: after.admin_hidden === true }, reason);
+}
+
+/** Catalogue-wide re-run of the allergen audit (same rule as scripts/audit-allergens.mjs: name + ingredients). */
+async function catalogueAllergenAudit(repo) {
+  const dishes = await repo.listDishes();
+  const missing = [];
+  for (const d of dishes) {
+    // repository rows are already widened; compare against the raw declared list when the repo keeps it
+    const declared = Array.isArray(d.allergen_tags) ? d.allergen_tags : [];
+    const need = Object.keys(allergenReasons(d)).filter(t => !declared.includes(t));
+    if (need.length) missing.push({ id: d.id, name: d.name, missing: need });
+  }
+  return { checked: dishes.length, missing_count: missing.length, missing: missing.slice(0, 20), ran_at: new Date().toISOString() };
+}
+
+async function dishAllergens(repo, id, body) {
+  const before = await repo.getDish(id);
+  if (!before) throw new PolicyError(404, 'Không tìm thấy món');
+  const reason = reasonOf(body, 5);
+  if (!Array.isArray(body.allergen_tags) || body.allergen_tags.length > ALLERGEN_VOCAB.length) throw new PolicyError(400, 'Cần danh sách nhãn dị ứng');
+  const next = [...new Set(body.allergen_tags.map(t => cleanText(t, 20)))];
+  const unknown = next.filter(t => !ALLERGEN_VOCAB.includes(t));
+  if (unknown.length) throw new PolicyError(400, 'Nhãn dị ứng không hợp lệ: ' + unknown.join(', '));
+  const view = dishAllergenView(before);
+  // AGENTS.md rule 4: a tag the dish's own name/ingredients imply can never be removed.
+  const blocked = view.locked.filter(t => !next.includes(t));
+  if (blocked.length) {
+    return { status: 422, data: { error: 'Không thể bỏ nhãn dị ứng mà tên món/nguyên liệu suy ra được: ' +
+      blocked.map(t => `${ALLERGEN_VI[t] || t} (${view.because[t].join(', ')})`).join('; '), code: 'allergen_locked',
+      blocked: blocked.map(t => ({ tag: t, label: ALLERGEN_VI[t] || t, because: view.because[t] })) } };
+  }
+  const prev = view.allergen_tags;
+  if (prev.length === next.length && prev.every(t => next.includes(t))) throw new PolicyError(409, 'Nhãn dị ứng không thay đổi');
+  // Keep the old order, append new tags (same style as migration 019).
+  const ordered = [...prev.filter(t => next.includes(t)), ...next.filter(t => !prev.includes(t))];
+  const after = await repo.updateDish(id, { allergen_tags: ordered });
+  const removed = prev.filter(t => !ordered.includes(t)), added = ordered.filter(t => !prev.includes(t));
+  const audit = await catalogueAllergenAudit(repo);
+  return changed({ dish: dishAllergenView(after), added, removed, audit,
+    note: removed.length ? 'Đã bỏ nhãn không suy ra được từ tên món/nguyên liệu — đã ghi lý do vào nhật ký.' : null },
+  'UPDATE_DISH_ALLERGENS', id, { allergen_tags: prev }, { allergen_tags: effectiveAllergens(after), added, removed }, reason);
+}
+
+// ── places ───────────────────────────────────────────────────────────────────
+const placeStatus = p => (p.admin_hidden === true ? 'hidden' : p.cms?.status === 'archived' ? 'archived' : p.is_open_override === false ? 'paused'
+  : p.is_verified === true ? 'verified' : 'pending');
+const placeRow = p => ({ id: p.id, name: p.name, address: p.address || '', status: placeStatus(p), hidden: p.admin_hidden === true,
+  is_verified: p.is_verified === true, paused: p.is_open_override === false, report_count: p.closed_report_count || 0,
+  menu_count: (p.menu || []).length, img_key: p.img_key || null, lat: p.lat ?? null, lng: p.lng ?? null });
+
+async function listPlaces(repo, q) {
+  let rows = (await repo.listPlaces()).map(placeRow);
+  const term = cleanText(q.get('q') || '', 80);
+  if (term) { const t = fold(term); rows = rows.filter(p => fold(p.name).includes(t) || fold(p.address).includes(t) || fold(p.id).includes(t)); }
+  const status = cleanText(q.get('status') || '', 16);
+  if (status) {
+    if (!['verified', 'pending', 'paused', 'hidden', 'archived'].includes(status)) throw new PolicyError(400, 'Trạng thái lọc không hợp lệ');
+    rows = rows.filter(p => p.status === status);
+  }
+  const p = pageOf(rows, q, 20);
+  return { ...p, places: p.items };
+}
+
+async function placeVisibility(repo, id, body) {
+  const reason = reasonOf(body);
+  if (typeof body.hidden !== 'boolean') throw new PolicyError(400, 'Cần hidden true/false');
+  await repo.lockPlace(id);
+  const before = await repo.getPlace(id);
+  if (!before) throw new PolicyError(404, 'Không tìm thấy quán');
+  if ((before.admin_hidden === true) === body.hidden) throw new PolicyError(409, body.hidden ? 'Quán đã đang ẩn' : 'Quán đang hiển thị');
+  const after = await repo.setPlaceHidden(id, body.hidden);
+  return changed({ place: placeRow(after) }, body.hidden ? 'HIDE_PLACE' : 'SHOW_PLACE', id, { hidden: before.admin_hidden === true },
+    { hidden: after.admin_hidden === true }, reason);
+}
+
+// ── merchant claims (M6 records; the decision itself is M6's own route, audited here) ──
+async function m6Claims(repo, actor, store, method, sub, q, body) {
+  const m6 = (await import('../modules/m6.js')).default;
+  const ctx = { repo, ms: moduleStore(repo), store, authUser: actor, userId: actor.id, profile: actor.profile, method,
+    pathname: '/api/v1/merchant' + sub, searchParams: q, body,
+    util: { cleanText, cleanNumber: v => Number(v), cleanList: v => (Array.isArray(v) ? v : []),
+      unauthorized: () => ({ status: 401, data: { error: 'Cần đăng nhập' } }), bad: error => ({ status: 400, data: { error } }),
+      notFound: (error = 'Không tìm thấy') => ({ status: 404, data: { error } }), forbidden: (error = 'Không có quyền') => ({ status: 403, data: { error } }) } };
+  return m6.route(ctx);
+}
+async function listClaims(repo, actor, store, q) {
+  const status = cleanText(q.get('status') || 'pending_review', 20);
+  if (!['pending_review', 'approved', 'rejected', 'all'].includes(status)) throw new PolicyError(400, 'Trạng thái lọc không hợp lệ');
+  const r = await m6Claims(repo, actor, store, 'GET', '/admin/claims', new URLSearchParams({ status }), {});
+  if (r.status !== 200) return r;
+  let rows = r.data.items || [];
+  const term = cleanText(q.get('q') || '', 80);
+  if (term) { const t = fold(term); rows = rows.filter(c => fold(c.place_name).includes(t) || fold(c.claimant?.name).includes(t) || fold(c.place_id).includes(t)); }
+  rows.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  const p = pageOf(rows, q, 20);
+  return ok({ ...p, claims: p.items, status });
+}
+async function claimDecision(repo, actor, store, id, decision, body) {
+  const reason = reasonOf(body, decision === 'reject' ? 3 : 3);
+  const ms = moduleStore(repo);
+  const before = await ms.get(id);
+  const r = await m6Claims(repo, actor, store, 'POST', `/admin/claims/${encodeURIComponent(id)}/${decision}`, new URLSearchParams(), { reason });
+  if (r.status !== 200) return r;
+  const c = r.data.claim;
+  return { ...changed(r.data, decision === 'approve' ? 'APPROVE_CLAIM' : 'REJECT_CLAIM', id,
+    before ? { status: before.status, place_id: before.place_id, owner_id: before.owner_id } : null,
+    { status: c.status, place_id: c.place_id, owner_id: c.owner_id, membership_id: c.membership_id || null }, reason) };
+}
+
+// ── demo data clean-up (2 steps: counts + signed token, then typed phrase) ───
+const DEMO_SECRET = crypto.randomBytes(32);
+const DEMO_TTL_MS = 10 * 60 * 1000;
+const sign = s => crypto.createHmac('sha256', DEMO_SECRET).update(s).digest('base64url');
+export function demoToken(actorId, counts, now = Date.now()) {
+  const payload = `${actorId}.${now + DEMO_TTL_MS}.${counts.dishes}.${counts.place_dishes}.${counts.module_records}`;
+  return Buffer.from(payload).toString('base64url') + '.' + sign(payload);
+}
+function checkDemoToken(token, actorId, now = Date.now()) {
+  if (typeof token !== 'string' || token.length > 400 || !token.includes('.')) return false;
+  const [b64, mac] = token.split('.');
+  let payload; try { payload = Buffer.from(b64, 'base64url').toString(); } catch { return false; }
+  const expect = sign(payload);
+  if (mac.length !== expect.length || !crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(expect))) return false;
+  const [who, exp] = payload.split('.');
+  return who === actorId && Number(exp) > now;
+}
+async function demoInfo(repo, actor) {
+  const counts = await repo.demoDataCounts();
+  const purged = await moduleStore(repo).get(DEMO_PURGED_ID);
+  return ok({ counts, total: counts.dishes + counts.place_dishes + counts.module_records, confirm_text: DEMO_CONFIRM_TEXT,
+    confirm_token: demoToken(actor.id, counts), expires_in_s: DEMO_TTL_MS / 1000, purged_at: purged?.purged_at || null,
+    env_note: 'Sau khi dọn: module demo không tự tạo lại (đã ghi dấu). Catalogue demo chỉ nạp lại khi bảng món trống; nên đặt SEED_DEMO_CATALOG=false và SEED_DEMO_MODULES=false trên Render.' });
+}
+async function demoPurge(repo, actor, body) {
+  const reason = reasonOf(body, 5);
+  if (!checkDemoToken(body.confirm_token, actor.id)) throw new PolicyError(409, 'Mã xác nhận bước 1 không hợp lệ hoặc đã hết hạn — mở lại bước 1');
+  if (cleanText(body.confirm_text, 40) !== DEMO_CONFIRM_TEXT) throw new PolicyError(400, `Gõ đúng "${DEMO_CONFIRM_TEXT}" để xác nhận`);
+  const before = await repo.demoDataCounts();
+  const removed = await repo.purgeDemoData();
+  const ms = moduleStore(repo);
+  const at = new Date().toISOString();
+  if (await ms.get(DEMO_PURGED_ID)) await ms.update(DEMO_PURGED_ID, { purged_at: at, purged_by: actor.id });
+  else await ms.insert({ module: 'SYS', kind: 'setting', id: DEMO_PURGED_ID, data: { purged_at: at, purged_by: actor.id }, isDemo: false });
+  return changed({ removed, after: await repo.demoDataCounts() }, 'PURGE_DEMO_DATA', 'is_demo', before, removed, reason);
+}
+
+/** null when the path is not a console route (handleAdminRoute keeps dispatching). */
+export async function handleAdminConsole(repo, actor, method, path, q, body, store) {
+  const p = path.slice('/api/v1/admin'.length);
+  if (p === '/stats' && method === 'GET') return ok(await stats(repo));
+  if (p === '/users' && method === 'GET') return ok(await listUsers(repo, q));
+  let m = p.match(/^\/users\/([^/]+)\/(role|lock|unlock)$/);
+  if (m && method === 'POST') return userAction(repo, actor, decodeURIComponent(m[1]), m[2], body);
+  if (p === '/catalog/dishes' && method === 'GET') return ok(await listDishes(repo, q));
+  m = p.match(/^\/dishes\/([^/]+)\/(visibility|allergens)$/);
+  if (m) {
+    const id = decodeURIComponent(m[1]);
+    if (m[2] === 'allergens' && method === 'GET') {
+      const d = await repo.getDish(id);
+      if (!d) throw new PolicyError(404, 'Không tìm thấy món');
+      return ok({ dish: dishAllergenView(d) });
+    }
+    if (method === 'POST') return m[2] === 'visibility' ? dishVisibility(repo, id, body) : dishAllergens(repo, id, body);
+  }
+  if (p === '/catalog/places' && method === 'GET') return ok(await listPlaces(repo, q));
+  m = p.match(/^\/places\/([^/]+)\/visibility$/);
+  if (m && method === 'POST') return placeVisibility(repo, decodeURIComponent(m[1]), body);
+  if (p === '/claims' && method === 'GET') return listClaims(repo, actor, store, q);
+  m = p.match(/^\/claims\/([^/]+)\/(approve|reject)$/);
+  if (m && method === 'POST') return claimDecision(repo, actor, store, decodeURIComponent(m[1]), m[2], body);
+  if (p === '/demo-data' && method === 'GET') return demoInfo(repo, actor);
+  if (p === '/demo-data/purge' && method === 'POST') return demoPurge(repo, actor, body);
+  return null;
+}
