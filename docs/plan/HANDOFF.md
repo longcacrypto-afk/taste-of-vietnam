@@ -37,6 +37,12 @@ Baseline: `main` = `feat/live-modules` = commit có file này (prod 6cce139). Pr
 - Gợi ý: cùng cổng an toàn (dị ứng/chế độ ăn/không đồ uống), giờ `allow_unpriced_recipe` (món chưa có giá chỉ khi không còn món có giá, hoặc user chọn); không trùng món trong bữa, tránh trùng trong ngày, ít dùng trong tuần trước; một bữa tối đa 1 canh/1 món đơn, ≤6 món.
 - Còn: chỉ 1 món rau nấu được trong catalogue → Rau muống xào tỏi lặp; desktop vẫn là cột ~960px của web-app (thẻ ngày nhiều dòng), tab Live App cũ 'mealplan' đã đổi sang lưới 2–3 cột.
 
+### 3e. Backlog-3 — XONG 2026-12-02 (prod 483aca9, deploy dep-dc7ncoivcj2c73ft7ls0; npm test 594/594, test:db 192/192)
+- Giá: `docs/data/market-prices.csv` là NGUỒN CHÍNH (URL + câu trích + tháng mỗi dòng) → `node scripts/build-market-prices.mjs` → `.json`. `research-market-prices.mjs build` cần `--force` (sẽ ghi đè). `node scripts/price-demo-recipes.mjs [--dry] [--migration NNN]` chỉ điền món demo chưa có giá (độ phủ ≥85% + `marketCostSanity.js`), giữ định dạng file sinh. 24/43 món có giá; còn 19 món + 19 đồ uống "chưa có giá đi chợ". Migration 017.
+- Món mới D107–D116 (7 rau + 3 canh): spec duyệt `docs/data/demo-dishes-added.json`, `node scripts/add-demo-dishes.mjs add --cache <dir Exa>` kiểm với trang nguồn (cache Exa ở work/b3/recipes/cache, không commit) rồi `migration 018_…`. 018 chỉ chèn khi DB đã có dòng demo (DB mới nhận từ seed).
+- `research-recipes.mjs build` dựng lại từ cache (không có trong repo) với ngưỡng giá cũ 70% → sau build phải chạy lại hai script trên.
+- Còn: món demo mới dùng ảnh mặc định (phở); dị ứng cá+hải sản → chỉ 2 rau/2 canh hợp lệ (lặp); DISH-105 Canh chua cá lóc vẫn qua lọc dị ứng cá (quyết định 9).
+
 ### 4. Backlog và quyết định chờ chủ dự án: `docs/plan/ROADMAP.md` mục 4–5.
 
 ## Cần xác nhận với chủ dự án (từ 2026-11-29, chưa trả lời)
