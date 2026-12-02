@@ -327,7 +327,7 @@
       if (showGroups) grid.insertAdjacentHTML("beforeend", `<div data-cook-group class="col-span-2 font-extrabold text-[10px] text-[#64748B] uppercase tracking-wide pt-1">${H(g)}</div>`);
       (r.ingredients || []).filter((a) => (a.group || "Nguyên liệu") === g).forEach((a) => {
         const n = tpl.cloneNode(true);
-        h.img(h.$("img", n), a.img_key || d.img_key);
+        h.img(h.$("img", n), a.img_key, "ing");
         h.text(h.$("b", n), a.name);
         h.text(h.$(".font-extrabold", n), a.display || "vừa đủ");
         if (!a.scaled) h.$(".font-extrabold", n)?.classList.add("opacity-70");

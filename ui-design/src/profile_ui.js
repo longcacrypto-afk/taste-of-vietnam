@@ -33,6 +33,7 @@
     let box = document.getElementById("p2-action-status");
     if (!box) { box = document.createElement("div"); box.id = "p2-action-status"; box.className = "genui-card p-3 text-xs"; box.setAttribute("aria-live", "polite"); document.body.append(box); }
     box.innerHTML = `<p>${H(msg)}</p><button type="button" onclick="this.parentElement.remove()" aria-label="Đóng thông báo" class="ml-3 p-2">Đóng</button>`;
+    clearTimeout(box._t); box.dataset.sticky = ""; box._t = setTimeout(() => box.isConnected && !box.dataset.sticky && box.remove(), 6000);
   }
   const signedIn = () => { try { return (window.TOV_AUTH?.role?.() || "guest") !== "guest"; } catch (_) { return false; } };
 

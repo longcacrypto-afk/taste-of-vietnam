@@ -242,7 +242,7 @@
     ing.innerHTML = "";
     (dish.scaled_ingredients || []).forEach((a) => {
       const n = tpl.cloneNode(true);
-      ctx.img(ctx.$("img", n), a.img_key);
+      ctx.img(ctx.$("img", n), a.img_key, "ing");
       ctx.text(ctx.$("b", n), a.name);
       ctx.text(ctx.$("div", n), (a.scaled_amount ?? a.amount) == null ? "" : (a.scaled_amount ?? a.amount) + " " + (a.unit || ""));
       ing.append(n);

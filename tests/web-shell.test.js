@@ -97,7 +97,7 @@ const navIds = (html) => [...html.matchAll(/data-web-nav="([^"]+)"/g)].map((m) =
 
 test('sidebar (>=1024px): main entries + role rows from GET /auth/me', async () => {
   const guest = await sidebarFor(undefined);
-  for (const label of ['Trang chủ', 'Khám phá', 'Măm', 'Quán gần', 'Đã lưu', 'Tiện ích', 'Profile']) assert.ok(guest.includes(label), label);
+  for (const label of ['Trang chủ', 'Khám phá', 'Măm', 'Quán gần', 'Đã lưu', 'Tiện ích', 'Hồ sơ']) assert.ok(guest.includes(label), label);
   assert.deepEqual(navIds(guest).slice(0, 5), ['M3-S01', 'M2-S01', 'M3-S04', 'M4-S01', 'M2-S08']);
   assert.ok(navIds(guest).includes('M1-S09'));
   assert.ok(navIds(guest).includes('M1-S01'), 'guest gets Đăng nhập');

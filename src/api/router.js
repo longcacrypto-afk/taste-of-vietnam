@@ -422,7 +422,7 @@ async function routeApiRequest(store, method, pathname, searchParams, body = {},
     const dish = body.dish_id === undefined ? null : await repo.getDish(body.dish_id);
     if (!place || (body.dish_id !== undefined && !dish))
       return { status: 404, data: { error: 'Place or dish not found' } };
-    if (partner !== 'maps' && partner !== 'phone' && !dish)
+    if (partner !== 'maps' && partner !== 'apple_maps' && partner !== 'phone' && !dish)
       return { status: 400, data: { error: 'Dish required for ordering' } };
     if (!place.is_verified || place.is_paused || place.is_open_override === false ||
         (place.status && !['active', 'verified'].includes(place.status)))

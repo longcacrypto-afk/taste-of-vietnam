@@ -148,7 +148,7 @@
   }
   const WORDING = [
     // M1-S05 (allergy step): the filter removes dishes whose recorded tags match.
-    [/Hard Filter · Chặn tuyệt đối 100%/g, "Hard Filter · Lọc theo thành phần món"],
+    [/Hard Filter · Chặn tuyệt đối 100%/g, "Lọc cứng theo thành phần món"],
     [/Mọi thành phần anh đánh dấu dưới đây sẽ bị chặn cứng 100%, kể cả trong slot Tài trợ\./g,
       "Món có thành phần anh đánh dấu dưới đây sẽ không được gợi ý, kể cả slot Tài trợ (theo thành phần đã ghi của món). Hãy xác nhận lại với quán khi gọi món."],
     [/🚫 Dị ứng \(Chặn cứng\)/g, "🚫 Dị ứng (Lọc khỏi gợi ý)"],
@@ -185,6 +185,21 @@
     [/Bán kính PostGIS 3km/g, "Bán kính 3km"],
     [/ · PostGIS Geo\b/g, " · trên bản đồ"],
     [/ghim tọa độ PostGIS/g, "ghim tọa độ"],
+    // sweep-core 02/12: English / engine words in M1–M5 + W headings (words only, same elements).
+    [/^Ingredients \(Nguyên liệu\)$/g, "Nguyên liệu"],
+    [/^Step by Step$/g, "Các bước nấu"],
+    [/Start Cooking \(Bắt đầu nấu\)/g, "Bắt đầu nấu"],
+    [/Macro & Kcal Ring/g, "Năng lượng & dinh dưỡng"],
+    [/^Carbs$/g, "Tinh bột"], [/^Protein$/g, "Đạm"], [/^Fat$/g, "Chất béo"],
+    [/Xem Định lượng & Scale khẩu phần/g, "Xem định lượng & đổi khẩu phần"],
+    [/^Step by Step Cooking$/g, "Nấu Từng Bước"],
+    [/^Lucky Food Spin · Vòng Quay Ẩm Thực$/g, "Vòng Quay Ẩm Thực"],
+    [/Onboarding Khẩu vị < 45 giây/g, "Thiết lập khẩu vị"],
+    [/Deep-link Siêu ứng dụng/g, "Mở ứng dụng đối tác"],
+    [/Ghi nhận call_click/g, "Gọi trực tiếp cho quán"],
+    [/Khép kín vòng lặp AI/g, "Xác nhận bữa ăn"],
+    [/Gửi về Admin M9-S06/g, "Gửi đội kiểm duyệt"],
+    [/\(Guest Mode\)/g, "(chế độ khách)"],
   ];
   const reword = (s) => WORDING.reduce((t, [re, to]) => t.replace(re, to), s);
   // </m6-wording>
@@ -511,6 +526,10 @@
     const note = frame.parentElement && $("[data-map-note]", frame.parentElement);
     if (note) note.textContent = note.dataset.fallback;
     frame.dataset.mapState = "fallback";
+    // sweep-core: the design picture behind the pins is a screenshot of another app (shops and
+    // prices that are not ours). Dim it and say plainly that the map did not load.
+    $$("img", frame).filter((i) => !i.closest("[data-map-pin]")).forEach((i) => { i.style.filter = "grayscale(1) blur(2px)"; i.style.opacity = "0.25"; });
+    if (!$("[data-map-off]", frame)) frame.insertAdjacentHTML("beforeend", '<div data-map-off class="absolute inset-x-0 bottom-2 text-center pointer-events-none"><span class="inline-block px-3 py-1 rounded-full bg-white/90 text-[10px] font-bold text-[#334155] shadow">🗺️ Chưa tải được bản đồ · ghim là quán thật, nền chỉ minh họa</span></div>');
   }
   function mountMap(L, frame, spec) {
     if (!frame.isConnected) return;
@@ -569,9 +588,24 @@
       new ResizeObserver(() => { if (!layer.isConnected) return; map.invalidateSize(); if (!touched) fit(); }).observe(layer);
   }
   // </m7-live>
-  const img = (el, key) => {
+  // sweep-core: a dish/place without its own picture shows a neutral "Chưa có ảnh" tile instead of
+  // the phở photo (a phở picture on "Bánh chưng" reads as that dish's photo). Keys that are not in
+  // the bundled photo set fall back the same way. `kind` "ing" = ingredient tile (the bundled
+  // pictures are dish photos, never ingredient photos).
+  const NO_PHOTO = (label, emoji) => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 90"><rect width="120" height="90" fill="#F1F5F9"/><text x="60" y="46" font-size="30" text-anchor="middle">${emoji}</text><text x="60" y="72" font-size="10" fill="#64748B" text-anchor="middle" font-family="sans-serif">${label}</text></svg>`);
+  const noPhoto = (el, kind) => {
     if (!el) return;
-    const k = /^\d+$/.test(key || "") ? key : "298";
+    el.removeAttribute("data-img");
+    el.src = kind === "ing" ? NO_PHOTO("", "🥬") : NO_PHOTO("Chưa có ảnh", "🍲");
+    el.alt = kind === "ing" ? "" : "Chưa có ảnh món";
+    el.dataset.noPhoto = "1";
+  };
+  const img = (el, key, kind) => {
+    if (!el) return;
+    if (kind === "ing" || !/^\d+$/.test(key || "") || (window.CHATGPT_IMAGES && !window.CHATGPT_IMAGES[key])) return noPhoto(el, kind);
+    delete el.dataset.noPhoto;
+    const k = key;
     // The original stylesheet shrinks img[data-img="034"] to the 36px logo.
     // A dish photo that uses the same picture must keep its card size.
     if (k === "034" && window.CHATGPT_IMAGES?.[k]) {
@@ -627,6 +661,11 @@
       document.body.append(box);
     }
     box.innerHTML = `<p>${H(message)}</p>${retry ? '<button type="button" onclick="P2.retryWrite()" class="mt-2 px-4 py-2 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold">Thử lại</button>' : ""}<button type="button" onclick="this.parentElement.remove()" aria-label="Đóng thông báo" class="ml-3 p-2">Đóng</button>`;
+    // sweep-core: an information note closes by itself (it used to stay over the bottom tab bar
+    // until "Đóng" was tapped); a retry prompt and "Đang xử lý…" stay until handled.
+    clearTimeout(box._t);
+    box.dataset.sticky = retry || /Đang xử lý/.test(message) ? "1" : "";
+    if (!box.dataset.sticky) box._t = setTimeout(() => box.isConnected && !box.dataset.sticky && box.remove(), 6000);
   }
   // Preserve the P0 token wrapper. Add bounded requests and truthful HTTP errors.
   // GET auth responses remain available to the repo's login-required renderer.
@@ -1183,7 +1222,9 @@
       if (id === "M2-S08") {
         const grid = $(".grid", root),
           tpl = grid.firstElementChild.cloneNode(true);
-        if (!items.length) grid.outerHTML = stateHtml(id, "empty", true);
+        if (!items.length)
+          // sweep-core: "Chưa có kết quả phù hợp" read like a failed search; say what is empty and where to save.
+          grid.outerHTML = `<div class="p-5 rounded-3xl bg-[#F8FAFC] border border-[#E2E8F0] text-center space-y-3" role="status">${K.mascotSVG("mam", "w-20 h-24 mx-auto")}<div class="font-extrabold">Chưa lưu món nào</div><p class="text-[#64748B]">Bấm 🔖 hoặc ♡ ở trang món để lưu vào đây.</p><button type="button" onclick="goScreen('M2-S01')" class="w-full py-3 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold">Khám phá món</button></div>`;
         else
           rows(grid, tpl, items, (n, a) => {
             cardFill(n, a);
@@ -1259,7 +1300,7 @@
             tpl,
             (d.scaled_ingredients || []).slice(0, 4),
             (n, a) => {
-              img($("img", n), a.img_key);
+              img($("img", n), a.img_key, "ing");
               text($(".font-extrabold", n), a.name);
               text($(".text-\\[9px\\]", n), qty(a));
             },
@@ -1295,7 +1336,12 @@
           text(vals[i], v == null ? "Chưa rõ" : v + "g"),
         );
         const macro = $(".text-\\[9px\\].font-bold", root);
-        text(macro, "Ước tính theo dữ liệu món");
+        // sweep-core: the ring is 112px; the long note overflowed it. Short note inside, full one below.
+        text(macro, "ước tính");
+        const ring = macro?.parentElement;
+        if (ring && !$("[data-macro-note]", root)) ring.insertAdjacentHTML("afterend", '<p data-macro-note class="text-[10px] text-[#64748B]">Kcal mỗi phần, ước tính theo dữ liệu món (không phải đo thực tế).</p>');
+        const unit = ring && $("span", ring);
+        if (unit && /Kcal \/ Tô/.test(unit.textContent)) text(unit, "Kcal / phần");
       }
       if ((id === "M2-S06" || id === "M2-S07") && window.TOV_COOK && d.recipe) {
         window.TOV_COOK.bind(id, root, d, cookHelpers());
@@ -1303,7 +1349,7 @@
         const grid = $(".grid-cols-2", root),
           tpl = grid.firstElementChild.cloneNode(true);
         rows(grid, tpl, d.scaled_ingredients || [], (n, a) => {
-          img($("img", n), a.img_key);
+          img($("img", n), a.img_key, "ing");
           text($("b", n), a.name);
           text($(".font-extrabold", n), qty(a));
         });
@@ -1444,7 +1490,7 @@
           );
           // <mam-ai> picture and pill come from the entry, not the design sample.
           const pic = $("img", n);
-          if (pic) { if (a.img_key) img(pic, a.img_key); else { pic.removeAttribute("data-img"); pic.removeAttribute("src"); } }
+          if (pic) img(pic, a.img_key);
           const pill = n.lastElementChild;
           if (pill && pill.tagName === "SPAN")
             pill.outerHTML = K.tagPill(a.action_label || a.action || "", a.action === "eaten" ? "green" : a.action === "liked" ? "yellow" : "blue");
@@ -1864,6 +1910,9 @@
     }
     if (id === "M4-S06") click(root.lastElementChild, "P2.report()");
     if (id === "M5-S01") {
+      // sweep-core: the design picture (652) is a screenshot of another app; show this place's photo
+      // (or the neutral "Chưa có ảnh" tile) instead.
+      img($("img[data-img]", root), place.img_key);
       const b = $$('[onclick*="M5-S03"]', root)[0];
       if (b)
         text(b, "Chỉ đường đến quán (" + Math.round(place.distance_m) + "m)");
@@ -1908,10 +1957,15 @@
       }
       $$("button", root)
         .slice(-2)
-        .forEach((b) => click(b, "P2.order('maps')"));
+        // sweep-core: the second button says "Apple Maps" and now opens Apple Maps (partner apple_maps).
+        .forEach((b, i) => click(b, i === 1 ? "P2.order('apple_maps')" : "P2.order('maps')"));
     }
     if (id === "M5-S04") {
-      text($(".text-sm.font-extrabold", root), place.name);
+      // sweep-core: the header title also carries .text-sm.font-extrabold; name the card itself, so the
+      // design sample name ("Phở Gia Truyền Phát Tài") never stays on another place.
+      const card = root.children[1];
+      text($(".text-sm.font-extrabold", card) || $(".text-sm.font-extrabold", root), place.name);
+      img($("img[data-img]", card), place.img_key);
       text($(".font-mono", root), place.phone || "Chưa có số điện thoại");
       const b = root.lastElementChild?.querySelector("button");
       if (b) {
@@ -2920,7 +2974,7 @@
   }
   $$("[data-ai-badge]").forEach((n) => n.remove());
   const style = document.createElement("style");
-  style.textContent = `.product-mode #p2-action-status{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:100;max-width:calc(100vw - 24px);width:420px;box-shadow:0 8px 30px #0003}.product-mode :focus-visible{outline:3px solid #B45309;outline-offset:3px}.product-mode input{min-width:0}.product-mode [onclick]{touch-action:manipulation}.product-mode .phone-frame .flex-1{min-width:0}.product-mode .phone-frame{overflow:hidden}.product-mode #main-liveapp{min-width:0}.product-mode [data-p2-layout]{min-width:0}@media(max-width:768px){.product-mode #stage-container .min-w-\\[1100px\\],.product-mode #stage-container .min-w-\\[1000px\\]{min-width:0!important}.product-mode #stage-container table{display:block;max-width:100%;overflow:auto}.product-mode #stage-container aside nav{display:flex;flex-wrap:wrap;max-height:none}.product-mode #stage-container aside nav button{width:auto}.product-mode #stage-container .min-w-0{max-width:100%}}`;
+  style.textContent = `.product-mode #p2-action-status{position:fixed;bottom:calc(84px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);z-index:100;max-width:calc(100vw - 24px);width:420px;box-shadow:0 8px 30px #0003}@media(min-width:1024px){.product-mode #p2-action-status{bottom:18px}}.product-mode :focus-visible{outline:3px solid #B45309;outline-offset:3px}.product-mode input{min-width:0}.product-mode [onclick]{touch-action:manipulation}.product-mode .phone-frame .flex-1{min-width:0}.product-mode .phone-frame{overflow:hidden}.product-mode #main-liveapp{min-width:0}.product-mode [data-p2-layout]{min-width:0}@media(max-width:768px){.product-mode #stage-container .min-w-\\[1100px\\],.product-mode #stage-container .min-w-\\[1000px\\]{min-width:0!important}.product-mode #stage-container table{display:block;max-width:100%;overflow:auto}.product-mode #stage-container aside nav{display:flex;flex-wrap:wrap;max-height:none}.product-mode #stage-container aside nav button{width:auto}.product-mode #stage-container .min-w-0{max-width:100%}}`;
   document.head.append(style);
   window.M9Forms?.syncRole();
   polish(document.body);

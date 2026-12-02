@@ -170,9 +170,10 @@ async function completedPayments(repo) {
   } catch { return []; }
 }
 const redirectTime = o => ms_(o.clicked_at instanceof Date ? o.clicked_at.getTime() : o.clicked_at) || ms_(o.created_at instanceof Date ? o.created_at.getTime() : o.created_at);
-const redirectEvent = o => ({ name: o.partner === 'maps' ? 'direction_click' : o.partner === 'phone' ? 'call_click' : 'order_click',
+// sweep-core: 'apple_maps' is a direction like 'maps' (counted in the maps bucket).
+const redirectEvent = o => ({ name: o.partner === 'maps' || o.partner === 'apple_maps' ? 'direction_click' : o.partner === 'phone' ? 'call_click' : 'order_click',
   t: redirectTime(o), actor: `user:${o.user_id || 'deleted'}`, session_id: `redirect:${o.id}`, is_demo: false, real_redirect: true,
-  props: { partner: o.partner, place_id: o.place_id, dish_id: o.dish_id } });
+  props: { partner: o.partner === 'apple_maps' ? 'maps' : o.partner, place_id: o.place_id, dish_id: o.dish_id } });
 
 function windowOf(searchParams, util) {
   const days = Math.round(util.cleanNumber(searchParams.get('days') || undefined, 1, 90, 7));

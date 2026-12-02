@@ -74,7 +74,7 @@
     { key: "nearby", id: "M4-S01", label: "Quán gần", icon: "pin", match: (id) => /^M[45]-/.test(id) },
     { key: "saved", id: "M2-S08", label: "Đã lưu", icon: "bookmark", match: (id) => id === "M2-S08" },
     { key: "utilities", label: "Tiện ích", icon: "sparkles", group: true },
-    { key: "profile", id: "M1-S09", label: "Profile", icon: "user", match: (id) => /^M1-|^M8-/.test(id) },
+    { key: "profile", id: "M1-S09", label: "Hồ sơ", icon: "user", match: (id) => /^M1-|^M8-/.test(id) },
   ];
   const UTIL_IDS = () => (window.APP_NAV?.UTILITIES || []).filter((u) => u.id !== "M4-S01");
   const ROLE_GROUP = { merchant: { label: "Quản lý quán", icon: "store" }, admin: { label: "Quản trị", icon: "shield" } };

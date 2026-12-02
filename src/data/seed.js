@@ -162,12 +162,12 @@ export function createInitialStore() {
         is_soup: true, // món nước (M2-S02 filter)
         weather_fit: ['rain_cool', 'hot_sunny', 'any'],
         tags: ['Cơm gia đình', 'Ít béo'],
-        img_key: '592',
+        img_key: null, // sweep-core 02/12: '592' là ảnh chụp giao diện app khác, không phải ảnh món
         description: 'Vị chua thanh từ me chín và thơm (dứa), cá lóc đồng chắc thịt cùng bạc hà, đậu bắp, giá đỗ.',
         base_servings: 2,
         market_cost_base: 55000,
         ingredients: [
-          { name: 'Cá lóc đồng làm sạch', amount: 400, unit: 'g', img_key: '592' },
+          { name: 'Cá lóc đồng làm sạch', amount: 400, unit: 'g' },
           { name: 'Thơm (dứa) & Cà chua', amount: 200, unit: 'g', img_key: '304' },
           { name: 'Bạc hà, Đậu bắp, Giá', amount: 180, unit: 'g', img_key: '034' },
           { name: 'Me vắt & Ngò ôm', amount: 40, unit: 'g', img_key: '310' }
