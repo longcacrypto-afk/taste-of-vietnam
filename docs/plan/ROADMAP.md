@@ -48,6 +48,8 @@ Cập nhật: 2026-12-02 13:30 (UTC+07:00). Prod `main` = `f23426e` (docs 26df41
 - `places.is_demo`: 8 quán seed là quán demo (tên/SĐT/link đối tác bịa) nhưng API không có cờ → M4/M5 chưa hiện pill "Dữ liệu demo". Đề xuất: thêm cột `places.is_demo` (migration mới) + pill ở M4-S01..S06, M5.
 - Combo 4 người gắn giá món đơn: "Combo Phở & Bò hầm gia đình 4 người 240.000đ" gắn DISH-108 → Trang chủ hiện Bò hầm 240.000đ/người. Cần tách combo khỏi giá món.
 
+- 2026-12-03 (lượt tự động): kiểm lại nhánh `wip/integ-0212` (npm test 685/685, test:db 213/213); push vẫn 403 (token không có quyền ghi repo), Render key là workspace khác (404) → chưa lên prod. Sửa ô "Chưa có ảnh" đè chữ lên tên món ở Khám phá desktop. Đã kiểm: tab dưới M4, cổng khách ở M9, tủ lạnh độ phủ thấp — đã ổn sau đợt rà soát. Prod Măm đang chạy LLM thật (gemini-2.5-flash-lite).
+
 ## 2. Việc tiếp theo (lịch Hark đã TẠM DỪNG 2026-11-30 11:50 — bàn giao cho agent khác, xem docs/plan/HANDOFF.md)
 | Giờ | Việc | Chi tiết |
 |---|---|---|
