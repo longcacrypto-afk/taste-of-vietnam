@@ -17389,11 +17389,16 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     el.src = kind === "ing" ? NO_PHOTO("", "🥬") : NO_PHOTO("Chưa có ảnh", "🍲");
     el.alt = kind === "ing" ? "" : "Chưa có ảnh món";
     el.dataset.noPhoto = "1";
+    // The tile is 4:3; in wide card slots object-cover cropped the "Chưa có ảnh" line into the
+    // dish name below. Fit the whole tile and fill the rest with the tile's own background.
+    el.style.objectFit = "contain";
+    el.style.backgroundColor = "#F1F5F9";
   };
   const img = (el, key, kind) => {
     if (!el) return;
     if (kind === "ing" || !/^\d+$/.test(key || "") || (window.CHATGPT_IMAGES && !window.CHATGPT_IMAGES[key])) return noPhoto(el, kind);
     delete el.dataset.noPhoto;
+    el.style.objectFit = ""; el.style.backgroundColor = "";
     const k = key;
     // The original stylesheet shrinks img[data-img="034"] to the 36px logo.
     // A dish photo that uses the same picture must keep its card size.
