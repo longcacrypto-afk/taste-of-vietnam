@@ -518,12 +518,12 @@
             const head = ctx.$(".flex.items-center", n);
             const sub = ctx.$(":scope > div > .text-\\[10px\\]", n);
             head.innerHTML = `<b>${i + 1}. ${ctx.H(it.name)}</b>${it.status === "ready"
-              ? pill(ctx, `Khớp ${conf}% · M2 #${(it.dish_id || "").replace(/^DISH-/, "")}`, "green")
+              ? pill(ctx, `Khớp ${conf}% · món chuẩn #${(it.dish_id || "").replace(/^DISH-/, "")}`, "green")
               : pill(ctx, `Chờ duyệt (${conf}%)`, "yellow")}`;
             const tags = [...(it.dish_tags || []), it.calories ? it.calories + " kcal" : ""].filter(Boolean).join(" · ");
             sub.textContent = it.dish_id
               ? `Ghép ${it.dish_name}${tags ? " · tag: " + tags : ""}${it.allergen_tags.length ? " · Dị ứng: " + algVi(it.allergen_tags) : ""}`
-              : "Chưa ghép được món chuẩn M2 — cần người duyệt" + (it.price_vnd === null ? " · chưa đọc được giá" : "");
+              : "Chưa ghép được món chuẩn — cần người duyệt" + (it.price_vnd === null ? " · chưa đọc được giá" : "");
             ctx.text(ctx.$(":scope > span", n), it.price_vnd === null ? "Chưa rõ giá" : ctx.money(it.price_vnd));
             btn.before(n);
           });

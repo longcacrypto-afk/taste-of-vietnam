@@ -45,7 +45,7 @@ window.SCREENS_M9_M10_EXP = {
               ${window.UI_KIT.tagPill('M9-S06 →', 'rose')}
             </div>
             <div onclick="goScreen('M9-S07')" class="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex justify-between items-center cursor-pointer">
-              <div><div class="font-bold">Kiểm duyệt Chiến dịch Ads M7</div><div class="text-[10px] text-[#64748B]">Kiểm tra nhãn Tài trợ & bộ lọc dị ứng</div></div>
+              <div><div class="font-bold">Kiểm duyệt Chiến dịch Quảng cáo</div><div class="text-[10px] text-[#64748B]">Kiểm tra nhãn Tài trợ & bộ lọc dị ứng</div></div>
               ${window.UI_KIT.tagPill('M9-S07 →', 'green')}
             </div>
           </div>
@@ -251,7 +251,7 @@ window.SCREENS_M9_M10_EXP = {
     ac: ['Đảm bảo 100% chiến dịch quảng cáo có nhãn Tài trợ và không vi phạm bộ lọc cứng dị ứng'],
     render: () => window.UI_KIT.adminShell(
       'M9-S07',
-      'Kiểm Duyệt Chiến Dịch Quảng Cáo (M7 Moderation)',
+      'Kiểm Duyệt Chiến Dịch Quảng Cáo',
       'Rà soát nhãn Tài trợ, tính xác thực của giá bán và nhãn cảnh báo dị ứng',
       [],
       `
@@ -285,7 +285,7 @@ window.SCREENS_M9_M10_EXP = {
       `
         <div class="grid grid-cols-1 md:grid-cols-4 gap-3.5">
           <div class="bg-white p-4 rounded-2xl border border-[#E2E8F0] space-y-1 shadow-sm">${window.UI_KIT.tagPill('Super Admin (2)', 'dark')}<div class="font-extrabold text-sm pt-1">Toàn quyền hệ thống</div><p class="text-[11px] text-[#64748B]">Cấu hình AI Gateway, RBAC & Audit Log</p></div>
-          <div class="bg-white p-4 rounded-2xl border border-[#E2E8F0] space-y-1 shadow-sm">${window.UI_KIT.tagPill('Content & AI Ops (6)', 'blue')}<div class="font-extrabold text-sm pt-1">Biên tập Món & OCR</div><p class="text-[11px] text-[#64748B]">Quản lý M2 Dish Library & Duyệt M9-S05</p></div>
+          <div class="bg-white p-4 rounded-2xl border border-[#E2E8F0] space-y-1 shadow-sm">${window.UI_KIT.tagPill('Content & AI Ops (6)', 'blue')}<div class="font-extrabold text-sm pt-1">Biên tập Món & OCR</div><p class="text-[11px] text-[#64748B]">Quản lý Thư viện món & duyệt thực đơn AI</p></div>
           <div class="bg-white p-4 rounded-2xl border border-[#E2E8F0] space-y-1 shadow-sm">${window.UI_KIT.tagPill('Merchant Ops (4)', 'green')}<div class="font-extrabold text-sm pt-1">Quản lý Đối tác Quán</div><p class="text-[11px] text-[#64748B]">Duyệt quán M9-S04 & Quảng cáo M9-S07</p></div>
           <div class="bg-white p-4 rounded-2xl border border-[#E2E8F0] space-y-1 shadow-sm">${window.UI_KIT.tagPill('Consumer (18,540)', 'yellow')}<div class="font-extrabold text-sm pt-1">Người dùng Ứng dụng</div><p class="text-[11px] text-[#64748B]">Bảo vệ dữ liệu cá nhân theo PDPD</p></div>
         </div>
@@ -397,7 +397,7 @@ window.SCREENS_M9_M10_EXP = {
     ac: ['Thống kê chi tiết tỷ trọng chuyển đổi sang từng đối tác bên ngoài'],
     render: () => window.UI_KIT.adminShell(
       'M10-S04',
-      'Thống Kê Chuyển Đổi Sang Quán & Siêu Ứng Dụng (M5)',
+      'Thống Kê Chuyển Đổi Sang Quán & Siêu Ứng Dụng',
       'Phân tích hành vi người dùng sau khi chốt được món ăn trên Hôm nay ăn gì',
       [
         { label: 'Chỉ đường Google/Apple Maps', value: '42.0%', delta: '4,554 clicks', icon: 'pin', bg: 'bg-[#FEF3C7] text-[#F59E0B]' },
@@ -807,7 +807,7 @@ window.SCREENS_M9_M10_EXP = {
       'Cung cấp số liệu xu hướng ẩm thực vùng miền ẩn danh cho cơ quan xúc tiến du lịch & nhãn hàng FMCG',
       [
         { label: 'Truy vấn Đặc sản Địa phương', value: '142.5k', delta: '+28%', icon: 'globe', bg: 'bg-[#FEF3C7] text-[#F59E0B]' },
-        { label: 'Du khách Quốc tế (M16)', value: '18.4k', delta: 'EN/KO/JA', icon: 'users', bg: 'bg-[#DCFCE7] text-[#16A34A]' },
+        { label: 'Du khách Quốc tế', value: '18.4k', delta: 'EN/KO/JA', icon: 'users', bg: 'bg-[#DCFCE7] text-[#16A34A]' },
         { label: 'Điểm Food Trail Check-in', value: '340 quán', delta: 'QR Verified', icon: 'pin', bg: 'bg-[#DBEAFE] text-[#1D4ED8]' },
         { label: 'Chuẩn Ẩn Danh Dữ Liệu', value: '100%', delta: 'K-Anonymity', icon: 'shield', bg: 'bg-[#DCFCE7] text-[#16A34A]' }
       ],

@@ -124,7 +124,7 @@ const PERMS = {
 const RANK = { staff: 1, manager: 2, owner: 3 };
 const ROLE_LABEL = { owner: 'Chủ quán', manager: 'Quản lý', staff: 'Nhân viên' };
 const ROLE_RIGHTS = {
-  owner: 'Toàn quyền quản lý thực đơn, chi nhánh, nhân viên & chiến dịch quảng bá M7',
+  owner: 'Toàn quyền quản lý thực đơn, chi nhánh, nhân viên & chiến dịch quảng bá',
   manager: 'Quản lý hồ sơ, thực đơn, món đặc biệt & xem thống kê chi nhánh được giao',
   staff: 'Quyền bật/tắt Còn món / Tạm hết tại quầy'
 };

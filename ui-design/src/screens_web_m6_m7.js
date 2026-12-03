@@ -366,7 +366,7 @@ window.SCREENS_WEB_M6_M7 = {
     render: () => window.UI_KIT.merchantShell(
       'M6-S03',
       'Hồ Sơ Quán & Giờ Hoạt Động',
-      'Đồng bộ tức thì trạng thái Đang mở / Đóng cửa sang bộ máy gợi ý AI M3',
+      'Đồng bộ tức thì trạng thái Đang mở / Đóng cửa sang bộ máy gợi ý AI',
       [],
       `
         <div class="bg-white p-5 rounded-2xl border border-[#E2E8F0] grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -476,14 +476,14 @@ window.SCREENS_WEB_M6_M7 = {
           <div class="md:col-span-7 space-y-2.5">
             <div class="bg-white p-3.5 rounded-2xl border border-[#E2E8F0] flex justify-between items-center shadow-sm">
               <div>
-                <div class="flex items-center gap-2"><b>1. Phở bò tái nạm</b>${window.UI_KIT.tagPill('Khớp 99% · M2 #102', 'green')}</div>
+                <div class="flex items-center gap-2"><b>1. Phở bò tái nạm</b>${window.UI_KIT.tagPill('Khớp 99% · món chuẩn #102', 'green')}</div>
                 <div class="text-[10px] text-[#64748B] mt-0.5">Tự động kế thừa tag: Món nước · Không hải sản · 480 kcal</div>
               </div>
               <span class="font-extrabold text-sm text-[#D97736]">45.000đ</span>
             </div>
             <div class="bg-white p-3.5 rounded-2xl border border-[#E2E8F0] flex justify-between items-center shadow-sm">
               <div>
-                <div class="flex items-center gap-2"><b>2. Phở bò đặc biệt</b>${window.UI_KIT.tagPill('Khớp 97% · M2 #105', 'green')}</div>
+                <div class="flex items-center gap-2"><b>2. Phở bò đặc biệt</b>${window.UI_KIT.tagPill('Khớp 97% · món chuẩn #105', 'green')}</div>
                 <div class="text-[10px] text-[#64748B] mt-0.5">Tự động kế thừa tag: Giàu đạm · Không hải sản · 590 kcal</div>
               </div>
               <span class="font-extrabold text-sm text-[#D97736]">60.000đ</span>
@@ -586,7 +586,7 @@ window.SCREENS_WEB_M6_M7 = {
       `
         <div class="bg-white rounded-2xl p-4 border border-[#E2E8F0] space-y-3 shadow-sm">
           <div class="flex justify-between items-center p-3 rounded-xl bg-[#F8FAFC]">
-            <div><b class="text-sm">Nguyễn Văn Tài (Chủ quán)</b><div class="text-[11px] text-[#64748B]">Toàn quyền quản lý thực đơn, chi nhánh & chiến dịch quảng bá M7</div></div>
+            <div><b class="text-sm">Nguyễn Văn Tài (Chủ quán)</b><div class="text-[11px] text-[#64748B]">Toàn quyền quản lý thực đơn, chi nhánh & chiến dịch quảng bá</div></div>
             ${window.UI_KIT.tagPill('Owner', 'dark')}
           </div>
           <div class="flex justify-between items-center p-3 rounded-xl bg-[#F8FAFC]">
