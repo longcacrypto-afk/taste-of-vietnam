@@ -119,9 +119,12 @@ const CODE = /\b(?:M\d{1,2}|W)-S\d{2}\b/g;
           // Bare module codes ("M7 · Quảng bá", "chờ M9 duyệt") are studio vocabulary too (cleanup 03/12).
           modCodes: [...new Set(txt.match(/(?<![\w-])M(?:[1-9]|1\d|20)(?![\w-])/g) || [])],
           // Private-use glyphs (Apple logo U+F8FF…) render as a box on Android/Chromium.
+          caught: (window.TOV_CONSUMER?.caught || []).splice(0),
           pua: [...new Set(txt.match(/[\uE000-\uF8FF]/g) || [])].map((c) => 'U+' + c.charCodeAt(0).toString(16).toUpperCase()),
           loading: /Đang tải…/.test(st?.innerText || '') && !!st.querySelector('[role=status]'),
-          errorCard: /Chưa tải được|Mục này cần đăng nhập/.test(st?.innerText || ''),
+          // The generic error card only (product_runtime stateHtml). "Chưa tải được bản đồ" is the honest map
+          // fallback when the map library/tiles cannot load (no internet in the sandbox), not a broken screen.
+          errorCard: /Chưa tải được\. Kiểm tra mạng|Mục này cần đăng nhập/.test(st?.innerText || ''),
           gateText: (st?.innerText || '').slice(0, 4000),
           portalFrame: !!st?.querySelector('aside') && /Merchant Portal|Cổng Quán\n|Hàng đợi Duyệt AI|Admin Console/.test(st?.innerText || ''),
           empty: (st?.innerText || '').trim().length < 20,
