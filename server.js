@@ -12,7 +12,8 @@ import { createInitialStore } from './src/data/seed.js';
 import { applyDemoCatalog, demoCatalogEnabled } from './src/data/demoCatalog.js';
 import { handleApiRequest } from './src/api/router.js';
 import { setupWebSocket, getWsTestPayload } from './src/services/websocketService.js';
-import { initRepository } from './src/db/repository.js';
+import { initRepository, getRepository } from './src/db/repository.js';
+import { startDeletionJob } from './src/services/accountSessions.js';
 import { getJwtSecret } from './src/services/authService.js';
 import { llmHealth } from './src/services/llmClient.js';
 
@@ -187,6 +188,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     process.exit(1);
   }
   server = createAppServer();
+  // Hồ sơ đợt 3: accounts whose deletion grace period is over are deleted now and hourly.
+  startDeletionJob(getRepository(store));
   const shutdown = (signal) => {
     console.log(`${signal} received, closing…`);
     server.close(() => {

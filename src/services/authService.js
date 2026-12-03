@@ -214,11 +214,18 @@ export async function createGuest(repo, template = {}) {
 
 /** Resolve the user from `Authorization: Bearer <token>`; null if absent/invalid/deleted. */
 export async function authenticate(repo, headers = {}) {
+  return (await authenticateWithClaims(repo, headers)).user;
+}
+/** Same as authenticate, plus the verified token claims (sid = device session, accountSessions.js). */
+export async function authenticateWithClaims(repo, headers = {}) {
   const raw = headers.authorization || headers.Authorization || '';
   const m = /^Bearer\s+(.+)$/i.exec(String(raw));
-  if (!m) return null;
+  if (!m) return { user: null, claims: null };
   const claims = verifyToken(m[1].trim());
-  if (!claims) return null;
+  if (!claims) return { user: null, claims: null };
+  return { user: await userForClaims(repo, claims), claims };
+}
+async function userForClaims(repo, claims) {
   const user = await repo.getUser(claims.sub);
   // profile2: "Đăng xuất mọi thiết bị khác" — tokens issued before the mark are refused.
   const mark = Number(user?.profile?.sessions_valid_after); // ms
@@ -228,11 +235,11 @@ export async function authenticate(repo, headers = {}) {
 }
 
 /** POST /me/sessions/revoke-others: every token issued before now stops working; this device gets a new one. */
-export async function revokeOtherSessions(repo, user) {
+export async function revokeOtherSessions(repo, user, sid = null) {
   const now = Date.now();
   const profile = { ...user.profile, sessions_valid_after: now };
   await repo.saveProfile(user.id, profile);
-  return { access_token: signToken({ sub: user.id, role: user.role }), token_type: 'Bearer', expires_in_s: TOKEN_TTL_S, sessions_valid_after: now, profile };
+  return { access_token: signToken({ sub: user.id, role: user.role, ...(sid ? { sid } : {}) }), token_type: 'Bearer', expires_in_s: TOKEN_TTL_S, sessions_valid_after: now, profile };
 }
 
 /** DELETE /me: remove the account and everything personal (see the repository's deleteUser). */

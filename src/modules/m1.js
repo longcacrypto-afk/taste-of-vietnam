@@ -37,6 +37,44 @@ export function parseAvatarImage(dataUrl) {
  * cooked entries after the user's history cut-off. Spend sums only meals with a known price
  * (always an estimate: price at the time × people). Nothing recorded → zeros and empty lists.
  */
+const vnDay = t => new Date(t + 7 * 3600000).toISOString().slice(0, 10);
+
+/**
+ * Hồ sơ đợt 3 — chuỗi ngày & món mới thử, only from logged meals ("Đã ăn" / tự nấu).
+ * streak_days: consecutive days (Asia/Ho_Chi_Minh) ending today, or yesterday when today has
+ * nothing yet (the chain is still alive). new_dishes_30d: dishes first logged in the last 30 days.
+ */
+export function buildStreak(meals, now = Date.now()) {
+  const days = new Set(meals.map(e => vnDay(Date.parse(e.at))).filter(Boolean));
+  let streak = 0;
+  let d = days.has(vnDay(now)) ? now : days.has(vnDay(now - DAY)) ? now - DAY : null;
+  while (d !== null && days.has(vnDay(d))) { streak++; d -= DAY; }
+  const sorted = [...days].sort();
+  let best = 0, run = 0, prev = null;
+  for (const day of sorted) {
+    run = prev && Date.parse(day) - Date.parse(prev) === DAY ? run + 1 : 1;
+    best = Math.max(best, run); prev = day;
+  }
+  const first = new Map();
+  for (const e of meals) {
+    const key = e.dish_id || e.dish_name; if (!key) continue;
+    const t = Date.parse(e.at);
+    if (!first.has(key) || t < first.get(key)) first.set(key, t);
+  }
+  return { streak_days: streak, best_streak_days: best, logged_today: days.has(vnDay(now)), active_days: days.size,
+    new_dishes_30d: [...first.values()].filter(t => now - t <= 30 * DAY).length };
+}
+
+/** Today's energy from logged meals whose dish has a recorded kcal value (no guessing). */
+export function kcalToday(meals, dishes = [], goal = null, now = Date.now()) {
+  const kcal = new Map(dishes.filter(d => Number(d.calories) > 0).map(d => [d.id, Number(d.calories)]));
+  const today = meals.filter(e => vnDay(Date.parse(e.at)) === vnDay(now));
+  const known = today.filter(e => kcal.has(e.dish_id));
+  return { goal: Number.isInteger(goal) ? goal : null, meals_today: today.length, meals_with_kcal: known.length,
+    kcal: known.reduce((a, e) => a + kcal.get(e.dish_id), 0),
+    note: 'Chỉ cộng món đã ghi “Đã ăn”/tự nấu hôm nay có số kcal trong dữ liệu món (1 phần). Ước tính, không phải tư vấn y khoa.' };
+}
+
 export function buildStats(events, { savedCount = 0, now = Date.now() } = {}) {
   const meals = events.filter(e => e.type === 'eaten' || e.type === 'cooked');
   const priced = meals.filter(e => Number.isFinite(e.spend_vnd) && e.spend_vnd >= 0);
@@ -66,7 +104,8 @@ export function buildStats(events, { savedCount = 0, now = Date.now() } = {}) {
     saved_count: savedCount,
     first_meal_at: meals.length ? meals[meals.length - 1].at : null,
     last_meal_at: meals.length ? meals[0].at : null,
-    empty: meals.length === 0
+    empty: meals.length === 0,
+    ...buildStreak(meals, now)
   };
 }
 
@@ -82,7 +121,7 @@ async function avatarView(ms, userId, profile) {
 
 export default {
   id: 'M1',
-  personalKinds: ['avatar'],
+  personalKinds: ['avatar', 'session', 'deletion'],
   async route(ctx) {
     const { pathname, method, ms, repo, userId, util } = ctx;
     if (pathname === '/api/v1/me/stats' && method === 'GET') {
@@ -96,7 +135,9 @@ export default {
       const events = buildEatingHistory({ ...src, dishes, places, since });
       const known = new Set(dishes.map(d => d.id));
       const saved = new Set((collections || []).flatMap(c => c.dish_ids || []).filter(id => known.has(id)));
+      const meals = events.filter(e => e.type === 'eaten' || e.type === 'cooked');
       return { status: 200, data: { ...buildStats(events, { savedCount: saved.size }), history_cleared_at: since,
+        kcal_today: kcalToday(meals, dishes, ctx.profile?.kcal_goal ?? null),
         spend_note: 'Chi tiêu ước tính từ giá món lúc chọn × số người; bữa không rõ giá không được cộng.' } };
     }
 

@@ -28,6 +28,7 @@ const SINGLE_ENUMS = ['diet_mode', 'cook_skill', 'dislike_mode', 'location_sourc
 export const ALLERGY_TAGS = enums.hard_allergies;
 export const KITCHEN_TOOLS = enums.kitchen_tools;
 export const COOK_MINUTES = [15, 30, 45, 60, 90, 120];
+export const KCAL_GOAL_RANGE = [1000, 4000];
 export const AGE_GROUPS = ['infant', 'child', 'teen', 'adult', 'senior'];
 export const HOUSEHOLD_MAX = 10;
 export const SAVED_PLACE_IDS = ['home', 'work', 'other'];
@@ -116,6 +117,8 @@ export function validateProfilePatch(profile, patch) {
       if (valid && value === null && profile?.avatar?.kind === 'upload') valid = false; // removal: DELETE /me/avatar
     } else if (['pdpd_consent', 'location_set', 'gps_consent', 'allergies_reviewed'].includes(key)) valid = typeof value === 'boolean';
     else if (key === 'cook_max_minutes') valid = value === null || COOK_MINUTES.includes(value);
+    // Hồ sơ đợt 3: mục tiêu năng lượng tùy chọn (không phải tư vấn y khoa) — chỉ là ưu tiên mềm.
+    else if (key === 'kcal_goal') valid = value === null || (Number.isInteger(value) && value >= KCAL_GOAL_RANGE[0] && value <= KCAL_GOAL_RANGE[1]);
     else if (key === 'disliked_ingredients') {
       valid = Array.isArray(value) && value.length <= 30 && value.every(v => cleanLabel(v, 40));
       if (valid) value = [...new Set(value.map(normalizeTerm))].filter(Boolean);
