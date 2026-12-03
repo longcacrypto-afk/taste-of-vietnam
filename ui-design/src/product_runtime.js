@@ -270,6 +270,15 @@
       title: "Trong bộ sưu tập: " + mine.map((c) => c.name).join(", "),
     };
   }
+  // <unsave> M2-S08: un-save removes the dish from every own collection that holds it,
+  // through the documented DELETE /me/collections/:id/dishes/:dishId (docs/M2_API.md);
+  // never DELETE /me/collections/:id, which deletes a whole collection.
+  function savedRemovals(collections, dishId) {
+    return (collections || [])
+      .filter((c) => (c.dish_ids || []).includes(dishId))
+      .map((c) => "/me/collections/" + encodeURIComponent(c.id) + "/dishes/" + encodeURIComponent(dishId));
+  }
+  // </unsave>
   // "N quán bị ẩn" line under the M4-S01 list, from the server's filtered_out count.
   function placeFilterNote(d) {
     const n = Number(d?.filtered_out) || 0;
@@ -1199,6 +1208,14 @@
               x.title = chip.title;
               Object.assign(x.style, { display: "inline-block", maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" });
             });
+            // Small real control inside the existing card: un-save this dish.
+            const off = document.createElement("button");
+            off.type = "button";
+            off.className = "text-[10px] font-bold text-[#BE123C] underline";
+            off.textContent = "Bỏ lưu";
+            off.setAttribute("aria-label", "Bỏ lưu " + (a.name || "món này"));
+            click(off, `event.stopPropagation();P2.unsave('${J(a.id)}')`);
+            n.append(off);
           });
       }
     }
@@ -2435,6 +2452,21 @@
         () => {
           delete state.cache.saved;
           status("Đã lưu món vào bộ sưu tập.");
+        },
+      );
+    },
+    unsave(id) {
+      // M2-S08: remove from every own collection, then reload the list from the server.
+      const paths = savedRemovals(state.cache.saved?.data?.collections, id);
+      if (!paths.length) return status("Món này không còn trong danh sách đã lưu.");
+      action(
+        async () => {
+          for (const path of paths) await api(path, "DELETE");
+        },
+        () => {
+          delete state.cache.saved;
+          load("M2-S08", true);
+          status("Đã bỏ lưu món.");
         },
       );
     },
