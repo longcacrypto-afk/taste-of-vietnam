@@ -113,3 +113,11 @@ test('4. Măm chat bubble: option on a demo dish or one of the 8 demo places car
   // M3-S05 uses the same rule (no longer "any option with a place").
   assert.match(src('product_runtime.js'), /MAM_CHAT_CORE\.isDemoOption\(o\)/);
 });
+
+test('5. copy the crawl caught with a bare module code (TOV_CONSUMER.caught, 03/12) is fixed at the source', () => {
+  const files = { 'live/m10.js': src('live/m10.js'), 'live/m6.js': src('live/m6.js'), 'screens_web_m6_m7.js': src('screens_web_m6_m7.js'),
+    'screens_m9_m10_expansion.js': src('screens_m9_m10_expansion.js'), 'src/modules/m6.js': fs.readFileSync(new URL('../src/modules/m6.js', import.meta.url), 'utf8') };
+  const gone = ['câu bộ M10', 'Siêu Ứng Dụng (M5)', 'Quốc tế (M16)', 'bộ máy gợi ý AI M3', 'món chuẩn M2', '· M2 #', 'quảng bá M7',
+    'Chiến dịch Ads M7', '(M7 Moderation)', 'M2 Dish Library'];
+  for (const [f, s] of Object.entries(files)) for (const g of gone) assert.ok(!s.includes(g), `${f}: "${g}"`);
+});
