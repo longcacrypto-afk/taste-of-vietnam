@@ -18632,6 +18632,8 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
         "self_allergies",
         true,
       );
+      // The design paints its first two sample cards pink as if chosen: colour follows the saved value instead.
+      [...(grid?.children || [])].forEach((n) => { const on = n.getAttribute("aria-pressed") === "true"; n.style.background = on ? "#FFE4E6" : "#F8FAFC"; n.style.color = on ? "#BE123C" : "#0F172A"; });
       const hh = (p.household || []).filter((m) => m.eats_with !== false && (m.allergies || []).length);
       grid?.insertAdjacentHTML("afterend", '<p data-prof-note class="text-[10px] text-[#64748B]">Áp dụng ngay sau khi lưu cho Hôm nay, Măm, Vòng quay, Thực đơn tuần, Tủ lạnh và Khám phá. Dị ứng là <b>dữ liệu sức khỏe (dữ liệu cá nhân nhạy cảm)</b>: chỉ dùng để lọc món, không chia sẻ.</p>'
         + (hh.length ? `<p data-prof-hh-note class="text-[10px] text-[#BE123C]">Cộng thêm dị ứng của người ăn chung: ${H(hh.map((m) => m.name).join(", "))} (sửa ở Hồ sơ → Hộ ăn).</p>` : ""));

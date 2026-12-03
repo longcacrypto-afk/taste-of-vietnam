@@ -21,6 +21,8 @@ test('M1-S05 edits the user\'s own allergies (self_allergies), names household a
   assert.match(block, /if \(!Array\.isArray\(p\.self_allergies\)\) p\.self_allergies = \[\.\.\.\(p\.hard_allergies \|\| \[\]\)\];/);
   assert.match(block, /dữ liệu cá nhân nhạy cảm/);
   assert.match(block, /data-prof-hh-note/);
+  // the design's two pink sample cards no longer look chosen when they are not
+  assert.match(block, /n\.style\.background = on \? "#FFE4E6" : "#F8FAFC"/);
   assert.match(rt, /appState\.activeScreenId === "M1-S05" && state\.cache\.profile\?\.data\) state\.cache\.profile\.data\.allergies_reviewed = true/);
 });
 
