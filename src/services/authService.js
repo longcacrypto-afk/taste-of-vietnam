@@ -35,7 +35,7 @@ const b64url = (buf) => Buffer.from(buf).toString('base64url');
 export function signToken(claims, ttlSeconds = TOKEN_TTL_S) {
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
-  const payload = b64url(JSON.stringify({ ...claims, iat: now, exp: now + ttlSeconds }));
+  const payload = b64url(JSON.stringify({ ...claims, iat: now, iat_ms: Date.now(), exp: now + ttlSeconds }));
   const sig = crypto.createHmac('sha256', getJwtSecret()).update(`${header}.${payload}`).digest('base64url');
   return `${header}.${payload}.${sig}`;
 }
@@ -219,7 +219,20 @@ export async function authenticate(repo, headers = {}) {
   if (!m) return null;
   const claims = verifyToken(m[1].trim());
   if (!claims) return null;
-  return repo.getUser(claims.sub);
+  const user = await repo.getUser(claims.sub);
+  // profile2: "Đăng xuất mọi thiết bị khác" — tokens issued before the mark are refused.
+  const mark = Number(user?.profile?.sessions_valid_after); // ms
+  const issued = Number.isFinite(Number(claims.iat_ms)) ? Number(claims.iat_ms) : Number(claims.iat) * 1000;
+  if (user && Number.isFinite(mark) && mark > 0 && !(issued >= mark)) return null;
+  return user;
+}
+
+/** POST /me/sessions/revoke-others: every token issued before now stops working; this device gets a new one. */
+export async function revokeOtherSessions(repo, user) {
+  const now = Date.now();
+  const profile = { ...user.profile, sessions_valid_after: now };
+  await repo.saveProfile(user.id, profile);
+  return { access_token: signToken({ sub: user.id, role: user.role }), token_type: 'Bearer', expires_in_s: TOKEN_TTL_S, sessions_valid_after: now, profile };
 }
 
 /** DELETE /me: remove the account and everything personal (see the repository's deleteUser). */

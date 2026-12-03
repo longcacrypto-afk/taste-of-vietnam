@@ -1,6 +1,6 @@
 import { publicRepository } from '../services/dataEntry.js';
 import { googleConfig, googleLogin } from '../services/googleAuthService.js';
-import { validateProfilePatch, locationChosen } from '../services/profileService.js';
+import { validateProfilePatch, locationChosen, profileCompleteness } from '../services/profileService.js';
 import { parsePlaceQuery, placeWithStatus, placeDistance, validCoordinates } from '../services/placeQuery.js';
 // =============================================================================
 // REST API GATEWAY ROUTER (/api/v1/*) — HÔM NAY ĂN GÌ · TASTE OF VIETNAM
@@ -29,7 +29,7 @@ import { generateVietQrInvoice, verifyPaymentWebhookSignature } from '../service
 import { searchDishesSemantically } from '../services/semanticSearch.js';
 import { suggestionCache } from '../services/cacheService.js';
 import { checkAccess } from './accessPolicy.js';
-import { requestOtp, verifyOtp, createGuest, authenticate, deleteUser, scopeStoreToUser } from '../services/authService.js';
+import { requestOtp, verifyOtp, createGuest, authenticate, deleteUser, scopeStoreToUser, revokeOtherSessions } from '../services/authService.js';
 import { getRepository } from '../db/repository.js';
 import { handleFrozenRoute } from './frozenRoutes.js';
 import { handleDishRoutes } from './dishRoutes.js';
@@ -179,7 +179,24 @@ async function routeApiRequest(store, method, pathname, searchParams, body = {},
 
   if (pathname === '/api/v1/auth/me' && method === 'GET') {
     if (!authUser) return UNAUTHORIZED;
-    return { status: 200, data: { id: authUser.id, role: authUser.role, guest: authUser.guest, phone: authUser.phone } };
+    // linked: which sign-in methods this account has (M1-S10 "Liên kết tài khoản"); email masked.
+    const email = typeof authUser.email === 'string' ? authUser.email.replace(/^(.).*?(@.*)$/, '$1•••$2') : null;
+    return { status: 200, data: { id: authUser.id, role: authUser.role, guest: authUser.guest, phone: authUser.phone,
+      linked: { phone: !!authUser.phone, google: !!authUser.google_sub, google_email: authUser.google_sub ? email : null, zalo: false, apple: false },
+      sessions_valid_after: authUser.profile?.sessions_valid_after ?? null } };
+  }
+
+  if (pathname === '/api/v1/me/sessions/revoke-others' && method === 'POST') {
+    if (!authUser) return UNAUTHORIZED;
+    if (authUser.guest) return { status: 400, data: { error: 'Khách chỉ có một phiên trên trình duyệt này' } };
+    const out = await revokeOtherSessions(repo, authUser);
+    suggestionCache.invalidateUser(authUser.id);
+    return { status: 200, data: out };
+  }
+
+  if (pathname === '/api/v1/me/completeness' && method === 'GET') {
+    if (!authUser) return UNAUTHORIZED;
+    return { status: 200, data: profileCompleteness(profile) };
   }
 
   if (pathname === '/api/v1/me/profile' && method === 'GET') {
@@ -217,7 +234,7 @@ async function routeApiRequest(store, method, pathname, searchParams, body = {},
     };
   }
 
-  // M1-S09: PDPD Data Export (Nghị định 13/2023/NĐ-CP — Right to Data Portability)
+  // M1-S09: Data Export (Luật 91/2025/QH15 — quyền yêu cầu cung cấp dữ liệu; trước đây NĐ 13/2023)
   if (pathname === '/api/v1/me/export' && method === 'GET') {
     if (!authUser) return UNAUTHORIZED;
     return { status: 200, data: {

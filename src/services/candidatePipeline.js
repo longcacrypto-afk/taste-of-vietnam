@@ -1,5 +1,6 @@
 import { publicDish, publicPlace } from './dataEntry.js';
 import { effectiveAllergens } from './allergenLexicon.js';
+import { cookFit, cookScore, dislikedIngredientHit } from './kitchenPrefs.js';
 // One candidate gate for Today, chat and decision games. No network/provider calls.
 import { getPlaceOpenStatus, isPlaceEligible } from './placeHours.js';
 import { haversineDistanceMeters } from './textUtils.js';
@@ -8,6 +9,8 @@ export const REJECTION_MESSAGES = {
   safety: 'Thông tin an toàn chưa được duyệt hoặc thiếu nhãn dị ứng.',
   allergy: 'Có thành phần trùng dị ứng của bạn.',
   disliked: 'Món nằm trong danh sách không thích.',
+  disliked_ingredient: 'Có nguyên liệu bạn không thích (chế độ ẩn hẳn).',
+  cook_prefs: 'Công thức vượt thời gian nấu, trình độ hoặc dụng cụ bếp bạn đã chọn (và không có quán phù hợp).',
   diet: 'Không phù hợp chế độ ăn đã chọn.',
   meal: 'Không phù hợp bữa ăn đã chọn.',
   spice: 'Vượt mức cay cho phép.',
@@ -97,6 +100,9 @@ export function buildCandidates(store, opts = {}, { now = Date.now(), placePredi
     // Hard filter on declared ∪ recipe-implied allergens (allergen-fix: a dish missing a tag never slips through).
     if (effectiveAllergens(dish).some(t => allergies.includes(t))) { reject('allergy'); continue; }
     if ((profile.disliked_dish_ids || []).includes(dish.id)) { reject('disliked'); continue; }
+    // Nguyên liệu không thích: "hard" hides the dish, "soft" (default) only ranks it lower.
+    const dislikedHit = dislikedIngredientHit(dish, profile.disliked_ingredients);
+    if (dislikedHit && profile.dislike_mode === 'hard') { reject('disliked_ingredient'); continue; }
     const flags = Array.isArray(dish.diet_flags) ? dish.diet_flags : [];
     if (!context.diets.every(d => flags.includes(d) || (d === 'vegetarian' && flags.includes('vegan')))) { reject('diet'); continue; }
     if (!drinksOnly && (!Array.isArray(dish.meal_slots) || !dish.meal_slots.includes(context.meal_slot))) { reject('meal'); continue; }
@@ -111,8 +117,10 @@ export function buildCandidates(store, opts = {}, { now = Date.now(), placePredi
     // cookable when the caller opts in (fridge/"use what I have" paths, where no budget applies);
     // it is then labelled "chưa có giá đi chợ" and never priced. Budget-driven paths (Today,
     // chat with a budget, weekly menu) keep requiring a cost. docs/RECIPES_COOKING.md.
-    const canCook = context.mode !== 'eat_out' && recipe && (costKnown || opts.allow_unpriced_recipe === true);
-    if (!places.length && !canCook) { reject('mode'); continue; }
+    // Bếp của tôi: a recipe over the user's max time / skill / tools is not offered to cook.
+    const fit = recipe ? cookFit(dish, profile) : { ok: true };
+    const canCook = context.mode !== 'eat_out' && recipe && fit.ok && (costKnown || opts.allow_unpriced_recipe === true);
+    if (!places.length && !canCook) { reject(recipe && !fit.ok && context.mode !== 'eat_out' ? 'cook_prefs' : 'mode'); continue; }
     const withinBudget = price => price >= context.budget_min && price <= context.budget_max;
     const affordablePlaces = places.filter(p => withinBudget(p.price_vnd));
     const recipePrice = canCook && costKnown ? Number(dish.market_cost_base) / Number(dish.base_servings) : null;
@@ -126,9 +134,12 @@ export function buildCandidates(store, opts = {}, { now = Date.now(), placePredi
     if (Number(dish.spice_level) === profile.spice_level) score += 10;
     if (['eat_clean', 'low_fat'].includes(profile.diet_mode) && Number(dish.calories) > 0 && Number(dish.calories) <= LIGHT_KCAL) score += 8;
     if (place) score += 15;
+    if (!place) score += cookScore(dish, profile);
+    if (dislikedHit) score -= 25;
     if (!place && unpriced) score -= 10;
     candidates.push({ dish, dish_id: dish.id, price_vnd: unitPrice, nearest_place: place,
       open_places: affordablePlaces, option_type: place ? 'verified_restaurant' : 'home_recipe', score,
+      ...(dislikedHit ? { disliked_ingredient: dislikedHit } : {}),
       ...(!place && unpriced ? { market_cost_known: false, market_cost_label: UNPRICED_LABEL } : {}) });
   }
   candidates.sort((a, b) => b.score - a.score || a.dish_id.localeCompare(b.dish_id));

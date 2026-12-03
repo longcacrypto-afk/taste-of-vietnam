@@ -1621,13 +1621,19 @@
         text($("span", n), label);
         grid.append(n);
       });
+      // profile2: this step edits the user's own allergies; household members' are added on top (server).
+      if (!Array.isArray(p.self_allergies)) p.self_allergies = [...(p.hard_allergies || [])];
       choices(
         grid,
         [["shrimp", "shellfish"], "peanut", "dairy", "gluten", "egg", "soy", "shellfish", "fish", "shrimp_paste"],
-        "hard_allergies",
+        "self_allergies",
         true,
       );
-      grid?.insertAdjacentHTML("afterend", '<p data-prof-note class="text-[10px] text-[#64748B]">Áp dụng ngay sau khi lưu cho Hôm nay, Măm, Vòng quay, Thực đơn tuần, Tủ lạnh và Khám phá.</p>');
+      // The design paints its first two sample cards pink as if chosen: colour follows the saved value instead.
+      [...(grid?.children || [])].forEach((n) => { const on = n.getAttribute("aria-pressed") === "true"; n.style.background = on ? "#FFE4E6" : "#F8FAFC"; n.style.color = on ? "#BE123C" : "#0F172A"; });
+      const hh = (p.household || []).filter((m) => m.eats_with !== false && (m.allergies || []).length);
+      grid?.insertAdjacentHTML("afterend", '<p data-prof-note class="text-[10px] text-[#64748B]">Áp dụng ngay sau khi lưu cho Hôm nay, Măm, Vòng quay, Thực đơn tuần, Tủ lạnh và Khám phá. Dị ứng là <b>dữ liệu sức khỏe (dữ liệu cá nhân nhạy cảm)</b>: chỉ dùng để lọc món, không chia sẻ.</p>'
+        + (hh.length ? `<p data-prof-hh-note class="text-[10px] text-[#BE123C]">Cộng thêm dị ứng của người ăn chung: ${H(hh.map((m) => m.name).join(", "))} (sửa ở Hồ sơ → Hộ ăn).</p>` : ""));
     }
     if (id === "M1-S06")
       choices(
@@ -2517,6 +2523,8 @@
       paint();
     },
     saveProfile(next) {
+      // Leaving the allergy step by saving counts as "đã khai dị ứng" (also when none) — Mức hoàn thiện.
+      if (appState.activeScreenId === "M1-S05" && state.cache.profile?.data) state.cache.profile.data.allergies_reviewed = true;
       action(
         () => api("/me/profile", "PATCH", state.cache.profile.data),
         (p) => {
@@ -2535,7 +2543,7 @@
     area(id) {
       const a = state.cache.areas?.data?.items?.find((x) => x.id === id);
       if (!a) return status("Khu vực này không còn trong danh sách. Bấm Thử lại để tải lại.", true);
-      Object.assign(state.cache.profile.data, { lat: a.lat, lng: a.lng, location_set: true, area_name: String(a.name || "").slice(0, 80) || null });
+      Object.assign(state.cache.profile.data, { lat: a.lat, lng: a.lng, location_set: true, area_name: String(a.name || "").slice(0, 80) || null, location_source: "area" });
       P2.saveProfile(state.fromProfile ? "M1-S09" : "M3-S01");
     },
     consent(on) {
@@ -2553,6 +2561,9 @@
         return status(
           "Trình duyệt không hỗ trợ định vị. Bạn vẫn có thể dùng vị trí đã lưu.",
         );
+      // Luật 91/2025: precise location is sensitive data — ask for this purpose first (never pre-ticked).
+      if (state.cache.profile?.data && state.cache.profile.data.gps_consent !== true && window.PROFILE_UI?.askGps)
+        return window.PROFILE_UI.askGps(() => P2.locate());
       status("Đang xin quyền định vị…");
       navigator.geolocation.getCurrentPosition(
         (pos) => {
@@ -2561,6 +2572,7 @@
             lng: pos.coords.longitude,
             location_set: true,
             area_name: "Vị trí GPS",
+            location_source: "gps",
           });
           P2.saveProfile(state.fromProfile ? "M1-S09" : "M3-S01");
         },
