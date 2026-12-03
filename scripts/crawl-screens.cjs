@@ -116,8 +116,15 @@ const CODE = /\b(?:M\d{1,2}|W)-S\d{2}\b/g;
         return {
           active: appState.activeScreenId, path: location.pathname,
           codes: [...new Set(txt.match(/\b(?:M\d{1,2}|W)-S\d{2}\b/g) || [])],
+          // Bare module codes ("M7 · Quảng bá", "chờ M9 duyệt") are studio vocabulary too (cleanup 03/12).
+          modCodes: [...new Set(txt.match(/(?<![\w-])M(?:[1-9]|1\d|20)(?![\w-])/g) || [])],
+          // Private-use glyphs (Apple logo U+F8FF…) render as a box on Android/Chromium.
+          caught: (window.TOV_CONSUMER?.caught || []).splice(0),
+          pua: [...new Set(txt.match(/[\uE000-\uF8FF]/g) || [])].map((c) => 'U+' + c.charCodeAt(0).toString(16).toUpperCase()),
           loading: /Đang tải…/.test(st?.innerText || '') && !!st.querySelector('[role=status]'),
-          errorCard: /Chưa tải được|Mục này cần đăng nhập/.test(st?.innerText || ''),
+          // The generic error card only (product_runtime stateHtml). "Chưa tải được bản đồ" is the honest map
+          // fallback when the map library/tiles cannot load (no internet in the sandbox), not a broken screen.
+          errorCard: /Chưa tải được\. Kiểm tra mạng|Mục này cần đăng nhập/.test(st?.innerText || ''),
           gateText: (st?.innerText || '').slice(0, 4000),
           portalFrame: !!st?.querySelector('aside') && /Merchant Portal|Cổng Quán\n|Hàng đợi Duyệt AI|Admin Console/.test(st?.innerText || ''),
           empty: (st?.innerText || '').trim().length < 20,
@@ -134,19 +141,19 @@ const CODE = /\b(?:M\d{1,2}|W)-S\d{2}\b/g;
     if (expect === 'gate') {
       r.gate = GATE.test(r.gateText || '');
       r.http = r.http.filter((h) => !/^40[13] /.test(h)); // the gate is the expected answer to 401/403
-      r.ok = !r.crash && !r.errs.length && !r.codes?.length && r.active === id && !r.loading && r.gate && !r.portalFrame && !r.http.length;
+      r.ok = !r.crash && !r.errs.length && !r.codes?.length && !r.modCodes?.length && !r.pua?.length && r.active === id && !r.loading && r.gate && !r.portalFrame && !r.http.length;
     } else {
       const merged = id === 'M1-S02' && r.active === 'M1-S01'; // SMS OTP entry lives inside M1-S01
       if (merged) { r.reach = 'merged'; r.active = id; }
       // Signed-in roles: the sign-in screen is (correctly) not in their menu; it opens after "Đăng xuất".
       if (id === 'M1-S01' && ROLE !== 'guest' && r.reach === 'NO') r.reach = 'signed-in';
       if (ROLE === 'admin' && OWN(id) === 'merchant' && r.reach === 'NO') r.reach = 'url';
-      r.ok = !r.crash && !r.errs.length && !r.codes?.length && r.active === id && !r.loading && !r.empty && !r.errorCard && r.reach !== 'NO' && !r.http.length;
+      r.ok = !r.crash && !r.errs.length && !r.codes?.length && !r.modCodes?.length && !r.pua?.length && r.active === id && !r.loading && !r.empty && !r.errorCard && r.reach !== 'NO' && !r.http.length;
     }
     delete r.gateText;
     res.push(r);
-    process.stdout.write(`${id} ${r.ok ? 'OK' : 'FAIL'} ${expect} ${r.reach} ${r.active} ${r.codes?.join('|') || ''} ${r.errs.join(' ; ').slice(0, 120)} ${r.http.join(' ; ').slice(0, 120)}\n`);
+    process.stdout.write(`${id} ${r.ok ? 'OK' : 'FAIL'} ${expect} ${r.reach} ${r.active} ${[...(r.codes || []), ...(r.modCodes || []), ...(r.pua || [])].join('|')} ${r.errs.join(' ; ').slice(0, 120)} ${r.http.join(' ; ').slice(0, 120)}\n`);
   }
-  fs.writeFileSync(`/tmp/crawl_${W}_${ROLE}${process.env.TAG || ''}.json`, JSON.stringify({ role, width: W, reached: [...seen], total: all.length, res }, null, 1));
+  fs.writeFileSync(`${process.env.JSON_DIR || '/tmp'}/crawl_${W}_${ROLE}${process.env.TAG || ''}.json`, JSON.stringify({ role, width: W, reached: [...seen], total: all.length, res }, null, 1));
   await b.close();
 })().catch((e) => { console.error('FATAL', e); process.exit(1); });
