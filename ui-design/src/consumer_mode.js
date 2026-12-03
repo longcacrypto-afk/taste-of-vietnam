@@ -27,12 +27,29 @@
     // "M3-S02 · Gợi ý", "M6-S02 →", "✨ M6-S02"
     new RegExp("(^|[\\s>✨·•|(])" + ID + "(?:\\s*(?:[,/&+]|\\.\\.|và)\\s*" + ID + ")*\\s*(?:[·:|–—→-]\\s*)?", "g"),
   ];
-  var HAS_CODE = new RegExp(ID + "|\\((?:M\\d{1,2}|W)\\)");
+  // Bare module codes (cleanup 03/12): "M7 · Quảng bá", "(M6–M7)", "chờ M9 duyệt". Only M1–M20, not
+  // inside a word or an id ("P2.live.M11", "DISH-M2" never reach visible text anyway).
+  var MOD = "M(?:[1-9]|1\\d|20)(?![\\w-])";
+  var MOD_RULES = [
+    // "(M6–M7)", "(M9 - M10)"
+    new RegExp("\\s*\\(\\s*" + MOD + "(?:\\s*[–—-]\\s*" + MOD + ")?\\s*\\)", "g"),
+    // "M7 · Quảng bá", "M18: Tủ lạnh", "M6–M7 ·" — label prefix: drop code and separator
+    new RegExp("(^|[\\s>(✨])" + MOD + "(?:\\s*[–—-]\\s*" + MOD + ")?\\s*[·:|–—]\\s*", "g"),
+    // standalone "M9" in a sentence → the module's own name
+    new RegExp("(^|[^\\w.-])(" + MOD + ")", "g"),
+  ];
+  var HAS_CODE = new RegExp(ID + "|\\((?:M\\d{1,2}|W)\\)|(?:^|[^\\w.-])" + MOD);
+  function moduleName(code) {
+    var names = window.TOV_MODULE_NAMES || {};
+    return names[code] || "";
+  }
   function clean(s) {
     var out = s;
     out = out.replace(RULES[0], "").replace(RULES[1], "").replace(RULES[2], function (_, pre) {
       return /\s/.test(pre) || pre === "" || pre === "(" ? pre : pre === "✨" ? "" : " ";
     });
+    out = out.replace(MOD_RULES[0], "").replace(MOD_RULES[1], function (_, pre) { return pre === "✨" ? "" : pre; })
+      .replace(MOD_RULES[2], function (_, pre, code) { return pre + moduleName(code); });
     return out.replace(/\s{2,}/g, " ").replace(/^\s*[·:|–—-]\s*/, "");
   }
   window.TOV_CONSUMER = { clean: clean, hasCode: function (s) { return HAS_CODE.test(String(s || "")); } };

@@ -46,8 +46,17 @@
       distance_m: Number.isFinite(Number(o.place?.distance_m ?? o.distance_m)) && (o.place || o.place_name) ? Math.round(Number(o.place?.distance_m ?? o.distance_m)) : null,
       price_per_person_vnd: Number(o.price_per_person_vnd) || null, estimated_group_cost_vnd: Number(o.estimated_group_cost_vnd) || null,
       is_sponsored: o.is_sponsored === true, prep_minutes: Number.isFinite(Number(o.prep_minutes)) ? Number(o.prep_minutes) : null,
-      liked: o.liked === true, eaten: o.eaten === true };
+      liked: o.liked === true, eaten: o.eaten === true, ...(isDemoOption(o) ? { is_demo: true } : {}) };
   }
+  // Cleanup 03/12 (SWEEP_CORE M3-S05 "còn lại"): an option built on a demo catalogue dish (is_demo from
+  // the API) or one of the 8 seeded demo places PLACE-401..408 (docs/DEMO_CATALOG.md, places have no
+  // is_demo column yet) carries the "Dữ liệu demo" pill in the chat bubble too, as on M3-S05.
+  const DEMO_PLACES = new Set(["PLACE-401", "PLACE-402", "PLACE-403", "PLACE-404", "PLACE-405", "PLACE-406", "PLACE-407", "PLACE-408"]);
+  function isDemoOption(o) {
+    if (!o || typeof o !== "object") return false;
+    return o.is_demo === true || DEMO_PLACES.has(String(o.place?.place_id ?? o.place_id ?? ""));
+  }
+  const DEMO_PILL_HTML = '<span data-demo-pill class="shrink-0 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-[#E0F2FE] text-[#075985]">Dữ liệu demo</span>';
   function createThread() { return { v: 1, msgs: [] }; }
   function appendUser(th, { text = "", images = [] } = {}) {
     const m = { id: uid(), role: "user", text: String(text || ""), images: images.slice(0, MAX_IMAGES), at: Date.now() };
@@ -277,7 +286,7 @@
   /** Text shown in the composer while listening. */
   const voiceInputText = (st) => [st.base, st.final, st.interim].map((x) => String(x || "").trim()).filter(Boolean).join(" ").slice(0, 500);
 
-  const core = { formatReply, slimOption, createThread, appendUser, appendPending, resolve, fail, latestReply, serialize, deserialize,
+  const core = { formatReply, slimOption, isDemoOption, DEMO_PLACES, createThread, appendUser, appendPending, resolve, fail, latestReply, serialize, deserialize,
     fromSessionTurns, storageKey, welcomeText, fitSize, dataUrlBytes, esc, MAX_IMAGES, MAX_MSGS, MAX_BYTES,
     localTitle, groupConversations, timeLabel, shouldStartNew, fromServerMessages, guestUpsert, subOf, guestIndexKey, threadKey, thumbsKey, newLocalId,
     IDLE_MS, GUEST_MAX, PAGE, DEFAULT_TITLE, voiceSupport, pickViVoice, speechText, voiceErrorText, voiceStep, voiceInputText, SPEAK_KEY };
@@ -539,7 +548,7 @@
       <button type="button" data-mam-act="open" data-arg="${esc(o.dish_id)}" data-arg2="${esc(o.place_id || "")}" class="w-full flex items-center gap-2.5 text-left">
         ${thumb(o.img_key, "w-12 h-12 rounded-xl")}
         <div class="flex-1 min-w-0">
-          <div class="flex items-center gap-1"><span class="font-extrabold text-[11px] text-[#0F172A] truncate">${esc(o.dish_name)}</span>${o.is_sponsored ? '<span class="shrink-0 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-[#FFEDD5] text-[#C2410C]">Tài trợ</span>' : ""}</div>
+          <div class="flex items-center gap-1"><span class="font-extrabold text-[11px] text-[#0F172A] truncate">${esc(o.dish_name)}</span>${o.is_sponsored ? '<span class="shrink-0 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-[#FFEDD5] text-[#C2410C]">Tài trợ</span>' : ""}${o.is_demo ? DEMO_PILL_HTML : ""}</div>
           <div class="text-[10px] text-[#64748B] truncate">${where}</div>
           ${price ? `<div class="text-[10px] font-bold text-[#B45309]">${price}</div>` : ""}
         </div>

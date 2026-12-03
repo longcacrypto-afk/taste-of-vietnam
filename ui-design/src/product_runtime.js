@@ -12,6 +12,18 @@
   const $ = (s, r = document) => r.querySelector(s),
     $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const money = (n) => Number(n || 0).toLocaleString("vi-VN") + "đ";
+  // Cleanup 03/12: user-facing names of each module. Studio module labels ("M7 · Quảng bá & Chiến
+  // dịch", "M6 · Merchant Portal…") carry codes and English, so product screens never read them;
+  // the generic loading/error card and consumer_mode.js (bare "M9" in copy) use these instead.
+  const MODULE_NAMES = (window.TOV_MODULE_NAMES = Object.freeze({
+    W: "Hôm nay ăn gì", M1: "Hồ sơ khẩu vị", M2: "Khám phá món ngon", M3: "Gợi ý bữa ăn", M4: "Quán quanh bạn",
+    M5: "Thưởng thức", M6: "Cổng Quán", M7: "Quảng bá & chiến dịch", M8: "Thông báo & nhắc bữa",
+    M9: "Quản trị nội dung", M10: "Phân tích", M11: "Thực đơn & đi chợ", M12: "Ăn cùng nhóm & huy hiệu",
+    M13: "Đặt bàn & voucher", M14: "Câu chuyện món", M15: "Hành trình ẩm thực", M16: "Dịch thực đơn",
+    M17: "Du lịch & thương hiệu", M18: "Tủ lạnh", M19: "Dinh dưỡng", M20: "Bếp cộng đồng",
+  }));
+  // Title for a screen whose own header could not be reused: never a screen/module code.
+  const screenLabel = (id) => MODULE_NAMES[String(id || "").split("-")[0]] || "Hôm nay ăn gì";
   // <m2-real-data> Pure helpers: screen text comes from API data, never invented.
   // Owner rule (26/11): original elements stay in place. A feature that is not live
   // shows a "chưa mở / sắp có" state; flip its flag (or return data from its hook)
@@ -1071,7 +1083,7 @@
       const first = t.content.firstElementChild?.firstElementChild;
       if (first && first.matches(".flex.items-center.justify-between.pb-1")) header = first.outerHTML;
     } catch (_) {}
-    if (!header) header = K.mobileHeader(({M1:"Hồ sơ khẩu vị",M2:"Khám phá món ngon",M3:"Gợi ý bữa ăn",M4:"Quán quanh bạn",M5:"Thưởng thức",M9:"Quản trị nội dung"})[id.split("-")[0]] || (typeof ALL_SCREENS !== "undefined" && ALL_SCREENS[id]?.module) || (typeof ALL_SCREENS !== "undefined" && ALL_SCREENS[id]?.title) || id, "", "M3-S01");
+    if (!header) header = K.mobileHeader(screenLabel(id), "", "M3-S01");
     return `<div class="p-4 space-y-3.5 bg-white text-[#0F172A] text-xs">${header}${card}</div>`;
   }
   // Repainting a screen rebuilds its nodes; keep the reader where they were in the list.
@@ -1469,7 +1481,7 @@
         // sweep-core: demo catalogue dish (is_demo) or one of the 8 demo places (docs/DEMO_CATALOG.md)
         // → the "Dữ liệu demo" pill next to the name.
         $$("[data-demo-pill]", n).forEach((x) => x.remove());
-        if (o.is_demo === true || o.place?.place_id || o.place_id) demoPillAfter($("div.font-extrabold", n), { is_demo: true });
+        if (window.MAM_CHAT_CORE?.isDemoOption ? window.MAM_CHAT_CORE.isDemoOption(o) : o.is_demo === true) demoPillAfter($("div.font-extrabold", n), { is_demo: true });
         click(n, o.place?.place_id
           ? `P2.dish('${J(o.dish_id)}','M4-S03');P2.place('${J(o.place.place_id)}')`
           : `P2.dish('${J(o.dish_id)}','M2-S06')`);
