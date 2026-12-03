@@ -36,6 +36,6 @@ Test: `npm test` 675/675, `test:db` (DB `tov_sw_ops`) 210/210 (89 + 121, chạy 
 - Lỗi tìm / sửa: phiên 1 (f099bb3 + phần chưa commit → 99cba2c) ~18 mục theo bảng; phiên 2 (82a697b…f70a9cf) 10 lỗi tìm, 10 sửa (ô tìm, M6-S04 cổng, M7 thẻ 401/403, tiêu đề M18-S02, pill demo M18-S01 + M17-S01, 3 chỗ lộ mã module, chai/lon rỗng) + 8 test cũ đỏ do luật đăng công thức mới (cập nhật test). Còn 2 việc chưa xong: LLM live ảnh chai rỗng (thiếu key hợp lệ), ô ngày theo ngôn ngữ trình duyệt (giữ ô gốc).
 - File chung đã chạm tối thiểu: `ui-design/src/app_nav.js` (mục Nhận quán), `ui_kit.js` (khung Cổng Quán), `admin_console.js` (nhãn), `src/services/mamVision.js` + `mamConversations.js` + `ui-design/src/mam_chat.js` (cờ `maybe_empty` đi tới chip chat: "(có thể đã hết?)").
 
-## Chuyển nhóm khác
+## Chuyển nhóm khác (ĐÃ SỬA 03/12 — docs/plan/CLEANUP_0312.md)
 - core: thẻ lỗi chung `product_runtime.js` lấy tiêu đề `ALL_SCREENS[id].module` → lộ "M7 · …" khi module không tự xử lý 401/403.
 - core/studio: thanh đầu `/studio` ghi "93 Màn Hình & 17 Module" (thực tế 99 màn, 20 module).

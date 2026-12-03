@@ -1,3 +1,5 @@
+> **Chạy lại 2026-12-03 (cleanup, docs/plan/CLEANUP_0312.md):** 792/792 đạt sau sửa. Crawl giờ kiểm thêm mã module trần ("M7 · …"), ký tự vùng riêng (U+F8FF) và in `caught` (chữ lưới an toàn consumer_mode bắt được); `errorCard` chỉ khớp thẻ lỗi chung. Hai mục "Chuyển nhóm khác" dưới đây (thẻ lỗi chung lộ mã module, đầu `/studio` 93/17) ĐÃ SỬA.
+
 # Crawl toàn bộ màn — bản 2026-12-02 (đợt rà soát chiều, nhánh wip/sw-ops)
 
 Thay bản 2026-11-30. Kết quả: **99/99 màn × 4 vai × 2 độ rộng = 792 lượt mở, 792 đạt** (18 lượt đạt sau khi sửa M6-S04 / M7 trong đợt này, đã chạy lại). `/studio` (mật khẩu `STUDIO_PASSWORD` local): 99/99 `goScreen` không lỗi ở 1400 và 430.
