@@ -75,3 +75,27 @@ Tổng phần tử chết/lỗi/trống: **17** (lỗi 4: S05 Sữa, S06 Giàu �
 1. Mặc định đồng ý AI (ROADMAP quyết định 3): hiện "Chưa chọn" = vẫn dùng trí nhớ như trước. Theo Nghị định 13 nên mặc định TẮT cho đến khi người dùng bật — đổi một dòng (`personalizationOff`) nhưng Măm sẽ hết nhớ với mọi người chưa bật.
 2. Giàu đạm / Low Carb chỉ lưu (catalogue không có số đạm/tinh bột từng món). Có muốn thêm dữ liệu dinh dưỡng để ưu tiên thật không?
 3. Ảnh tải lên lưu base64 trong Postgres (≤200 KB/người). Nếu nhiều người dùng nên chuyển sang lưu trữ object (S3/R2).
+
+## Đợt 2 (03/12) — agent profile2, branch `wip/profile2`
+Research: `docs/plan/PROFILE_RESEARCH.md` (Samsung Food, Yummly, Mealime, MyFitnessPal, Lose It, Yazio, HelloFresh, Paprika, Cookpad, Grab, ShopeeFood, Swiggy, Zomato; Luật 91/2025/QH15 + NĐ 356/2025 — NĐ 13/2023 hết hiệu lực 01/01/2026). Không màn mới, không migration (trường mới trong `users.profile` JSONB). Khách: hồ sơ khách vẫn ở server (tài khoản `gst-…` như trước) — bắt buộc để dị ứng hộ ăn được lọc ở server; không để riêng localStorage.
+
+| Phần | Màn | Tác dụng thật | API / lưu |
+|---|---|---|---|
+| **Hộ ăn** (P0): thành viên tên, nhóm tuổi, dị ứng riêng, "Ăn chung"; ≤10 người; dị ứng cần ô xác nhận "người này/giám hộ đồng ý" (dữ liệu sức khỏe nhạy cảm) | M1-S09 khối + hộp thoại | `hard_allergies` = dị ứng của bạn (`self_allergies`) ∪ dị ứng người **ăn chung** — tính lại ở server mỗi lần lưu ⇒ **mọi đường** (Hôm nay, vòng quay, Măm, M11, tủ lạnh, Khám phá, thực đơn quán, mở món, Hỏi Măm khi nấu) lọc cứng. Client cũ gửi `hard_allergies` chỉ sửa được phần của mình, không bỏ được dị ứng thành viên. Nút "Đặt số người ăn = N" | `PATCH /me/profile` `household`, `self_allergies` |
+| M1-S05 | M1-S05 | Sửa `self_allergies`; ghi chú "dữ liệu sức khỏe (nhạy cảm)" + "Cộng thêm dị ứng của người ăn chung: …"; màu ô theo giá trị đã lưu (trước: 2 ô mẫu màu hồng trông như đã chọn) | |
+| **Nguyên liệu không thích** (P0): ≤30 từ, gợi ý nhanh (rau mùi, ngò gai, hành, nội tạng…), **Xếp sau** (−25 điểm + lý do "bạn không thích") / **Ẩn hẳn**; "Bỏ ẩn tất cả" món đã bấm không thích | M1-S09 | `buildCandidates` (mọi đường dùng cổng chung) + `isDishSafeForUser` (chế độ ẩn). Khớp nguyên từ, giữ dấu ("ngò" ≠ "ngó sen", "hành" ≠ "chành") trên tên món + tên nguyên liệu | `disliked_ingredients`, `dislike_mode`, `disliked_dish_ids` |
+| **Bếp của tôi** (P1): thời gian tối đa 15'–2h, trình độ (mới tập / thường ngày / thạo), dụng cụ (6 loại) | M1-S09 | Đường **tự nấu** của `buildCandidates` (Hôm nay chế độ nấu, M11, tủ lạnh, chip chat): quá thời gian (prep+cook+wait), "Khó" khi mới tập, cần dụng cụ không có (chữ trong công thức, bỏ qua câu có "hoặc") → không gợi ý tự nấu, quán vẫn được; lý do `cook_prefs`. Món chưa có thời gian không bị lọc. Người mới tập: món dễ +6, trung bình −6 | `cook_max_minutes`, `cook_skill`, `kitchen_tools` (`src/services/kitchenPrefs.js`) |
+| **Địa chỉ đã lưu** (P1): Nhà / Công ty / Khác, lưu vị trí đang dùng, bấm để đổi | M1-S09 | Đổi `lat/lng` → quán gần, Hôm nay, thời tiết | `saved_places`, `location_source` |
+| **Mức hoàn thiện** (P1): thanh % 8 mục, chip mục còn thiếu mở đúng chỗ sửa | M1-S09 | Chỉ hiển thị | `GET /me/completeness` |
+| **Đồng ý từng mục đích** (P0): Cá nhân hóa AI (công tắc cũ), **Vị trí GPS** (mới — "Dùng vị trí hiện tại" hỏi đồng ý trước, không chọn sẵn; tắt = xóa tọa độ GPS + địa chỉ lưu từ GPS), dị ứng hộ ăn; **Lịch sử đồng ý** (thời điểm, mục đích, phiên bản thông báo 2026-12-03, kênh) — server ghi, client không sửa được; có trong Xuất dữ liệu | M1-S10, M1-S08 (hộp hỏi) | Server từ chối lưu tọa độ GPS khi chưa đồng ý | `gps_consent`, `consent_log` (chỉ server) |
+| **Liên kết tài khoản** (P1): SĐT / Google (email che) / Zalo, Apple "Sắp có" | M1-S10 | Hiển thị | `GET /auth/me` `linked` |
+| **Đăng xuất mọi thiết bị khác** (P1) | M1-S10 (hộp xác nhận) | Token cấp trước mốc bị từ chối ở `authenticate`; thiết bị này nhận token mới (`TOV_AUTH.adopt`) | `POST /me/sessions/revoke-others`, `sessions_valid_after` (ms, chỉ server), claim `iat_ms` |
+| Sửa nhỏ | M1-S10 | Che SĐT dạng +84 (trước hiện đủ số) | |
+
+Chưa làm (P2, lý do trong research): mục tiêu calo/ngày, ngôn ngữ/đơn vị, danh sách phiên chi tiết, xóa có hạn chờ, thành tích/streak. Giờ ăn: đã có ở M8-S04.
+Test: `tests/profile2.test.js` (7), `tests/ui-profile2.test.js` (6), `tests/postgres/profile2-live.test.js` (1). Ảnh: `work/profile2/{before,after}/` (thư mục project), luồng Playwright `work/profile2/flow.cjs`.
+
+### Cần chủ dự án quyết (đợt 2)
+1. Hộ ăn: dị ứng người **ăn chung** luôn lọc cứng mọi gợi ý (kể cả khi ăn một mình). Có cần nút "Hôm nay ăn một mình" tạm tắt không? (Hiện: bấm "Ăn chung" từng người.)
+2. GPS: người dùng cũ đã lưu tọa độ GPS trước đợt này (area_name "Vị trí GPS") chưa có bản ghi đồng ý — giữ nguyên hay hỏi lại lần tới?
+3. Mặc định đồng ý AI (quyết định 14a cũ) vẫn chờ: Luật 91 nói im lặng không phải đồng ý → nên chuyển "Chưa chọn" = tắt.
