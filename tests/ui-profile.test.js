@@ -16,7 +16,7 @@ test('bundle: profile_ui.js is built into index.html', () => {
 });
 
 test('M1-S05: tiles send server tags (dairy, not milk) and cover shellfish / fish / shrimp_paste', () => {
-  const block = rt.slice(rt.indexOf('if (id === "M1-S05") {'), rt.indexOf('"hard_allergies",', rt.indexOf('if (id === "M1-S05") {')));
+  const block = rt.slice(rt.indexOf('if (id === "M1-S05") {'), rt.indexOf('"self_allergies",', rt.indexOf('if (id === "M1-S05") {')));
   assert.match(block, /\[\["shrimp", "shellfish"\], "peanut", "dairy", "gluten", "egg", "soy", "shellfish", "fish", "shrimp_paste"\]/);
   assert.doesNotMatch(block, /"milk",/);
   // choose() toggles an array value as one tile

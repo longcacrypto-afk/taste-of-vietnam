@@ -1426,6 +1426,8 @@
         requestOtp: (phone) => postJson('/api/v1/auth/otp/request', { phone }),
         async verifyOtp(phone, code) { const r = await postJson('/api/v1/auth/otp/verify', { phone, code }); if (r.ok) save(r.data); return r; },
         logout() { ls.del(KEY); ls.del(ROLE_KEY); },
+        // profile2: keep this device signed in with the token POST /me/sessions/revoke-others returns.
+        adopt(d) { const role = ls.get(ROLE_KEY); save({ ...d, role: d.role || role }); },
         // Shows a phone + OTP form in `container` (used when an API answers 401/403).
         renderLoginRequired(container, status, retry) {
           const need = status === 403 ? 'Tài khoản hiện tại không có quyền xem mục này.' : 'Mục này cần đăng nhập.';
@@ -8740,7 +8742,21 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
   const REGION = { bac: "Bắc", trung: "Trung", nam: "Nam" };
   const SPICE = ["Không cay", "Cay nhẹ", "Cay vừa", "Siêu cay"];
   const MAX_UPLOAD = 200 * 1024; // same cap as the server (src/modules/m1.js)
-  const S = { stats: null, statsBusy: false, avatar: null, avatarBusy: false, sheet: null, me: null, meBusy: false };
+  const S = { stats: null, statsBusy: false, avatar: null, avatarBusy: false, sheet: null, me: null, meBusy: false,
+    comp: null, compBusy: false, member: null, showLog: false };
+  // profile2 (03/12): hộ ăn, không thích, bếp, địa chỉ đã lưu, đồng ý từng mục đích (docs/plan/PROFILE_RESEARCH.md).
+  const ALLERGY = { shrimp: "Tôm", shellfish: "Cua/mực/sò", peanut: "Đậu phộng", dairy: "Sữa", gluten: "Gluten", egg: "Trứng", soy: "Đậu nành", fish: "Cá/nước mắm", shrimp_paste: "Mắm tôm/ruốc" };
+  const AGE = { infant: "Em bé (<2 tuổi)", child: "Trẻ em", teen: "Thiếu niên", adult: "Người lớn", senior: "Người cao tuổi" };
+  const TOOLS = { oven: "Lò nướng", microwave: "Lò vi sóng", air_fryer: "Nồi chiên không dầu", pressure_cooker: "Nồi áp suất", steamer: "Xửng / nồi hấp", blender: "Máy xay" };
+  const SKILL = { beginner: "Mới tập nấu", home: "Nấu thường ngày", confident: "Nấu thạo" };
+  const MINUTES = [15, 30, 45, 60, 90, 120];
+  const DISLIKE_SUGGEST = ["rau mùi", "ngò gai", "rau răm", "hành", "tỏi", "nấm", "gan", "lòng", "mắm tôm", "sả", "khổ qua", "tiết"];
+  const PLACE_LABEL = { home: "🏠 Nhà", work: "🏢 Công ty", other: "📌 Khác" };
+  const PURPOSE = { ai_personalization: "Cá nhân hóa bằng AI (trí nhớ Măm)", precise_location: "Vị trí GPS chính xác", household_health_data: "Dị ứng của thành viên hộ ăn" };
+  const prof = () => window.P2?.state?.cache?.profile?.data || {};
+  const chip = (on, label, code, attr = "") => `<button type="button" ${attr} aria-pressed="${on}" onclick="${code}" class="px-3 py-1.5 rounded-full text-[11px] font-bold" style="${on ? "background:#FBBF24;color:#0F172A;border:1px solid #FBBF24" : "background:#fff;color:#334155;border:1px solid #E2E8F0"}">${H(label)}</button>`;
+  const when = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" }); };
+  const newId = () => "hh-" + Math.random().toString(36).slice(2, 10).replace(/[^a-z0-9]/g, "a").padEnd(6, "0");
   const active = () => window.appState?.activeScreenId;
   const rerender = () => { if (["M1-S09", "M1-S10"].includes(active()) && typeof window.renderStage === "function") window.renderStage(); };
   const money = (v) => Math.round(Number(v) || 0).toLocaleString("vi-VN") + "đ";
@@ -8771,6 +8787,13 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     S.avatarBusy = true;
     try { S.avatar = await req("/me/avatar"); } catch (e) { S.avatar = { kind: null, error: e.message }; }
     S.avatarBusy = false;
+    rerender();
+  }
+  async function loadComp(force) {
+    if (S.compBusy || (!force && S.comp && !S.comp.error)) return;
+    S.compBusy = true;
+    try { S.comp = await req("/me/completeness"); } catch (e) { S.comp = { error: e.message }; }
+    S.compBusy = false;
     rerender();
   }
   async function loadMe() {
@@ -8841,12 +8864,125 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     return `<div data-prof-stats data-profile-side class="p-4 rounded-3xl bg-white border border-[#E2E8F0] space-y-3">${head}${body}</div>`;
   }
 
+
+  function compHtml() {
+    const c = S.comp;
+    if (!c || c.error) return c?.error ? `<div data-prof-comp class="text-[10px] text-[#64748B]">Chưa tải được mức hoàn thiện hồ sơ. <button type="button" onclick="PROFILE_UI.reloadComp()" class="font-bold text-[#F59E0B]">Thử lại</button></div>` : "";
+    const left = c.items.filter((i) => !i.done);
+    return `<div data-prof-comp class="p-4 rounded-3xl bg-white border border-[#E2E8F0] space-y-2">
+      <div class="flex justify-between items-center"><b class="text-sm">Hồ sơ hoàn thiện ${c.percent}%</b><span class="text-[10px] text-[#64748B]">${c.done}/${c.total} mục</span></div>
+      <div class="h-2 rounded-full bg-[#F1F5F9] overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${c.percent}" aria-label="Mức hoàn thiện hồ sơ"><div class="h-full bg-[#22C55E]" style="width:${c.percent}%"></div></div>
+      ${left.length ? `<div class="flex flex-wrap gap-1.5">${left.map((i) => `<button type="button" data-prof-comp-item="${i.key}" onclick="PROFILE_UI.fill('${i.key}','${i.screen}')" class="px-2.5 py-1 rounded-full bg-[#FFFBEB] border border-[#FDE68A] text-[10px] font-bold text-[#92400E]">+ ${H(i.label)}</button>`).join("")}</div><p class="text-[10px] text-[#64748B]">Khai càng đủ, gợi ý càng đúng. Dị ứng và vị trí ảnh hưởng nhiều nhất.</p>` : '<p class="text-[10px] text-[#15803D]">Đã khai đủ các mục chính.</p>'}
+    </div>`;
+  }
+  function memberForm(m) {
+    const a = new Set(m.allergies || []);
+    return `<div data-prof-sheet="member" class="p-4 rounded-3xl bg-[#FFFBEB] border border-[#FDE68A] space-y-2.5">
+      <div class="flex justify-between items-center"><b>${m._new ? "Thêm thành viên" : "Sửa thành viên"}</b><button type="button" onclick="PROFILE_UI.close()" class="font-bold text-[#64748B]">Đóng</button></div>
+      <label class="block text-[10px] font-bold" for="hh-name">Tên gọi</label>
+      <input id="hh-name" data-hh-name maxlength="40" value="${H(m.name || "")}" placeholder="VD: Bé Na, Bà nội" class="w-full px-3 py-2 rounded-2xl bg-white border border-[#E2E8F0] font-bold focus:outline-none focus:border-[#FBBF24]">
+      <div class="text-[10px] font-bold">Nhóm tuổi</div>
+      <div class="flex flex-wrap gap-1.5">${Object.entries(AGE).map(([k, v]) => chip(m.age_group === k, v, `PROFILE_UI.mset('age_group','${k}')`, `data-hh-age="${k}"`)).join("")}</div>
+      <div class="text-[10px] font-bold">Dị ứng của người này (lọc cứng khi ăn chung)</div>
+      <div class="flex flex-wrap gap-1.5">${Object.entries(ALLERGY).map(([k, v]) => chip(a.has(k), v, `PROFILE_UI.mallergy('${k}')`, `data-hh-allergy="${k}"`)).join("")}</div>
+      <label class="flex items-center gap-2 text-[11px]"><input type="checkbox" data-hh-eats ${m.eats_with !== false ? "checked" : ""} onchange="PROFILE_UI.mset('eats_with',this.checked)"> Thường ăn chung (áp dị ứng của người này vào mọi gợi ý)</label>
+      ${a.size ? `<label class="flex items-start gap-2 text-[11px] p-2 rounded-2xl bg-white border border-[#FECDD3]"><input type="checkbox" data-hh-consent ${m.allergy_consent ? "checked" : ""} onchange="PROFILE_UI.mset('allergy_consent',this.checked)" class="mt-0.5"> <span>Tôi xác nhận người này (hoặc cha mẹ/người giám hộ) đồng ý cho lưu thông tin dị ứng. Đây là <b>dữ liệu sức khỏe — dữ liệu cá nhân nhạy cảm</b>, chỉ dùng để lọc món, không chia sẻ cho quán hay bên khác.</span></label>` : ""}
+      <div class="grid grid-cols-2 gap-2">${m._new ? '<button type="button" onclick="PROFILE_UI.close()" class="py-2.5 rounded-full bg-white border border-[#E2E8F0] font-bold">Hủy</button>' : `<button type="button" data-hh-remove onclick="PROFILE_UI.removeMember('${m.id}')" class="py-2.5 rounded-full bg-white border border-[#FECDD3] text-[#BE123C] font-bold">Xóa thành viên</button>`}<button type="button" data-hh-save onclick="PROFILE_UI.saveMember()" class="py-2.5 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold">Lưu</button></div>
+    </div>`;
+  }
+  function householdHtml(p) {
+    const list = Array.isArray(p.household) ? p.household : [];
+    const eating = list.filter((m) => m.eats_with !== false);
+    const union = (p.hard_allergies || []).map((t) => ALLERGY[t] || t);
+    const want = 1 + eating.length;
+    return `<div data-prof-household class="bg-[#F8FAFC] rounded-3xl p-4 border border-[#E2E8F0] space-y-2.5">
+      <div class="flex justify-between items-center"><b class="text-sm">👨‍👩‍👧 Hộ ăn</b><span class="text-[10px] text-[#64748B]">${list.length ? list.length + " thành viên" : "chưa có thành viên"}</span></div>
+      ${list.length ? `<ul class="space-y-2">${list.map((m) => `<li data-hh-row="${H(m.id)}" class="flex justify-between items-center gap-2 p-2.5 rounded-2xl bg-white border border-[#E2E8F0]"><div class="min-w-0"><b>${H(m.name)}</b> <span class="text-[10px] text-[#64748B]">· ${H(AGE[m.age_group] || "")}</span><div class="text-[10px] ${m.allergies?.length ? "text-[#BE123C]" : "text-[#64748B]"} truncate">${m.allergies?.length ? "Dị ứng: " + H(m.allergies.map((t) => ALLERGY[t] || t).join(", ")) : "Không khai dị ứng"}</div></div>
+        <div class="flex items-center gap-2 shrink-0"><button type="button" role="switch" aria-checked="${m.eats_with !== false}" aria-label="Ăn chung: ${H(m.name)}" onclick="PROFILE_UI.toggleEats('${H(m.id)}')" class="px-2 py-1 rounded-full text-[10px] font-bold" style="${m.eats_with !== false ? "background:#DCFCE7;color:#15803D" : "background:#F1F5F9;color:#475569"}">${m.eats_with !== false ? "Ăn chung" : "Không ăn chung"}</button><button type="button" onclick="PROFILE_UI.editMember('${H(m.id)}')" class="font-bold text-[#F59E0B]">Sửa</button></div></li>`).join("")}</ul>` : '<p class="text-[#334155]">Nấu hay ăn cùng người nhà? Thêm từng người với dị ứng riêng — mọi gợi ý sẽ tránh dị ứng của <b>tất cả người ăn chung</b>.</p>'}
+      ${eating.length ? `<p data-hh-union class="text-[10px] text-[#BE123C]">Đang lọc cứng cho cả nhà: ${H(union.join(", ") || "không có dị ứng")}.</p>` : ""}
+      ${eating.length && p.party_size !== want ? `<button type="button" data-hh-party onclick="PROFILE_UI.partySet(${want})" class="w-full py-2 rounded-full bg-white border border-[#E2E8F0] font-bold">Đặt số người ăn = ${want} (bạn + ${eating.length} người ăn chung)</button>` : ""}
+      ${list.length < 10 ? `<button type="button" data-hh-add onclick="PROFILE_UI.addMember()" class="w-full py-2 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold">+ Thêm thành viên</button>` : '<p class="text-[10px] text-[#64748B]">Tối đa 10 thành viên.</p>'}
+    </div>`;
+  }
+  function dislikeHtml(p) {
+    const list = p.disliked_ingredients || [];
+    const hard = p.dislike_mode === "hard";
+    const hidden = (p.disliked_dish_ids || []).length;
+    const sugg = DISLIKE_SUGGEST.filter((x) => !list.includes(x)).slice(0, 8);
+    return `<div data-prof-dislikes class="bg-[#F8FAFC] rounded-3xl p-4 border border-[#E2E8F0] space-y-2.5">
+      <div class="flex justify-between items-center"><b class="text-sm">🙅 Nguyên liệu không thích</b><span class="text-[10px] text-[#64748B]">${list.length} mục</span></div>
+      ${list.length ? `<div class="flex flex-wrap gap-1.5">${list.map((x, i) => `<span data-dislike="${H(x)}" class="inline-flex items-center gap-1 pl-3 pr-1 py-1 rounded-full bg-white border border-[#E2E8F0] text-[11px] font-bold">${H(x)}<button type="button" aria-label="Bỏ ${H(x)}" onclick="PROFILE_UI.dislikeRemove(${i})" class="w-5 h-5 rounded-full text-[#64748B]">×</button></span>`).join("")}</div>` : '<p class="text-[#334155]">Không ăn được rau mùi, hành hay nội tạng? Thêm vào đây — khác với dị ứng, đây là sở thích.</p>'}
+      <div class="flex gap-2"><input data-dislike-input maxlength="40" placeholder="VD: rau mùi" aria-label="Thêm nguyên liệu không thích" onkeydown="if(event.key==='Enter')PROFILE_UI.dislikeAdd()" class="flex-1 min-w-0 px-3 py-2 rounded-2xl bg-white border border-[#E2E8F0] focus:outline-none focus:border-[#FBBF24]"><button type="button" onclick="PROFILE_UI.dislikeAdd()" class="px-4 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold">Thêm</button></div>
+      ${sugg.length ? `<div class="flex flex-wrap gap-1.5">${sugg.map((x) => `<button type="button" onclick="PROFILE_UI.dislikeAdd('${H(x)}')" class="px-2.5 py-1 rounded-full bg-white border border-dashed border-[#CBD5E1] text-[10px]">+ ${H(x)}</button>`).join("")}</div>` : ""}
+      <div class="flex gap-1.5 items-center"><span class="text-[10px] font-bold mr-1">Cách xử lý:</span>${chip(!hard, "Xếp sau", "PROFILE_UI.dislikeMode('soft')", 'data-dislike-mode="soft"')}${chip(hard, "Ẩn hẳn", "PROFILE_UI.dislikeMode('hard')", 'data-dislike-mode="hard"')}</div>
+      <p class="text-[10px] text-[#64748B]">${hard ? "Ẩn hẳn: món có nguyên liệu này không được gợi ý (Hôm nay, Măm, Vòng quay, Thực đơn tuần, Tủ lạnh)." : "Xếp sau: món vẫn có thể hiện nhưng đứng sau, kèm ghi chú “bạn không thích”."} Khớp theo tên món và tên nguyên liệu trong công thức.</p>
+      ${hidden ? `<div class="flex justify-between items-center pt-1"><span class="text-[11px]">Món đã bấm “không thích”: <b>${hidden}</b></span><button type="button" data-unhide onclick="PROFILE_UI.unhideAll()" class="font-bold text-[#F59E0B]">Bỏ ẩn tất cả</button></div>` : ""}
+    </div>`;
+  }
+  function kitchenHtml(p) {
+    const tools = Array.isArray(p.kitchen_tools) ? p.kitchen_tools : null;
+    return `<div data-prof-kitchen class="bg-[#F8FAFC] rounded-3xl p-4 border border-[#E2E8F0] space-y-2.5">
+      <div class="flex justify-between items-center"><b class="text-sm">🍳 Bếp của tôi</b><span class="text-[10px] text-[#64748B]">cho gợi ý tự nấu</span></div>
+      <div class="text-[10px] font-bold">Thời gian nấu tối đa (cả sơ chế, chờ)</div>
+      <div class="flex flex-wrap gap-1.5">${chip(!Number.isInteger(p.cook_max_minutes), "Không giới hạn", "PROFILE_UI.kset('cook_max_minutes',null)", 'data-cook-min="none"')}${MINUTES.map((n) => chip(p.cook_max_minutes === n, n < 60 ? n + " phút" : n / 60 + " giờ", `PROFILE_UI.kset('cook_max_minutes',${n})`, `data-cook-min="${n}"`)).join("")}</div>
+      <div class="text-[10px] font-bold">Trình độ nấu</div>
+      <div class="flex flex-wrap gap-1.5">${Object.entries(SKILL).map(([k, v]) => chip(p.cook_skill === k, v, `PROFILE_UI.kset('cook_skill','${k}')`, `data-cook-skill="${k}"`)).join("")}</div>
+      <div class="text-[10px] font-bold">Dụng cụ có sẵn ${tools ? "" : '<span class="font-normal text-[#64748B]">· chưa khai (không lọc theo dụng cụ)</span>'}</div>
+      <div class="flex flex-wrap gap-1.5">${Object.entries(TOOLS).map(([k, v]) => chip(!!tools?.includes(k), v, `PROFILE_UI.tool('${k}')`, `data-cook-tool="${k}"`)).join("")}${tools ? `<button type="button" onclick="PROFILE_UI.kset('kitchen_tools',null)" class="px-2.5 py-1 text-[10px] text-[#64748B] underline">Bỏ khai dụng cụ</button>` : ""}</div>
+      <p class="text-[10px] text-[#64748B]">Công thức dài hơn thời gian đã chọn, món “Khó” khi bạn mới tập, hoặc cần dụng cụ bạn không có sẽ không được gợi ý tự nấu (vẫn gợi ý quán). Món chưa ghi thời gian không bị lọc. Dụng cụ nhận biết từ chữ trong công thức.</p>
+    </div>`;
+  }
+  function placesHtml(p) {
+    const list = Array.isArray(p.saved_places) ? p.saved_places : [];
+    const cur = (sp) => Math.abs(sp.lat - p.lat) < 1e-6 && Math.abs(sp.lng - p.lng) < 1e-6;
+    return `<div data-prof-places class="bg-[#F8FAFC] rounded-3xl p-4 border border-[#E2E8F0] space-y-2.5">
+      <div class="flex justify-between items-center"><b class="text-sm">📍 Địa chỉ đã lưu</b><span class="text-[10px] text-[#64748B]">đổi nhanh vị trí tìm quán</span></div>
+      ${list.length ? `<div class="space-y-1.5">${list.map((sp) => `<div data-place-row="${sp.id}" class="flex justify-between items-center gap-2 p-2.5 rounded-2xl bg-white border ${cur(sp) ? "border-[#FBBF24]" : "border-[#E2E8F0]"}"><button type="button" onclick="PROFILE_UI.usePlace('${sp.id}')" class="min-w-0 text-left"><b>${PLACE_LABEL[sp.id]}</b><div class="text-[10px] text-[#64748B] truncate">${H(sp.name)}${sp.source === "gps" ? " · GPS" : ""}${cur(sp) ? " · đang dùng" : ""}</div></button><button type="button" aria-label="Xóa ${PLACE_LABEL[sp.id]}" onclick="PROFILE_UI.removePlace('${sp.id}')" class="text-[#BE123C] font-bold">Xóa</button></div>`).join("")}</div>` : '<p class="text-[#334155]">Trưa ở công ty, tối ở nhà? Lưu từng nơi để đổi bán kính tìm quán bằng một chạm.</p>'}
+      ${p.location_set ? `<div class="text-[10px] font-bold">Lưu vị trí đang dùng (${H(p.area_name || "vị trí đã chọn")}) làm:</div><div class="flex flex-wrap gap-1.5">${Object.keys(PLACE_LABEL).map((id) => chip(false, PLACE_LABEL[id], `PROFILE_UI.savePlace('${id}')`, `data-place-save="${id}"`)).join("")}</div>` : `<button type="button" onclick="goScreen('M1-S08')" class="w-full py-2 rounded-full bg-white border border-[#E2E8F0] font-bold">Chọn vị trí trước →</button>`}
+    </div>`;
+  }
+  function privacyHtml(p) {
+    const gps = p.gps_consent === true;
+    const members = (p.household || []).filter((m) => (m.allergies || []).length).length;
+    const log = Array.isArray(p.consent_log) ? p.consent_log.slice().reverse() : [];
+    return `<div data-prof-privacy class="bg-[#F8FAFC] rounded-3xl p-4 border border-[#E2E8F0] space-y-3">
+      <div><b class="text-sm">🔒 Đồng ý theo từng mục đích</b><div class="text-[10px] text-[#64748B]">Theo Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15 và Nghị định 356/2025: mỗi mục đích một lựa chọn, không chọn sẵn, rút lại bất cứ lúc nào.</div></div>
+      <div class="flex justify-between items-center gap-3"><div><b>Vị trí GPS chính xác</b><div class="text-[10px] text-[#64748B]">Dữ liệu nhạy cảm. Chỉ dùng khi bạn bấm “Dùng vị trí hiện tại” để tìm quán gần. Tắt = xóa tọa độ GPS đã lưu (khu vực đã chọn vẫn giữ).</div></div><button type="button" role="switch" data-consent-gps aria-checked="${gps}" aria-label="Đồng ý dùng vị trí GPS" onclick="PROFILE_UI.gps(${!gps})" class="shrink-0 px-3 py-1 rounded-full text-[10px] font-bold" style="${gps ? "background:#DCFCE7;color:#15803D" : "background:#F1F5F9;color:#475569"}">${gps ? "Đang bật" : "Đang tắt"}</button></div>
+      <div class="flex justify-between items-center gap-3"><div><b>Dị ứng của bạn & hộ ăn</b><div class="text-[10px] text-[#64748B]">Dữ liệu sức khỏe — chỉ dùng để lọc món, luôn áp dụng khi bạn đã khai. ${members ? members + " thành viên đã xác nhận đồng ý." : "Chưa khai dị ứng cho thành viên nào."}</div></div><button type="button" onclick="goScreen('M1-S09')" class="shrink-0 font-bold text-[#F59E0B]">Xem →</button></div>
+      <div class="flex justify-between items-center"><b>Lịch sử đồng ý</b><button type="button" data-consent-log-toggle onclick="PROFILE_UI.toggleLog()" class="font-bold text-[#1D4ED8]">${S.showLog ? "Ẩn" : "Xem (" + log.length + ")"}</button></div>
+      ${S.showLog ? (log.length ? `<ol data-consent-log class="space-y-1 text-[10px]">${log.slice(0, 12).map((l) => `<li class="flex justify-between gap-2"><span>${l.granted ? "✅ Đồng ý" : "⛔ Rút lại"} · ${H(PURPOSE[l.purpose] || l.purpose)}</span><span class="text-[#64748B] shrink-0">${H(when(l.at))}</span></li>`).join("")}</ol><p class="text-[10px] text-[#64748B]">Toàn bộ lịch sử có trong tệp Tải dữ liệu về.</p>` : '<p class="text-[10px] text-[#64748B]">Chưa có lần đồng ý/rút lại nào được ghi.</p>') : ""}
+    </div>`;
+  }
+  function linkedHtml() {
+    const me = S.me;
+    if (!me || me.error || me.guest) return "";
+    const L = me.linked || {};
+    const r = (label, ok, sub) => `<div class="flex justify-between items-center"><span>${label}</span><span class="text-[10px] font-bold ${ok === null ? "text-[#94A3B8]" : ok ? "text-[#15803D]" : "text-[#64748B]"}">${H(sub)}</span></div>`;
+    return `<div data-prof-linked class="bg-[#F8FAFC] rounded-3xl p-4 border border-[#E2E8F0] space-y-2">
+      <b class="text-sm">🔗 Liên kết tài khoản</b>
+      ${r("📱 Số điện thoại", !!L.phone, L.phone ? "Đã liên kết" : "Chưa liên kết")}
+      ${r("🟢 Google", !!L.google, L.google ? "Đã liên kết" + (L.google_email ? " · " + L.google_email : "") : "Chưa liên kết")}
+      ${r("💬 Zalo", null, "Sắp có")}${r("🍎 Apple", null, "Sắp có")}
+      <p class="text-[10px] text-[#64748B]">Zalo / Apple chưa mở (cần đăng ký với nhà cung cấp). Liên kết Google: đăng nhập bằng Google khi đang ở tài khoản này.</p>
+    </div>`;
+  }
+  function sessionsHtml() {
+    if (!signedIn()) return "";
+    if (S.sheet === "sessions") return `<div data-prof-sheet="sessions" class="p-4 rounded-3xl bg-[#FFFBEB] border border-[#FDE68A] space-y-2.5" role="alertdialog" aria-labelledby="prof-ses-title">
+      <b id="prof-ses-title">Đăng xuất mọi thiết bị khác?</b>
+      <p class="text-[10px] text-[#334155]">Mọi trình duyệt / điện thoại khác đang đăng nhập tài khoản này sẽ phải đăng nhập lại. Thiết bị này vẫn giữ đăng nhập.</p>
+      <div class="grid grid-cols-2 gap-2"><button type="button" onclick="PROFILE_UI.close()" class="py-2.5 rounded-full bg-white border border-[#E2E8F0] font-bold">Hủy</button><button type="button" data-ses-confirm onclick="PROFILE_UI.revokeOthers()" class="py-2.5 rounded-full bg-[#0F172A] text-white font-extrabold">Đăng xuất thiết bị khác</button></div>
+    </div>`;
+    return `<button type="button" data-prof-sessions onclick="PROFILE_UI.open('sessions')" class="w-full py-3 rounded-full bg-white border border-[#E2E8F0] text-[#334155] font-extrabold">🔐 Đăng xuất mọi thiết bị khác</button>`;
+  }
+
   const PROFILE_UI = (window.PROFILE_UI = {
     state: S,
-    invalidate() { S.stats = null; },
+    invalidate() { S.stats = null; S.comp = null; },
     s09(root, p) {
       if (!S.stats && !S.statsBusy) loadStats();
       if (!S.avatar && !S.avatarBusy) loadAvatar();
+      if (!S.comp && !S.compBusy) loadComp();
       const card = root.querySelector(".bg-\\[\\#18181B\\]");
       // Avatar: the hero's mascot becomes the user's picture (the card itself still opens Khẩu vị).
       const pic = card?.firstElementChild;
@@ -8860,6 +8996,9 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
         b.innerHTML = avatarHtml(p) + '<span class="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-[#FBBF24] text-[#0F172A] text-[11px] flex items-center justify-center shadow">✎</span>';
         pic.replaceWith(b);
       }
+      const eatingN = (p.household || []).filter((m) => m.eats_with !== false).length;
+      const allergyTile = root.querySelector(".grid.grid-cols-2 b");
+      if (allergyTile && eatingN && !/gồm hộ ăn/.test(allergyTile.textContent)) allergyTile.textContent += " · gồm hộ ăn";
       const summary = card?.querySelector(".text-\\[10px\\].text-gray-300");
       if (summary) summary.textContent = "Ngân sách " + budgetText(p) + ((p.regions || []).length ? " · Vị " + p.regions.map((r) => REGION[r] || r).join(" & ") : "");
       // Taste rows + sheet, before the settings button (main column on wide screens).
@@ -8869,7 +9008,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
       if (!anchor) return;
       const area = p.location_set ? (p.area_name || "Vị trí đã lưu") : "Chưa chọn (đang dùng mặc định Biên Hòa)";
       const party = Number.isInteger(p.party_size) ? p.party_size : null;
-      const html = sheetHtml(p) + `<div data-prof-taste class="bg-[#F8FAFC] rounded-3xl p-4 border border-[#E2E8F0] divide-y divide-[#E2E8F0] space-y-3">
+      const html = compHtml() + sheetHtml(p) + `<div data-prof-taste class="bg-[#F8FAFC] rounded-3xl p-4 border border-[#E2E8F0] divide-y divide-[#E2E8F0] space-y-3">
           <div class="flex justify-between items-center"><b class="text-sm">🍜 Khẩu vị & thói quen</b><span class="text-[10px] text-[#64748B]">bấm để sửa</span></div>
           ${row("Tên hiển thị", p.name || "Chưa đặt", "PROFILE_UI.open('name')")}
           ${row("Vùng miền yêu thích", (p.regions || []).map((r) => "Miền " + (REGION[r] || r)).join(", ") || "Chưa chọn", "goScreen('M1-S03')")}
@@ -8879,7 +9018,8 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
           <div data-prof-party class="flex justify-between items-center pt-3"><div><b>Số người ăn thường ngày</b><div class="text-[10px] text-[#64748B]">${party ? "Măm dùng khi bạn không nói số người" : "Chưa đặt · Măm tạm tính 2 người"}</div></div>
             <div class="flex items-center gap-2"><button type="button" aria-label="Bớt 1 người" onclick="PROFILE_UI.party(-1)" ${party === 1 ? 'disabled style="opacity:.4"' : ""} class="w-8 h-8 rounded-full bg-white border border-[#E2E8F0] font-extrabold">−</button><b data-prof-party-n class="w-6 text-center">${party ?? "–"}</b><button type="button" aria-label="Thêm 1 người" onclick="PROFILE_UI.party(1)" ${party === 20 ? 'disabled style="opacity:.4"' : ""} class="w-8 h-8 rounded-full bg-white border border-[#E2E8F0] font-extrabold">+</button></div></div>
         </div>`
-        + statsHtml()
+        + (S.sheet === "member" && S.member ? memberForm(S.member) : "") + householdHtml(p) + dislikeHtml(p)
+        + statsHtml() + kitchenHtml(p) + placesHtml(p)
         + `<div data-prof-links class="bg-[#F8FAFC] rounded-3xl px-4 pb-4 pt-1 border border-[#E2E8F0] divide-y divide-[#E2E8F0] space-y-3">
           ${row("🍽️ Lịch sử ăn uống", "Món đã ăn, đã nấu, đã đặt", "goScreen('M3-S07')", "Xem →")}
           ${row("🔖 Món đã lưu", S.stats && !S.stats.error ? S.stats.saved_count + " món trong bộ sưu tập" : "Bộ sưu tập của bạn", "goScreen('M2-S08')", "Xem →")}
@@ -8905,7 +9045,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
       if (box && !box.querySelector("[data-prof-account]")) {
         const me = S.me;
         const who = !me ? "Đang tải…" : me.error ? "Chưa tải được thông tin tài khoản" : me.guest ? "Khách · dữ liệu gắn với trình duyệt này, đăng nhập để giữ lâu dài"
-          : (me.phone ? "Số điện thoại " + String(me.phone).replace(/^(\d{3})\d+(\d{3})$/, "$1•••$2") : "Tài khoản Google") + (me.role && me.role !== "user" ? " · " + me.role : "");
+          : (me.phone ? "Số điện thoại " + String(me.phone).replace(/^(\+?\d{3})\d+(\d{3})$/, "$1•••$2") : "Tài khoản Google") + (me.role && me.role !== "user" ? " · " + me.role : "");
         box.insertAdjacentHTML("afterbegin", `<div data-prof-account class="flex justify-between items-center pt-1"><div><b>Tài khoản</b><div class="text-[10px] text-[#64748B]">${H(who)}</div></div>${me?.guest ? `<button type="button" onclick="goScreen('M1-S01')" class="font-bold text-[#F59E0B]">Đăng nhập →</button>` : ""}</div>`);
       }
       const del = root.lastElementChild;
@@ -8918,11 +9058,103 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
           <div class="grid grid-cols-2 gap-2"><button type="button" onclick="PROFILE_UI.close()" class="py-2.5 rounded-full bg-white border border-[#E2E8F0] font-bold">Hủy</button><button type="button" data-prof-del-confirm onclick="PROFILE_UI.confirmDelete()" class="py-2.5 rounded-full bg-[#BE123C] text-white font-extrabold">Xóa vĩnh viễn</button></div>
         </div>`);
       }
+      if (del && !root.querySelector("[data-prof-privacy]")) del.insertAdjacentHTML("beforebegin", privacyHtml(p) + linkedHtml() + sessionsHtml());
       if (signedIn() && del) del.insertAdjacentHTML("beforebegin", '<button type="button" data-prof-logout onclick="PROFILE_UI.logout()" class="w-full py-3 rounded-full bg-white border border-[#E2E8F0] text-[#334155] font-extrabold">Đăng xuất</button>');
     },
     open(which) { S.sheet = S.sheet === which ? null : which; rerender(); if (which === "name") setTimeout(() => document.querySelector("[data-prof-name-input]")?.focus(), 50); },
     close() { S.sheet = null; rerender(); },
     reloadStats() { S.stats = null; loadStats(true); rerender(); },
+    reloadComp() { S.comp = null; loadComp(true); rerender(); },
+    fill(key, screen) {
+      if (key === "name") return PROFILE_UI.open("name");
+      if (key === "avatar") return PROFILE_UI.open("avatar");
+      if (screen === "M1-S09") return document.querySelector(key === "kitchen" ? "[data-prof-kitchen]" : "[data-prof-household]")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      goScreen(screen);
+    },
+    partySet(n) { return PROFILE_UI.patch({ party_size: Math.max(1, Math.min(20, n)) }, "Đã lưu: " + n + " người ăn."); },
+    addMember() { S.member = { _new: true, id: newId(), name: "", age_group: "adult", allergies: [], eats_with: true, allergy_consent: false }; S.sheet = "member"; rerender(); setTimeout(() => document.querySelector("[data-hh-name]")?.focus(), 50); },
+    editMember(id) { const m = (prof().household || []).find((x) => x.id === id); if (!m) return; S.member = structuredClone(m); S.sheet = "member"; rerender(); },
+    keepName() { const v = document.querySelector("[data-hh-name]")?.value; if (S.member && typeof v === "string") S.member.name = v; },
+    mset(k, v) { PROFILE_UI.keepName(); if (S.member) S.member[k] = v; rerender(); },
+    mallergy(t) { PROFILE_UI.keepName(); const a = new Set(S.member?.allergies || []); a.has(t) ? a.delete(t) : a.add(t); S.member.allergies = [...a]; rerender(); },
+    async saveMember() {
+      PROFILE_UI.keepName();
+      const m = S.member; if (!m) return;
+      const name = (m.name || "").trim();
+      if (!name) return note("Nhập tên gọi của thành viên.");
+      if (/[<>]/.test(name)) return note("Tên không được chứa ký tự < hoặc >.");
+      if (m.allergies.length && !m.allergy_consent) return note("Đánh dấu xác nhận đồng ý lưu thông tin dị ứng của người này.");
+      const { _new, ...clean } = { ...m, name: name.slice(0, 40) };
+      if (!clean.allergies.length) delete clean.allergy_consent;
+      const list = (prof().household || []).filter((x) => x.id !== m.id);
+      const next = _new ? [...list, clean] : (prof().household || []).map((x) => (x.id === m.id ? { ...x, ...clean } : x));
+      const r = await PROFILE_UI.patch({ household: next }, (_new ? "Đã thêm " : "Đã lưu ") + name + (clean.allergies.length && clean.eats_with ? " — dị ứng được lọc cứng ngay." : "."));
+      if (r) S.member = null;
+    },
+    async removeMember(id) {
+      const m = (prof().household || []).find((x) => x.id === id);
+      const r = await PROFILE_UI.patch({ household: (prof().household || []).filter((x) => x.id !== id) }, "Đã xóa " + (m?.name || "thành viên") + " và thông tin dị ứng của người này.");
+      if (r) S.member = null;
+    },
+    toggleEats(id) {
+      const next = (prof().household || []).map((x) => (x.id === id ? { ...x, eats_with: x.eats_with === false } : x));
+      const m = next.find((x) => x.id === id);
+      return PROFILE_UI.patch({ household: next }, m?.eats_with ? m.name + " ăn chung: dị ứng của người này được lọc cứng." : m.name + " không ăn chung: bỏ dị ứng của người này khỏi bộ lọc.");
+    },
+    dislikeAdd(v) {
+      const input = document.querySelector("[data-dislike-input]");
+      const term = String(v ?? input?.value ?? "").normalize("NFC").toLowerCase().replace(/\s+/g, " ").trim();
+      if (!term) return note("Nhập tên nguyên liệu.");
+      if (term.length > 40 || /[<>]/.test(term)) return note("Tên nguyên liệu tối đa 40 ký tự, không có < >.");
+      const list = prof().disliked_ingredients || [];
+      if (list.includes(term)) return note("Đã có “" + term + "” trong danh sách.");
+      if (list.length >= 30) return note("Tối đa 30 nguyên liệu.");
+      return PROFILE_UI.patch({ disliked_ingredients: [...list, term] }, "Đã thêm “" + term + "”.");
+    },
+    dislikeRemove(i) { const list = [...(prof().disliked_ingredients || [])]; const [x] = list.splice(i, 1); return PROFILE_UI.patch({ disliked_ingredients: list }, "Đã bỏ “" + x + "”."); },
+    dislikeMode(m) { return PROFILE_UI.patch({ dislike_mode: m }, m === "hard" ? "Món có nguyên liệu không thích sẽ bị ẩn." : "Món có nguyên liệu không thích sẽ được xếp sau."); },
+    unhideAll() { return PROFILE_UI.patch({ disliked_dish_ids: [] }, "Đã bỏ ẩn các món đã bấm không thích."); },
+    kset(k, v) { return PROFILE_UI.patch({ [k]: v }, "Đã lưu Bếp của tôi — gợi ý tự nấu cập nhật ngay."); },
+    tool(t) { const cur = Array.isArray(prof().kitchen_tools) ? prof().kitchen_tools : []; return PROFILE_UI.kset("kitchen_tools", cur.includes(t) ? cur.filter((x) => x !== t) : [...cur, t]); },
+    savePlace(id) {
+      const p = prof();
+      if (!p.location_set) return note("Chọn vị trí trước.");
+      const src = p.location_source === "gps" ? "gps" : "area";
+      const list = (p.saved_places || []).filter((x) => x.id !== id);
+      return PROFILE_UI.patch({ saved_places: [...list, { id, name: String(p.area_name || "Vị trí đã chọn").slice(0, 80), lat: p.lat, lng: p.lng, source: src }] }, "Đã lưu làm " + PLACE_LABEL[id].slice(2) + ".");
+    },
+    usePlace(id) {
+      const sp = (prof().saved_places || []).find((x) => x.id === id);
+      if (!sp) return;
+      return PROFILE_UI.patch({ lat: sp.lat, lng: sp.lng, location_set: true, area_name: sp.name, location_source: sp.source === "gps" ? "gps" : "saved" }, "Đang tìm quán quanh " + PLACE_LABEL[id].slice(2) + ".");
+    },
+    removePlace(id) { return PROFILE_UI.patch({ saved_places: (prof().saved_places || []).filter((x) => x.id !== id) }, "Đã xóa địa chỉ đã lưu."); },
+    gps(on) { return PROFILE_UI.patch({ gps_consent: on === true }, on ? "Đã đồng ý dùng vị trí GPS." : "Đã rút lại đồng ý GPS — tọa độ GPS đã lưu đã được xóa."); },
+    // P2.locate() asks here first when GPS consent was never given (no pre-ticked consent).
+    askGps(proceed) {
+      document.querySelector("[data-gps-ask]")?.remove();
+      const box = document.createElement("div");
+      box.setAttribute("data-gps-ask", "");
+      box.setAttribute("role", "alertdialog");
+      document.getElementById("p2-action-status")?.remove();
+      box.className = "fixed inset-x-3 top-20 z-[80] max-w-md mx-auto p-4 rounded-3xl bg-white border border-[#FDE68A] shadow-xl space-y-2.5 text-xs";
+      box.innerHTML = `<b>Cho phép dùng vị trí GPS?</b><p class="text-[11px] text-[#334155]">Vị trí chính xác là <b>dữ liệu cá nhân nhạy cảm</b>. Chỉ dùng để tìm quán gần bạn, lưu trong hồ sơ của bạn, không chia sẻ cho quán. Rút lại bất cứ lúc nào ở Cài đặt.</p><div class="grid grid-cols-2 gap-2"><button type="button" data-gps-no class="py-2.5 rounded-full bg-white border border-[#E2E8F0] font-bold">Không, chọn khu vực</button><button type="button" data-gps-yes class="py-2.5 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold">Đồng ý & định vị</button></div>`;
+      document.body.append(box);
+      box.querySelector("[data-gps-no]").onclick = () => box.remove();
+      box.querySelector("[data-gps-yes]").onclick = async () => { box.remove(); const r = await PROFILE_UI.patch({ gps_consent: true }); if (r && typeof proceed === "function") proceed(); };
+    },
+    toggleLog() { S.showLog = !S.showLog; rerender(); },
+    async revokeOthers() {
+      try {
+        const d = await req("/me/sessions/revoke-others", "POST", {});
+        window.TOV_AUTH?.adopt?.(d);
+        S.sheet = null;
+        window.P2?.profileSaved?.(d.profile);
+        rerender();
+        note("Đã đăng xuất mọi thiết bị khác. Thiết bị này vẫn đăng nhập.");
+      } catch (e) { note("Chưa thực hiện được. Thử lại sau."); }
+    },
+
     async patch(body, okMsg) {
       try {
         const p = await req("/me/profile", "PATCH", body);
@@ -18392,13 +18624,17 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
         text($("span", n), label);
         grid.append(n);
       });
+      // profile2: this step edits the user's own allergies; household members' are added on top (server).
+      if (!Array.isArray(p.self_allergies)) p.self_allergies = [...(p.hard_allergies || [])];
       choices(
         grid,
         [["shrimp", "shellfish"], "peanut", "dairy", "gluten", "egg", "soy", "shellfish", "fish", "shrimp_paste"],
-        "hard_allergies",
+        "self_allergies",
         true,
       );
-      grid?.insertAdjacentHTML("afterend", '<p data-prof-note class="text-[10px] text-[#64748B]">Áp dụng ngay sau khi lưu cho Hôm nay, Măm, Vòng quay, Thực đơn tuần, Tủ lạnh và Khám phá.</p>');
+      const hh = (p.household || []).filter((m) => m.eats_with !== false && (m.allergies || []).length);
+      grid?.insertAdjacentHTML("afterend", '<p data-prof-note class="text-[10px] text-[#64748B]">Áp dụng ngay sau khi lưu cho Hôm nay, Măm, Vòng quay, Thực đơn tuần, Tủ lạnh và Khám phá. Dị ứng là <b>dữ liệu sức khỏe (dữ liệu cá nhân nhạy cảm)</b>: chỉ dùng để lọc món, không chia sẻ.</p>'
+        + (hh.length ? `<p data-prof-hh-note class="text-[10px] text-[#BE123C]">Cộng thêm dị ứng của người ăn chung: ${H(hh.map((m) => m.name).join(", "))} (sửa ở Hồ sơ → Hộ ăn).</p>` : ""));
     }
     if (id === "M1-S06")
       choices(
@@ -19288,6 +19524,8 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
       paint();
     },
     saveProfile(next) {
+      // Leaving the allergy step by saving counts as "đã khai dị ứng" (also when none) — Mức hoàn thiện.
+      if (appState.activeScreenId === "M1-S05" && state.cache.profile?.data) state.cache.profile.data.allergies_reviewed = true;
       action(
         () => api("/me/profile", "PATCH", state.cache.profile.data),
         (p) => {
@@ -19306,7 +19544,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     area(id) {
       const a = state.cache.areas?.data?.items?.find((x) => x.id === id);
       if (!a) return status("Khu vực này không còn trong danh sách. Bấm Thử lại để tải lại.", true);
-      Object.assign(state.cache.profile.data, { lat: a.lat, lng: a.lng, location_set: true, area_name: String(a.name || "").slice(0, 80) || null });
+      Object.assign(state.cache.profile.data, { lat: a.lat, lng: a.lng, location_set: true, area_name: String(a.name || "").slice(0, 80) || null, location_source: "area" });
       P2.saveProfile(state.fromProfile ? "M1-S09" : "M3-S01");
     },
     consent(on) {
@@ -19324,6 +19562,9 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
         return status(
           "Trình duyệt không hỗ trợ định vị. Bạn vẫn có thể dùng vị trí đã lưu.",
         );
+      // Luật 91/2025: precise location is sensitive data — ask for this purpose first (never pre-ticked).
+      if (state.cache.profile?.data && state.cache.profile.data.gps_consent !== true && window.PROFILE_UI?.askGps)
+        return window.PROFILE_UI.askGps(() => P2.locate());
       status("Đang xin quyền định vị…");
       navigator.geolocation.getCurrentPosition(
         (pos) => {
@@ -19332,6 +19573,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
             lng: pos.coords.longitude,
             location_set: true,
             area_name: "Vị trí GPS",
+            location_source: "gps",
           });
           P2.saveProfile(state.fromProfile ? "M1-S09" : "M3-S01");
         },
