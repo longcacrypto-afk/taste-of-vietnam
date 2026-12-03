@@ -77,9 +77,29 @@ export function eligiblePlaces(store, dishId, context, now = Date.now(), predica
   return results.sort((a, b) => a.distance_m - b.distance_m);
 }
 
+/**
+ * Hồ sơ đợt 3 — mục tiêu năng lượng (tùy chọn, không phải tư vấn y khoa): the kcal one meal may
+ * use = what is left of profile.kcal_goal today (only "Đã ăn" dishes with a recorded kcal count),
+ * kept between 15% and 40% of the goal. null when no goal. Soft preference only: dishes without
+ * a kcal value are never moved.
+ */
+export function mealKcalTarget(profile = {}, store = {}, now = Date.now()) {
+  const goal = Number(profile.kcal_goal);
+  if (!Number.isInteger(goal) || goal <= 0) return null;
+  const vnDay = t => new Date(t + 7 * 3600000).toISOString().slice(0, 10);
+  const today = vnDay(now);
+  const kcal = new Map((store.dishes || []).filter(d => Number(d.calories) > 0).map(d => [d.id, Number(d.calories)]));
+  const eaten = (store.suggestionHistory || []).filter(h => h?.action === 'eaten' && Number.isFinite(Date.parse(h.created_at)) && vnDay(Date.parse(h.created_at)) === today);
+  const known = eaten.filter(h => kcal.has(h.dish_id));
+  const used = known.reduce((a, h) => a + kcal.get(h.dish_id), 0);
+  const target = Math.round(Math.min(goal * 0.4, Math.max(goal * 0.15, goal - used)));
+  return { goal, used_kcal: used, meals_today: eaten.length, meals_with_kcal: known.length, target };
+}
+
 export function buildCandidates(store, opts = {}, { now = Date.now(), placePredicate = placeEligibility } = {}) {
   const profile = store.userProfile || {};
   const context = candidateContext(profile, opts);
+  const kcalTarget = mealKcalTarget(profile, store, now);
   const excluded = {};
   const reject = reason => { excluded[reason] = (excluded[reason] || 0) + 1; };
   const candidates = [];
@@ -136,10 +156,16 @@ export function buildCandidates(store, opts = {}, { now = Date.now(), placePredi
     if (place) score += 15;
     if (!place) score += cookScore(dish, profile);
     if (dislikedHit) score -= 25;
+    let kcalFit = null;
+    if (kcalTarget && Number(dish.calories) > 0) {
+      kcalFit = Number(dish.calories) <= kcalTarget.target ? 'within' : Number(dish.calories) > kcalTarget.target * 1.25 ? 'over' : 'near';
+      score += kcalFit === 'within' ? 5 : kcalFit === 'over' ? -5 : 0;
+    }
     if (!place && unpriced) score -= 10;
     candidates.push({ dish, dish_id: dish.id, price_vnd: unitPrice, nearest_place: place,
       open_places: affordablePlaces, option_type: place ? 'verified_restaurant' : 'home_recipe', score,
       ...(dislikedHit ? { disliked_ingredient: dislikedHit } : {}),
+      ...(kcalFit ? { kcal_fit: kcalFit } : {}),
       ...(!place && unpriced ? { market_cost_known: false, market_cost_label: UNPRICED_LABEL } : {}) });
   }
   candidates.sort((a, b) => b.score - a.score || a.dish_id.localeCompare(b.dish_id));

@@ -1422,9 +1422,9 @@
       }
       window.TOV_AUTH = {
         role: () => ls.get(ROLE_KEY) || 'guest',
-        async google(id_token) { const guest = (ls.get(ROLE_KEY) || 'guest') === 'guest' ? ls.get(KEY) : null; const r = await postJson('/api/v1/auth/google', { id_token }, guest ? { Authorization: 'Bearer ' + guest } : {}); if (r.ok) save(r.data); return r; },
+        async google(id_token) { const guest = (ls.get(ROLE_KEY) || 'guest') === 'guest' ? ls.get(KEY) : null; const r = await postJson('/api/v1/auth/google', { id_token }, guest ? { Authorization: 'Bearer ' + guest } : {}); if (r.ok) { save(r.data); if (r.data.deletion_pending) setTimeout(() => window.PROFILE_UI?.deletionNotice?.(r.data.deletion_pending), 300); } return r; },
         requestOtp: (phone) => postJson('/api/v1/auth/otp/request', { phone }),
-        async verifyOtp(phone, code) { const r = await postJson('/api/v1/auth/otp/verify', { phone, code }); if (r.ok) save(r.data); return r; },
+        async verifyOtp(phone, code) { const r = await postJson('/api/v1/auth/otp/verify', { phone, code }); if (r.ok) { save(r.data); if (r.data.deletion_pending) setTimeout(() => window.PROFILE_UI?.deletionNotice?.(r.data.deletion_pending), 300); } return r; },
         logout() { ls.del(KEY); ls.del(ROLE_KEY); },
         // profile2: keep this device signed in with the token POST /me/sessions/revoke-others returns.
         adopt(d) { const role = ls.get(ROLE_KEY); save({ ...d, role: d.role || role }); },
@@ -8730,6 +8730,10 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
  *                        Đăng xuất for a signed-in account.
  *   M1-S10 s10(root, p)  account row, honest wording for the consent switch, Đăng xuất, and the
  *                        delete-account confirmation (type XÓA) that replaces the browser confirm().
+ *   profile3 (03/12)     M1-S09 "Mục tiêu năng lượng" (kcal_goal, progress from GET /me/stats
+ *                        kcal_today) + chuỗi ngày in the stats card; M1-S10 "Thiết bị đang đăng nhập"
+ *                        (GET/DELETE /me/sessions) and deletion with a 14-day grace (POST/DELETE
+ *                        /me/deletion; pending banner on both screens).
  * Every number comes from the API; an empty answer says it is empty. Original elements stay.
  */
 (function () {
@@ -8743,7 +8747,9 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
   const SPICE = ["Không cay", "Cay nhẹ", "Cay vừa", "Siêu cay"];
   const MAX_UPLOAD = 200 * 1024; // same cap as the server (src/modules/m1.js)
   const S = { stats: null, statsBusy: false, avatar: null, avatarBusy: false, sheet: null, me: null, meBusy: false,
-    comp: null, compBusy: false, member: null, showLog: false };
+    comp: null, compBusy: false, member: null, showLog: false, sessions: null, sessionsBusy: false, kcalEdit: false };
+  // profile3 (03/12): mục tiêu kcal, phiên theo thiết bị, xóa có hạn chờ, chuỗi ngày (docs/plan/PROFILE_AUDIT.md "Đợt 3").
+  const KCAL_PRESETS = [1500, 1800, 2000, 2200, 2500];
   // profile2 (03/12): hộ ăn, không thích, bếp, địa chỉ đã lưu, đồng ý từng mục đích (docs/plan/PROFILE_RESEARCH.md).
   const ALLERGY = { shrimp: "Tôm", shellfish: "Cua/mực/sò", peanut: "Đậu phộng", dairy: "Sữa", gluten: "Gluten", egg: "Trứng", soy: "Đậu nành", fish: "Cá/nước mắm", shrimp_paste: "Mắm tôm/ruốc" };
   const AGE = { infant: "Em bé (<2 tuổi)", child: "Trẻ em", teen: "Thiếu niên", adult: "Người lớn", senior: "Người cao tuổi" };
@@ -8796,6 +8802,18 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     S.compBusy = false;
     rerender();
   }
+  async function loadSessions(force) {
+    if (S.sessionsBusy || (!force && S.sessions && !S.sessions.error)) return;
+    S.sessionsBusy = true;
+    try { S.sessions = await req("/me/sessions"); } catch (e) { S.sessions = { error: e.message }; }
+    S.sessionsBusy = false;
+    rerender();
+  }
+  const ago = (iso) => {
+    const t = Date.parse(iso); if (!Number.isFinite(t)) return "";
+    const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+    return m < 5 ? "vừa dùng" : m < 60 ? m + " phút trước" : m < 1440 ? Math.round(m / 60) + " giờ trước" : Math.round(m / 1440) + " ngày trước";
+  };
   async function loadMe() {
     if (S.meBusy || S.me) return;
     S.meBusy = true;
@@ -8857,6 +8875,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
           <div data-prof-stat="spend" class="p-2.5 rounded-2xl bg-[#FEF3C7]"><div class="text-sm font-extrabold text-[#B45309]">${H(spend)}</div><div class="text-[10px] text-[#92400E]">chi tiêu</div><div class="text-[9px] text-[#64748B]">${H(spendSub)}</div></div>
           <div data-prof-stat="dishes" class="p-2.5 rounded-2xl bg-[#DBEAFE]"><div class="text-base font-extrabold text-[#1D4ED8]">${st.distinct_dishes}</div><div class="text-[10px] text-[#1E40AF]">món khác nhau</div><div class="text-[9px] text-[#64748B]">tự nấu: ${st.cooked}</div></div>
         </div>
+        ${streakHtml(st)}
         <div><div class="text-[10px] font-bold uppercase text-[#64748B] mb-1">Món hay ăn</div>${(st.top_dishes || []).length
           ? `<ol data-prof-top class="space-y-1">${st.top_dishes.map((d, i) => `<li class="flex justify-between"><span>${i + 1}. ${d.dish_id ? `<button type="button" onclick="P2.dish('${H(String(d.dish_id).replace(/'/g, ""))}')" class="font-bold underline decoration-dotted text-left">${H(d.name)}</button>` : `<b>${H(d.name)}</b>`}</span><span class="text-[#64748B]">×${d.count}</span></li>`).join("")}</ol>`
           : '<p class="text-[#64748B]">Chưa đủ dữ liệu.</p>'}</div>`;
@@ -8865,6 +8884,47 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
   }
 
 
+  // Chuỗi ngày & món mới thử: only from logged meals (GET /me/stats), badges live in M12-S02.
+  function streakHtml(st) {
+    const alive = st.streak_days > 0;
+    return `<div data-prof-streak class="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-[#FFF7ED] border border-[#FED7AA]">
+      <div class="min-w-0"><b>🔥 ${alive ? "Chuỗi " + st.streak_days + " ngày" : "Chưa có chuỗi"}</b><div class="text-[10px] text-[#9A3412]">${alive ? (st.logged_today ? "Hôm nay đã ghi bữa." : "Ghi một bữa hôm nay để giữ chuỗi.") : "Ghi “Đã ăn” hoặc nấu xong một món mỗi ngày để bắt đầu."} Dài nhất: ${st.best_streak_days || 0} ngày · Món mới thử 30 ngày: ${st.new_dishes_30d || 0}</div></div>
+      <button type="button" onclick="goScreen('M12-S02')" class="shrink-0 font-bold text-[#F59E0B]">Huy hiệu →</button>
+    </div>`;
+  }
+  // Mục tiêu năng lượng (tùy chọn): progress only from logged dishes with a recorded kcal value.
+  function kcalHtml(p) {
+    const goal = Number.isInteger(p.kcal_goal) ? p.kcal_goal : null;
+    const k = S.stats && !S.stats.error ? S.stats.kcal_today : null;
+    let today = "";
+    if (goal && k) {
+      const pct = Math.min(100, Math.round((k.kcal / goal) * 100));
+      today = k.meals_today
+        ? `<div class="flex justify-between items-baseline"><span>Hôm nay: <b data-kcal-today>${k.kcal.toLocaleString("vi-VN")} / ${goal.toLocaleString("vi-VN")} kcal</b></span><span data-kcal-known class="text-[10px] text-[#64748B]">${k.meals_with_kcal}/${k.meals_today} món có kcal</span></div>
+          <div class="h-2 rounded-full bg-[#F1F5F9] overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="${goal}" aria-valuenow="${k.kcal}" aria-label="Năng lượng hôm nay"><div class="h-full ${k.kcal > goal ? "bg-[#F97316]" : "bg-[#22C55E]"}" style="width:${pct}%"></div></div>
+          ${k.meals_with_kcal < k.meals_today ? '<p class="text-[10px] text-[#64748B]">Món chưa có số kcal không được cộng — con số thật có thể cao hơn.</p>' : ""}`
+        : '<p data-kcal-empty class="text-[#334155]">Hôm nay chưa ghi món nào. Bấm “Đã ăn” ở món gợi ý để theo dõi.</p>';
+    } else if (goal && !k) today = '<p role="status" class="text-[#64748B]">Đang tải…</p>';
+    const editing = S.kcalEdit || !goal;
+    return `<div data-prof-kcal class="bg-[#F8FAFC] rounded-3xl p-4 border border-[#E2E8F0] space-y-2.5">
+      <div class="flex justify-between items-center"><b class="text-sm">🎯 Mục tiêu năng lượng</b><span class="text-[10px] text-[#64748B]">tùy chọn</span></div>
+      ${goal ? `<div class="flex justify-between items-center"><span>Mỗi ngày: <b>${goal.toLocaleString("vi-VN")} kcal</b></span>${S.kcalEdit ? "" : '<button type="button" data-kcal-edit onclick="PROFILE_UI.kcalEdit()" class="font-bold text-[#F59E0B]">Sửa</button>'}</div>` : '<p class="text-[#334155]">Muốn gợi ý nhẹ bụng hơn hoặc no hơn? Đặt mức kcal/ngày — món có số kcal được ưu tiên khi vừa với phần còn lại trong ngày.</p>'}
+      ${today}
+      ${editing ? `<div class="flex flex-wrap gap-1.5">${KCAL_PRESETS.map((n) => chip(goal === n, n.toLocaleString("vi-VN"), `PROFILE_UI.kcal(${n})`, `data-kcal-set="${n}"`)).join("")}</div>
+      <div class="flex gap-2"><input data-kcal-input type="number" inputmode="numeric" min="1000" max="4000" step="50" placeholder="Số khác (1000–4000)" aria-label="Mục tiêu kcal mỗi ngày" class="flex-1 min-w-0 px-3 py-2 rounded-2xl bg-white border border-[#E2E8F0] focus:outline-none focus:border-[#FBBF24]"><button type="button" onclick="PROFILE_UI.kcalCustom()" class="px-4 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold">Lưu</button></div>
+      ${goal ? `<div class="flex gap-3"><button type="button" data-kcal-clear onclick="PROFILE_UI.kcal(null)" class="text-[10px] text-[#BE123C] font-bold underline">Bỏ mục tiêu</button><button type="button" onclick="PROFILE_UI.kcalEdit()" class="text-[10px] text-[#64748B] underline">Đóng</button></div>` : ""}` : ""}
+      <p data-kcal-disclaimer class="text-[10px] text-[#64748B]">Không phải tư vấn y khoa hay dinh dưỡng. Số kcal là ước tính cho 1 phần, chỉ một phần món có số liệu; món chưa có kcal không bị ẩn. Có bệnh lý, đang mang thai hoặc cần ăn kiêng — hỏi bác sĩ/chuyên gia dinh dưỡng.</p>
+    </div>`;
+  }
+  function deletionBanner() {
+    const d = S.me?.deletion_pending;
+    if (!d) return "";
+    return `<div data-prof-deletion-pending role="alert" class="p-4 rounded-3xl bg-[#FFF1F2] border border-[#FECDD3] space-y-2">
+      <b class="text-[#BE123C]">Tài khoản đang chờ xóa</b>
+      <p class="text-[11px] text-[#334155]">Yêu cầu lúc ${H(when(d.requested_at))}. Sẽ xóa vĩnh viễn lúc <b>${H(when(d.due_at))}</b> (còn ${d.days_left} ngày).</p>
+      <button type="button" data-prof-deletion-cancel onclick="PROFILE_UI.cancelDeletion()" class="w-full py-2.5 rounded-full bg-[#0F172A] text-white font-extrabold">Hủy yêu cầu xóa, giữ tài khoản</button>
+    </div>`;
+  }
   function compHtml() {
     const c = S.comp;
     if (!c || c.error) return c?.error ? `<div data-prof-comp class="text-[10px] text-[#64748B]">Chưa tải được mức hoàn thiện hồ sơ. <button type="button" onclick="PROFILE_UI.reloadComp()" class="font-bold text-[#F59E0B]">Thử lại</button></div>` : "";
@@ -8966,14 +9026,27 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
       <p class="text-[10px] text-[#64748B]">Zalo / Apple chưa mở (cần đăng ký với nhà cung cấp). Liên kết Google: đăng nhập bằng Google khi đang ở tài khoản này.</p>
     </div>`;
   }
+  function sessionListHtml() {
+    const d = S.sessions;
+    if (!d || (S.sessionsBusy && !d)) return '<p role="status" class="text-[10px] text-[#64748B]">Đang tải danh sách phiên…</p>';
+    if (d.error) return `<p role="alert" class="text-[10px] text-[#BE123C]">Chưa tải được danh sách phiên. <button type="button" onclick="PROFILE_UI.reloadSessions()" class="font-bold underline">Thử lại</button></p>`;
+    const rows = (d.items || []).map((x) => `<li data-ses-row="${H(x.id)}" class="flex justify-between items-center gap-2 p-2.5 rounded-2xl bg-white border ${x.current ? "border-[#FBBF24]" : "border-[#E2E8F0]"}">
+        <div class="min-w-0"><b>${/iPhone|iPad|Android/.test(x.os) ? "📱" : "💻"} ${H(x.label)}</b><div class="text-[10px] text-[#64748B]">${x.current ? "Thiết bị này · " : ""}${H(ago(x.last_seen_at))} · đăng nhập ${H(when(x.signed_in_at))}</div></div>
+        ${x.current ? '<span class="shrink-0 text-[10px] font-bold text-[#15803D]">Đang dùng</span>' : `<button type="button" data-ses-remove="${H(x.id)}" onclick="PROFILE_UI.removeSession('${H(x.id)}')" class="shrink-0 font-bold text-[#BE123C]">Đăng xuất</button>`}</li>`).join("");
+    return `${rows ? `<ul data-ses-list class="space-y-1.5">${rows}</ul>` : ""}
+      ${d.legacy_current ? '<p class="text-[10px] text-[#64748B]">Thiết bị này đăng nhập trước khi có danh sách phiên nên chưa hiện tên. Đăng nhập lại để thấy tên thiết bị.</p>' : ""}
+      <p class="text-[10px] text-[#64748B]">Chỉ lưu tên trình duyệt + hệ điều hành và lần dùng gần nhất, không lưu địa chỉ IP. Thiết bị đăng nhập trước 03/12/2026 không có trong danh sách — dùng nút dưới để thoát hết.</p>`;
+  }
   function sessionsHtml() {
     if (!signedIn()) return "";
+    if (!S.sessions && !S.sessionsBusy) loadSessions();
+    const list = `<div data-prof-session-list class="bg-[#F8FAFC] rounded-3xl p-4 border border-[#E2E8F0] space-y-2"><div class="flex justify-between items-center"><b class="text-sm">📲 Thiết bị đang đăng nhập</b><span class="text-[10px] text-[#64748B]">${S.sessions?.items ? S.sessions.items.length + " phiên" : ""}</span></div>${sessionListHtml()}</div>`;
     if (S.sheet === "sessions") return `<div data-prof-sheet="sessions" class="p-4 rounded-3xl bg-[#FFFBEB] border border-[#FDE68A] space-y-2.5" role="alertdialog" aria-labelledby="prof-ses-title">
       <b id="prof-ses-title">Đăng xuất mọi thiết bị khác?</b>
       <p class="text-[10px] text-[#334155]">Mọi trình duyệt / điện thoại khác đang đăng nhập tài khoản này sẽ phải đăng nhập lại. Thiết bị này vẫn giữ đăng nhập.</p>
       <div class="grid grid-cols-2 gap-2"><button type="button" onclick="PROFILE_UI.close()" class="py-2.5 rounded-full bg-white border border-[#E2E8F0] font-bold">Hủy</button><button type="button" data-ses-confirm onclick="PROFILE_UI.revokeOthers()" class="py-2.5 rounded-full bg-[#0F172A] text-white font-extrabold">Đăng xuất thiết bị khác</button></div>
-    </div>`;
-    return `<button type="button" data-prof-sessions onclick="PROFILE_UI.open('sessions')" class="w-full py-3 rounded-full bg-white border border-[#E2E8F0] text-[#334155] font-extrabold">🔐 Đăng xuất mọi thiết bị khác</button>`;
+    </div>` + list;
+    return list + `<button type="button" data-prof-sessions onclick="PROFILE_UI.open('sessions')" class="w-full py-3 rounded-full bg-white border border-[#E2E8F0] text-[#334155] font-extrabold">🔐 Đăng xuất mọi thiết bị khác</button>`;
   }
 
   const PROFILE_UI = (window.PROFILE_UI = {
@@ -9008,7 +9081,8 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
       if (!anchor) return;
       const area = p.location_set ? (p.area_name || "Vị trí đã lưu") : "Chưa chọn (đang dùng mặc định Biên Hòa)";
       const party = Number.isInteger(p.party_size) ? p.party_size : null;
-      const html = compHtml() + sheetHtml(p) + `<div data-prof-taste class="bg-[#F8FAFC] rounded-3xl p-4 border border-[#E2E8F0] divide-y divide-[#E2E8F0] space-y-3">
+      if (signedIn() && !S.me && !S.meBusy) loadMe();
+      const html = deletionBanner() + compHtml() + sheetHtml(p) + `<div data-prof-taste class="bg-[#F8FAFC] rounded-3xl p-4 border border-[#E2E8F0] divide-y divide-[#E2E8F0] space-y-3">
           <div class="flex justify-between items-center"><b class="text-sm">🍜 Khẩu vị & thói quen</b><span class="text-[10px] text-[#64748B]">bấm để sửa</span></div>
           ${row("Tên hiển thị", p.name || "Chưa đặt", "PROFILE_UI.open('name')")}
           ${row("Vùng miền yêu thích", (p.regions || []).map((r) => "Miền " + (REGION[r] || r)).join(", ") || "Chưa chọn", "goScreen('M1-S03')")}
@@ -9019,7 +9093,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
             <div class="flex items-center gap-2"><button type="button" aria-label="Bớt 1 người" onclick="PROFILE_UI.party(-1)" ${party === 1 ? 'disabled style="opacity:.4"' : ""} class="w-8 h-8 rounded-full bg-white border border-[#E2E8F0] font-extrabold">−</button><b data-prof-party-n class="w-6 text-center">${party ?? "–"}</b><button type="button" aria-label="Thêm 1 người" onclick="PROFILE_UI.party(1)" ${party === 20 ? 'disabled style="opacity:.4"' : ""} class="w-8 h-8 rounded-full bg-white border border-[#E2E8F0] font-extrabold">+</button></div></div>
         </div>`
         + (S.sheet === "member" && S.member ? memberForm(S.member) : "") + householdHtml(p) + dislikeHtml(p)
-        + statsHtml() + kitchenHtml(p) + placesHtml(p)
+        + statsHtml() + kcalHtml(p) + kitchenHtml(p) + placesHtml(p)
         + `<div data-prof-links class="bg-[#F8FAFC] rounded-3xl px-4 pb-4 pt-1 border border-[#E2E8F0] divide-y divide-[#E2E8F0] space-y-3">
           ${row("🍽️ Lịch sử ăn uống", "Món đã ăn, đã nấu, đã đặt", "goScreen('M3-S07')", "Xem →")}
           ${row("🔖 Món đã lưu", S.stats && !S.stats.error ? S.stats.saved_count + " món trong bộ sưu tập" : "Bộ sưu tập của bạn", "goScreen('M2-S08')", "Xem →")}
@@ -9052,13 +9126,14 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
       if (S.sheet === "delete" && del) {
         del.insertAdjacentHTML("beforebegin", `<div data-prof-sheet="delete" class="p-4 rounded-3xl bg-[#FFF1F2] border border-[#FECDD3] space-y-2.5" role="alertdialog" aria-labelledby="prof-del-title">
           <b id="prof-del-title" class="text-[#BE123C]">Xóa vĩnh viễn tài khoản và dữ liệu?</b>
-          <p class="text-[10px] text-[#334155]">Sẽ xóa hồ sơ khẩu vị, dị ứng, ảnh đại diện, món đã lưu, lịch sử ăn uống, trí nhớ Măm, tủ lạnh, thực đơn tuần. Không thể hoàn tác. Nên <button type="button" onclick="P2.exportData()" class="font-bold text-[#1D4ED8] underline">tải dữ liệu về</button> trước.</p>
+          <p class="text-[10px] text-[#334155]">Sẽ xóa hồ sơ khẩu vị, dị ứng, ảnh đại diện, món đã lưu, lịch sử ăn uống, trí nhớ Măm, tủ lạnh, thực đơn tuần. Nên <button type="button" onclick="P2.exportData()" class="font-bold text-[#1D4ED8] underline">tải dữ liệu về</button> trước.</p>
+          <p data-prof-del-grace class="text-[10px] text-[#334155]">${signedIn() ? "<b>Có 14 ngày để đổi ý:</b> mọi thiết bị bị đăng xuất ngay; đăng nhập lại trước hạn để hủy. Hết hạn, dữ liệu bị xóa vĩnh viễn, không khôi phục được." : "Dữ liệu khách trên trình duyệt này bị xóa <b>ngay</b>, không thể hoàn tác."}</p>
           <label for="prof-del-input" class="block text-[10px] font-bold">Gõ <b>XÓA</b> để xác nhận</label>
           <input id="prof-del-input" data-prof-del-input autocomplete="off" class="w-full px-3 py-2.5 rounded-2xl bg-white border border-[#FECDD3] font-bold focus:outline-none">
-          <div class="grid grid-cols-2 gap-2"><button type="button" onclick="PROFILE_UI.close()" class="py-2.5 rounded-full bg-white border border-[#E2E8F0] font-bold">Hủy</button><button type="button" data-prof-del-confirm onclick="PROFILE_UI.confirmDelete()" class="py-2.5 rounded-full bg-[#BE123C] text-white font-extrabold">Xóa vĩnh viễn</button></div>
+          <div class="grid grid-cols-2 gap-2"><button type="button" onclick="PROFILE_UI.close()" class="py-2.5 rounded-full bg-white border border-[#E2E8F0] font-bold">Hủy</button><button type="button" data-prof-del-confirm onclick="PROFILE_UI.confirmDelete()" class="py-2.5 rounded-full bg-[#BE123C] text-white font-extrabold">${signedIn() ? "Hẹn xóa sau 14 ngày" : "Xóa ngay"}</button></div>
         </div>`);
       }
-      if (del && !root.querySelector("[data-prof-privacy]")) del.insertAdjacentHTML("beforebegin", privacyHtml(p) + linkedHtml() + sessionsHtml());
+      if (del && !root.querySelector("[data-prof-privacy]")) del.insertAdjacentHTML("beforebegin", deletionBanner() + privacyHtml(p) + linkedHtml() + sessionsHtml());
       if (signedIn() && del) del.insertAdjacentHTML("beforebegin", '<button type="button" data-prof-logout onclick="PROFILE_UI.logout()" class="w-full py-3 rounded-full bg-white border border-[#E2E8F0] text-[#334155] font-extrabold">Đăng xuất</button>');
     },
     open(which) { S.sheet = S.sheet === which ? null : which; rerender(); if (which === "name") setTimeout(() => document.querySelector("[data-prof-name-input]")?.focus(), 50); },
@@ -9144,6 +9219,34 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
       box.querySelector("[data-gps-yes]").onclick = async () => { box.remove(); const r = await PROFILE_UI.patch({ gps_consent: true }); if (r && typeof proceed === "function") proceed(); };
     },
     toggleLog() { S.showLog = !S.showLog; rerender(); },
+    kcalEdit() { S.kcalEdit = !S.kcalEdit; rerender(); },
+    async kcal(n) {
+      const r = await PROFILE_UI.patch({ kcal_goal: n }, n ? "Đã đặt mục tiêu " + n.toLocaleString("vi-VN") + " kcal/ngày — chỉ là ưu tiên mềm khi gợi ý." : "Đã bỏ mục tiêu năng lượng.");
+      if (r) { S.kcalEdit = false; S.stats = null; loadStats(true); }
+    },
+    kcalCustom() {
+      const v = Number(document.querySelector("[data-kcal-input]")?.value);
+      if (!Number.isInteger(v) || v < 1000 || v > 4000) return note("Nhập số nguyên từ 1000 đến 4000 kcal.");
+      return PROFILE_UI.kcal(v);
+    },
+    reloadSessions() { S.sessions = null; loadSessions(true); rerender(); },
+    async removeSession(id) {
+      try {
+        const d = await req("/me/sessions/" + encodeURIComponent(id), "DELETE");
+        S.sessions = d; rerender();
+        note("Đã đăng xuất thiết bị đó.");
+      } catch (e) { note(e.status === 404 ? "Phiên này đã kết thúc." : "Chưa đăng xuất được. Thử lại sau."); PROFILE_UI.reloadSessions(); }
+    },
+    async cancelDeletion() {
+      try {
+        await req("/me/deletion", "DELETE");
+        if (S.me) S.me.deletion_pending = null;
+        rerender();
+        note("Đã hủy yêu cầu xóa. Tài khoản được giữ nguyên.");
+      } catch (e) { note(e.status === 404 ? "Không còn yêu cầu xóa nào." : "Chưa hủy được. Thử lại sau."); S.me = null; loadMe(); }
+    },
+    // Called by TOV_AUTH after a sign-in whose account has a pending deletion.
+    deletionNotice(d) { if (!d) return; S.me = null; note("Tài khoản đang chờ xóa (còn " + d.days_left + " ngày). Vào Hồ sơ để hủy yêu cầu."); },
     async revokeOthers() {
       try {
         const d = await req("/me/sessions/revoke-others", "POST", {});
@@ -9242,8 +9345,22 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
       const v = (document.querySelector("[data-prof-del-input]")?.value || "").trim().normalize("NFC").toUpperCase();
       if (v !== "XÓA" && v !== "XOÁ" && v !== "XOA") return note("Gõ XÓA để xác nhận xóa tài khoản.");
       S.sheet = null;
-      Object.assign(S, { stats: null, avatar: null, me: null });
-      window.P2?.deleteAccount(true);
+      return PROFILE_UI.requestDeletion(v);
+    },
+    // profile3: POST /me/deletion — tài khoản: hẹn xóa sau 14 ngày (đăng xuất mọi nơi); khách: xóa ngay.
+    // P2.deleteAccount (DELETE /me, xóa ngay) stays for old callers.
+    async requestDeletion(typed) {
+      try {
+        const d = await req("/me/deletion", "POST", { confirm: typed });
+        window.TOV_AUTH?.logout();
+        Object.assign(S, { stats: null, avatar: null, me: null, sessions: null, sheet: null });
+        try { window.P2.state.cache = {}; } catch (_) {}
+        window.M9Forms?.syncRole?.();
+        window.APP_NAV?.syncRole?.(true);
+        goScreen("M1-S01");
+        note(d.scheduled ? "Đã hẹn xóa tài khoản lúc " + when(d.pending?.due_at) + ". Mọi thiết bị đã đăng xuất — đăng nhập lại trước hạn để hủy." : "Đã xóa dữ liệu khách.");
+        const box = document.getElementById("p2-action-status"); if (box && d.scheduled) box.dataset.sticky = "1";
+      } catch (e) { note(e.status === 409 ? e.message : "Chưa gửi được yêu cầu xóa. Thử lại sau."); rerender(); }
     },
   });
 })();

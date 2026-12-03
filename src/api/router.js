@@ -29,7 +29,8 @@ import { generateVietQrInvoice, verifyPaymentWebhookSignature } from '../service
 import { searchDishesSemantically } from '../services/semanticSearch.js';
 import { suggestionCache } from '../services/cacheService.js';
 import { checkAccess } from './accessPolicy.js';
-import { requestOtp, verifyOtp, createGuest, authenticate, deleteUser, scopeStoreToUser, revokeOtherSessions } from '../services/authService.js';
+import { requestOtp, verifyOtp, createGuest, authenticate, authenticateWithClaims, deleteUser, scopeStoreToUser, revokeOtherSessions, signToken, verifyToken } from '../services/authService.js';
+import { startSession, checkSession, listSessions, removeSession, removeOtherSessions, pendingDeletion, scheduleDeletion, cancelDeletion, DELETION_GRACE_DAYS } from '../services/accountSessions.js';
 import { getRepository } from '../db/repository.js';
 import { handleFrozenRoute } from './frozenRoutes.js';
 import { handleDishRoutes } from './dishRoutes.js';
@@ -123,8 +124,15 @@ export async function handleApiRequest(store, method, pathname, searchParams, bo
 
 async function routeApiRequest(store, method, pathname, searchParams, body = {}, headers = {}) {
   let repo = getRepository(store);
-  // Who is calling? (null = anonymous)
-  const authUser = await authenticate(repo, headers);
+  // Who is calling? (null = anonymous). A token with a device session (sid) works only while
+  // that session exists (Hồ sơ đợt 3: "Đăng xuất thiết bị này" from another device).
+  const who = await authenticateWithClaims(repo, headers);
+  let authUser = who.user;
+  let sessionId = null;
+  if (authUser && who.claims?.sid) {
+    if ((await checkSession(repo, authUser.id, who.claims.sid)).ok) sessionId = who.claims.sid;
+    else authUser = null;
+  }
   // Khu Quản trị (migration 021): a locked account is refused on every call, including /auth/me.
   if (authUser?.locked_at) return { status: 403, data: { error: 'Tài khoản đã bị khóa. Liên hệ quản trị viên để được mở lại.', code: 'account_locked' } };
   const denied = checkAccess(method, pathname, authUser);
@@ -158,7 +166,7 @@ async function routeApiRequest(store, method, pathname, searchParams, body = {},
   // MODULE M1: ACCOUNT, AUTH, ONBOARDING & TASTE PROFILE (M1-S01 .. M1-S10)
   // ====================================================================
   if (pathname === '/api/v1/auth/google/config' && method === 'GET') return { status: 200, data: googleConfig() };
-  if (pathname === '/api/v1/auth/google' && method === 'POST') return googleLogin(repo, body.id_token, authUser);
+  if (pathname === '/api/v1/auth/google' && method === 'POST') return withDeviceSession(repo, await googleLogin(repo, body.id_token, authUser), headers);
 
   // Request an OTP for a phone number (/auth/login kept as an alias)
   if ((pathname === '/api/v1/auth/otp/request' || pathname === '/api/v1/auth/login') && method === 'POST') {
@@ -170,7 +178,7 @@ async function routeApiRequest(store, method, pathname, searchParams, body = {},
   if (pathname === '/api/v1/auth/otp/verify' && method === 'POST') {
     const res = await verifyOtp(repo, body.phone, body.code ?? body.otp, store.userProfile);
     if (res.status === 200) bump(store, 'onboarding_complete');
-    return res;
+    return withDeviceSession(repo, res, headers);
   }
 
   if (pathname === '/api/v1/auth/guest' && method === 'POST') {
@@ -183,13 +191,29 @@ async function routeApiRequest(store, method, pathname, searchParams, body = {},
     const email = typeof authUser.email === 'string' ? authUser.email.replace(/^(.).*?(@.*)$/, '$1•••$2') : null;
     return { status: 200, data: { id: authUser.id, role: authUser.role, guest: authUser.guest, phone: authUser.phone,
       linked: { phone: !!authUser.phone, google: !!authUser.google_sub, google_email: authUser.google_sub ? email : null, zalo: false, apple: false },
-      sessions_valid_after: authUser.profile?.sessions_valid_after ?? null } };
+      sessions_valid_after: authUser.profile?.sessions_valid_after ?? null,
+      session_id: sessionId, deletion_pending: authUser.guest ? null : await pendingDeletion(repo, authUser.id) } };
+  }
+
+  // Hồ sơ đợt 3: danh sách phiên đăng nhập theo thiết bị (src/services/accountSessions.js).
+  if (pathname === '/api/v1/me/sessions' && method === 'GET') {
+    if (!authUser) return UNAUTHORIZED;
+    if (authUser.guest) return { status: 200, data: { items: [], guest: true, current_id: null, legacy_current: false } };
+    return { status: 200, data: await listSessions(repo, authUser, sessionId) };
+  }
+  const sesMatch = pathname.match(/^\/api\/v1\/me\/sessions\/(M1-SES-[a-f0-9]{6,40})$/);
+  if (sesMatch && method === 'DELETE') {
+    if (!authUser) return UNAUTHORIZED;
+    if (sesMatch[1] === sessionId) return { status: 400, data: { error: 'Đây là phiên hiện tại — dùng "Đăng xuất" để thoát thiết bị này' } };
+    if (!(await removeSession(repo, authUser, sesMatch[1]))) return { status: 404, data: { error: 'Không tìm thấy phiên' } };
+    return { status: 200, data: { removed: sesMatch[1], ...(await listSessions(repo, authUser, sessionId)) } };
   }
 
   if (pathname === '/api/v1/me/sessions/revoke-others' && method === 'POST') {
     if (!authUser) return UNAUTHORIZED;
     if (authUser.guest) return { status: 400, data: { error: 'Khách chỉ có một phiên trên trình duyệt này' } };
-    const out = await revokeOtherSessions(repo, authUser);
+    const out = await revokeOtherSessions(repo, authUser, sessionId);
+    await removeOtherSessions(repo, authUser.id, sessionId);
     suggestionCache.invalidateUser(authUser.id);
     return { status: 200, data: out };
   }
@@ -232,6 +256,33 @@ async function routeApiRequest(store, method, pathname, searchParams, body = {},
         message: 'Đã xóa tài khoản và dữ liệu cá nhân. Chứng từ thanh toán được giữ lại nhưng bỏ liên kết tài khoản.'
       }
     };
+  }
+
+  // Hồ sơ đợt 3: xóa tài khoản có hạn chờ. POST { confirm: "XÓA" } — tài khoản: hẹn xóa sau
+  // DELETION_GRACE_DAYS ngày và đăng xuất mọi nơi (đăng nhập lại để hủy); khách: xóa ngay.
+  // GET = yêu cầu đang chờ (hoặc null); DELETE = hủy yêu cầu. DELETE /me (xóa ngay) giữ cho client cũ.
+  if (pathname === '/api/v1/me/deletion') {
+    if (!authUser) return UNAUTHORIZED;
+    if (method === 'GET') return { status: 200, data: { pending: authUser.guest ? null : await pendingDeletion(repo, authUser.id), grace_days: DELETION_GRACE_DAYS } };
+    if (method === 'DELETE') {
+      const had = await cancelDeletion(repo, authUser.id);
+      return { status: had ? 200 : 404, data: had ? { cancelled: true, message: 'Đã hủy yêu cầu xóa tài khoản.' } : { error: 'Không có yêu cầu xóa nào đang chờ' } };
+    }
+    if (method === 'POST') {
+      const typed = String(body.confirm ?? '').trim().normalize('NFC').toUpperCase();
+      if (!['XÓA', 'XOÁ', 'XOA'].includes(typed)) return { status: 400, data: { error: 'Gõ XÓA để xác nhận', code: 'confirm_required' } };
+      if (authUser.guest) {
+        suggestionCache.invalidateUser(authUser.id);
+        await deleteUser(repo, authUser.id);
+        await deleteModuleData(repo, authUser.id, authUser);
+        return { status: 200, data: { deleted: true, scheduled: false, message: 'Đã xóa dữ liệu khách trên trình duyệt này.' } };
+      }
+      if (authUser.role === 'super_admin' && (await repo.listUsers()).filter(u => u.role === 'super_admin').length <= 1)
+        return { status: 409, data: { error: 'Không thể xóa quản trị viên cấp cao cuối cùng' } };
+      const pending = await scheduleDeletion(repo, authUser);
+      return { status: 200, data: { deleted: false, scheduled: true, pending,
+        message: `Tài khoản sẽ bị xóa vĩnh viễn sau ${DELETION_GRACE_DAYS} ngày. Đăng nhập lại trước hạn để hủy.` } };
+    }
   }
 
   // M1-S09: Data Export (Luật 91/2025/QH15 — quyền yêu cầu cung cấp dữ liệu; trước đây NĐ 13/2023)
@@ -767,4 +818,19 @@ async function routeApiRequest(store, method, pathname, searchParams, body = {},
   if (frozen) return frozen;
 
   return { status: 404, data: { error: `Unknown endpoint ${method} ${pathname}` } };
+}
+
+/** A signed-in login response gets a device session: the token carries its sid (accountSessions.js). */
+async function withDeviceSession(repo, res, headers) {
+  if (res?.status !== 200 || !res.data?.access_token) return res;
+  const claims = verifyToken(res.data.access_token);
+  if (!claims?.sub) return res;
+  const user = await repo.getUser(claims.sub);
+  if (!user || user.guest) return res;
+  const sid = await startSession(repo, user, headers);
+  const { iat: _i, iat_ms: _m, exp, ...rest } = claims;
+  res.data.access_token = signToken({ ...rest, sid }, Math.max(60, exp - Math.floor(Date.now() / 1000)));
+  res.data.session_id = sid;
+  res.data.deletion_pending = await pendingDeletion(repo, user.id);
+  return res;
 }
