@@ -54,11 +54,11 @@ Ký hiệu: ✓ có · ~ có một phần · – không thấy trong tài liệu
 | 6 | **Mức hoàn thiện hồ sơ** (thanh %, bấm mục còn thiếu) | **P1** | Rẻ, dẫn người dùng khai đủ dị ứng/vị trí → gợi ý đúng hơn | Chỉ hiển thị (tính ở server `GET /me/completeness`) |
 | 7 | **Đăng xuất mọi thiết bị khác** | **P1** | Chuẩn bảo mật (Google "Your devices"); token hiện sống 30 ngày, không thu hồi được | `authenticate` từ chối token cấp trước mốc |
 | 8 | **Liên kết tài khoản**: hiện Google đã liên kết/chưa; Zalo/Apple "Sắp có" | **P1** | Grab có liên kết/bỏ liên kết; người dùng cần biết đăng nhập bằng gì | Chỉ hiển thị (`/auth/me` thêm `linked`) |
-| 9 | Mục tiêu calo/ngày | P2 | Catalogue chỉ một phần món có calo; app không phải app đếm calo; dễ thành tư vấn y khoa | (chưa làm — Eat Clean đã ưu tiên ≤500 kcal) |
-| 10 | Ngôn ngữ / đơn vị | P2 | App chỉ tiếng Việt, đơn vị mét; thêm công tắc khi chưa có bản dịch là bịa | (chưa làm) |
-| 11 | Danh sách phiên/thiết bị chi tiết (tên máy, giờ) | P2 | Cần bảng phiên (migration) — P1 #7 đã giải quyết rủi ro chính | (chưa làm) |
-| 12 | Xóa có hạn chờ (vd 7 ngày để hủy) | P2 | Xóa ngay đã đáp ứng hạn 20 ngày của NĐ 356; thêm hạn chờ cần job nền | (chưa làm) |
-| 13 | Thành tích/streak | P2 | Chỉ nên tính từ lịch sử thật; thống kê đã có | (chưa làm) |
+| 9 | Mục tiêu calo/ngày | P2 | Catalogue chỉ một phần món có calo; app không phải app đếm calo; dễ thành tư vấn y khoa | **Làm đợt 3** (PROFILE_AUDIT "Đợt 3") |
+| 10 | Ngôn ngữ / đơn vị | P2 | App chỉ tiếng Việt, đơn vị mét; thêm công tắc khi chưa có bản dịch là bịa | (bỏ qua đợt 3: không có chuỗi tiếng Anh) |
+| 11 | Danh sách phiên/thiết bị chi tiết (tên máy, giờ) | P2 | Cần bảng phiên (migration) — P1 #7 đã giải quyết rủi ro chính | **Làm đợt 3** (module_records, không migration) |
+| 12 | Xóa có hạn chờ (vd 7 ngày để hủy) | P2 | Xóa ngay đã đáp ứng hạn 20 ngày của NĐ 356; thêm hạn chờ cần job nền | **Làm đợt 3** (14 ngày + job) |
+| 13 | Thành tích/streak | P2 | Chỉ nên tính từ lịch sử thật; thống kê đã có | **Làm đợt 3** (chuỗi + món mới thử; huy hiệu ở M12-S02) |
 | 14 | Giờ ăn thường lệ | — | Đã có ở M8-S04 (nhắc trưa/tối) | (có sẵn) |
 
 ## 5. Nguồn

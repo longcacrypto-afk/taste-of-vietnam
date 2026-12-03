@@ -99,3 +99,21 @@ Test: `tests/profile2.test.js` (7), `tests/ui-profile2.test.js` (6), `tests/post
 1. Hộ ăn: dị ứng người **ăn chung** luôn lọc cứng mọi gợi ý (kể cả khi ăn một mình). Có cần nút "Hôm nay ăn một mình" tạm tắt không? (Hiện: bấm "Ăn chung" từng người.)
 2. GPS: người dùng cũ đã lưu tọa độ GPS trước đợt này (area_name "Vị trí GPS") chưa có bản ghi đồng ý — giữ nguyên hay hỏi lại lần tới?
 3. Mặc định đồng ý AI (quyết định 14a cũ) vẫn chờ: Luật 91 nói im lặng không phải đồng ý → nên chuyển "Chưa chọn" = tắt.
+
+## Đợt 3 (03/12) — agent profile3, branch `wip/profile3`
+Làm các mục P2 của `PROFILE_RESEARCH.md` §4. Không màn mới (khối trong M1-S09/S10), **không migration**: phiên và yêu cầu xóa là bản ghi M1 trong `module_records` (migration 012) ⇒ có trong Xuất dữ liệu, bị xóa cùng tài khoản; `kcal_goal` trong `users.profile`.
+
+| Phần | Màn | Tác dụng thật | API / lưu |
+|---|---|---|---|
+| **Mục tiêu năng lượng** (#9): tùy chọn 1000–4000 kcal/ngày (chip 1500–2500 + ô nhập), "Bỏ mục tiêu"; ghi rõ **không phải tư vấn y khoa/dinh dưỡng** | M1-S09 | Tiến độ hôm nay **chỉ** từ món đã ghi "Đã ăn"/tự nấu hôm nay có kcal trong dữ liệu món: "620 / 1.800 kcal · x/y món có kcal" + chú thích khi có món thiếu kcal. Gợi ý: mục tiêu một bữa = phần còn lại trong ngày (kẹp 15–40% mục tiêu); món có kcal ≤ mức đó +5 điểm, > 125% −5; **món không có kcal không bị đụng, không lọc món nào** (`kcal_fit` trên ứng viên) | `kcal_goal`; `GET /me/stats` → `kcal_today`; `mealKcalTarget` (`candidatePipeline.js`) |
+| **Chuỗi ngày & món mới thử** (#13) | M1-S09 (thẻ Thống kê) | Chuỗi = ngày liên tiếp (giờ VN) có bữa đã ghi, còn sống nếu hôm qua có; dài nhất; món lần đầu ghi trong 30 ngày. Rỗng: "Chưa có chuỗi — ghi Đã ăn…". Huy hiệu không lặp lại: nút sang M12-S02 | `GET /me/stats` `streak_days`, `best_streak_days`, `logged_today`, `new_dishes_30d` (theo mốc xóa lịch sử của Măm) |
+| **Thiết bị đang đăng nhập** (#11) | M1-S10 | Mỗi lần đăng nhập OTP/Google tạo phiên (nhãn "Chrome · Windows" từ User-Agent; **không lưu UA thô, không IP**), token mang `sid`; phiên bị xóa ⇒ token bị từ chối ngay (cả instance khác). Danh sách: thiết bị, "vừa dùng/x giờ trước" (ghi tối đa 5 phút/lần), giờ đăng nhập, "Đang dùng"; **Đăng xuất từng phiên** (không xóa được phiên hiện tại); "Đăng xuất mọi thiết bị khác" giữ phiên này, xóa phiên khác. Token cũ (trước đợt 3) không có tên — ghi chú hướng dẫn. Giữ 20 phiên mới nhất. Khách: không có danh sách | `GET /me/sessions`, `DELETE /me/sessions/:id`; `src/services/accountSessions.js` |
+| **Xóa có hạn chờ** (#12): gõ XÓA → "Hẹn xóa sau 14 ngày" | M1-S10 (hộp cũ) + banner M1-S09/S10 | Tài khoản: ghi yêu cầu, **đăng xuất mọi thiết bị**; đăng nhập lại → thông báo + banner "Hủy yêu cầu xóa, giữ tài khoản". Hết hạn: job `purgeDueDeletions` (chạy lúc khởi động + mỗi giờ, `server.js`) xóa tài khoản + dữ liệu module như DELETE /me. Khách: xóa ngay. Quản trị viên cấp cao cuối cùng: 409. **`DELETE /me` (xóa ngay) giữ nguyên** cho client cũ | `POST/GET/DELETE /me/deletion`; `/auth/me` + phản hồi đăng nhập có `deletion_pending` |
+| Ngôn ngữ & đơn vị (#10) | — | **Bỏ qua**: app không có chuỗi tiếng Anh/i18n nào (chỉ tiếng Việt; mã có `vi-VN` cho giọng nói). Thêm công tắc khi chưa có bản dịch là bịa | — |
+
+Test: `tests/profile3.test.js` (7), `tests/ui-profile3.test.js` (5), `tests/postgres/profile3-live.test.js` (1); sửa 2 test cũ theo hành vi mới (`ui-profile` xóa → POST /me/deletion; `ui-profile2` thứ tự khối). Ảnh + luồng Playwright: `work/profile3/` (thư mục project): `M1-S09_{empty,kcal}_{430,1400}.png`, `M1-S10_{sessions,delete,pending}_{430,1400}.png`, `flow.cjs` (2 thiết bị → đăng xuất một → thiết bị kia bị từ chối; gõ XÓA → về M1-S01; đăng nhập lại → thông báo → hủy).
+
+### Cần chủ dự án quyết (đợt 3)
+1. Hạn chờ xóa: đang **14 ngày** (NĐ 356 cho tối đa 20 ngày xử lý yêu cầu xóa — 14 ngày nằm trong hạn). Muốn 7 hay 30?
+2. Trong hạn chờ, đăng nhập lại **không tự hủy** — phải bấm "Hủy yêu cầu xóa". Có muốn đăng nhập = tự hủy không?
+3. Mục tiêu kcal: hiện chỉ +5/−5 điểm, catalogue chỉ một phần món có kcal. Có cần cảnh báo khi vượt mục tiêu không (hiện chỉ đổi màu thanh)?

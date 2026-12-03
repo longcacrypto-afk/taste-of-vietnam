@@ -10,6 +10,9 @@ Baseline: `main` = `feat/live-modules` = commit có file này (prod 6cce139). Pr
 ## Hồ sơ đợt 2 (03/12, profile2) — XONG, merge vào `wip/integ-0212` (chưa push)
 Research `docs/plan/PROFILE_RESEARCH.md`; làm `docs/plan/PROFILE_AUDIT.md` mục "Đợt 2". Điểm cần nhớ: `hard_allergies` giờ là HỢP (`self_allergies` ∪ thành viên ăn chung) do `validateProfilePatch` tính lại — code đọc `hard_allergies` như cũ; màn sửa dị ứng của mình phải ghi `self_allergies`. `consent_log`, `sessions_valid_after`, `gps_consent_at` chỉ server ghi. Logic bếp/không thích: `src/services/kitchenPrefs.js`.
 
+## Hồ sơ đợt 3 (03/12, profile3) — XONG, merge vào `wip/integ-0212` (chưa push)
+P2 của PROFILE_RESEARCH: mục tiêu kcal (ưu tiên mềm), chuỗi ngày/món mới thử, danh sách phiên theo thiết bị + đăng xuất từng phiên (token có `sid`, bản ghi M1 'session'), xóa tài khoản hạn chờ 14 ngày (POST /me/deletion, job `purgeDueDeletions` lúc khởi động + mỗi giờ; DELETE /me giữ xóa ngay). Ngôn ngữ/đơn vị bỏ qua (không có chuỗi tiếng Anh). Không migration. Chi tiết: PROFILE_AUDIT "Đợt 3". Worktree `wt/profile3`, DB test `tov_profile3`.
+
 ## Thứ tự việc
 ### 1. Phần 3 — khung web-app desktop (XONG 2026-11-30, xem APP_NAV_PLAN Trạng thái)
 - Màn ≥1024px: `/` và `/app` hiện khung web-app có thanh bên trái: Trang chủ, Khám phá, Măm, Quán gần, Đã lưu, Tiện ích, Profile (+ Quản lý quán / Quản trị theo vai từ `GET /auth/me`, giống `ui-design/src/app_nav.js`). Nội dung là các màn có sẵn (không tạo màn mới).

@@ -53,5 +53,5 @@ test('Cài đặt: per-purpose consent, consent history, linked accounts (Zalo/A
 });
 
 test('desktop: kitchen + saved places sit after the stats block (right column split at data-profile-side)', () => {
-  assert.match(pu, /\+ statsHtml\(\) \+ kitchenHtml\(p\) \+ placesHtml\(p\)/);
+  assert.match(pu, /\+ statsHtml\(\) \+ kcalHtml\(p\) \+ kitchenHtml\(p\) \+ placesHtml\(p\)/); // profile3: mục tiêu kcal cùng cột phải
 });
