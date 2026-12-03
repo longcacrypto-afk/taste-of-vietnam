@@ -7,6 +7,9 @@ Baseline: `main` = `feat/live-modules` = commit có file này (prod 6cce139). Pr
 ## Đợt rà soát 12/02 chiều — nhóm core (W, M1–M5) — XONG, merge 48dd1e1 vào `wip/integ-0212` (chưa push: thiếu token GitHub)
 41 màn × 3 vai × 430/1400; chi tiết docs/plan/SWEEP_CORE.md. Sau merge: npm test 685/685, test:db 213/213. Còn chờ anh quyết: ảnh món dùng chung (7 món), `places.is_demo`, combo 4 người gắn giá món đơn (xem ROADMAP mục Đợt rà soát 12/02 chiều). Nhỏ: icon Apple Maps (U+F8FF) hiện ô vuông trên Android/Chromium.
 
+## Dọn lỗi còn sót 02/12 (03/12, cleanup) — nhánh `wip/cleanup` → tích hợp `wip/integ-0212` (chưa push)
+Chi tiết docs/plan/CLEANUP_0312.md. Điểm cần nhớ: tên module hiển thị lấy từ `window.TOV_MODULE_NAMES` (product_runtime.js), KHÔNG dùng `ALL_SCREENS[id].module/title` trên route sản phẩm; `consumer_mode.js` giờ lọc cả mã module trần ("M7 · …", "chờ M9 duyệt") và ghi chữ bắt được vào `TOV_CONSUMER.caught` — crawl in ra cột `caught` để sửa tận nguồn. `/studio` đếm màn bằng `studioCounts(ALL_SCREENS)`. Crawl: `errorCard` chỉ khớp thẻ lỗi chung (dòng "Chưa tải được bản đồ" là fallback đúng khi không có mạng ngoài).
+
 ## Hồ sơ đợt 2 (03/12, profile2) — XONG, merge vào `wip/integ-0212` (chưa push)
 Research `docs/plan/PROFILE_RESEARCH.md`; làm `docs/plan/PROFILE_AUDIT.md` mục "Đợt 2". Điểm cần nhớ: `hard_allergies` giờ là HỢP (`self_allergies` ∪ thành viên ăn chung) do `validateProfilePatch` tính lại — code đọc `hard_allergies` như cũ; màn sửa dị ứng của mình phải ghi `self_allergies`. `consent_log`, `sessions_valid_after`, `gps_consent_at` chỉ server ghi. Logic bếp/không thích: `src/services/kitchenPrefs.js`.
 
