@@ -42,7 +42,7 @@ test('M1-S09 / M1-S10 call profile_ui; delete goes through the typed confirmatio
   assert.match(rt, /click\(root\.lastElementChild, "PROFILE_UI\.askDelete\(\)"\);/);
   assert.match(rt, /deleteAccount\(confirmed = false\) \{/);
   assert.match(pu, /if \(v !== "XÓA" && v !== "XOÁ" && v !== "XOA"\) return note\("Gõ XÓA để xác nhận xóa tài khoản\."\);/);
-  assert.match(pu, /window\.P2\?\.deleteAccount\(true\);/);
+  assert.match(pu, /req\(\"\/me\/deletion\", \"POST\", \{ confirm: typed \}\)/); // profile3: hạn chờ 14 ngày (DELETE /me vẫn ở P2.deleteAccount)
 });
 
 test('profile_ui: every number from the API, empty / loading / error states, logout only when signed in', () => {
