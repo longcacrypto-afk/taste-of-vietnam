@@ -75,7 +75,7 @@ test("offline cache bypasses Studio and personal API data", () => {
     sw,
     /url.pathname === '\/studio'.*url.pathname.startsWith\('\/api\/'\)/,
   );
-  assert.match(sw, /hnag-v13-existing-ui/);
+  assert.match(sw, /hnag-v14-split-img/); // split-img: shell cache bumped (pictures moved to files)
 });
 
 test('sweep-core: /app is gzipped when the browser accepts it (W-S01 first load), same page as plain', async () => {

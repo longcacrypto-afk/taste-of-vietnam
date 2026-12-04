@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const srcDir = path.join(__dirname, 'src');
@@ -12,15 +13,29 @@ const thumbsDir = path.join(__dirname, 'assets', 'thumbs_hq');
 
 const shellHtml = fs.readFileSync(path.join(srcDir, 'app_shell.html'), 'utf8');
 
-// 1. Load all 34 ChatGPT HQ JPEGs as base64 data URIs
+// 1. The 34 ChatGPT HQ JPEGs (assets/thumbs_hq/uid_NNN.jpg) become static files named by their content hash
+//    (assets/img/uid_NNN.<sha256-12>.jpg, served with "Cache-Control: immutable" by server.js) instead of base64
+//    data URIs inside index.html (they were ~2.5 MB of the 3.9 MB page). window.CHATGPT_IMAGES keeps the same keys,
+//    now mapped to "/assets/img/…" URLs (absolute: works on /, /app, /app/mon/<id>, /studio). A picture smaller than
+//    INLINE_MAX stays inline. Same content → same name, so a rebuild changes nothing; files of pictures that are no
+//    longer in thumbs_hq are removed. The folder is committed (Render runs `npm install` only, no build step).
+const INLINE_MAX = 4 * 1024;
+const imgOutDir = path.join(__dirname, 'assets', 'img');
+fs.mkdirSync(imgOutDir, { recursive: true });
 const imagesMap = {};
+const keepFiles = new Set();
 for (const file of fs.readdirSync(thumbsDir).sort()) {
   const m = file.match(/^uid_(\d+)\.jpg$/);
-  if (m) {
-    const b64 = fs.readFileSync(path.join(thumbsDir, file)).toString('base64');
-    imagesMap[m[1]] = `data:image/jpeg;base64,${b64}`;
-  }
+  if (!m) continue;
+  const buf = fs.readFileSync(path.join(thumbsDir, file));
+  if (buf.length < INLINE_MAX) { imagesMap[m[1]] = `data:image/jpeg;base64,${buf.toString('base64')}`; continue; }
+  const name = `uid_${m[1]}.${createHash('sha256').update(buf).digest('hex').slice(0, 12)}.jpg`;
+  const out = path.join(imgOutDir, name);
+  if (!fs.existsSync(out) || !fs.readFileSync(out).equals(buf)) fs.writeFileSync(out, buf);
+  keepFiles.add(name);
+  imagesMap[m[1]] = `/assets/img/${name}`;
 }
+for (const f of fs.readdirSync(imgOutDir)) if (/^uid_\d+\.[0-9a-f]{12}\.jpg$/.test(f) && !keepFiles.has(f)) fs.unlinkSync(path.join(imgOutDir, f));
 
 // 2. Concatenate all JS modules
 const jsFiles = [

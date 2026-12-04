@@ -645,6 +645,7 @@
     // A dish photo that uses the same picture must keep its card size.
     if (k === "034" && window.CHATGPT_IMAGES?.[k]) {
       el.removeAttribute("data-img");
+      if (!el.hasAttribute("loading")) el.loading = "lazy";
       el.src = window.CHATGPT_IMAGES[k];
     } else el.setAttribute("data-img", k);
     el.alt = "Ảnh minh họa";
@@ -2335,8 +2336,12 @@
     }
     $$("img", root).forEach((i) => {
       if (!i.hasAttribute("alt")) i.alt = "Ảnh minh họa";
-      if (!i.src && i.dataset.img && window.CHATGPT_IMAGES?.[i.dataset.img])
+      if (!i.src && i.dataset.img && window.CHATGPT_IMAGES?.[i.dataset.img]) {
+        // split-img: a file URL now, not inline data: load lazily (pictures below the first screen wait).
+        if (!i.hasAttribute("loading")) i.loading = "lazy";
+        i.decoding = "async";
         i.src = window.CHATGPT_IMAGES[i.dataset.img];
+      }
     });
     $$("input,textarea,select", root).forEach((el, i) => {
       if (!el.labels?.length && !el.getAttribute("aria-label"))
