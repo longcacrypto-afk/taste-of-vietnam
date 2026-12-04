@@ -39,7 +39,16 @@ App dùng được (DOMContentLoaded, JS chạy) trên 4G chậm: **13,5 s → 4
 Lần 1 online → SW cài, warm-up đưa **34/34** ảnh vào `hnag-img-v1`; caches = `hnag-v14-split-img`, `hnag-img-v1`. Tắt mạng, mở lại `/app`: vỏ app hiện như trước (thẻ "Chưa tải được. Kiểm tra mạng" của dữ liệu API — giống hành vi cũ, API không bao giờ được cache), **34/34 ảnh tải được từ cache**, ảnh chưa từng thấy → ô 🍲 200×150, không lỗi trang.
 
 ## Crawl lại (CRAWL_ALL=1, 4 vai × 430/1400)
-Xem mục cuối (điền sau khi chạy).
+Server local 4833 (DB `tov_splitimg_app`, seed demo, `DB_AUTO_MIGRATE`), `CRAWL_ALL=1`, 99 màn × 4 vai (khách, người dùng 0900000009, chủ quán 0900000002, quản trị 0900000001) × 430/1400 = 792 lượt; crawl giờ ép mọi ảnh lazy tải rồi đếm.
+
+| Vai | 430 | 1400 | Ảnh `/assets/img` tải được (430 / 1400) | Ảnh vỡ |
+|---|---|---|---|---|
+| khách | 99/99 | 99/99 | 90/90 · 99/99 | 0 |
+| người dùng | 99/99 | 99/99 | 90/90 · 100/100 | 0 |
+| chủ quán | 99/99 | 99/99 | 111/111 · 121/121 | 0 |
+| quản trị | 98/99 → 99/99 | 98/99 → 99/99 | 119/119 · 129/129 | 0 |
+
+**792/792 đạt, 859/859 ảnh tải được, 0 ảnh vỡ.** Quản trị M20-S02 (màn cuối cùng) lần đầu hiện thẻ "Chưa tải được" vì server crawl nhận SIGTERM từ bên ngoài đúng lúc đó (log `SIGTERM received`, không phải do thay đổi này); khởi động lại server, chạy lại M20-S01/M20-S02 quản trị ở 430 và 1400: đạt. Đã xem ảnh chụp M2-S01 430 (lưới món), W-S01 1400 (trang công khai), M4-S01 430 chủ quán (danh sách quán): ảnh hiện đủ, đúng khung. Ảnh và JSON: `work/split-img/after/` (thư mục project, ngoài repo).
 
 ## Việc tiếp (không làm trong đợt này)
 - `tailwindcss.min.js` (407 KB) và `leaflet.js` (147 KB) đi qua `/assets/*` **không gzip** và chặn lần vẽ đầu: gzip/brotli cho `.js/.css` ở `/assets` (hoặc build CSS Tailwind tĩnh) ước tính cắt thêm ~1,5 s FCP trên 4G chậm (407 KB ở 200 KB/s ≈ 2 s; gzip còn khoảng 1/4) — chưa đo.
