@@ -154,8 +154,11 @@ export function createAppServer() {
         const contentType = mimeMap[ext] || 'application/octet-stream';
         res.writeHead(200, {
           'Content-Type': contentType,
-          'Cache-Control': 'public, max-age=86400'
+          // split-img: /assets/img/<name>.<content hash>.<ext> (ui-design/build.js) never changes under its name.
+          'Cache-Control': /^img\/[\w-]+\.[0-9a-f]{12}\.(jpg|png|webp)$/.test(assetRelative) ? 'public, max-age=31536000, immutable' : 'public, max-age=86400',
+          'Content-Length': fs.statSync(assetPath).size
         });
+        if (req.method === 'HEAD') return res.end();
         return fs.createReadStream(assetPath).pipe(res);
       }
     }

@@ -537,8 +537,8 @@
   const btn = (act, label, id, arg2, cls) => `<button type="button" data-mam-act="${act}" data-arg="${esc(id)}"${arg2 != null ? ` data-arg2="${esc(arg2)}"` : ""} class="${cls}">${label}</button>`;
   const smallBtn = "px-2 py-1 rounded-lg border border-[#E2E8F0] bg-white text-[10px] font-bold text-[#334155] hover:border-[#FBBF24] disabled:opacity-50";
   // img[data-img="034"] is styled as the 36px logo by the original stylesheet: use src for that one.
-  const thumb = (key, cls) => key === "034" && g.CHATGPT_IMAGES?.[key] ? `<img src="${g.CHATGPT_IMAGES[key]}" alt="" class="${cls} object-cover shrink-0 bg-[#FEF3C7]">`
-    : key ? `<img data-img="${esc(key)}" alt="" class="${cls} object-cover shrink-0 bg-[#FEF3C7]">` : `<div class="${cls} shrink-0 bg-[#FEF3C7] flex items-center justify-center text-base" aria-hidden="true">🍲</div>`;
+  const thumb = (key, cls) => key === "034" && g.CHATGPT_IMAGES?.[key] ? `<img src="${g.CHATGPT_IMAGES[key]}" loading="lazy" decoding="async" alt="" class="${cls} object-cover shrink-0 bg-[#FEF3C7]">`
+    : key ? `<img data-img="${esc(key)}" loading="lazy" decoding="async" alt="" class="${cls} object-cover shrink-0 bg-[#FEF3C7]">` : `<div class="${cls} shrink-0 bg-[#FEF3C7] flex items-center justify-center text-base" aria-hidden="true">🍲</div>`;
 
   function optionCard(m, o) {
     const where = o.place_name ? esc(o.place_name) + (o.distance_m != null ? ` · ${o.distance_m < 1000 ? o.distance_m + "m" : (o.distance_m / 1000).toFixed(1).replace(".", ",") + "km"}` : "")

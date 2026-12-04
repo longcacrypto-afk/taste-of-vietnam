@@ -12,6 +12,15 @@
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('/sw.js').catch(() => {});
+        // split-img: pictures are files now. When idle on a fast connection (no Save-Data), let the service worker
+        // fetch them all into its picture cache so the app still shows them offline (they used to be inlined).
+        const c = navigator.connection || {};
+        if (c.saveData || /(^|-)2g$|^3g$/.test(c.effectiveType || '')) return;
+        const warm = () => navigator.serviceWorker.ready.then((reg) => {
+          const urls = Object.values(window.CHATGPT_IMAGES || {}).filter((u) => typeof u === 'string' && u.startsWith('/assets/img/'));
+          if (reg.active && urls.length) reg.active.postMessage({ type: 'tov-warm-images', urls });
+        }).catch(() => {});
+        setTimeout(() => (window.requestIdleCallback || ((f) => setTimeout(f, 1)))(warm, { timeout: 10000 }), 8000);
       });
     }
   </script>
@@ -1524,7 +1533,10 @@
       root.querySelectorAll('img[data-img]').forEach(img => {
         const k = img.getAttribute('data-img');
         if (window.CHATGPT_IMAGES && window.CHATGPT_IMAGES[k]) {
-          img.src = window.CHATGPT_IMAGES[k];
+          // split-img: pictures are files now (/assets/img/…); the browser fetches only those near the screen.
+          if (!img.hasAttribute('loading')) img.loading = 'lazy';
+          img.decoding = 'async';
+          if (img.getAttribute('src') !== window.CHATGPT_IMAGES[k]) img.src = window.CHATGPT_IMAGES[k];
         }
       });
     }
