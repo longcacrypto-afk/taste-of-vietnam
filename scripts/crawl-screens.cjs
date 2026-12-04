@@ -110,6 +110,16 @@ const CODE = /\b(?:M\d{1,2}|W)-S\d{2}\b/g;
         await pg.waitForTimeout(2200);
       }
       for (let k = 0; k < 8; k++) { const busy = await pg.evaluate(() => !!document.querySelector('#stage-container [role=status]') && /Đang tải/.test(document.querySelector('#stage-container').innerText)); if (!busy) break; await pg.waitForTimeout(800); }
+      // split-img (04/12): pictures are files /assets/img/… loaded lazily. Load every picture on the screen (not only the
+      // first viewport), then count the ones that did not decode (broken = complete with no pixels).
+      await pg.evaluate(() => document.querySelectorAll('#stage-container img[loading=lazy]').forEach((i) => { i.loading = 'eager'; }));
+      await pg.waitForFunction(() => [...document.querySelectorAll('#stage-container img')].every((i) => !i.getAttribute('src') || i.complete), null, { timeout: 8000 }).catch(() => {});
+      const imgs = await pg.evaluate(() => {
+        const all = [...document.querySelectorAll('#stage-container img')].filter((i) => i.getAttribute('src'));
+        const file = all.filter((i) => /\/assets\/img\//.test(i.currentSrc || i.src));
+        return { imgFiles: file.length, imgFilesOk: file.filter((i) => i.complete && i.naturalWidth > 0).length,
+          brokenImg: all.filter((i) => i.complete && i.naturalWidth === 0 && !/^data:image\/svg/.test(i.src) && !/tile\.openstreetmap|basemaps|arcgis/.test(i.src)).map((i) => (i.currentSrc || i.src).replace(location.origin, '').slice(0, 80)) };
+      });
       const info = await pg.evaluate(() => {
         const st = document.querySelector('#stage-container');
         const txt = (st?.innerText || '') + '\n' + (document.querySelector('#web-shell-nav')?.innerText || '');
@@ -134,25 +144,25 @@ const CODE = /\b(?:M\d{1,2}|W)-S\d{2}\b/g;
           title: (st?.querySelector('.font-extrabold, h1, h2, h3')?.innerText || '').slice(0, 50),
         };
       });
-      Object.assign(r, info);
+      Object.assign(r, info, imgs);
       await pg.screenshot({ path: `${OUT}/${id}.png` });
     } catch (e) { r.crash = String(e.message || e).slice(0, 200); }
     r.errs = [...new Set(errs)]; r.http = [...new Set(http)];
     if (expect === 'gate') {
       r.gate = GATE.test(r.gateText || '');
       r.http = r.http.filter((h) => !/^40[13] /.test(h)); // the gate is the expected answer to 401/403
-      r.ok = !r.crash && !r.errs.length && !r.codes?.length && !r.modCodes?.length && !r.pua?.length && r.active === id && !r.loading && r.gate && !r.portalFrame && !r.http.length;
+      r.ok = !r.crash && !r.errs.length && !r.codes?.length && !r.modCodes?.length && !r.pua?.length && !r.brokenImg?.length && r.active === id && !r.loading && r.gate && !r.portalFrame && !r.http.length;
     } else {
       const merged = id === 'M1-S02' && r.active === 'M1-S01'; // SMS OTP entry lives inside M1-S01
       if (merged) { r.reach = 'merged'; r.active = id; }
       // Signed-in roles: the sign-in screen is (correctly) not in their menu; it opens after "Đăng xuất".
       if (id === 'M1-S01' && ROLE !== 'guest' && r.reach === 'NO') r.reach = 'signed-in';
       if (ROLE === 'admin' && OWN(id) === 'merchant' && r.reach === 'NO') r.reach = 'url';
-      r.ok = !r.crash && !r.errs.length && !r.codes?.length && !r.modCodes?.length && !r.pua?.length && r.active === id && !r.loading && !r.empty && !r.errorCard && r.reach !== 'NO' && !r.http.length;
+      r.ok = !r.crash && !r.errs.length && !r.codes?.length && !r.modCodes?.length && !r.pua?.length && !r.brokenImg?.length && r.active === id && !r.loading && !r.empty && !r.errorCard && r.reach !== 'NO' && !r.http.length;
     }
     delete r.gateText;
     res.push(r);
-    process.stdout.write(`${id} ${r.ok ? 'OK' : 'FAIL'} ${expect} ${r.reach} ${r.active} ${[...(r.codes || []), ...(r.modCodes || []), ...(r.pua || [])].join('|')} ${r.errs.join(' ; ').slice(0, 120)} ${r.http.join(' ; ').slice(0, 120)}\n`);
+    process.stdout.write(`${id} ${r.ok ? 'OK' : 'FAIL'} ${expect} ${r.reach} ${r.active} ${[...(r.codes || []), ...(r.modCodes || []), ...(r.pua || [])].join('|')} img=${r.imgFilesOk ?? '-'}/${r.imgFiles ?? '-'}${r.brokenImg?.length ? ' BROKEN:' + r.brokenImg.join(',') : ''} ${r.errs.join(' ; ').slice(0, 120)} ${r.http.join(' ; ').slice(0, 120)}\n`);
   }
   fs.writeFileSync(`${process.env.JSON_DIR || '/tmp'}/crawl_${W}_${ROLE}${process.env.TAG || ''}.json`, JSON.stringify({ role, width: W, reached: [...seen], total: all.length, res }, null, 1));
   await b.close();
