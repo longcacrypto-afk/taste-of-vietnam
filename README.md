@@ -184,6 +184,7 @@ Chạy `npm test` để kiểm tra toàn bộ 16 kịch bản thử nghiệm:
 - 🎨 [UI/UX Design Specification](docs/UI_UX_DESIGN_SPEC.md)
 - ⚙️ [Technical Handoff & Architecture Spec](docs/TECHNICAL_HANDOFF_SPEC.md)
 - 📈 [Delivery Tracker & File Index](DELIVERY_TRACKER.md)
+- 🗺️ [Tiến trình dự án](docs/plan/PROGRESS.md) · [Roadmap](docs/plan/ROADMAP.md) · [Lịch sử triển khai prod](docs/plan/DEPLOY_HISTORY.md) · [Bàn giao cho agent](docs/plan/HANDOFF.md)
 
 ---
 

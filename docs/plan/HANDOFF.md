@@ -1,22 +1,24 @@
-# Bàn giao cho AI agent tiếp theo — 2026-11-30 14:20 (UTC+07:00)
+# Bàn giao cho AI agent tiếp theo — cập nhật 2026-12-05 13:30 (+07) (bản đầu 2026-11-30 14:20)
 
 Chủ dự án hết credit Hark tháng này; các lịch tự động của Hark (Phần 4, Tủ lạnh AI) đã **tạm dừng**. Agent mới nhận toàn bộ việc dưới đây. Đọc `AGENTS.md` trước, rồi `docs/plan/ROADMAP.md` và `docs/plan/APP_NAV_PLAN.md`.
 
-Baseline: `main` = `feat/live-modules` = commit có file này (prod 6cce139). Prod https://taste-of-vietnam.onrender.com đang chạy `792642a` (file docs sau đó không cần deploy). Test gần nhất (30/11 13:50): `npm test` 564/564, `npm run test:db` 187/187.
+**Hiện tại (2026-12-05):** `main` = `b64eb47`, prod https://taste-of-vietnam.onrender.com chạy `b64eb47` từ 2026-12-04 10:38 (+07) — Render tự deploy khi push (~11 phút), migration 021/023/025 tự chạy qua `DB_AUTO_MIGRATE`; `/app` gzip ~384 KB. Không còn nhánh chờ push (`wip/integ-0212` = `origin/main`); các mục ghi "merge vào `wip/integ-0212`" bên dưới đều đã lên prod. Test: `npm test` 721/721, `npm run test:db` 214/215 (1 flaky đã biết), crawl 792/792. Tổng quan: `docs/plan/PROGRESS.md`; mọi lần deploy: `docs/plan/DEPLOY_HISTORY.md`.
 
-## Đợt rà soát 12/02 chiều — nhóm core (W, M1–M5) — XONG, merge 48dd1e1 vào `wip/integ-0212` (chưa push: thiếu token GitHub)
+Baseline cũ (30/11): `main` = `feat/live-modules` (prod 6cce139); test 564/564, 187/187.
+
+## Đợt rà soát 12/02 chiều — nhóm core (W, M1–M5) — XONG, merge 48dd1e1 vào `wip/integ-0212`, lên prod 04/12 (`b64eb47`)
 41 màn × 3 vai × 430/1400; chi tiết docs/plan/SWEEP_CORE.md. Sau merge: npm test 685/685, test:db 213/213. Còn chờ anh quyết: ảnh món dùng chung (7 món), `places.is_demo`, combo 4 người gắn giá món đơn (xem ROADMAP mục Đợt rà soát 12/02 chiều). Nhỏ: icon Apple Maps (U+F8FF) hiện ô vuông trên Android/Chromium.
 
-## Tách ảnh khỏi /app (04/12, split-img) — XONG, merge vào `wip/integ-0212` (chưa push)
+## Tách ảnh khỏi /app (04/12, split-img) — XONG, lên prod 04/12 (`b64eb47`)
 Chi tiết + bảng đo docs/plan/PERF_IMAGES.md. Điểm cần nhớ: ảnh món nằm ở `ui-design/assets/thumbs_hq/uid_NNN.jpg` (nguồn); `node ui-design/build.js` sinh `ui-design/assets/img/uid_NNN.<hash12>.jpg` và **phải commit cả thư mục đó cùng index.html** (Render không build). `window.CHATGPT_IMAGES[k]` giờ là URL `/assets/img/…`, không phải data URI — code mới đừng giả định `data:`. Đổi ảnh = đổi file trong thumbs_hq rồi build (tên băm đổi, file cũ tự xóa). `server.js` `/assets/img/*.<hash12>.*` → `immutable`; `sw.js` `hnag-v14-split-img` + `hnag-img-v1` (Cache First; đừng đổi tên cache ảnh nếu tên file vẫn băm). Test: `tests/split-images.test.js` (build 2 lần trong thư mục tạm, so với index.html đã commit — nếu đỏ thì chạy lại build). Môi trường đợt này: sandbox mới phải cài lại `postgresql-17 postgresql-17-postgis-3` (apt) và `npx playwright install chromium` trong /workspace/tools/pw.
 
-## Dọn lỗi còn sót 02/12 (03/12, cleanup) — nhánh `wip/cleanup` → tích hợp `wip/integ-0212` (chưa push)
+## Dọn lỗi còn sót 02/12 (03/12, cleanup) — nhánh `wip/cleanup` → tích hợp `wip/integ-0212`, lên prod 04/12 (`b64eb47`)
 Chi tiết docs/plan/CLEANUP_0312.md. Điểm cần nhớ: tên module hiển thị lấy từ `window.TOV_MODULE_NAMES` (product_runtime.js), KHÔNG dùng `ALL_SCREENS[id].module/title` trên route sản phẩm; `consumer_mode.js` giờ lọc cả mã module trần ("M7 · …", "chờ M9 duyệt") và ghi chữ bắt được vào `TOV_CONSUMER.caught` — crawl in ra cột `caught` để sửa tận nguồn. `/studio` đếm màn bằng `studioCounts(ALL_SCREENS)`. Crawl: `errorCard` chỉ khớp thẻ lỗi chung (dòng "Chưa tải được bản đồ" là fallback đúng khi không có mạng ngoài).
 
-## Hồ sơ đợt 2 (03/12, profile2) — XONG, merge vào `wip/integ-0212` (chưa push)
+## Hồ sơ đợt 2 (03/12, profile2) — XONG, lên prod 04/12 (`b64eb47`)
 Research `docs/plan/PROFILE_RESEARCH.md`; làm `docs/plan/PROFILE_AUDIT.md` mục "Đợt 2". Điểm cần nhớ: `hard_allergies` giờ là HỢP (`self_allergies` ∪ thành viên ăn chung) do `validateProfilePatch` tính lại — code đọc `hard_allergies` như cũ; màn sửa dị ứng của mình phải ghi `self_allergies`. `consent_log`, `sessions_valid_after`, `gps_consent_at` chỉ server ghi. Logic bếp/không thích: `src/services/kitchenPrefs.js`.
 
-## Hồ sơ đợt 3 (03/12, profile3) — XONG, merge vào `wip/integ-0212` (chưa push)
+## Hồ sơ đợt 3 (03/12, profile3) — XONG, lên prod 04/12 (`b64eb47`)
 P2 của PROFILE_RESEARCH: mục tiêu kcal (ưu tiên mềm), chuỗi ngày/món mới thử, danh sách phiên theo thiết bị + đăng xuất từng phiên (token có `sid`, bản ghi M1 'session'), xóa tài khoản hạn chờ 14 ngày (POST /me/deletion, job `purgeDueDeletions` lúc khởi động + mỗi giờ; DELETE /me giữ xóa ngay). Ngôn ngữ/đơn vị bỏ qua (không có chuỗi tiếng Anh). Không migration. Chi tiết: PROFILE_AUDIT "Đợt 3". Worktree `wt/profile3`, DB test `tov_profile3`.
 
 ## Thứ tự việc
@@ -76,7 +78,8 @@ P2 của PROFILE_RESEARCH: mục tiêu kcal (ưu tiên mềm), chuỗi ngày/mó
 - Test cũ đổi theo dữ liệu đúng: api.test QA-10 dùng hồ sơ ẩn danh (dị ứng tôm+đậu phộng thật), m7-live pause/resume dùng hồ sơ không dị ứng (CMP-701 = Bún bò Huế có mắm ruốc), w-live ẩn 3 món, ui-m2-real-data nạp catalogue demo.
 - Còn/cần quyết: ROADMAP quyết định 13 (biến thể nêm muối, dairy D036/D054/D055, nguồn cho seed 101/104/108, mã sesame).
 
-### 4. Backlog và quyết định chờ chủ dự án: `docs/plan/ROADMAP.md` mục 4–5.
+### 4. Việc tiếp theo: gzip/nén `/assets/*.js` (`tailwindcss.min.js` 407 KB không gzip chặn FCP — docs/plan/PERF_IMAGES.md).
+### 5. Backlog và quyết định chờ chủ dự án: `docs/plan/ROADMAP.md` mục 4–5, tóm tắt ở `docs/plan/PROGRESS.md` mục 4. Blocker: Render API key sai workspace; LLM key sandbox không hợp lệ (test LLM live chỉ trên prod).
 
 ## Cần xác nhận với chủ dự án (từ 2026-11-29, chưa trả lời)
 - Thử micro Măm trên điện thoại thật (mới thử giả lập Playwright). Đọc to trên prod chưa kiểm.
@@ -87,8 +90,8 @@ P2 của PROFILE_RESEARCH: mục tiêu kcal (ưu tiên mềm), chuỗi ngày/mó
 - Voice: giữ Web Speech API trình duyệt (miễn phí) hay STT phía server?
 
 ## Deploy
-- Render service `srv-dbur1uom7kps73d88690`, branch `main`. Auto-deploy khi push không chắc chạy: trigger `POST https://api.render.com/v1/services/srv-dbur1uom7kps73d88690/deploys` bằng Render API key của chủ dự án, chờ `live`, kiểm `/health` (phải `healthy`, db `postgres`).
+- Render service `srv-dbur1uom7kps73d88690`, branch `main`. Auto-deploy khi push đã chạy lần 2026-12-04 (~11 phút) — sau push vẫn kiểm deploy mới nhất. Trigger tay: `POST https://api.render.com/v1/services/srv-dbur1uom7kps73d88690/deploys` với `{"commitId": "<sha main>"}` bằng Render API key của chủ dự án (key hiện có thuộc workspace khác → 404, cần key mới), chờ `live`, kiểm `/health` (phải `healthy`, db `postgres`). Ghi mỗi lần lên prod vào `docs/plan/DEPLOY_HISTORY.md`.
 - Prod env có: JWT_SECRET, DATABASE_URL, DB_AUTO_MIGRATE, NODE_ENV, LLM_* (CometAPI), LLM_VISION_MODEL. Không commit key.
 
 ## Lịch sử
-Bảng đầy đủ: `docs/plan/ROADMAP.md` mục 1 và `git log`. Chi tiết từng phần: mục "Trạng thái" trong `docs/plan/APP_NAV_PLAN.md`.
+Bảng đầy đủ: `docs/plan/ROADMAP.md` mục 1, `docs/plan/DEPLOY_HISTORY.md` (mỗi lần deploy) và `git log`. Chi tiết từng phần: mục "Trạng thái" trong `docs/plan/APP_NAV_PLAN.md`.
