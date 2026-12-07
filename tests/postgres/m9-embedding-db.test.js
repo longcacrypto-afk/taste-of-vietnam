@@ -31,6 +31,11 @@ test('M9-S02 PostgreSQL: has_embedding is false without vectors and true only wh
   const second = await dash();
   assert.deepEqual(second.catalog.filter((d) => d.has_embedding).map((d) => d.id), ['DISH-101']);
   assert.deepEqual(await repo.listEmbeddedDishIds(), ['DISH-101']);
+  // The admin console list (GET /admin/catalog/dishes, main 4f4f5a5) reads the same storage.
+  const cat = await handleApiRequest(store, 'GET', '/api/v1/admin/catalog/dishes', new URLSearchParams('q=DISH-10&limit=100'), {}, admin.headers);
+  assert.equal(cat.status, 200, JSON.stringify(cat.data));
+  assert.ok(cat.data.dishes.some((d) => d.id === 'DISH-102'));
+  assert.deepEqual(cat.data.dishes.filter((d) => d.has_embedding).map((d) => d.id), ['DISH-101']);
   // The stand-in column is dropped here; the next suite file also recreates the schema.
   if (!native) await repo.q('ALTER TABLE dishes DROP COLUMN IF EXISTS embedding');
 });

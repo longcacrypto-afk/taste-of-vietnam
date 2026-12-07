@@ -48,3 +48,21 @@ test('M9-S02 "Vector DB" cell shows pgvector only from the real has_embedding fl
   assert.match(cell, /text\(cells\[4\],"Chưa có vector"\+SOON\)/);
   assert.match(runtime, /adsModeration: true,/, 'M9-S07 stays live as on main');
 });
+
+// main 4f4f5a5 added the admin console (GET /admin/catalog/dishes, admin_console.js "Vector DB").
+test('M9-S02 admin console: /admin/catalog/dishes rows carry has_embedding from storage too', async () => {
+  const store = createInitialStore();
+  const admin = await loginAdmin(store);
+  const list = (q) => handleApiRequest(store, 'GET', '/api/v1/admin/catalog/dishes', new URLSearchParams(q), {}, admin.headers);
+  const r = await list('limit=100');
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.ok(r.data.dishes.length > 0);
+  assert.ok(r.data.dishes.every((d) => d.has_embedding === false));
+  getRepository(store).listEmbeddedDishIds = async () => ['DISH-101'];
+  const all = [];
+  for (let offset = 0; offset < r.data.total; offset += 100) all.push(...(await list('limit=100&offset=' + offset)).data.dishes);
+  assert.equal(all.length, r.data.total);
+  assert.deepEqual(all.filter((d) => d.has_embedding).map((d) => d.id), ['DISH-101']);
+  const ui = fs.readFileSync('ui-design/src/admin_console.js', 'utf8');
+  assert.match(ui, /label: "Vector DB", render: \(d\) => \(d\.has_embedding \?/, 'console column reads the flag');
+});
