@@ -197,7 +197,9 @@ async function listDishes(repo, q) {
   }
   const kind = cleanText(q.get('category') || '', 8);
   if (kind) rows = rows.filter(d => (kind === 'drink') === (d.category === 'drink'));
-  const p = pageOf(rows.map(dishRow), q, 20);
+  // M9-S02 "Vector DB" column: has_embedding is read from storage, false until a vector exists.
+  const vectors = new Set(await repo.listEmbeddedDishIds());
+  const p = pageOf(rows.map(d => dishRow({ ...d, has_embedding: vectors.has(d.id) })), q, 20);
   return { ...p, dishes: p.items, labels: ALLERGEN_VI };
 }
 
@@ -208,7 +210,8 @@ async function dishVisibility(repo, id, body) {
   if (!before) throw new PolicyError(404, 'Không tìm thấy món');
   if ((before.admin_hidden === true) === body.hidden) throw new PolicyError(409, body.hidden ? 'Món đã đang ẩn' : 'Món đang hiển thị');
   const after = await repo.setDishHidden(id, body.hidden);
-  return changed({ dish: dishRow(after) }, body.hidden ? 'HIDE_DISH' : 'SHOW_DISH', id, { hidden: before.admin_hidden === true },
+  const vectors = new Set(await repo.listEmbeddedDishIds());
+  return changed({ dish: dishRow({ ...after, has_embedding: vectors.has(after.id) }) }, body.hidden ? 'HIDE_DISH' : 'SHOW_DISH', id, { hidden: before.admin_hidden === true },
     { hidden: after.admin_hidden === true }, reason);
 }
 
