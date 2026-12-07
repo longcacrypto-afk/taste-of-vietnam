@@ -784,7 +784,7 @@ window.SCREENS_M3_M4_M5_M8 = {
           <img data-img="652" class="w-full h-44 rounded-2xl object-cover object-right border border-[#E2E8F0]" />
           <div class="grid grid-cols-2 gap-2">
             <button onclick="goScreen('M5-S05')" class="py-3 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold">🗺️ Google Maps</button>
-            <button onclick="goScreen('M5-S05')" class="py-3 rounded-full bg-[#18181B] text-white font-extrabold"> Apple Maps</button>
+            <button onclick="goScreen('M5-S05')" class="py-3 rounded-full bg-[#18181B] text-white font-extrabold">🧭 Apple Maps</button>
           </div>
         </div>
       `;

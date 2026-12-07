@@ -6,9 +6,12 @@ const PARTNER_HOSTS = new Map([
 ]);
 /** Ordering partners the server will redirect to (M4-S01 "Giao hàng" filter uses the same list). */
 export const ORDER_PARTNERS = [...PARTNER_HOSTS.keys()];
-export const redirectAction = partner => partner === 'maps' ? 'direction' : partner === 'phone' ? 'call' : 'order';
+// Direction partners: 'maps' = Google Maps, 'apple_maps' = Apple Maps (sweep-core 02/12: the M5-S03
+// "Apple Maps" button used to open Google Maps).
+export const DIRECTION_PARTNERS = ['maps', 'apple_maps'];
+export const redirectAction = partner => DIRECTION_PARTNERS.includes(partner) ? 'direction' : partner === 'phone' ? 'call' : 'order';
 export function buildRedirect(place, partner) {
-  if (!PARTNER_HOSTS.has(partner) && partner !== 'maps' && partner !== 'phone')
+  if (!PARTNER_HOSTS.has(partner) && !DIRECTION_PARTNERS.includes(partner) && partner !== 'phone')
     return { error: 'Unknown partner', status: 400 };
   if (partner === 'phone') {
     const raw = String(place.phone || '');
@@ -17,11 +20,18 @@ export function buildRedirect(place, partner) {
     if (!/^\d{8,15}$/.test(digits)) return { error: 'Invalid phone', status: 422 };
     return { target_deeplink: `tel:${digits}`, fallback_web_url: null };
   }
-  if (partner === 'maps') {
+  if (DIRECTION_PARTNERS.includes(partner)) {
     const { lat, lng } = place;
     if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) ||
         !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180)
       return { error: 'Invalid destination', status: 422 };
+    if (partner === 'apple_maps') {
+      // Apple's documented map link: opens Apple Maps on iOS/macOS, maps.apple.com in a browser.
+      const a = new URL('https://maps.apple.com/');
+      a.searchParams.set('daddr', `${lat},${lng}`);
+      a.searchParams.set('dirflg', 'd');
+      return { target_deeplink: a.href, fallback_web_url: a.href };
+    }
     const url = new URL('https://www.google.com/maps/dir/');
     url.searchParams.set('api', '1');
     url.searchParams.set('destination', `${lat},${lng}`);

@@ -12,6 +12,18 @@
   const $ = (s, r = document) => r.querySelector(s),
     $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const money = (n) => Number(n || 0).toLocaleString("vi-VN") + "đ";
+  // Cleanup 03/12: user-facing names of each module. Studio module labels ("M7 · Quảng bá & Chiến
+  // dịch", "M6 · Merchant Portal…") carry codes and English, so product screens never read them;
+  // the generic loading/error card and consumer_mode.js (bare "M9" in copy) use these instead.
+  const MODULE_NAMES = (window.TOV_MODULE_NAMES = Object.freeze({
+    W: "Hôm nay ăn gì", M1: "Hồ sơ khẩu vị", M2: "Khám phá món ngon", M3: "Gợi ý bữa ăn", M4: "Quán quanh bạn",
+    M5: "Thưởng thức", M6: "Cổng Quán", M7: "Quảng bá & chiến dịch", M8: "Thông báo & nhắc bữa",
+    M9: "Quản trị nội dung", M10: "Phân tích", M11: "Thực đơn & đi chợ", M12: "Ăn cùng nhóm & huy hiệu",
+    M13: "Đặt bàn & voucher", M14: "Câu chuyện món", M15: "Hành trình ẩm thực", M16: "Dịch thực đơn",
+    M17: "Du lịch & thương hiệu", M18: "Tủ lạnh", M19: "Dinh dưỡng", M20: "Bếp cộng đồng",
+  }));
+  // Title for a screen whose own header could not be reused: never a screen/module code.
+  const screenLabel = (id) => MODULE_NAMES[String(id || "").split("-")[0]] || "Hôm nay ăn gì";
   // <m2-real-data> Pure helpers: screen text comes from API data, never invented.
   // Owner rule (26/11): original elements stay in place. A feature that is not live
   // shows a "chưa mở / sắp có" state; flip its flag (or return data from its hook)
@@ -148,7 +160,7 @@
   }
   const WORDING = [
     // M1-S05 (allergy step): the filter removes dishes whose recorded tags match.
-    [/Hard Filter · Chặn tuyệt đối 100%/g, "Hard Filter · Lọc theo thành phần món"],
+    [/Hard Filter · Chặn tuyệt đối 100%/g, "Lọc cứng theo thành phần món"],
     [/Mọi thành phần anh đánh dấu dưới đây sẽ bị chặn cứng 100%, kể cả trong slot Tài trợ\./g,
       "Món có thành phần anh đánh dấu dưới đây sẽ không được gợi ý, kể cả slot Tài trợ (theo thành phần đã ghi của món). Hãy xác nhận lại với quán khi gọi món."],
     [/🚫 Dị ứng \(Chặn cứng\)/g, "🚫 Dị ứng (Lọc khỏi gợi ý)"],
@@ -185,6 +197,22 @@
     [/Bán kính PostGIS 3km/g, "Bán kính 3km"],
     [/ · PostGIS Geo\b/g, " · trên bản đồ"],
     [/ghim tọa độ PostGIS/g, "ghim tọa độ"],
+    // sweep-core 02/12: English / engine words in M1–M5 + W headings (words only, same elements).
+    [/^Ingredients \(Nguyên liệu\)$/g, "Nguyên liệu"],
+    [/^Step by Step$/g, "Các bước nấu"],
+    [/Start Cooking \(Bắt đầu nấu\)/g, "Bắt đầu nấu"],
+    [/Macro & Kcal Ring/g, "Năng lượng & dinh dưỡng"],
+    [/^Carbs$/g, "Tinh bột"], [/^Protein$/g, "Đạm"], [/^Fat$/g, "Chất béo"],
+    [/Xem Định lượng & Scale khẩu phần/g, "Xem định lượng & đổi khẩu phần"],
+    [/^Step by Step Cooking$/g, "Nấu Từng Bước"],
+    [/^Lucky Food Spin · Vòng Quay Ẩm Thực$/g, "Vòng Quay Ẩm Thực"],
+    [/Onboarding Khẩu vị < 45 giây/g, "Thiết lập khẩu vị"],
+    [/Deep-link Siêu ứng dụng/g, "Mở ứng dụng đối tác"],
+    [/Ghi nhận call_click/g, "Gọi trực tiếp cho quán"],
+    [/Khép kín vòng lặp AI/g, "Xác nhận bữa ăn"],
+    [/Gửi về Admin M9-S06/g, "Gửi đội kiểm duyệt"],
+    [/\(Guest Mode\)/g, "(chế độ khách)"],
+    [/Bếp Hướng dẫn Step-by-Step/g, "Các bước nấu"],
   ];
   const reword = (s) => WORDING.reduce((t, [re, to]) => t.replace(re, to), s);
   // </m6-wording>
@@ -276,6 +304,15 @@
     return n > 0 ? "Bộ lọc đang ẩn " + n + " quán (chưa ghi nhận đủ thông tin hoặc không khớp). Bỏ chọn để xem tất cả." : "";
   }
   // </core-filters>
+  // sweep-core: context line for M4-S03/S04/S06 (only values the API returned: hours, phone).
+  const hh2 = (h) => String(h).padStart(2, "0") + ":00";
+  function placeCtx(p, opts = {}) {
+    const parts = [];
+    if (opts.name) parts.push("<b>" + H(p.name) + "</b>");
+    if (Number.isInteger(p.open_hour) && Number.isInteger(p.close_hour)) parts.push("🕒 " + hh2(p.open_hour) + "–" + hh2(p.close_hour) + " (" + hoursNote(p).toLowerCase() + ")");
+    if (opts.phone && /^\+?[\d\s().-]{8,}$/.test(p.phone || "")) parts.push('📞 <a href="tel:' + H(p.phone.replace(/[^\d+]/g, "")) + '" class="underline">' + H(p.phone) + "</a>");
+    return parts.length ? '<div data-place-ctx class="text-[11px] text-[#475569] flex flex-wrap gap-x-2 gap-y-0.5">' + parts.map((x) => "<span>" + x + "</span>").join("") + "</div>" : "";
+  }
   function hoursNote(p) {
     return {
       open: "Quán đang mở theo giờ đã xác minh",
@@ -290,6 +327,14 @@
   }
   function weatherArea(w) {
     return w?.location?.source === "default" && w.location.name ? " · " + w.location.name : "";
+  }
+  // sweep-core M3-S02: say "đã lọc" only when the list was really filtered by declared allergies
+  // (applied_allergies of /suggestions/today); otherwise say none is declared.
+  function allergyPill() {
+    const applied = typeof appState === "undefined" ? undefined : appState.liveToday?.applied_allergies;
+    if (!Array.isArray(applied)) return "🚫 Lọc theo dị ứng đã khai báo";
+    const list = [...new Set(applied.map((t) => ALLERGY_VI[t] || t))];
+    return list.length ? "🚫 Đã lọc: " + list.join(", ") : "🚫 Chưa khai báo dị ứng";
   }
   function whyText(d) {
     const s = d?.suggestion,
@@ -310,7 +355,7 @@
       title: s.reason || "Hợp điều kiện bữa ăn bạn đã chọn",
       message: where + " · Giá " + money(s.price_vnd ?? d.ref_price) + (s.is_sponsored ? " · Gợi ý có tài trợ" : ""),
       price: s.price_vnd ?? d.ref_price,
-      pills: [weather.text, place && meters(place.distance_m) ? "📍 Cách " + meters(place.distance_m) : "📍 Chưa có quán gần", "🚫 Đã lọc theo dị ứng đã khai báo"],
+      pills: [weather.text, place && meters(place.distance_m) ? "📍 Cách " + meters(place.distance_m) : "📍 Chưa có quán gần", allergyPill()],
       weather,
       place,
     };
@@ -511,6 +556,10 @@
     const note = frame.parentElement && $("[data-map-note]", frame.parentElement);
     if (note) note.textContent = note.dataset.fallback;
     frame.dataset.mapState = "fallback";
+    // sweep-core: the design picture behind the pins is a screenshot of another app (shops and
+    // prices that are not ours). Dim it and say plainly that the map did not load.
+    $$("img", frame).filter((i) => !i.closest("[data-map-pin]")).forEach((i) => { i.style.filter = "grayscale(1) blur(2px)"; i.style.opacity = "0.25"; });
+    if (!$("[data-map-off]", frame)) frame.insertAdjacentHTML("beforeend", '<div data-map-off class="absolute inset-x-0 bottom-2 text-center pointer-events-none"><span class="inline-block px-3 py-1 rounded-full bg-white/90 text-[10px] font-bold text-[#334155] shadow">🗺️ Chưa tải được bản đồ · ghim là quán thật, nền chỉ minh họa</span></div>');
   }
   function mountMap(L, frame, spec) {
     if (!frame.isConnected) return;
@@ -569,13 +618,34 @@
       new ResizeObserver(() => { if (!layer.isConnected) return; map.invalidateSize(); if (!touched) fit(); }).observe(layer);
   }
   // </m7-live>
-  const img = (el, key) => {
+  // sweep-core: a dish/place without its own picture shows a neutral "Chưa có ảnh" tile instead of
+  // the phở photo (a phở picture on "Bánh chưng" reads as that dish's photo). Keys that are not in
+  // the bundled photo set fall back the same way. `kind` "ing" = ingredient tile (the bundled
+  // pictures are dish photos, never ingredient photos).
+  const NO_PHOTO = (label, emoji) => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 90"><rect width="120" height="90" fill="#F1F5F9"/><text x="60" y="46" font-size="30" text-anchor="middle">${emoji}</text><text x="60" y="72" font-size="10" fill="#64748B" text-anchor="middle" font-family="sans-serif">${label}</text></svg>`);
+  const noPhoto = (el, kind) => {
     if (!el) return;
-    const k = /^\d+$/.test(key || "") ? key : "298";
+    el.removeAttribute("data-img");
+    el.src = kind === "ing" ? NO_PHOTO("", "🥬") : NO_PHOTO("Chưa có ảnh", "🍲");
+    el.alt = kind === "ing" ? "" : "Chưa có ảnh món";
+    el.dataset.noPhoto = "1";
+    // The tile is 4:3; in wide card slots object-cover cropped the "Chưa có ảnh" line into the
+    // dish name below. Fit the whole tile and fill the rest with the tile's own background.
+    el.style.objectFit = "contain";
+    el.style.backgroundColor = "#F1F5F9";
+  };
+  const img = (el, key, kind) => {
+    if (!el) return;
+    if (kind === "ing" || !/^\d+$/.test(key || "") || (window.CHATGPT_IMAGES && !window.CHATGPT_IMAGES[key])) return noPhoto(el, kind);
+    delete el.dataset.noPhoto;
+    el.style.objectFit = ""; el.style.backgroundColor = "";
+    const k = key;
     // The original stylesheet shrinks img[data-img="034"] to the 36px logo.
     // A dish photo that uses the same picture must keep its card size.
     if (k === "034" && window.CHATGPT_IMAGES?.[k]) {
       el.removeAttribute("data-img");
+      if (!el.hasAttribute("loading")) el.loading = "lazy";
       el.src = window.CHATGPT_IMAGES[k];
     } else el.setAttribute("data-img", k);
     el.alt = "Ảnh minh họa";
@@ -627,6 +697,11 @@
       document.body.append(box);
     }
     box.innerHTML = `<p>${H(message)}</p>${retry ? '<button type="button" onclick="P2.retryWrite()" class="mt-2 px-4 py-2 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold">Thử lại</button>' : ""}<button type="button" onclick="this.parentElement.remove()" aria-label="Đóng thông báo" class="ml-3 p-2">Đóng</button>`;
+    // sweep-core: an information note closes by itself (it used to stay over the bottom tab bar
+    // until "Đóng" was tapped); a retry prompt and "Đang xử lý…" stay until handled.
+    clearTimeout(box._t);
+    box.dataset.sticky = retry || /Đang xử lý/.test(message) ? "1" : "";
+    if (!box.dataset.sticky) box._t = setTimeout(() => box.isConnected && !box.dataset.sticky && box.remove(), 6000);
   }
   // Preserve the P0 token wrapper. Add bounded requests and truthful HTTP errors.
   // GET auth responses remain available to the repo's login-required renderer.
@@ -915,6 +990,18 @@
     originalStage();
     polish($("#stage-container"));
   }
+  // Live screens marked `fresh: true` (data other people change: a place answering a booking,
+  // votes, inbox) re-fetch on every entry; the cached copy stays on screen until the new one lands.
+  async function revalidate(id) {
+    const cfg = config(id);
+    if (!cfg) return;
+    if (state.cache[cfg[0]]?.status !== "success") return load(id, true);
+    try {
+      const data = await cfg[1]();
+      if (data && typeof data === "object") state.cache[cfg[0]] = { status: "success", data };
+    } catch (_) { return; }
+    if (config(appState.activeScreenId)?.[0] === cfg[0]) paint();
+  }
   async function load(id, force = false) {
     const cfg = config(id);
     if (!cfg) return;
@@ -974,6 +1061,8 @@
   }
   const originals = {};
   function stateHtml(id, s, nested = false, err = null) {
+    // Khu Quản trị: a blocked admin screen shows only the sign-in card — no inner admin menu (QA 02/12).
+    if (!nested && s === "error" && (err?.status === 401 || err?.status === 403) && window.ADMIN_GATE?.isAdminScreen(id)) return window.ADMIN_GATE.html(id, err.status);
     const msg = s === "loading" ? "Đang tải…" : s === "empty" ? "Chưa có kết quả phù hợp" : (err?.status === 401 || err?.status === 403) ? "Mục này cần đăng nhập bằng tài khoản được cấp quyền." : "Chưa tải được. Kiểm tra mạng rồi thử lại.";
     const needsLogin = s === "error" && (err?.status === 401 || err?.status === 403);
     const card = `<div class="p-5 rounded-3xl bg-[#F8FAFC] border border-[#E2E8F0] text-center space-y-3" role="${s === "loading" ? "status" : "alert"}">${K.mascotSVG("mam", "w-20 h-24 mx-auto")}<div class="font-extrabold">${msg}</div>${s === "error" ? `<button onclick="P2.reload()" class="w-full py-3 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold">Thử lại</button>${needsLogin ? `<button onclick="goScreen('M1-S01')" class="w-full py-2 rounded-full bg-white border border-[#E2E8F0]">Đăng nhập</button>` : ""}` : ""}</div>`;
@@ -995,7 +1084,7 @@
       const first = t.content.firstElementChild?.firstElementChild;
       if (first && first.matches(".flex.items-center.justify-between.pb-1")) header = first.outerHTML;
     } catch (_) {}
-    if (!header) header = K.mobileHeader(({M1:"Hồ sơ khẩu vị",M2:"Khám phá món ngon",M3:"Gợi ý bữa ăn",M4:"Quán quanh bạn",M5:"Thưởng thức",M9:"Quản trị nội dung"})[id.split("-")[0]] || (typeof ALL_SCREENS !== "undefined" && ALL_SCREENS[id]?.module) || (typeof ALL_SCREENS !== "undefined" && ALL_SCREENS[id]?.title) || id, "", "M3-S01");
+    if (!header) header = K.mobileHeader(screenLabel(id), "", "M3-S01");
     return `<div class="p-4 space-y-3.5 bg-white text-[#0F172A] text-xs">${header}${card}</div>`;
   }
   // Repainting a screen rebuilds its nodes; keep the reader where they were in the list.
@@ -1032,6 +1121,15 @@
   }
   function clearAfter(root, count) {
     [...root.children].slice(count).forEach((n) => n.remove());
+  }
+  // sweep-core: a dish opened directly (link, saved list, history) that carries one of the user's
+  // declared allergens (allergy_conflict from GET /dishes/:id) says so at the top, in red.
+  function allergyBanner(root, d) {
+    if (!root || $("[data-allergy-banner]", root)) return;
+    const hit = (d?.allergy_conflict || []).map((t) => ALLERGY_VI[t] || t);
+    const msg = hit.length ? "Món này có " + [...new Set(hit)].join(", ") + ", thành phần anh đã khai báo dị ứng. Măm không gợi ý món này cho anh."
+      : d?.allergy_unknown ? "Món này chưa có dữ liệu thành phần dị ứng. Hãy hỏi kỹ quán trước khi ăn." : "";
+    if (msg) root.insertAdjacentHTML("afterbegin", `<div data-allergy-banner role="alert" class="m-3 p-3 rounded-2xl bg-[#FEE2E2] border border-[#FCA5A5] text-[#991B1B] text-[11px] font-bold">🚫 ${H(msg)}</div>`);
   }
   // Demo catalogue rows (is_demo from the API): the existing "Dữ liệu demo" pill next to
   // the dish name. Inline style (same look as DEMO_PILL) so no screen selector picks it up.
@@ -1181,7 +1279,9 @@
       if (id === "M2-S08") {
         const grid = $(".grid", root),
           tpl = grid.firstElementChild.cloneNode(true);
-        if (!items.length) grid.outerHTML = stateHtml(id, "empty", true);
+        if (!items.length)
+          // sweep-core: "Chưa có kết quả phù hợp" read like a failed search; say what is empty and where to save.
+          grid.outerHTML = `<div class="p-5 rounded-3xl bg-[#F8FAFC] border border-[#E2E8F0] text-center space-y-3" role="status">${K.mascotSVG("mam", "w-20 h-24 mx-auto")}<div class="font-extrabold">Chưa lưu món nào</div><p class="text-[#64748B]">Bấm 🔖 hoặc ♡ ở trang món để lưu vào đây.</p><button type="button" onclick="goScreen('M2-S01')" class="w-full py-3 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold">Khám phá món</button></div>`;
         else
           rows(grid, tpl, items, (n, a) => {
             cardFill(n, a);
@@ -1229,6 +1329,7 @@
       const title = $("h3", root);
       text(title, d.name);
       demoPillAfter(title, d);
+      allergyBanner(root, d);
       const hero = $("img", root);
       img(hero, d.img_key);
       if (id === "M2-S04") {
@@ -1257,7 +1358,7 @@
             tpl,
             (d.scaled_ingredients || []).slice(0, 4),
             (n, a) => {
-              img($("img", n), a.img_key);
+              img($("img", n), a.img_key, "ing");
               text($(".font-extrabold", n), a.name);
               text($(".text-\\[9px\\]", n), qty(a));
             },
@@ -1293,7 +1394,12 @@
           text(vals[i], v == null ? "Chưa rõ" : v + "g"),
         );
         const macro = $(".text-\\[9px\\].font-bold", root);
-        text(macro, "Ước tính theo dữ liệu món");
+        // sweep-core: the ring is 112px; the long note overflowed it. Short note inside, full one below.
+        text(macro, "ước tính");
+        const ring = macro?.parentElement;
+        if (ring && !$("[data-macro-note]", root)) ring.insertAdjacentHTML("afterend", '<p data-macro-note class="text-[10px] text-[#64748B]">Kcal mỗi phần, ước tính theo dữ liệu món (không phải đo thực tế).</p>');
+        const unit = ring && $("span", ring);
+        if (unit && /Kcal \/ Tô/.test(unit.textContent)) text(unit, "Kcal / phần");
       }
       if ((id === "M2-S06" || id === "M2-S07") && window.TOV_COOK && d.recipe) {
         window.TOV_COOK.bind(id, root, d, cookHelpers());
@@ -1301,7 +1407,7 @@
         const grid = $(".grid-cols-2", root),
           tpl = grid.firstElementChild.cloneNode(true);
         rows(grid, tpl, d.scaled_ingredients || [], (n, a) => {
-          img($("img", n), a.img_key);
+          img($("img", n), a.img_key, "ing");
           text($("b", n), a.name);
           text($(".font-extrabold", n), qty(a));
         });
@@ -1373,6 +1479,10 @@
         text($(".flex.justify-between > b", n), c.total);
         text($("div.font-extrabold", n), c.name);
         text($("div.text-\\[10px\\]", n), c.detail);
+        // sweep-core: demo catalogue dish (is_demo) or one of the 8 demo places (docs/DEMO_CATALOG.md)
+        // → the "Dữ liệu demo" pill next to the name.
+        $$("[data-demo-pill]", n).forEach((x) => x.remove());
+        if (window.MAM_CHAT_CORE?.isDemoOption ? window.MAM_CHAT_CORE.isDemoOption(o) : o.is_demo === true) demoPillAfter($("div.font-extrabold", n), { is_demo: true });
         click(n, o.place?.place_id
           ? `P2.dish('${J(o.dish_id)}','M4-S03');P2.place('${J(o.place.place_id)}')`
           : `P2.dish('${J(o.dish_id)}','M2-S06')`);
@@ -1416,6 +1526,11 @@
       paintSpinResult(root, names, d.reasons);
     }
     if (id === "M3-S06") {
+      // sweep-core: name the dish the feedback is about (it used to ask about "gợi ý hôm nay" with no dish).
+      const q = $$("div,p,h3", root).find((n) => /thấy gợi ý hôm nay thế nào/.test(n.textContent) && !n.children.length);
+      const at = d?.suggestion?.nearest_place?.place_name;
+      if (q && d?.name && !$("[data-fb-ctx]", root))
+        q.insertAdjacentHTML("afterend", `<div data-fb-ctx class="mt-1 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-[#E2E8F0] text-[11px]"><span>🍲 <b>${H(d.name)}</b>${at ? " · " + H(at) : ""}</span></div>`);
       $$("button", root)
         .slice(-3)
         .forEach((b, i) =>
@@ -1442,7 +1557,7 @@
           );
           // <mam-ai> picture and pill come from the entry, not the design sample.
           const pic = $("img", n);
-          if (pic) { if (a.img_key) img(pic, a.img_key); else { pic.removeAttribute("data-img"); pic.removeAttribute("src"); } }
+          if (pic) img(pic, a.img_key);
           const pill = n.lastElementChild;
           if (pill && pill.tagName === "SPAN")
             pill.outerHTML = K.tagPill(a.action_label || a.action || "", a.action === "eaten" ? "green" : a.action === "liked" ? "yellow" : "blue");
@@ -1491,17 +1606,15 @@
         n.querySelectorAll("span").forEach((s) => {
           if (isPill(s)) s.remove();
         });
-        const chosen = multi ? (p[key] || []).includes(value) : p[key] === value;
+        const has = (v) => (Array.isArray(v) ? v.every((x) => (p[key] || []).includes(x)) : (p[key] || []).includes(v));
+        const chosen = multi ? has(value) : p[key] === value;
         if (chosen && pillHtml && !/🚫|^\+$/.test(samplePill.textContent.trim()))
           (pillParent || $(".justify-between", n) || n).setAttribute("data-p2-pill", "1");
         n.innerHTML = n.innerHTML.replace(/ ✓/g, "");
         const slot = n.matches("[data-p2-pill]") ? n : $("[data-p2-pill]", n);
         if (slot) { slot.removeAttribute("data-p2-pill"); slot.insertAdjacentHTML("beforeend", pillHtml); }
         click(n, `P2.choose('${key}',${JSON.stringify(value)},${multi})`);
-        n.setAttribute(
-          "aria-pressed",
-          String(multi ? (p[key] || []).includes(value) : p[key] === value),
-        );
+        n.setAttribute("aria-pressed", String(chosen));
         n.style.border =
           n.getAttribute("aria-pressed") === "true"
             ? "2px solid #FBBF24"
@@ -1511,13 +1624,30 @@
     if (id === "M1-S03")
       choices(root.children[2], ["bac", "trung", "nam"], "regions", true);
     if (id === "M1-S04") choices(root.children[2], [0, 1, 2, 3], "spice_level");
-    if (id === "M1-S05")
+    if (id === "M1-S05") {
+      // <profile> "Sữa / Lactose" is the catalogue tag "dairy" (was "milk": the server refused it).
+      // "Tôm / Hải sản" covers shrimp + shellfish; three more tags the filter knows get their own tile.
+      const grid = $(".grid-cols-2", root);
+      const tpl = grid?.lastElementChild;
+      if (tpl) [["Cua / Mực / Sò", "🦀"], ["Cá / Nước mắm", "🐟"], ["Mắm tôm / Mắm ruốc", "🦐"]].forEach(([label]) => {
+        const n = tpl.cloneNode(true);
+        text($("span", n), label);
+        grid.append(n);
+      });
+      // profile2: this step edits the user's own allergies; household members' are added on top (server).
+      if (!Array.isArray(p.self_allergies)) p.self_allergies = [...(p.hard_allergies || [])];
       choices(
-        $(".grid-cols-2", root),
-        ["shrimp", "peanut", "milk", "gluten", "egg", "soy"],
-        "hard_allergies",
+        grid,
+        [["shrimp", "shellfish"], "peanut", "dairy", "gluten", "egg", "soy", "shellfish", "fish", "shrimp_paste"],
+        "self_allergies",
         true,
       );
+      // The design paints its first two sample cards pink as if chosen: colour follows the saved value instead.
+      [...(grid?.children || [])].forEach((n) => { const on = n.getAttribute("aria-pressed") === "true"; n.style.background = on ? "#FFE4E6" : "#F8FAFC"; n.style.color = on ? "#BE123C" : "#0F172A"; });
+      const hh = (p.household || []).filter((m) => m.eats_with !== false && (m.allergies || []).length);
+      grid?.insertAdjacentHTML("afterend", '<p data-prof-note class="text-[10px] text-[#64748B]">Áp dụng ngay sau khi lưu cho Hôm nay, Măm, Vòng quay, Thực đơn tuần, Tủ lạnh và Khám phá. Dị ứng là <b>dữ liệu sức khỏe (dữ liệu cá nhân nhạy cảm)</b>: chỉ dùng để lọc món, không chia sẻ.</p>'
+        + (hh.length ? `<p data-prof-hh-note class="text-[10px] text-[#BE123C]">Cộng thêm dị ứng của người ăn chung: ${H(hh.map((m) => m.name).join(", "))} (sửa ở Hồ sơ → Hộ ăn).</p>` : ""));
+    }
     if (id === "M1-S06")
       choices(
         $(".grid-cols-3", root),
@@ -1531,6 +1661,8 @@
         ],
         "diet_mode",
       );
+    if (id === "M1-S06")
+      $(".grid-cols-3", root)?.insertAdjacentHTML("afterend", '<p data-prof-note class="text-[10px] text-[#64748B]">Ăn chay: chỉ gợi ý món chay. Eat Clean / Ít dầu mỡ: ưu tiên món ≤ 500 kcal (khi món có số calo). Giàu đạm / Low Carb: chỉ lưu vào hồ sơ, chưa đủ dữ liệu dinh dưỡng để lọc.</p>');
     if (id === "M1-S07") {
       const holder = root.children[2],
         chosen = budgetIndex(p);
@@ -1550,7 +1682,11 @@
       "M1-S06": "M1-S07",
       "M1-S07": "M1-S08",
     }[id];
-    if (next) click(root.lastElementChild, `P2.saveProfile('${next}')`);
+    if (next) {
+      click(root.lastElementChild, `P2.saveProfile('${next}')`);
+      root.insertAdjacentHTML("beforeend", '<button type="button" data-prof-save-back onclick="P2.saveProfile(\'M1-S09\')" class="w-full py-2 rounded-full bg-white border border-[#E2E8F0] text-[#334155] font-bold">Lưu & về Hồ sơ</button>');
+    }
+    if (id === "M1-S03") { const b = $('[onclick*="M1-S02"]', root); if (b) b.setAttribute("onclick", "goScreen('M1-S09')"); }
     if (id === "M1-S08") {
       const buttons = $$("button", root).filter((b) =>
         (b.getAttribute("onclick") || "").includes("M3-S01"),
@@ -1579,7 +1715,7 @@
           holder.append(msg);
         } else {
           const { list, saved } = areaRows(areas.data.items, p);
-          if (saved) row(tplOn, "📍 Vị trí đang lưu", "✓", "P2.saveProfile('M3-S01')");
+          if (saved) row(tplOn, "📍 Vị trí đang lưu", "✓", `P2.saveProfile('${state.fromProfile ? "M1-S09" : "M3-S01"}')`);
           list.forEach((a) => {
             const n = row(a.selected ? tplOn : tplOff, "📍 " + a.name + " · " + a.place_count + " quán", a.selected ? "✓" : "→", `P2.area('${J(a.id)}')`);
             n.setAttribute("aria-pressed", String(a.selected));
@@ -1608,13 +1744,15 @@
         "Ngân sách " + money(p.budget_min) + " – " + money(p.budget_max),
       );
       const tags = $$(".grid-cols-2 b", root);
-      text(tags[0], (p.hard_allergies || []).map(v => ({shrimp:"Tôm / hải sản",peanut:"Đậu phộng",milk:"Sữa",gluten:"Gluten",egg:"Trứng",soy:"Đậu nành"})[v] || v).join(", ") || "Chưa chọn dị ứng");
-      text(tags[1], "Mức cay " + p.spice_level + " · " + ({balanced:"Cân bằng",vegetarian:"Ăn chay",eat_clean:"Ăn sạch",high_protein:"Giàu đạm",low_fat:"Ít béo",low_carb:"Ít tinh bột"}[p.diet_mode] || "Chưa chọn chế độ"));
+      text(tags[0], (p.hard_allergies || []).map(v => ({shrimp:"Tôm",shellfish:"Cua/mực/sò",peanut:"Đậu phộng",dairy:"Sữa",milk:"Sữa",gluten:"Gluten",egg:"Trứng",soy:"Đậu nành",fish:"Cá/nước mắm",shrimp_paste:"Mắm tôm/ruốc"})[v] || v).join(", ") || "Chưa chọn dị ứng");
+      text(tags[1], "Mức cay " + p.spice_level + " · " + ({balanced:"Cân bằng",vegetarian:"Ăn chay",vegan:"Thuần chay",eat_clean:"Ăn sạch",high_protein:"Giàu đạm",low_fat:"Ít béo",low_carb:"Ít tinh bột"}[p.diet_mode] || "Chưa chọn chế độ"));
+      $$(".grid-cols-2 > div", root).forEach((n, i) => { if (i < 2) { n.setAttribute("onclick", `goScreen('${i ? "M1-S06" : "M1-S05"}')`); n.setAttribute("role", "button"); n.setAttribute("tabindex", "0"); n.setAttribute("aria-label", i ? "Sửa độ cay & chế độ ăn" : "Sửa dị ứng"); n.style.cursor = "pointer"; } });
       const banner = $(".bg-\\[\\#18181B\\] span", root);
       if (banner && banner.textContent.includes("94%"))
         text(banner, "Khẩu vị đã lưu");
       const card=$(".bg-\\[\\#18181B\\]",root);
       if(card) { click(card,"goScreen('M1-S03')");card.setAttribute("aria-label","Chỉnh sửa khẩu vị"); }
+      window.PROFILE_UI?.s09(root, p); // avatar, taste rows, stats, shortcuts, logout (profile_ui.js)
     }
     if (id === "M1-S10") {
       // The original status pill becomes the switch itself: same pill, real saved value.
@@ -1638,8 +1776,9 @@
       if (download)
         download.outerHTML =
           '<button onclick="P2.exportData()" class="font-bold text-[#1D4ED8]">Tải về</button>';
-      click(root.lastElementChild, "P2.deleteAccount()");
-      window.MAM_UI?.memoryRows(root); // "Măm nhớ gì về tôi" + "Xoá trí nhớ" (mam_ui.js)
+      click(root.lastElementChild, "PROFILE_UI.askDelete()");
+      window.MAM_UI?.memoryRows(root);
+      window.PROFILE_UI?.s10(root, p); // account row, consent wording, logout, delete confirmation (profile_ui.js) // "Măm nhớ gì về tôi" + "Xoá trí nhớ" (mam_ui.js)
       // Meal reminders (M8): the original row shows the saved schedule from M8-S04's API;
       // "Sửa →" opens M8-S04. With the flag off the row stays, marked "sắp có".
       if (!FEATURES.mealReminders)
@@ -1793,6 +1932,7 @@
         $("p", root),
         place.address + " · " + Math.round(place.distance_m) + "m",
       );
+      if (!$("[data-place-ctx]", root)) $("p", root)?.insertAdjacentHTML("afterend", placeCtx(place, { phone: true }));
       const badges = $$(".space-y-2 > .flex span", root);
       text(
         badges[0],
@@ -1821,6 +1961,7 @@
         } else n.setAttribute("aria-disabled", "true");
         root.append(n);
       });
+      if (place.allergy_hidden_count > 0) root.insertAdjacentHTML("beforeend", '<p data-allergy-hidden class="text-[11px] text-[#B91C1C]">🚫 Đã ẩn ' + place.allergy_hidden_count + ' món có thành phần anh khai báo dị ứng.</p>');
       if (!(place.menu || []).length)
         root.insertAdjacentHTML("beforeend", "<p>Chưa có thực đơn.</p>");
     }
@@ -1828,6 +1969,7 @@
       const tpl = root.children[1].cloneNode(true),
         plain = (root.children[2] || root.children[1]).cloneNode(true);
       clearAfter(root, 1);
+      root.insertAdjacentHTML("beforeend", placeCtx(place, { name: true }));
       (place.menu || []).forEach((m, i) => {
         const n = (i === 0 ? tpl : plain).cloneNode(true);
         text($(".font-extrabold", n), m.name || m.dish_id);
@@ -1839,11 +1981,19 @@
         }
         root.append(n);
       });
+      if (place.allergy_hidden_count > 0) root.insertAdjacentHTML("beforeend", '<p data-allergy-hidden class="text-[11px] text-[#B91C1C]">🚫 Đã ẩn ' + place.allergy_hidden_count + ' món có thành phần anh khai báo dị ứng.</p>');
       if (!(place.menu || []).length)
         root.insertAdjacentHTML("beforeend", "<p>Chưa có thực đơn.</p>");
     }
-    if (id === "M4-S06") click(root.lastElementChild, "P2.report()");
+    if (id === "M4-S06") {
+      click(root.lastElementChild, "P2.report()");
+      // sweep-core: say which place the report is about.
+      if (!$("[data-place-ctx]", root)) root.children[0]?.insertAdjacentHTML("afterend", '<div data-place-ctx class="text-[11px] text-[#475569]">Báo sai cho quán <b>' + H(place.name) + "</b>" + (place.address ? " · " + H(place.address) : "") + "</div>");
+    }
     if (id === "M5-S01") {
+      // sweep-core: the design picture (652) is a screenshot of another app; show this place's photo
+      // (or the neutral "Chưa có ảnh" tile) instead.
+      img($("img[data-img]", root), place.img_key);
       const b = $$('[onclick*="M5-S03"]', root)[0];
       if (b)
         text(b, "Chỉ đường đến quán (" + Math.round(place.distance_m) + "m)");
@@ -1888,10 +2038,15 @@
       }
       $$("button", root)
         .slice(-2)
-        .forEach((b) => click(b, "P2.order('maps')"));
+        // sweep-core: the second button says "Apple Maps" and now opens Apple Maps (partner apple_maps).
+        .forEach((b, i) => click(b, i === 1 ? "P2.order('apple_maps')" : "P2.order('maps')"));
     }
     if (id === "M5-S04") {
-      text($(".text-sm.font-extrabold", root), place.name);
+      // sweep-core: the header title also carries .text-sm.font-extrabold; name the card itself, so the
+      // design sample name ("Phở Gia Truyền Phát Tài") never stays on another place.
+      const card = root.children[1];
+      text($(".text-sm.font-extrabold", card) || $(".text-sm.font-extrabold", root), place.name);
+      img($("img[data-img]", card), place.img_key);
       text($(".font-mono", root), place.phone || "Chưa có số điện thoại");
       const b = root.lastElementChild?.querySelector("button");
       if (b) {
@@ -2181,8 +2336,12 @@
     }
     $$("img", root).forEach((i) => {
       if (!i.hasAttribute("alt")) i.alt = "Ảnh minh họa";
-      if (!i.src && i.dataset.img && window.CHATGPT_IMAGES?.[i.dataset.img])
+      if (!i.src && i.dataset.img && window.CHATGPT_IMAGES?.[i.dataset.img]) {
+        // split-img: a file URL now, not inline data: load lazily (pictures below the first screen wait).
+        if (!i.hasAttribute("loading")) i.loading = "lazy";
+        i.decoding = "async";
         i.src = window.CHATGPT_IMAGES[i.dataset.img];
+      }
     });
     $$("input,textarea,select", root).forEach((el, i) => {
       if (!el.labels?.length && !el.getAttribute("aria-label"))
@@ -2368,9 +2527,10 @@
       const p = state.cache.profile.data;
       if (multi) {
         const a = p[key] || [];
-        p[key] = a.includes(value)
-          ? a.filter((v) => v !== value)
-          : [...a, value];
+        const vals = Array.isArray(value) ? value : [value];
+        p[key] = vals.every((v) => a.includes(v))
+          ? a.filter((v) => !vals.includes(v))
+          : [...new Set([...a, ...vals])];
       } else p[key] = value;
       paint();
     },
@@ -2380,27 +2540,34 @@
       paint();
     },
     saveProfile(next) {
+      // Leaving the allergy step by saving counts as "đã khai dị ứng" (also when none) — Mức hoàn thiện.
+      if (appState.activeScreenId === "M1-S05" && state.cache.profile?.data) state.cache.profile.data.allergies_reviewed = true;
       action(
         () => api("/me/profile", "PATCH", state.cache.profile.data),
         (p) => {
-          state.cache.profile = { status: "success", data: p };
-          delete state.cache.today;
+          P2.profileSaved(p);
           goScreen(next);
         },
       );
     },
+    // <profile> A saved profile change (allergy, diet, budget, location…) drops every cached list
+    // built from the old one, so Hôm nay / Khám phá / Quán gần / live modules reload with it.
+    profileSaved(p) {
+      for (const k of Object.keys(state.cache)) if (!["areas", "mealSchedule"].includes(k)) delete state.cache[k];
+      state.cache.profile = { status: "success", data: p };
+      window.PROFILE_UI?.invalidate();
+    },
     area(id) {
       const a = state.cache.areas?.data?.items?.find((x) => x.id === id);
       if (!a) return status("Khu vực này không còn trong danh sách. Bấm Thử lại để tải lại.", true);
-      Object.assign(state.cache.profile.data, { lat: a.lat, lng: a.lng, location_set: true });
-      P2.saveProfile("M3-S01");
+      Object.assign(state.cache.profile.data, { lat: a.lat, lng: a.lng, location_set: true, area_name: String(a.name || "").slice(0, 80) || null, location_source: "area" });
+      P2.saveProfile(state.fromProfile ? "M1-S09" : "M3-S01");
     },
     consent(on) {
       action(
         () => api("/me/profile", "PATCH", { pdpd_consent: on === true }),
         (p) => {
-          state.cache.profile = { status: "success", data: p };
-          delete state.cache.today;
+          P2.profileSaved(p);
           paint();
           status(p.pdpd_consent ? "Đã bật đồng ý cá nhân hóa." : "Đã tắt đồng ý cá nhân hóa.");
         },
@@ -2411,6 +2578,9 @@
         return status(
           "Trình duyệt không hỗ trợ định vị. Bạn vẫn có thể dùng vị trí đã lưu.",
         );
+      // Luật 91/2025: precise location is sensitive data — ask for this purpose first (never pre-ticked).
+      if (state.cache.profile?.data && state.cache.profile.data.gps_consent !== true && window.PROFILE_UI?.askGps)
+        return window.PROFILE_UI.askGps(() => P2.locate());
       status("Đang xin quyền định vị…");
       navigator.geolocation.getCurrentPosition(
         (pos) => {
@@ -2418,8 +2588,10 @@
             lat: pos.coords.latitude,
             lng: pos.coords.longitude,
             location_set: true,
+            area_name: "Vị trí GPS",
+            location_source: "gps",
           });
-          P2.saveProfile("M3-S01");
+          P2.saveProfile(state.fromProfile ? "M1-S09" : "M3-S01");
         },
         () =>
           status(
@@ -2547,8 +2719,9 @@
         },
       );
     },
-    deleteAccount() {
-      if (confirm("Xóa vĩnh viễn tài khoản và dữ liệu? Không thể hoàn tác."))
+    deleteAccount(confirmed = false) {
+      // M1-S10 asks first in its own panel (PROFILE_UI.askDelete: type XÓA); old callers keep confirm().
+      if (confirmed === true || confirm("Xóa vĩnh viễn tài khoản và dữ liệu? Không thể hoàn tác."))
         action(
           () => api("/me", "DELETE"),
           () => {
@@ -2560,17 +2733,24 @@
           },
         );
     },
-    moderateAd(id, decision) {
+    async moderateAd(id, decision) {
       const box=document.querySelector('[data-ad-reason="'+CSS.escape(id)+'"]');
       const typed=(box?.value||"").trim();
       if(decision!=="active" && !typed) { status("Hãy nhập lý do trước khi "+(decision==="rejected"?"từ chối":"tạm dừng")+" chiến dịch."); box?.focus(); return; }
-      const reason=typed||"Đạt các tiêu chí kiểm duyệt M9-S07";
+      // Khu Quản trị: every moderation decision is confirmed first (admin_console.js dialog, reason → audit log).
+      const ok=window.AdminConsole?await window.AdminConsole.confirm({title:(decision==="active"?"Phê duyệt chiến dịch cho chạy?":decision==="rejected"?"Từ chối chiến dịch?":"Tạm dừng chiến dịch?"),
+        danger:decision!=="active",reasonValue:typed||"Đạt các tiêu chí kiểm duyệt M9-S07",confirmLabel:decision==="active"?"Phê duyệt":decision==="rejected"?"Từ chối":"Tạm dừng",
+        message:decision==="active"?"Chiến dịch chỉ hiện trong slot \"Tài trợ\" (tối đa 1/3 số slot, luôn có nhãn Tài trợ).":""}):{reason:typed||"Đạt các tiêu chí kiểm duyệt M9-S07"};
+      if(!ok) return;
+      const reason=ok.reason;
       action(()=>api("/admin/ads/"+encodeURIComponent(id)+"/moderate","POST",{decision,reason}),
         ()=>{delete state.cache.admin;goScreen("M9-S07");status(decision==="active"?"Đã phê duyệt chiến dịch.":decision==="rejected"?"Đã từ chối chiến dịch.":"Đã tạm dừng chiến dịch.");});
     },
-    approvePlace(id, version) {
-      if(!confirm("Duyệt dựa trên bằng chứng đã lưu? Thao tác này không mở lại quán đang tạm dừng.")) return;
-      action(()=>api("/admin/places/"+encodeURIComponent(id)+"/approve","POST",{version,reason:"Duyệt hồ sơ theo bằng chứng đã lưu"}),
+    async approvePlace(id, version) {
+      const ok=window.AdminConsole?await window.AdminConsole.confirm({title:"Duyệt quán dựa trên bằng chứng đã lưu?",message:"Thao tác này không mở lại quán đang tạm dừng.",
+        reasonValue:"Duyệt hồ sơ theo bằng chứng đã lưu",confirmLabel:"Duyệt & cấp tích xanh"}):(confirm("Duyệt dựa trên bằng chứng đã lưu? Thao tác này không mở lại quán đang tạm dừng.")?{reason:"Duyệt hồ sơ theo bằng chứng đã lưu"}:null);
+      if(!ok) return;
+      action(()=>api("/admin/places/"+encodeURIComponent(id)+"/approve","POST",{version,reason:ok.reason}),
         ()=>{delete state.cache.admin;goScreen("M9-S04");});
     },
     review(id, decision, version, dish_id, price) {
@@ -2681,7 +2861,7 @@
       if (!ALL_SCREENS[id] || frozenMode(id) === "off")
         return status("Tính năng này chưa mở trong bản hiện tại.");
       originalGo(id);
-      if (frozenMode(id) === "live") load(id);
+      if (frozenMode(id) === "live") { if (window.TOV_LIVE?.screen(id)?.fresh) revalidate(id); else load(id); }
       polish($("#stage-container"));
       widenPreview(id);
       return;
@@ -2703,6 +2883,9 @@
         }
       }
     }
+    // <profile> Steps opened from Hồ sơ return there after a location pick, not to Home.
+    if (/^M1-S0[3-8]$/.test(id)) { if (appState.activeScreenId === "M1-S09") state.fromProfile = true; }
+    else state.fromProfile = false;
     originalGo(id);
     if (id === "M1-S08") loadAreas();
     if (id === "M1-S10") loadMealSchedule(true);
@@ -2882,7 +3065,7 @@
   }
   $$("[data-ai-badge]").forEach((n) => n.remove());
   const style = document.createElement("style");
-  style.textContent = `.product-mode #p2-action-status{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:100;max-width:calc(100vw - 24px);width:420px;box-shadow:0 8px 30px #0003}.product-mode :focus-visible{outline:3px solid #B45309;outline-offset:3px}.product-mode input{min-width:0}.product-mode [onclick]{touch-action:manipulation}.product-mode .phone-frame .flex-1{min-width:0}.product-mode .phone-frame{overflow:hidden}.product-mode #main-liveapp{min-width:0}.product-mode [data-p2-layout]{min-width:0}@media(max-width:768px){.product-mode #stage-container .min-w-\\[1100px\\],.product-mode #stage-container .min-w-\\[1000px\\]{min-width:0!important}.product-mode #stage-container table{display:block;max-width:100%;overflow:auto}.product-mode #stage-container aside nav{display:flex;flex-wrap:wrap;max-height:none}.product-mode #stage-container aside nav button{width:auto}.product-mode #stage-container .min-w-0{max-width:100%}}`;
+  style.textContent = `.product-mode #p2-action-status{position:fixed;bottom:calc(84px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);z-index:100;max-width:calc(100vw - 24px);width:420px;box-shadow:0 8px 30px #0003}@media(min-width:1024px){.product-mode #p2-action-status{bottom:18px}}.product-mode :focus-visible{outline:3px solid #B45309;outline-offset:3px}.product-mode input{min-width:0}.product-mode [onclick]{touch-action:manipulation}.product-mode .phone-frame .flex-1{min-width:0}.product-mode .phone-frame{overflow:hidden}.product-mode #main-liveapp{min-width:0}.product-mode [data-p2-layout]{min-width:0}@media(max-width:768px){.product-mode #stage-container .min-w-\\[1100px\\],.product-mode #stage-container .min-w-\\[1000px\\]{min-width:0!important}.product-mode #stage-container table{display:block;max-width:100%;overflow:auto}.product-mode #stage-container aside nav{display:flex;flex-wrap:wrap;max-height:none}.product-mode #stage-container aside nav button{width:auto}.product-mode #stage-container .min-w-0{max-width:100%}}`;
   document.head.append(style);
   window.M9Forms?.syncRole();
   polish(document.body);

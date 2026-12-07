@@ -97,7 +97,7 @@ const navIds = (html) => [...html.matchAll(/data-web-nav="([^"]+)"/g)].map((m) =
 
 test('sidebar (>=1024px): main entries + role rows from GET /auth/me', async () => {
   const guest = await sidebarFor(undefined);
-  for (const label of ['Trang chủ', 'Khám phá', 'Măm', 'Quán gần', 'Đã lưu', 'Tiện ích', 'Profile']) assert.ok(guest.includes(label), label);
+  for (const label of ['Trang chủ', 'Khám phá', 'Măm', 'Quán gần', 'Đã lưu', 'Tiện ích', 'Hồ sơ']) assert.ok(guest.includes(label), label);
   assert.deepEqual(navIds(guest).slice(0, 5), ['M3-S01', 'M2-S01', 'M3-S04', 'M4-S01', 'M2-S08']);
   assert.ok(navIds(guest).includes('M1-S09'));
   assert.ok(navIds(guest).includes('M1-S01'), 'guest gets Đăng nhập');
@@ -105,7 +105,10 @@ test('sidebar (>=1024px): main entries + role rows from GET /auth/me', async () 
   assert.doesNotMatch(guest, /M\d{1,2}-S\d{2}<|>\s*M\d{1,2}-S\d{2}/, 'no screen codes as visible text');
 
   const user = await sidebarFor('user');
-  assert.doesNotMatch(user, /data-web-nav-role/);
+  // sweep ops: a plain account sees only "Nhận quán" (M6-S01) under Quản lý quán, no admin group
+  assert.match(user, /data-web-nav-role="merchant"/);
+  assert.doesNotMatch(user, /data-web-nav-role="admin"/);
+  assert.ok(navIds(user).includes('M6-S01') && !navIds(user).some((i) => /^M7-|^M6-S0[2-9]/.test(i)));
   assert.ok(!navIds(user).includes('M1-S01'));
 
   const merchant = await sidebarFor('merchant_owner');
@@ -185,7 +188,7 @@ test('Phần 4: home (M3-S01) loading shows a skeleton, no back button / "Gợi 
   assert.doesNotMatch(branch, /mobileHeader|Gợi ý bữa ăn/);
 });
 
-test('Phần 4: wide layout per screen (grid / split / chat / profile / default) and CSS only under web-app-mode', () => {
+test('Phần 4: wide layout per screen (grid / split / chat / profile / week / default) and CSS only under web-app-mode', () => {
   const { win } = boot({ width: 1400 });
   const L = win.WEB_SHELL.layoutFor;
   for (const id of ['M3-S01', 'M2-S01', 'M2-S02', 'M2-S03', 'M2-S08']) assert.equal(L(id), 'grid', id);
@@ -193,7 +196,8 @@ test('Phần 4: wide layout per screen (grid / split / chat / profile / default)
   assert.equal(L('M4-S02'), 'split');
   assert.equal(L('M3-S04'), 'chat');
   assert.equal(L('M1-S09'), 'profile');
-  for (const id of ['M2-S04', 'M11-S01', 'M18-S01', 'M3-S03', 'M9-S01']) assert.equal(L(id), 'default', id);
+  assert.equal(L('M11-S01'), 'week');
+  for (const id of ['M2-S04', 'M11-S02', 'M18-S01', 'M3-S03', 'M9-S01']) assert.equal(L(id), 'default', id);
   const shell = read('app_shell.html');
   const css = shell.slice(shell.indexOf('Phần 4 wide layouts'), shell.indexOf('The global .hidden fallback'));
   assert.ok(css.length > 200);

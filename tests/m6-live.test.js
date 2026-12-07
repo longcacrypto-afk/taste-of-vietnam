@@ -11,6 +11,8 @@ const STAFF_PHONE = '0900000003';
 const OUTSIDER_PHONE = '0900000009';
 process.env.MERCHANT_PHONES = [process.env.MERCHANT_PHONES, STAFF_PHONE, OUTSIDER_PHONE].filter(Boolean).join(',');
 
+const EV = { evidence: { contact_name: 'Lê Văn Chủ', license_no: '47A8012345' } };
+const vnDay = (plus = 0) => new Date(Date.now() + 7 * 3600000 + plus * 86400000).toISOString().slice(0, 10);
 const api = (store, who, method, path, body = {}, search = '') =>
   handleApiRequest(store, method, '/api/v1' + path, q(search), body, who.headers);
 
@@ -33,10 +35,11 @@ test('M6: demo merchant is linked to its places at first login; outsider has non
   assert.equal(ov.status, 403);
   assert.equal(ov.data.code, 'NO_MEMBERSHIP');
   assert.equal((await api(store, o, 'GET', '/merchant/menu', {}, 'place_id=PLACE-401')).status, 403);
-  const claim = await api(store, o, 'POST', '/merchant/claim', { place_id: 'PLACE-403', note: 'Tôi là chủ quán' });
+  const claim = await api(store, o, 'POST', '/merchant/claim', { place_id: 'PLACE-403', note: 'Tôi là chủ quán', ...EV });
   assert.equal(claim.status, 201);
   assert.equal(claim.data.status, 'pending_review');
-  assert.equal((await api(store, o, 'POST', '/merchant/claim', { place_id: 'PLACE-403' })).status, 409);
+  assert.equal((await api(store, o, 'POST', '/merchant/claim', { place_id: 'PLACE-403', ...EV })).status, 409);
+  assert.equal((await api(store, o, 'POST', '/merchant/claim', { place_id: 'PLACE-402' })).status, 400, 'evidence required');
   // A claim never grants access by itself.
   assert.equal((await api(store, o, 'GET', '/merchant/menu', {}, 'place_id=PLACE-403')).status, 403);
   assert.equal((await api(store, o, 'POST', '/merchant/claim', {})).status, 400);
@@ -52,7 +55,7 @@ test('M6-S02/S08: KPIs = real order redirects + demo counters, legacy overview s
   assert.equal(before.data.is_demo, true);
   assert.equal(before.data.chart.days.length, 7);
   assert.equal(before.data.top_dishes[0].name, 'Phở bò tái nạm');
-  assert.equal(before.data.cards[0].source, 'demo_counter');
+  assert.equal(before.data.cards[0].source, 'place_stat + demo_counter');
   // A real user taps "Chỉ đường" at PLACE-401 (M5 redirect) → the overview counts it as real.
   const u = await login(store, '0977000111');
   const r = await handleApiRequest(store, 'POST', '/api/v1/orders/redirect', q(), { place_id: 'PLACE-401', dish_id: 'DISH-101', partner: 'maps' }, u.headers);
@@ -71,7 +74,7 @@ test('M6-S02/S08: KPIs = real order redirects + demo counters, legacy overview s
   assert.equal((await api(store, m, 'GET', '/merchant/overview', {}, 'place_id=PLACE-402')).status, 403);
 });
 
-test('M6-S03/S04: profile — amenities/links/pause sync to the catalogue, name/hours stay pending', async () => {
+test('M6-S03/S04: profile — amenities/links/pause/hours sync to the catalogue, name stays pending', async () => {
   const store = createInitialStore();
   const m = await loginMerchant(store);
   const br = await api(store, m, 'GET', '/merchant/branches');
@@ -87,13 +90,16 @@ test('M6-S03/S04: profile — amenities/links/pause sync to the catalogue, name/
     links: { shopeefood: 'https://shopeefood.vn/bien-hoa/pho-phat-tai-moi' } });
   assert.equal(put.status, 200, JSON.stringify(put.data));
   assert.equal(put.data.synced_to_catalogue, true);
-  assert.deepEqual(put.data.pending_fields.sort(), ['hours_text', 'name', 'opening_hours']);
+  assert.deepEqual(put.data.pending_fields.sort(), ['name']);
+  assert.equal(put.data.hours_applied, true, 'a verified owner\'s hours apply at once');
   const core = store.places.find(p => p.id === 'PLACE-401');
   assert.equal(core.name, 'Phở Gia Truyền Phát Tài', 'name waits for M9');
-  assert.equal(core.opening_hours, undefined, 'hours never applied unverified');
+  assert.deepEqual(core.opening_hours.weekly[1], [['05:30', '21:00']]);
+  assert.equal(core.cms.hours.source, 'merchant');
   assert.equal(core.has_ac, false);
   assert.equal(core.links.shopeefood, 'https://shopeefood.vn/bien-hoa/pho-phat-tai-moi');
   assert.equal(core.cms.version, 1);
+  assert.equal((await api(store, m, 'PUT', '/merchant/places/PLACE-401', { links: { grabfood: 'https://food.grab.com/' } })).status, 400, 'partner home page is not the place page');
   assert.equal(put.data.amenities.has_parking, true);
   assert.equal(put.data.pending_change.status, 'pending_review');
   // Pause / reopen by the merchant; a moderation pause (PLACE-405) cannot be lifted here.
@@ -124,8 +130,10 @@ test('M6-S05: menu CRUD + "Còn món / Tạm hết" syncs reviewed items; staff 
   assert.equal(bb.data.synced_to_catalogue, false);
   assert.equal((await api(store, m, 'PATCH', '/merchant/menu/M6-MENU-401-BBH', { price_vnd: -1 })).status, 400);
   assert.equal((await api(store, m, 'POST', '/merchant/menu', { name: 'Trà đá' })).status, 400);
-  const add = await api(store, m, 'POST', '/merchant/menu', { name: 'Trà đá', price_vnd: 5000, category: 'Đồ uống' });
+  assert.equal((await api(store, m, 'POST', '/merchant/menu', { name: 'Trà đá', price_vnd: 5000, category: 'Đồ uống' })).status, 400, 'new dish needs allergen labels');
+  const add = await api(store, m, 'POST', '/merchant/menu', { name: 'Trà đá', price_vnd: 5000, category: 'Đồ uống', no_allergens: true });
   assert.equal(add.status, 201);
+  assert.equal(add.data.status, 'pending_review');
   assert.equal((await api(store, m, 'DELETE', '/merchant/menu/' + add.data.id)).status, 200);
   assert.equal((await api(store, m, 'PATCH', '/merchant/menu/NOPE', { available: true })).status, 404);
 
@@ -185,7 +193,7 @@ test('M6-S07: daily special (one per day) and promotions; legacy daily-special s
   const d = await api(store, m, 'GET', '/merchant/daily-special');
   assert.deepEqual(d.data.daily_special.map(x => x.id), ['DISH-103']);
   assert.equal((await api(store, m, 'POST', '/merchant/daily-special', { dish_id: 'DISH-110' })).status, 400);
-  const p = await api(store, m, 'POST', '/merchant/promotions', { title: 'Combo sáng 49k', detail: 'Phở + quẩy + trà đá', discount_pct: 10, start_time: '06:00', end_time: '09:00' });
+  const p = await api(store, m, 'POST', '/merchant/promotions', { title: 'Combo sáng 49k', detail: 'Phở + quẩy + trà đá', discount_pct: 10, start_time: '06:00', end_time: '09:00', valid_until: vnDay(14) });
   assert.equal(p.status, 200);
   assert.equal((await api(store, m, 'POST', '/merchant/promotions', { title: 'X', discount_pct: 200 })).status, 400);
   const off = await api(store, m, 'PATCH', '/merchant/promotions/' + p.data.id, { active: false });

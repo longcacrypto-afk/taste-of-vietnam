@@ -363,3 +363,6 @@ marker), `ui-design/build.js` (bundle order), `ui-design/src/app_shell.html` (de
 - Món: `fridgePicks` → `rankFridgeDishes` (src/modules/m18.js, chung logic khối "⏰ Sắp hết hạn"): catalogue qua `buildCandidates` mode cook (dị ứng cứng, chế độ ăn, an toàn, không đồ uống, có công thức; món chưa có giá đi chợ qua với nhãn), xếp theo đồ sắp hết hạn (≤2 ngày) → đồ dùng được → thiếu ít → nấu nhanh. Tối đa 3 thẻ (`kind: fridge_dishes`, `suggestions`).
 - LLM (tối đa 1 lần, tính vào hạn mức giờ) chỉ viết câu "vì sao"; bị loại nếu nêu món khác, giá, link → câu code. Không token / tủ trống: `fridge_empty` + chip "🧊 Mở Tủ lạnh". Tủ chỉ có dữ liệu demo: câu nhắc "dữ liệu demo".
 - Đơn vị tủ lạnh: `GET /fridge/inventory` trả `units` (có lon, chai, hộp…), UI M18 dùng danh sách này.
+
+## Hỏi Măm khi nấu (Cooking Mode M2-S06/S07, 2026-12-02)
+`POST /api/v1/dishes/:id/recipe/ask` — câu hỏi về bước đang nấu / thay nguyên liệu / lửa / thời gian. Cùng `LLM_RATE_PER_HOUR` với chat; mọi câu trả lời hậu kiểm bằng code (bỏ câu chạm dị ứng/chế độ ăn/link/giá/quán, thêm ⚠️); offline trả lời từ dữ liệu công thức. Chi tiết: `docs/RECIPES_COOKING.md` mục "Hỏi Măm khi nấu", `src/services/cookAsk.js`.

@@ -46,8 +46,17 @@
       distance_m: Number.isFinite(Number(o.place?.distance_m ?? o.distance_m)) && (o.place || o.place_name) ? Math.round(Number(o.place?.distance_m ?? o.distance_m)) : null,
       price_per_person_vnd: Number(o.price_per_person_vnd) || null, estimated_group_cost_vnd: Number(o.estimated_group_cost_vnd) || null,
       is_sponsored: o.is_sponsored === true, prep_minutes: Number.isFinite(Number(o.prep_minutes)) ? Number(o.prep_minutes) : null,
-      liked: o.liked === true, eaten: o.eaten === true };
+      liked: o.liked === true, eaten: o.eaten === true, ...(isDemoOption(o) ? { is_demo: true } : {}) };
   }
+  // Cleanup 03/12 (SWEEP_CORE M3-S05 "còn lại"): an option built on a demo catalogue dish (is_demo from
+  // the API) or one of the 8 seeded demo places PLACE-401..408 (docs/DEMO_CATALOG.md, places have no
+  // is_demo column yet) carries the "Dữ liệu demo" pill in the chat bubble too, as on M3-S05.
+  const DEMO_PLACES = new Set(["PLACE-401", "PLACE-402", "PLACE-403", "PLACE-404", "PLACE-405", "PLACE-406", "PLACE-407", "PLACE-408"]);
+  function isDemoOption(o) {
+    if (!o || typeof o !== "object") return false;
+    return o.is_demo === true || DEMO_PLACES.has(String(o.place?.place_id ?? o.place_id ?? ""));
+  }
+  const DEMO_PILL_HTML = '<span data-demo-pill class="shrink-0 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-[#E0F2FE] text-[#075985]">Dữ liệu demo</span>';
   function createThread() { return { v: 1, msgs: [] }; }
   function appendUser(th, { text = "", images = [] } = {}) {
     const m = { id: uid(), role: "user", text: String(text || ""), images: images.slice(0, MAX_IMAGES), at: Date.now() };
@@ -73,7 +82,7 @@
       suggestions: Array.isArray(d.suggestions) ? d.suggestions.slice(0, 5).map((s) => ({ dish_id: s.dish_id, dish_name: s.dish_name, img_key: /^\d+$/.test(s.img_key || "") ? s.img_key : null,
         matched: (s.matched || []).length, total: (s.matched || []).length + (s.missing_count ?? (s.missing || []).length), missing: (s.missing || []).slice(0, 4), prep_minutes: s.prep_minutes ?? null, has_recipe: s.has_recipe === true,
         uses_expiring: (Array.isArray(s.uses_expiring) ? s.uses_expiring : []).slice(0, 4).map(String), market_cost_label: s.market_cost_label ? String(s.market_cost_label) : null })) : null,
-      edit: vision && vision.needs_confirm ? { type: vision.type, confirmed: false, items: (vision.items || []).slice(0, 30).map((i) => ({ name: String(i.name_vi || i.name || ""), qty: i.qty_estimate ?? null, unit: i.unit || null, allergy: (i.allergy || []).slice(0, 3) })) } : null,
+      edit: vision && vision.needs_confirm ? { type: vision.type, confirmed: false, items: (vision.items || []).slice(0, 30).map((i) => ({ name: String(i.name_vi || i.name || ""), qty: i.qty_estimate ?? null, unit: i.unit || null, allergy: (i.allergy || []).slice(0, 3), ...(i.maybe_empty === true ? { maybe_empty: true } : {}) })) } : null,
       retry: null, error: null });
     if (d.fridge_items) m.fridge = { items: d.fridge_items, saved: false, saving: false };
     return m;
@@ -277,7 +286,7 @@
   /** Text shown in the composer while listening. */
   const voiceInputText = (st) => [st.base, st.final, st.interim].map((x) => String(x || "").trim()).filter(Boolean).join(" ").slice(0, 500);
 
-  const core = { formatReply, slimOption, createThread, appendUser, appendPending, resolve, fail, latestReply, serialize, deserialize,
+  const core = { formatReply, slimOption, isDemoOption, DEMO_PLACES, createThread, appendUser, appendPending, resolve, fail, latestReply, serialize, deserialize,
     fromSessionTurns, storageKey, welcomeText, fitSize, dataUrlBytes, esc, MAX_IMAGES, MAX_MSGS, MAX_BYTES,
     localTitle, groupConversations, timeLabel, shouldStartNew, fromServerMessages, guestUpsert, subOf, guestIndexKey, threadKey, thumbsKey, newLocalId,
     IDLE_MS, GUEST_MAX, PAGE, DEFAULT_TITLE, voiceSupport, pickViVoice, speechText, voiceErrorText, voiceStep, voiceInputText, SPEAK_KEY };
@@ -528,8 +537,8 @@
   const btn = (act, label, id, arg2, cls) => `<button type="button" data-mam-act="${act}" data-arg="${esc(id)}"${arg2 != null ? ` data-arg2="${esc(arg2)}"` : ""} class="${cls}">${label}</button>`;
   const smallBtn = "px-2 py-1 rounded-lg border border-[#E2E8F0] bg-white text-[10px] font-bold text-[#334155] hover:border-[#FBBF24] disabled:opacity-50";
   // img[data-img="034"] is styled as the 36px logo by the original stylesheet: use src for that one.
-  const thumb = (key, cls) => key === "034" && g.CHATGPT_IMAGES?.[key] ? `<img src="${g.CHATGPT_IMAGES[key]}" alt="" class="${cls} object-cover shrink-0 bg-[#FEF3C7]">`
-    : key ? `<img data-img="${esc(key)}" alt="" class="${cls} object-cover shrink-0 bg-[#FEF3C7]">` : `<div class="${cls} shrink-0 bg-[#FEF3C7] flex items-center justify-center text-base" aria-hidden="true">🍲</div>`;
+  const thumb = (key, cls) => key === "034" && g.CHATGPT_IMAGES?.[key] ? `<img src="${g.CHATGPT_IMAGES[key]}" loading="lazy" decoding="async" alt="" class="${cls} object-cover shrink-0 bg-[#FEF3C7]">`
+    : key ? `<img data-img="${esc(key)}" loading="lazy" decoding="async" alt="" class="${cls} object-cover shrink-0 bg-[#FEF3C7]">` : `<div class="${cls} shrink-0 bg-[#FEF3C7] flex items-center justify-center text-base" aria-hidden="true">🍲</div>`;
 
   function optionCard(m, o) {
     const where = o.place_name ? esc(o.place_name) + (o.distance_m != null ? ` · ${o.distance_m < 1000 ? o.distance_m + "m" : (o.distance_m / 1000).toFixed(1).replace(".", ",") + "km"}` : "")
@@ -539,7 +548,7 @@
       <button type="button" data-mam-act="open" data-arg="${esc(o.dish_id)}" data-arg2="${esc(o.place_id || "")}" class="w-full flex items-center gap-2.5 text-left">
         ${thumb(o.img_key, "w-12 h-12 rounded-xl")}
         <div class="flex-1 min-w-0">
-          <div class="flex items-center gap-1"><span class="font-extrabold text-[11px] text-[#0F172A] truncate">${esc(o.dish_name)}</span>${o.is_sponsored ? '<span class="shrink-0 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-[#FFEDD5] text-[#C2410C]">Tài trợ</span>' : ""}</div>
+          <div class="flex items-center gap-1"><span class="font-extrabold text-[11px] text-[#0F172A] truncate">${esc(o.dish_name)}</span>${o.is_sponsored ? '<span class="shrink-0 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-[#FFEDD5] text-[#C2410C]">Tài trợ</span>' : ""}${o.is_demo ? DEMO_PILL_HTML : ""}</div>
           <div class="text-[10px] text-[#64748B] truncate">${where}</div>
           ${price ? `<div class="text-[10px] font-bold text-[#B45309]">${price}</div>` : ""}
         </div>
@@ -564,7 +573,7 @@
   }
   function editBlock(m) {
     const e = m.edit;
-    const chips = e.items.map((it, i) => `<span class="inline-flex items-center gap-1 pl-2 pr-1 py-1 rounded-full ${it.allergy?.length ? "bg-[#FFF1F2] border-[#FDA4AF]" : "bg-white border-[#E2E8F0]"} border text-[10px] font-bold text-[#1E293B]">${it.allergy?.length ? '<span title="Trùng dị ứng trong hồ sơ">⚠️</span>' : ""}${esc(it.name)}${it.qty ? ` <span class="font-normal text-[#64748B]">· ${esc(it.qty)}${it.unit ? " " + esc(it.unit) : ""}</span>` : ""}${e.confirmed ? "" : `<button type="button" data-mam-act="edit-rm" data-arg="${esc(m.id)}" data-arg2="${i}" aria-label="Bỏ ${esc(it.name)}" class="w-4 h-4 rounded-full text-[#64748B] hover:bg-[#F1F5F9] leading-none">✕</button>`}</span>`).join("");
+    const chips = e.items.map((it, i) => `<span class="inline-flex items-center gap-1 pl-2 pr-1 py-1 rounded-full ${it.allergy?.length ? "bg-[#FFF1F2] border-[#FDA4AF]" : "bg-white border-[#E2E8F0]"} border text-[10px] font-bold text-[#1E293B]">${it.allergy?.length ? '<span title="Trùng dị ứng trong hồ sơ">⚠️</span>' : ""}${esc(it.name)}${it.maybe_empty ? ' <span class="font-normal text-[#B45309]" title="Có thể là chai/lon đã hết — bấm ✕ nếu đã hết">(có thể đã hết?)</span>' : ""}${it.qty ? ` <span class="font-normal text-[#64748B]">· ${esc(it.qty)}${it.unit ? " " + esc(it.unit) : ""}</span>` : ""}${e.confirmed ? "" : `<button type="button" data-mam-act="edit-rm" data-arg="${esc(m.id)}" data-arg2="${i}" aria-label="Bỏ ${esc(it.name)}" class="w-4 h-4 rounded-full text-[#64748B] hover:bg-[#F1F5F9] leading-none">✕</button>`}</span>`).join("");
     if (e.confirmed) return `<div class="flex flex-wrap gap-1">${chips}</div><div class="text-[10px] font-bold text-[#15803D]">✓ Đã xác nhận ${e.items.length} nguyên liệu</div>`;
     return `<div class="space-y-1.5" data-mam-edit="${esc(m.id)}">
       <div class="flex flex-wrap gap-1">${chips || '<span class="text-[10px] text-[#64748B]">Chưa có nguyên liệu nào.</span>'}</div>

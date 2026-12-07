@@ -16,6 +16,8 @@
     catch (e) { if (e.status === 401 || e.status === 403) return { denied: true }; throw e; }
   }
   function deniedView(root, ctx) {
+    // Khu Quản trị (QA 02/12): a blocked screen shows only the sign-in card, not the admin shell/menu.
+    if (window.ADMIN_GATE) return ctx.dom(window.ADMIN_GATE.html("M17-S01", 403));
     const ws = cleanShell(root, ctx, null);
     [...ws.children].slice(1).forEach((n) => n.remove());
     ws.insertAdjacentHTML("beforeend", `<div class="bg-white p-6 rounded-2xl border border-[#E2E8F0] shadow-sm text-center space-y-3"><div class="font-extrabold text-sm">Mục này chỉ dành cho quản trị viên cấp cao</div><div class="text-[11px] text-[#64748B]">Đăng nhập bằng tài khoản đã được cấp quyền để xem số liệu tổng hợp ẩn danh.</div><button type="button" onclick="goScreen('M1-S01')" class="px-4 py-2 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold">Đăng nhập</button></div>`);
@@ -88,6 +90,9 @@
             ctx.text(v, vals[i]?.[0]);
             if (v?.nextElementSibling) ctx.text(v.nextElementSibling, vals[i]?.[1]);
           });
+          // KPIs, trend and language split include the seeded demo cells: say so at the top, not
+          // only on the heat map further down (sweep ops 02/12).
+          if (d.is_demo && kpi && !ws.querySelector("[data-m17-demo-top]")) kpi.insertAdjacentHTML("beforebegin", `<div data-m17-demo-top class="flex items-center gap-2 text-[10px] text-[#64748B]">${ctx.demoPill()}<span>Số liệu dưới đây gồm ô dữ liệu demo cộng sự kiện thật.</span></div>`);
           const content = ws.lastElementChild, grid = content.firstElementChild;
           const [left, right] = grid.children;
           // Line chart: 4 weekly points from the API (hidden weeks are left out).

@@ -5,7 +5,7 @@
  * saveLiveNotifications / simulateTestNotification. Web Push is sandbox (in-app only). */
 (function () {
   let current = null; // notification id opened on M8-S02
-  const SLOT = { lunch: "Bữa trưa", dinner: "Bữa tối", test: "Gửi thử" };
+  const SLOT = { lunch: "Bữa trưa", dinner: "Bữa tối", test: "Gửi thử", booking: "Đặt bàn" };
   const ON = "bg-[#DCFCE7] text-[#15803D]", OFF = "bg-[#F1F5F9] text-[#64748B]";
   const hhmm = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Ho_Chi_Minh" }); };
   const dm = (ds) => (ds ? ds.slice(8, 10) + "/" + ds.slice(5, 7) : "");
@@ -37,6 +37,7 @@
   window.TOV_LIVE.register("M8", {
     screens: {
       "M8-S01": {
+        fresh: true, // re-fetched on every entry (others change it)
         load: (ctx) => ctx.api("/notifications"),
         bind(html, d, ctx) {
           const root = ctx.dom(html);
@@ -75,18 +76,21 @@
           if (!n || !n.id) return ctx.stateHtml("M8-S02", "empty");
           const root = ctx.dom(html);
           const t = ctx.$(".font-extrabold.text-xs", root), m = ctx.$(".text-\\[\\#334155\\]", root);
+          const sub = ctx.$(".text-center .text-\\[10px\\]", root);
+          if (sub) ctx.text(sub, `M8-S02 · ${n.booking ? "Trạng thái đặt bàn" : n.weather ? "Ngữ cảnh thời tiết" : "Nhắc bữa"}`);
           ctx.text(t, n.status === "delivered" ? n.tip_title || n.title : n.title);
           ctx.text(m, n.body);
           const dishes = n.dishes || [];
           const extra = [];
-          extra.push(`<div class="flex flex-wrap items-center gap-1.5 text-[10px] text-[#64748B]">${n.is_demo ? ctx.demoPill() : ""}<span class="px-2 py-0.5 rounded-full bg-[#F1F5F9] font-bold">${ctx.H(pillText(n))}</span>${n.weather ? `<span>${ctx.H(n.weather.emoji)} ${ctx.H(n.weather.label)} · ${ctx.H(n.weather.source)}</span>` : n.status === "delivered" ? "<span>Không có dữ liệu thời tiết cho khu vực của bạn</span>" : ""}${n.lunar ? `<span>🪷 Ngày ${n.lunar.day === 1 ? "mùng 1" : "rằm"} tháng ${ctx.H(n.lunar.month)} âm lịch</span>` : ""}</div>`);
+          extra.push(`<div class="flex flex-wrap items-center gap-1.5 text-[10px] text-[#64748B]">${n.is_demo ? ctx.demoPill() : ""}<span class="px-2 py-0.5 rounded-full bg-[#F1F5F9] font-bold">${ctx.H(pillText(n))}</span>${n.weather ? `<span>${ctx.H(n.weather.emoji)} ${ctx.H(n.weather.label)} · ${ctx.H(n.weather.source)}</span>` : n.status === "delivered" && !n.booking ? "<span>Không có dữ liệu thời tiết cho khu vực của bạn</span>" : ""}${n.lunar ? `<span>🪷 Ngày ${n.lunar.day === 1 ? "mùng 1" : "rằm"} tháng ${ctx.H(n.lunar.month)} âm lịch</span>` : ""}</div>`);
           if (n.status === "delivered" && n.title) extra.push(`<div class="p-3 rounded-2xl bg-[#EFF6FF] border border-[#DBEAFE] font-extrabold">${ctx.H(n.title)}</div>`);
           if (dishes.length) extra.push(`<div class="space-y-1.5">${dishes.map((x, i) => `<div class="p-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-between gap-2"><span class="font-bold">${i + 1}. ${ctx.H(x.name)}${x.is_sponsored ? ' <span class="px-1.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#B45309] text-[9px]">Tài trợ</span>' : ""}</span><span class="text-[10px] text-[#64748B] text-right">${x.nearest_place ? ctx.H(x.nearest_place.place_name) + " · " + dist(x.nearest_place.distance_m) : "Tự nấu"}${x.price_vnd ? " · " + ctx.money(x.price_vnd) : ""}</span></div>`).join("")}</div>`);
           if (n.status === "delivered") extra.push(`<div class="text-[10px] text-[#64748B]">Gửi lúc ${ctx.H(hhmm(n.delivered_at))} ${ctx.H(dm(n.local_date))} · ${n.read_at ? "đã đọc" : "chưa đọc"} · ${ctx.H(n.push?.note || "")}</div>`);
           const tip = root.children[1];
           tip.insertAdjacentHTML("afterend", extra.join(""));
           const go = ctx.$('button[onclick*="M3-S01"]', root);
-          if (go && dishes.length) go.textContent = `Xem ngay ${dishes.length} món gợi ý hôm nay →`;
+          if (go && n.booking) { go.setAttribute("onclick", "goScreen('M13-S01')"); go.textContent = "Mở Đặt bàn →"; }
+          else if (go && dishes.length) go.textContent = `Xem ngay ${dishes.length} món gợi ý hôm nay →`;
           else if (go && n.status !== "delivered") go.textContent = "Xem gợi ý hôm nay →";
           return root;
         },

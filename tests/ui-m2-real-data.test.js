@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { handleApiRequest } from '../src/api/router.js';
 import { createInitialStore } from '../src/data/seed.js';
+import { applyDemoCatalog } from '../src/data/demoCatalog.js';
 
 const runtime = fs.readFileSync('ui-design/src/product_runtime.js', 'utf8');
 const helpers = runtime.slice(runtime.indexOf('  // <m2-real-data>'), runtime.indexOf('  // </m2-real-data>'));
@@ -78,12 +79,16 @@ test('M3-S02 reason uses the suggestion: weather chip kept as "sắp có", no ma
   const w = whyText({ ...dish, suggestion: s });
   assert.equal(w.title, s.reason);
   assert.match(w.message, /cách 628m · Giá 50\.000đ · Gợi ý có tài trợ/);
-  assert.deepEqual(JSON.parse(JSON.stringify(w.pills)), ['🌤️ Thời tiết · sắp có', '📍 Cách 628m', '🚫 Đã lọc theo dị ứng đã khai báo']);
+  assert.deepEqual(JSON.parse(JSON.stringify(w.pills)), ['🌤️ Thời tiết · sắp có', '📍 Cách 628m', '🚫 Lọc theo dị ứng đã khai báo'], 'sweep-core: no "Đã lọc" claim without applied_allergies');
   assert.equal(w.weather.live, false);
   for (const v of [w.title, w.message, ...w.pills]) assert.doesNotMatch(v, /°C|98%|trời/i);
   const live = whyText({ ...dish, suggestion: s, live_weather: { label: '31°C · Trời quang', emoji: '☀️' } });
   assert.equal(live.pills[0], '☀️ 31°C · Trời quang', 'provider reading is shown as-is once it returns data (m7: its own emoji)');
   assert.equal(live.weather.live, true);
+  const noAllergy = load({ appState: { liveToday: { applied_allergies: [] } } }).whyText({ ...dish, suggestion: s });
+  assert.equal(noAllergy.pills[2], '🚫 Chưa khai báo dị ứng', 'sweep-core M3-S02: no allergy declared → never "Đã lọc"');
+  const shrimp = load({ appState: { liveToday: { applied_allergies: ['shrimp'] } } }).whyText({ ...dish, suggestion: s });
+  assert.equal(shrimp.pills[2], '🚫 Đã lọc: tôm/hải sản');
   const none = whyText({ ...dish, suggestion: null });
   assert.equal(none.title, 'Món này không có trong gợi ý hôm nay');
   assert.equal(none.pills.length, 3, 'all three original chips stay');
@@ -95,6 +100,9 @@ test('M3-S02 reason uses the suggestion: weather chip kept as "sắp có", no ma
 
 test('M2-S03 binds only the three region cards (not header buttons) to API totals per region', async () => {
   const store = createInitialStore();
+  // The 12 original dishes have no Central dish left for the shrimp+peanut default profile since allergen-fix
+  // (Bún bò Huế has mắm ruốc, Mì Quảng has peanuts, Bánh xèo has shrimp); the demo catalogue gives every region dishes.
+  applyDemoCatalog(store);
   const api = async (path) => {
     const url = new URL(path, 'http://local');
     return (await handleApiRequest(store, 'GET', '/api/v1' + url.pathname, url.searchParams)).data;
