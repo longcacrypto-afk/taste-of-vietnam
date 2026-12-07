@@ -17969,12 +17969,14 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
   // The dish the user really picked (card, search, spin); null when none was chosen.
   // selected() falls back to today's first pick or the first seed dish for browsing lists;
   // that fallback must never become a recorded meal.
-  // In the "every place" list (places scope "all", from main's Quán gần) a dish counts only
-  // when this place's menu sells it; otherwise the call or route is for the place alone.
+  // A dish counts only when this place's menu (as the server sent it) offers it: the "every
+  // place" list (places scope "all") holds places that do not sell it, and the server hides
+  // menu rows with a declared allergen. /orders/redirect refuses both with 409, so the call or
+  // route is then for the place alone.
   const chosenDish = (place) => {
     const d = state.dish || null;
-    if (!d || !place || !placesAll()) return d;
-    return (place.menu || []).some((x) => x.dish_id === d) ? d : null;
+    if (!d || !place) return d;
+    return (place.menu || []).some((x) => x.dish_id === d && x.available === true) ? d : null;
   };
   let calling = false;
   function selected() {

@@ -145,6 +145,23 @@ test('M5-S04 from the every-place list: the chosen dish goes with the call only 
   assert.equal(rows.find((r) => r.place_id === sells.id).dish_id, 'DISH-101');
 });
 
+// main 7f6bda4: /orders/redirect refuses a dish with a declared allergen (409) and place menus hide it.
+test('M5-S04 with a declared allergy: the hidden dish never goes with the call, which still dials', async () => {
+  const p = await page({ dish: 'DISH-102' }); // egg, fish
+  await p.api('/me/profile', 'PATCH', { hard_allergies: ['egg'] });
+  p.ctx.state.cache['places:DISH-102'] = { data: await p.api('/places?dish_id=DISH-102') };
+  const place = p.ctx.state.cache['places:DISH-102'].data.items[0];
+  assert.ok(place && !(place.menu || []).some((m) => m.dish_id === 'DISH-102'), 'server hid the dish from this menu');
+  await assert.rejects(p.api('/orders/redirect', 'POST', { place_id: place.id, dish_id: 'DISH-102', partner: 'phone' }), { status: 409 });
+  await p.P2.call();
+  const rows = await p.rows();
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].dish_id, null, 'place-only call');
+  assert.equal(p.ctx.location.href, 'tel:' + place.phone.replace(/\D/g, ''));
+  assert.equal(p.ctx.confirmCopy(p.ctx.state.order).ready, false, 'nothing to mark as eaten');
+  assert.equal((await p.history()).length, 0);
+});
+
 test('main M4-S01 header still finds knownDishName (kept after the merge)', () => {
   assert.match(runtime, /knownDishName\(selected\(\)\)/);
   assert.match(runtime, /\n  function knownDishName\(id\) \{/);
