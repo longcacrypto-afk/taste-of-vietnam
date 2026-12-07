@@ -42,8 +42,11 @@ test('QA-05 & M3-S01: GET /api/v1/suggestions/today returns 3 items under p95 < 
 
 test('QA-10 & QA-11: Hard Allergy Filter blocks allergens in BOTH natural and Sponsored slots, and Sponsored <= 1/3', async () => {
   const store = createInitialStore();
-  // User is allergic to shrimp and peanut
-  const res = await call(store, 'GET', '/api/v1/suggestions/today', new URLSearchParams());
+  // User is allergic to shrimp and peanut (the anonymous default profile; the admin session from
+  // call() has no allergies, so it would not exercise the filter — allergen-fix 12/2026).
+  assert.deepEqual(store.userProfile.hard_allergies, ['shrimp', 'peanut']);
+  const res = await handleApiRequest(store, 'GET', '/api/v1/suggestions/today', new URLSearchParams());
+  assert.ok(res.data.items.length > 0);
   for (const item of res.data.items) {
     assert.ok(!item.allergen_tags.includes('shrimp'), `Dish ${item.name} violated shrimp allergy filter`);
     assert.ok(!item.allergen_tags.includes('peanut'), `Dish ${item.name} violated peanut allergy filter`);
@@ -462,7 +465,9 @@ test('Giai đoạn 4 / v0.2 (M18, M19, M20): Smart Fridge Scan, Health Wearables
   });
   assert.equal(createRecRes.status, 201);
   assert.equal(createRecRes.data.title, 'Bún Sườn Nấu Sấu Hà Nội');
-  assert.equal(createRecRes.data.author, 'Bếp Mẹ Bon');
+  // Author name comes from the signed-in profile, never from the request body (no impersonation).
+  assert.notEqual(createRecRes.data.author, 'Bếp Mẹ Bon');
+  assert.ok(createRecRes.data.author);
 
   // Tip author 20,000 VND
   const tipRes = await call(store, 'POST', '/api/v1/community/recipes/CREC-01/tip', new URLSearchParams(), {
@@ -642,7 +647,8 @@ test('PHASE-D: Collections (M2-S07), Spin (M3-S03), Vouchers (M13-S02) & Communi
     author: 'Đầu Bếp Test',
     prep_time_minutes: 30,
     calories: 390,
-    zero_waste_tag: 'Tận dụng rau thơm'
+    zero_waste_tag: 'Tận dụng rau thơm',
+    ingredients: ['Cá lóc 500g', 'Me chua']
   });
   assert.equal(createRecRes.status, 201);
   assert.equal(createRecRes.data.title, 'Canh Chua Cá Lóc Miền Tây');
@@ -652,7 +658,7 @@ test('CRUD-FULL: M6 Menu, M7 Campaign Patch, M9 Dish CRUD, M11 MealPlan PUT, M13
   const store = createInitialStore();
 
   // M6 Menu CRUD
-  const addMenu = await call(store, 'POST', '/api/v1/merchant/menu', new URLSearchParams(), { name: 'Bún Riêu Cua', price_vnd: 48000 });
+  const addMenu = await call(store, 'POST', '/api/v1/merchant/menu', new URLSearchParams(), { name: 'Bún Riêu Cua', price_vnd: 48000, allergen_tags: ['shellfish'] });
   assert.equal(addMenu.status, 201);
   const editMenu = await call(store, 'PUT', `/api/v1/merchant/menu/${addMenu.data.id}`, new URLSearchParams(), { price_vnd: 52000 });
   assert.equal(editMenu.status, 200);

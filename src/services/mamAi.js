@@ -396,7 +396,7 @@ const fmt = v => `${Math.round(v).toLocaleString('vi-VN')}đ`;
 export function assumptionNote(assumed, intent, who = 'anh/chị') {
   if (!assumed || (!assumed.party && !assumed.budget)) return '';
   const bits = [];
-  if (assumed.party) bits.push(assumed.party === 'memory' ? `${intent.party_size} người như mọi khi` : `${intent.party_size} người`);
+  if (assumed.party) bits.push(assumed.party === 'memory' ? `${intent.party_size} người như mọi khi` : assumed.party === 'profile' ? `${intent.party_size} người theo hồ sơ` : `${intent.party_size} người`);
   if (assumed.budget === 'memory') bits.push(`~${fmt(intent.per_person_budget_vnd)}/người như mức quen thuộc`);
   else if (assumed.budget === 'profile') bits.push(`~${fmt(intent.per_person_budget_vnd)}/người theo hồ sơ khẩu vị`);
   else if (assumed.budget === 'default') bits.push(`~${fmt(intent.per_person_budget_vnd)}/người (mức phổ biến ${DEFAULT_BUDGET_RANGE.map(v => v / 1000).join('–')}k)`);
@@ -631,6 +631,15 @@ export async function runMamChat(view, rawQuery, { session = null, llmBudget = 2
         intent.party_size = prefs.party; intent.adults = Math.max(1, prefs.party - intent.kids_count);
         assumed.party = 'memory';
       } else if (prefs.party) assumed.party = 'memory';
+      // "Số người ăn" saved in Hồ sơ (M1-S09) when memory has no usual party size.
+      else if (Number.isInteger(profile.party_size) && profile.party_size >= 1 && profile.party_size <= 20) {
+        if (profile.party_size !== intent.party_size) {
+          intent.party_size = profile.party_size;
+          intent.kids_count = Math.min(intent.kids_count, profile.party_size - 1);
+          intent.adults = Math.max(1, profile.party_size - intent.kids_count);
+        }
+        assumed.party = 'profile';
+      }
     }
     if (!statedBudget) {
       assumed.budget = true;

@@ -144,11 +144,15 @@
             C.area("reason","Lý do xử lý") + `<div class="flex flex-wrap gap-2">${C.button("Xác nhận đã xử lý")}${C.button("Bác bỏ báo cáo","button")}</div>`) : ""));
         const f = $("form",node);
         if (f) {
-          const send = status => C.run(f, async () => {
+          const send = async status => {
             const reason = new FormData(f).get("reason").trim();
-            if (!reason || reason.length > 1000) throw new Error("Cần nêu lý do xử lý, tối đa 1000 ký tự.");
-            await C.api("/admin/reports/" + encodeURIComponent(a.id), "PATCH", {status,reason});
-          });
+            if (!reason || reason.length > 1000) { $("[data-feedback]", f).textContent = "Cần nêu lý do xử lý, tối đa 1000 ký tự."; return; }
+            // Confirm before the write (admin_console.js dialog; the typed reason is prefilled).
+            const ok = window.AdminConsole ? await window.AdminConsole.confirm({ title: (status === "resolved" ? "Xác nhận đã xử lý báo cáo về " : "Bác bỏ báo cáo về ") + (a.place_name || a.place_id) + "?",
+              reasonValue: reason, confirmLabel: status === "resolved" ? "Đã xử lý" : "Bác bỏ", danger: status === "rejected" }) : { reason };
+            if (!ok) return;
+            C.run(f, async () => { await C.api("/admin/reports/" + encodeURIComponent(a.id), "PATCH", {status,reason:ok.reason}); });
+          };
           f.addEventListener("submit",e=>{e.preventDefault();send("resolved");});
           $('button[type="button"]',f).addEventListener("click",()=>send("rejected"));
         }
@@ -182,11 +186,14 @@
           C.area("reason","Lý do mở lại")+
           "<p>Mở lại không xác minh quán; bằng chứng và lịch sử báo cáo vẫn được giữ.</p>"+C.button("Mở lại quán")));
         const form = $("form",n);
-        form.addEventListener("submit",e=>{e.preventDefault();C.run(form,async()=>{
+        form.addEventListener("submit",async e=>{e.preventDefault();
           const data = new FormData(form), reason=data.get("reason").trim();
-          if (!reason || reason.length>1000) throw new Error("Cần lý do mở lại, tối đa 1000 ký tự.");
-          await C.api("/admin/places/"+encodeURIComponent(data.get("place_id"))+"/unpause","POST",{reason});
-        });});
+          if (!reason || reason.length>1000) { $("[data-feedback]",form).textContent="Cần lý do mở lại, tối đa 1000 ký tự."; return; }
+          const ok = window.AdminConsole ? await window.AdminConsole.confirm({title:"Mở lại quán đã tạm dừng?",reasonValue:reason,confirmLabel:"Mở lại quán",
+            message:"Các báo cáo đang chờ của quán sẽ được đánh dấu đã xử lý với lý do này."}) : {reason};
+          if (!ok) return;
+          C.run(form,async()=>{ await C.api("/admin/places/"+encodeURIComponent(data.get("place_id"))+"/unpause","POST",{reason:ok.reason}); });
+        });
         area.append(n);
       }
     }

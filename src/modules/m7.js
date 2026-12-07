@@ -14,6 +14,7 @@ import crypto from 'node:crypto';
 import { generateVietQrInvoice } from '../services/paymentService.js';
 import { getPlaceOpenStatus } from '../services/placeHours.js';
 import { vietQrPayload, qrSvgDataUrl, asciiMemo } from './m7-qr.js';
+import { normalizePhone } from '../services/authService.js';
 
 const M = 'M7';
 const DEMO_ACCOUNT = 'M7-ACC-DEMO';
@@ -98,10 +99,26 @@ function guard(ctx) {
   return null;
 }
 
+async function demoAccount(ctx) {
+  return (await ctx.ms.get(DEMO_ACCOUNT)) || { id: DEMO_ACCOUNT, name: 'Quán demo', place_ids: [], is_demo: true };
+}
+/**
+ * The advertising account of the caller = the places it manages as owner/manager in the merchant
+ * portal (M6 memberships: claim approved by an admin, or invited). The seeded demo merchant keeps
+ * the demo account; a merchant without a place has an empty account (it cannot promote anyone's place).
+ */
 async function account(ctx) {
+  const u = ctx.authUser;
   const own = ctx.userId ? (await ctx.ms.list(M, 'account', { ownerId: ctx.userId }))[0] : null;
-  // Until a merchant account is bound to real places (data-loading phase), merchants work on the demo account.
-  return own || (await ctx.ms.get(DEMO_ACCOUNT)) || { id: DEMO_ACCOUNT, name: 'Quán demo', place_ids: [], is_demo: true };
+  if (own) return own;
+  if (isAdmin(u)) return demoAccount(ctx);
+  const phone = normalizePhone(u?.phone || '') || null;
+  const mems = u ? await ctx.ms.list('M6', 'membership', { where: m => ['owner', 'manager'].includes(m.role)
+    && (m.user_id === u.id || (!m.user_id && phone && m.phone === phone)) }) : [];
+  if (mems.length && mems.every(m => m.is_demo)) return demoAccount(ctx);
+  const placeIds = [...new Set(mems.filter(m => !m.is_demo).flatMap(m => m.place_ids || []))];
+  const first = placeIds.length ? await ctx.repo.getPlace(placeIds[0]) : null;
+  return { id: `M7-ACC-${ctx.userId}`, name: first?.name || 'Chưa có quán', legal_name: null, place_ids: placeIds, is_demo: false, no_place: !placeIds.length };
 }
 const owns = (ctx, acc, cmp) => isAdmin(ctx.authUser) || (acc.place_ids || []).includes(cmp.place_id);
 
@@ -304,7 +321,7 @@ async function builder(ctx) {
       context_label: [...(draft.meal_slots || []).map(k => MEAL_SLOTS.find(s => s.key === k)?.short),
         (draft.weather || []).map(k => WEATHER.find(s => s.key === k)?.short).join('/')].filter(Boolean).join(' · ') } : null,
     checks: ck, ready: !!dish && ck.every(c => c.ok),
-    account: { id: L.acc.id, name: L.acc.name, is_demo: !!L.acc.is_demo }, is_demo: !!L.acc.is_demo } };
+    account: { id: L.acc.id, name: L.acc.name, is_demo: !!L.acc.is_demo, no_place: !!L.acc.no_place }, is_demo: !!L.acc.is_demo } };
 }
 
 async function createPending(ctx, L, draft, dish, stats) {
@@ -448,7 +465,7 @@ async function overview(ctx) {
   const best = performance.reduce((b, x) => (x.index > (b?.index ?? -1) ? x : b), null);
   const isDemo = !!L.acc.is_demo || camps.some(c => c.is_demo);
   return { status: 200, data: {
-    account: { id: L.acc.id, name: L.acc.name, is_demo: !!L.acc.is_demo },
+    account: { id: L.acc.id, name: L.acc.name, is_demo: !!L.acc.is_demo, no_place: !!L.acc.no_place },
     kpis: { roas: st.spend > 0 ? Number((st.revenue / st.spend).toFixed(1)) : null, cvr_pct: pct(st.conversions, clk),
       revenue_vnd_30d: st.revenue, spend_vnd_30d: st.spend, impressions: imp, clicks: clk, ctr_pct: pct(clk, imp),
       conversions: st.conversions },
@@ -477,7 +494,7 @@ async function analytics(ctx, id) {
     anti_fraud: { cooldown_window_seconds: 60, rule: 'Click lặp lại từ cùng thiết bị trong 60 giây không bị tính phí',
       filtered_fraud_clicks: pc.filtered_fraud_clicks, valid_clicks: pc.clicks },
     campaigns: L.campaigns.map(x => ({ id: x.id, title: x.title || x.package_name || x.id, status: x.status })),
-    account: { id: L.acc.id, name: L.acc.name, is_demo: !!L.acc.is_demo },
+    account: { id: L.acc.id, name: L.acc.name, is_demo: !!L.acc.is_demo, no_place: !!L.acc.no_place },
     is_demo: pc.is_demo || !!L.acc.is_demo } };
 }
 
@@ -498,7 +515,7 @@ export default {
       const items = L.campaigns.map(c => pubCampaign(c, L, inv));
       return { status: 200, data: {
         policy: { max_sponsored_ratio: '1/3', badge_required: 'Tài trợ', hard_allergy_enforced: true },
-        account: { id: L.acc.id, name: L.acc.name, is_demo: !!L.acc.is_demo }, items, total: items.length,
+        account: { id: L.acc.id, name: L.acc.name, is_demo: !!L.acc.is_demo, no_place: !!L.acc.no_place }, items, total: items.length,
         is_demo: !!L.acc.is_demo || items.some(c => c.is_demo) } };
     }
 
@@ -616,7 +633,7 @@ export default {
       const cmp = ctx.util.cleanText(ctx.searchParams.get('campaign_id'), 32);
       const items = cmp ? inv.filter(i => i.campaign_id === cmp) : inv;
       return { status: 200, data: { items, total: items.length, balance: balanceOf(L, inv),
-        account: { id: L.acc.id, name: L.acc.name, is_demo: !!L.acc.is_demo },
+        account: { id: L.acc.id, name: L.acc.name, is_demo: !!L.acc.is_demo, no_place: !!L.acc.no_place },
         campaigns: L.campaigns.map(c => pubCampaign(c, L, inv)), payos_configured: payosConfigured(),
         sandbox_available: sandboxEnabled(), is_demo: !!L.acc.is_demo || items.some(i => i.is_demo) } };
     }

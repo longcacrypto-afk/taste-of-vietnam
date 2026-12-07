@@ -1,6 +1,6 @@
 import { publicRepository } from '../services/dataEntry.js';
 import { googleConfig, googleLogin } from '../services/googleAuthService.js';
-import { validateProfilePatch, locationChosen } from '../services/profileService.js';
+import { validateProfilePatch, locationChosen, profileCompleteness } from '../services/profileService.js';
 import { parsePlaceQuery, placeWithStatus, placeDistance, validCoordinates } from '../services/placeQuery.js';
 // =============================================================================
 // REST API GATEWAY ROUTER (/api/v1/*) — HÔM NAY ĂN GÌ · TASTE OF VIETNAM
@@ -21,6 +21,7 @@ import { buildCandidates } from '../services/candidatePipeline.js';
 import { getPlaceOpenStatus } from '../services/placeHours.js';
 import { matchesVietnameseQuery } from '../services/textUtils.js';
 import { getTodaySuggestions, isDishSafeForUser } from '../services/recommender.js';
+import { effectiveAllergens } from '../services/allergenLexicon.js';
 import { runAiFoodChat } from '../services/intentParser.js';
 import { updateMealReminderSchedule } from '../services/expansionServices.js';
 import { generateDishStory } from '../services/geminiService.js';
@@ -28,13 +29,15 @@ import { generateVietQrInvoice, verifyPaymentWebhookSignature } from '../service
 import { searchDishesSemantically } from '../services/semanticSearch.js';
 import { suggestionCache } from '../services/cacheService.js';
 import { checkAccess } from './accessPolicy.js';
-import { requestOtp, verifyOtp, createGuest, authenticate, deleteUser, scopeStoreToUser } from '../services/authService.js';
+import { requestOtp, verifyOtp, createGuest, authenticate, authenticateWithClaims, deleteUser, scopeStoreToUser, revokeOtherSessions, signToken, verifyToken } from '../services/authService.js';
+import { startSession, checkSession, listSessions, removeSession, removeOtherSessions, pendingDeletion, scheduleDeletion, cancelDeletion, DELETION_GRACE_DAYS } from '../services/accountSessions.js';
 import { getRepository } from '../db/repository.js';
 import { handleFrozenRoute } from './frozenRoutes.js';
 import { handleDishRoutes } from './dishRoutes.js';
 import { weatherForProfile } from '../services/weatherProvider.js';
 import { areasFromPlaces } from '../services/areas.js';
 import { handleModuleRoute, exportModuleData, deleteModuleData } from '../modules/index.js';
+import { recordPlaceEvents } from '../services/placeStats.js';
 
 // User-supplied text: drop HTML tags and stray angle brackets / control chars, trim, cap length.
 // (The UI also escapes on output; this keeps stored data clean for other clients like Flutter.)
@@ -111,10 +114,27 @@ async function buildView(repo, store, authUser, extra = {}) {
   });
 }
 
+// Every API call: route it, then count place views / suggestion impressions / saves for the
+// merchant portal (src/services/placeStats.js; never fails the request).
 export async function handleApiRequest(store, method, pathname, searchParams, body = {}, headers = {}) {
+  const res = await routeApiRequest(store, method, pathname, searchParams, body, headers);
+  if (res && res.status === 200) await recordPlaceEvents(getRepository(store), method, pathname, body, res);
+  return res;
+}
+
+async function routeApiRequest(store, method, pathname, searchParams, body = {}, headers = {}) {
   let repo = getRepository(store);
-  // Who is calling? (null = anonymous)
-  const authUser = await authenticate(repo, headers);
+  // Who is calling? (null = anonymous). A token with a device session (sid) works only while
+  // that session exists (Hồ sơ đợt 3: "Đăng xuất thiết bị này" from another device).
+  const who = await authenticateWithClaims(repo, headers);
+  let authUser = who.user;
+  let sessionId = null;
+  if (authUser && who.claims?.sid) {
+    if ((await checkSession(repo, authUser.id, who.claims.sid)).ok) sessionId = who.claims.sid;
+    else authUser = null;
+  }
+  // Khu Quản trị (migration 021): a locked account is refused on every call, including /auth/me.
+  if (authUser?.locked_at) return { status: 403, data: { error: 'Tài khoản đã bị khóa. Liên hệ quản trị viên để được mở lại.', code: 'account_locked' } };
   const denied = checkAccess(method, pathname, authUser);
   if (denied) return denied;
   const rawBody = body;
@@ -146,7 +166,7 @@ export async function handleApiRequest(store, method, pathname, searchParams, bo
   // MODULE M1: ACCOUNT, AUTH, ONBOARDING & TASTE PROFILE (M1-S01 .. M1-S10)
   // ====================================================================
   if (pathname === '/api/v1/auth/google/config' && method === 'GET') return { status: 200, data: googleConfig() };
-  if (pathname === '/api/v1/auth/google' && method === 'POST') return googleLogin(repo, body.id_token, authUser);
+  if (pathname === '/api/v1/auth/google' && method === 'POST') return withDeviceSession(repo, await googleLogin(repo, body.id_token, authUser), headers);
 
   // Request an OTP for a phone number (/auth/login kept as an alias)
   if ((pathname === '/api/v1/auth/otp/request' || pathname === '/api/v1/auth/login') && method === 'POST') {
@@ -158,7 +178,7 @@ export async function handleApiRequest(store, method, pathname, searchParams, bo
   if (pathname === '/api/v1/auth/otp/verify' && method === 'POST') {
     const res = await verifyOtp(repo, body.phone, body.code ?? body.otp, store.userProfile);
     if (res.status === 200) bump(store, 'onboarding_complete');
-    return res;
+    return withDeviceSession(repo, res, headers);
   }
 
   if (pathname === '/api/v1/auth/guest' && method === 'POST') {
@@ -167,7 +187,40 @@ export async function handleApiRequest(store, method, pathname, searchParams, bo
 
   if (pathname === '/api/v1/auth/me' && method === 'GET') {
     if (!authUser) return UNAUTHORIZED;
-    return { status: 200, data: { id: authUser.id, role: authUser.role, guest: authUser.guest, phone: authUser.phone } };
+    // linked: which sign-in methods this account has (M1-S10 "Liên kết tài khoản"); email masked.
+    const email = typeof authUser.email === 'string' ? authUser.email.replace(/^(.).*?(@.*)$/, '$1•••$2') : null;
+    return { status: 200, data: { id: authUser.id, role: authUser.role, guest: authUser.guest, phone: authUser.phone,
+      linked: { phone: !!authUser.phone, google: !!authUser.google_sub, google_email: authUser.google_sub ? email : null, zalo: false, apple: false },
+      sessions_valid_after: authUser.profile?.sessions_valid_after ?? null,
+      session_id: sessionId, deletion_pending: authUser.guest ? null : await pendingDeletion(repo, authUser.id) } };
+  }
+
+  // Hồ sơ đợt 3: danh sách phiên đăng nhập theo thiết bị (src/services/accountSessions.js).
+  if (pathname === '/api/v1/me/sessions' && method === 'GET') {
+    if (!authUser) return UNAUTHORIZED;
+    if (authUser.guest) return { status: 200, data: { items: [], guest: true, current_id: null, legacy_current: false } };
+    return { status: 200, data: await listSessions(repo, authUser, sessionId) };
+  }
+  const sesMatch = pathname.match(/^\/api\/v1\/me\/sessions\/(M1-SES-[a-f0-9]{6,40})$/);
+  if (sesMatch && method === 'DELETE') {
+    if (!authUser) return UNAUTHORIZED;
+    if (sesMatch[1] === sessionId) return { status: 400, data: { error: 'Đây là phiên hiện tại — dùng "Đăng xuất" để thoát thiết bị này' } };
+    if (!(await removeSession(repo, authUser, sesMatch[1]))) return { status: 404, data: { error: 'Không tìm thấy phiên' } };
+    return { status: 200, data: { removed: sesMatch[1], ...(await listSessions(repo, authUser, sessionId)) } };
+  }
+
+  if (pathname === '/api/v1/me/sessions/revoke-others' && method === 'POST') {
+    if (!authUser) return UNAUTHORIZED;
+    if (authUser.guest) return { status: 400, data: { error: 'Khách chỉ có một phiên trên trình duyệt này' } };
+    const out = await revokeOtherSessions(repo, authUser, sessionId);
+    await removeOtherSessions(repo, authUser.id, sessionId);
+    suggestionCache.invalidateUser(authUser.id);
+    return { status: 200, data: out };
+  }
+
+  if (pathname === '/api/v1/me/completeness' && method === 'GET') {
+    if (!authUser) return UNAUTHORIZED;
+    return { status: 200, data: profileCompleteness(profile) };
   }
 
   if (pathname === '/api/v1/me/profile' && method === 'GET') {
@@ -205,7 +258,34 @@ export async function handleApiRequest(store, method, pathname, searchParams, bo
     };
   }
 
-  // M1-S09: PDPD Data Export (Nghị định 13/2023/NĐ-CP — Right to Data Portability)
+  // Hồ sơ đợt 3: xóa tài khoản có hạn chờ. POST { confirm: "XÓA" } — tài khoản: hẹn xóa sau
+  // DELETION_GRACE_DAYS ngày và đăng xuất mọi nơi (đăng nhập lại để hủy); khách: xóa ngay.
+  // GET = yêu cầu đang chờ (hoặc null); DELETE = hủy yêu cầu. DELETE /me (xóa ngay) giữ cho client cũ.
+  if (pathname === '/api/v1/me/deletion') {
+    if (!authUser) return UNAUTHORIZED;
+    if (method === 'GET') return { status: 200, data: { pending: authUser.guest ? null : await pendingDeletion(repo, authUser.id), grace_days: DELETION_GRACE_DAYS } };
+    if (method === 'DELETE') {
+      const had = await cancelDeletion(repo, authUser.id);
+      return { status: had ? 200 : 404, data: had ? { cancelled: true, message: 'Đã hủy yêu cầu xóa tài khoản.' } : { error: 'Không có yêu cầu xóa nào đang chờ' } };
+    }
+    if (method === 'POST') {
+      const typed = String(body.confirm ?? '').trim().normalize('NFC').toUpperCase();
+      if (!['XÓA', 'XOÁ', 'XOA'].includes(typed)) return { status: 400, data: { error: 'Gõ XÓA để xác nhận', code: 'confirm_required' } };
+      if (authUser.guest) {
+        suggestionCache.invalidateUser(authUser.id);
+        await deleteUser(repo, authUser.id);
+        await deleteModuleData(repo, authUser.id, authUser);
+        return { status: 200, data: { deleted: true, scheduled: false, message: 'Đã xóa dữ liệu khách trên trình duyệt này.' } };
+      }
+      if (authUser.role === 'super_admin' && (await repo.listUsers()).filter(u => u.role === 'super_admin').length <= 1)
+        return { status: 409, data: { error: 'Không thể xóa quản trị viên cấp cao cuối cùng' } };
+      const pending = await scheduleDeletion(repo, authUser);
+      return { status: 200, data: { deleted: false, scheduled: true, pending,
+        message: `Tài khoản sẽ bị xóa vĩnh viễn sau ${DELETION_GRACE_DAYS} ngày. Đăng nhập lại trước hạn để hủy.` } };
+    }
+  }
+
+  // M1-S09: Data Export (Luật 91/2025/QH15 — quyền yêu cầu cung cấp dữ liệu; trước đây NĐ 13/2023)
   if (pathname === '/api/v1/me/export' && method === 'GET') {
     if (!authUser) return UNAUTHORIZED;
     return { status: 200, data: {
@@ -356,10 +436,23 @@ export async function handleApiRequest(store, method, pathname, searchParams, bo
     return { status: 200, data: { total: items.length, items } };
   }
 
+  // sweep-core (dị ứng lọc cứng mọi đường): a place's menu never lists a dish that carries one of the
+  // caller's declared allergens (or has no allergen data while allergies are declared); the count of
+  // hidden rows is returned so the screen can say so. Ordering such a dish is refused below.
+  const allergyList = profile?.hard_allergies || [];
+  const allergySafe = d => !allergyList.length || (!!d && Array.isArray(d.allergen_tags) && !effectiveAllergens(d).some(t => allergyList.includes(t)));
+  const menuForCaller = async places => {
+    if (!allergyList.length) return places;
+    const byId = new Map((await repo.listDishes()).map(d => [d.id, d]));
+    return places.map(p => {
+      const menu = (p.menu || []).filter(m => allergySafe(byId.get(m.dish_id)));
+      return { ...p, menu, allergy_hidden_count: (p.menu || []).length - menu.length };
+    });
+  };
   if (pathname === '/api/v1/places' && method === 'GET') {
     const query = parsePlaceQuery(searchParams, profile);
     if (query.error) return { status: 400, data: { error: query.error } };
-    const items = await repo.findPlacesNear(query);
+    const items = await menuForCaller(await repo.findPlacesNear(query));
     // center: the point and radius this search used (the caller's own chosen/GPS position),
     // so the M4-S02/M5-S03 map can draw "you are here" and the search radius.
     // null when the search ran from the default seed point (no chosen location, no lat/lng given).
@@ -379,7 +472,8 @@ export async function handleApiRequest(store, method, pathname, searchParams, bo
     if (query.error) return { status: 400, data: { error: query.error } };
     const place = await repo.getPlace(placeMatch[1]);
     if (!place) return { status: 404, data: { error: 'Place not found' } };
-    return { status: 200, data: { ...placeWithStatus(place), distance_m: placeDistance(place, query.lat, query.lng) } };
+    const [safe] = await menuForCaller([place]);
+    return { status: 200, data: { ...placeWithStatus(safe), distance_m: placeDistance(place, query.lat, query.lng) } };
   }
 
   const reportMatch = pathname.match(/^\/api\/v1\/places\/([^/]+)\/reports$/);
@@ -411,11 +505,13 @@ export async function handleApiRequest(store, method, pathname, searchParams, bo
     const dish = body.dish_id === undefined ? null : await repo.getDish(body.dish_id);
     if (!place || (body.dish_id !== undefined && !dish))
       return { status: 404, data: { error: 'Place or dish not found' } };
-    if (partner !== 'maps' && partner !== 'phone' && !dish)
+    if (partner !== 'maps' && partner !== 'apple_maps' && partner !== 'phone' && !dish)
       return { status: 400, data: { error: 'Dish required for ordering' } };
     if (!place.is_verified || place.is_paused || place.is_open_override === false ||
         (place.status && !['active', 'verified'].includes(place.status)))
       return { status: 409, data: { error: 'Place unavailable' } };
+    if (dish && !allergySafe(dish))
+      return { status: 409, data: { error: 'Món có thành phần anh đã khai báo dị ứng' } };
     if (dish && !(place.menu || []).some(m => m.dish_id === dish.id && m.available === true))
       return { status: 409, data: { error: 'Dish unavailable at this place' } };
     const links = buildRedirect(place, partner);
@@ -722,4 +818,19 @@ export async function handleApiRequest(store, method, pathname, searchParams, bo
   if (frozen) return frozen;
 
   return { status: 404, data: { error: `Unknown endpoint ${method} ${pathname}` } };
+}
+
+/** A signed-in login response gets a device session: the token carries its sid (accountSessions.js). */
+async function withDeviceSession(repo, res, headers) {
+  if (res?.status !== 200 || !res.data?.access_token) return res;
+  const claims = verifyToken(res.data.access_token);
+  if (!claims?.sub) return res;
+  const user = await repo.getUser(claims.sub);
+  if (!user || user.guest) return res;
+  const sid = await startSession(repo, user, headers);
+  const { iat: _i, iat_ms: _m, exp, ...rest } = claims;
+  res.data.access_token = signToken({ ...rest, sid }, Math.max(60, exp - Math.floor(Date.now() / 1000)));
+  res.data.session_id = sid;
+  res.data.deletion_pending = await pendingDeletion(repo, user.id);
+  return res;
 }

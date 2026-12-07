@@ -17,7 +17,9 @@ import { skip, resetDatabase, rawPool, scratchDatabase, TEST_DATABASE_URL } from
 const ADMIN_PHONE = '0900000101';
 const MERCHANT_PHONE = '0900000102';
 process.env.ADMIN_PHONES = ADMIN_PHONE;
-process.env.MERCHANT_PHONES = MERCHANT_PHONE;
+// Demo owner Tài (M6-MEM-TAI) owns the demo ad account (CMP-701): partner rule = a merchant only pays for its own place's campaigns.
+const DEMO_OWNER_PHONE = '0900000002';
+process.env.MERCHANT_PHONES = [MERCHANT_PHONE, DEMO_OWNER_PHONE].join(',');
 process.env.PAYOS_CHECKSUM_KEY = 'pg-test-checksum';
 
 const q = (o = {}) => new URLSearchParams(o);
@@ -63,7 +65,7 @@ test('Migrations: ordered, recorded once, re-running is a no-op; seed loaded 12 
   const applied = (await db.query('SELECT version, name FROM schema_migrations ORDER BY version')).rows.map(r => r.name);
   assert.deepEqual(applied, listMigrationFiles().map(m => m.name));
   assert.ok(applied.includes('003_m9_rbac_reports'));
-  assert.deepEqual(applied, ['001_baseline', '002_p1_core', '003_m9_rbac_reports', '004_m1_google_auth', '006_m5_redirect', '007_m3_safety_approval', '008_m4_places_hours', '009_m9_data_entry', '010_m9_review_reports', '011_catalog_display_backfill', '012_module_records', '013_core_filters', '014_catalog_demo_flag', '015_recipe_meta', '016_market_cost_backfill']);
+  assert.deepEqual(applied, ['001_baseline', '002_p1_core', '003_m9_rbac_reports', '004_m1_google_auth', '006_m5_redirect', '007_m3_safety_approval', '008_m4_places_hours', '009_m9_data_entry', '010_m9_review_reports', '011_catalog_display_backfill', '012_module_records', '013_core_filters', '014_catalog_demo_flag', '015_recipe_meta', '016_market_cost_backfill', '017_demo_market_cost', '018_demo_vegetable_dishes', '019_allergen_backfill', '021_admin_console', '023_dish105_no_app_screenshot', '025_community_recipe_calories_optional']);
   assert.deepEqual(await runMigrations(db, { log: () => {} }), []);
   assert.equal(await count('SELECT COUNT(*) n FROM dishes'), 12);
   assert.equal(await count('SELECT COUNT(*) n FROM places'), 8);
@@ -229,7 +231,7 @@ test('M7 click guard, VietQR order and signed webhook credit exactly once (even 
   assert.equal((await one(`SELECT clicks FROM ad_campaigns WHERE id = 'CMP-701'`)).clicks, 1253);
   assert.equal((await api('POST', '/api/v1/ads/campaigns/NOPE/click', { headers: u.headers })).status, 404);
 
-  const m = await login(MERCHANT_PHONE);
+  const m = await login(DEMO_OWNER_PHONE);
   const inv = await api('POST', '/api/v1/ads/payments/vietqr/create', { headers: m.headers, body: { campaign_id: 'CMP-701', amount_vnd: 300000 } });
   assert.equal((await one('SELECT status, created_by FROM payment_orders WHERE order_id = $1', [inv.data.order_id])).status, 'PENDING_PAYMENT');
   const data = { orderCode: inv.data.order_code, amount: 300000, description: inv.data.transfer_memo, code: '00', desc: 'ok' };
@@ -249,14 +251,14 @@ test('M7 click guard, VietQR order and signed webhook credit exactly once (even 
 
 test('M20 recipes: create, like, tip, edit by author, delete — all in community_recipes', { skip }, async () => {
   const a = await guest();
-  const rec = await api('POST', '/api/v1/community/recipes', { headers: a.headers, body: { title: '<b>Gà kho gừng</b>', ingredients: ['Gà 500g'] } });
+  const rec = await api('POST', '/api/v1/community/recipes', { headers: a.headers, body: { title: '<b>Gà kho gừng</b>', ingredients: ['Gà 500g'], prep_time_minutes: 40 } });
   assert.equal(rec.status, 201);
   assert.equal(rec.data.title, 'Gà kho gừng');
   await api('POST', `/api/v1/community/recipes/${rec.data.id}/like`, { headers: a.headers });
   await api('POST', `/api/v1/community/recipes/${rec.data.id}/tip`, { headers: a.headers, body: { amount_vnd: 20000 } });
   const row = await one('SELECT author_id, likes_count, total_tips_vnd FROM community_recipes WHERE id = $1', [rec.data.id]);
   assert.equal(row.author_id, a.id);
-  assert.equal(row.likes_count, 2);
+  assert.equal(row.likes_count, 1, 'no self-like on create (sweep ops): one like from the other account');
   assert.equal(Number(row.total_tips_vnd), 20000);
   const b = await guest();
   assert.equal((await api('DELETE', `/api/v1/community/recipes/${rec.data.id}`, { headers: b.headers })).status, 403);
@@ -273,7 +275,7 @@ test('DELETE /me deletes the account rows (Nghị định 13/2023); money record
   await api('POST', '/api/v1/suggestions/feedback', { headers: u.headers, body: { dish_id: 'DISH-101', action: 'liked' } });
   await api('POST', '/api/v1/me/collections', { headers: u.headers, body: { dish_id: 'DISH-104' } });
   await api('POST', '/api/v1/orders/redirect', { headers: u.headers, body: { place_id: 'PLACE-401', dish_id: 'DISH-101' } });
-  await api('POST', '/api/v1/community/recipes', { headers: u.headers, body: { title: 'Món của tôi' } });
+  await api('POST', '/api/v1/community/recipes', { headers: u.headers, body: { title: 'Món của tôi', ingredients: ['Rau'], prep_time_minutes: 10 } });
   await api('POST', '/api/v1/places/PLACE-402/reports', { headers: u.headers, body: { reason: 'Đóng cửa' } });
   await api('POST', '/api/v1/ads/campaigns/CMP-702/click', { headers: u.headers, body: { fingerprint: 'dev-del' } });
   await db.query(`INSERT INTO payment_orders (order_id, order_code, campaign_id, amount_vnd, created_by) VALUES ('ORD-DEL', 424242, 'CMP-701', 1000, $1)`, [u.id]);
@@ -335,4 +337,17 @@ test('Upgrading a database set up by hand with the old schema.sql + old seed kee
     await pool.end();
     await scratch.drop();
   }
+});
+
+test('sweep-core 023: DISH-105 no longer shows the app screenshot 592 (dish and ingredient), re-run is a no-op', { skip }, async () => {
+  const row = await one("SELECT img_key, ingredients FROM dishes WHERE id = 'DISH-105'");
+  assert.equal(row.img_key, null);
+  assert.ok(!(row.ingredients || []).some(i => i.img_key === '592'));
+  await db.query("UPDATE dishes SET img_key = '592', ingredients = ingredients || '[{\"name\":\"x\",\"img_key\":\"592\"}]'::jsonb WHERE id = 'DISH-105'");
+  const sql = (await import('node:fs')).readFileSync(new URL('../../src/db/migrations/023_dish105_no_app_screenshot.sql', import.meta.url), 'utf8');
+  await db.query(sql); await db.query(sql);
+  const again = await one("SELECT img_key, ingredients FROM dishes WHERE id = 'DISH-105'");
+  assert.equal(again.img_key, null);
+  assert.ok(!again.ingredients.some(i => i.img_key === '592'));
+  await db.query("UPDATE dishes SET ingredients = (SELECT jsonb_agg(e) FROM jsonb_array_elements(ingredients) e WHERE e->>'name' <> 'x') WHERE id = 'DISH-105'");
 });

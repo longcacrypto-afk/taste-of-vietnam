@@ -22,6 +22,7 @@ import { currentWeather } from '../services/weatherProvider.js';
 import { locationChosen } from '../services/profileService.js';
 import { getTodaySuggestions } from '../services/recommender.js';
 import { scopeStoreToUser } from '../services/authService.js';
+import { weekdayLabel, shortDate } from './m11m13_shared.js';
 
 const M = 'M8';
 export const HARD_CAP = 2;
@@ -30,7 +31,7 @@ const TZ_OFFSET_H = 7; // Vietnam has no DST
 const WINDOW_MS = 3 * 3600_000;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const SLOTS = ['lunch', 'dinner'];
-const SLOT_LABEL = { lunch: 'Bữa trưa', dinner: 'Bữa tối', test: 'Gửi thử' };
+const SLOT_LABEL = { lunch: 'Bữa trưa', dinner: 'Bữa tối', test: 'Gửi thử', booking: 'Đặt bàn' };
 const DEFAULTS = { lunch: '10:30', dinner: '17:00' };
 const PUSH_SANDBOX = { sandbox: true, delivered: false, channel: 'web_push',
   note: 'Chưa cấu hình dịch vụ Web Push — thông báo chỉ hiển thị trong ứng dụng.' };
@@ -285,6 +286,35 @@ async function deliver(ctx, { slot, date, slotTime, test = false, cap }) {
     throw e;
   }
 }
+// ── Table bookings (M13) answered by the place in its portal (M6-S02) ──────────
+// One in-app note per (booking, answer), deterministic id so it is written once. These are
+// transactional (the user's own booking), so they never count toward the 2/day reminder cap.
+const BK_NOTE = {
+  confirmed: (b) => ({ title: `✅ ${b.place_name} đã xác nhận bàn của bạn`,
+    body: `${b.time} · ${weekdayLabel(b.date)} ${shortDate(b.date)} · ${b.party_size} khách · mã ${b.code || b.id}.` }),
+  rejected: (b) => ({ title: `❌ ${b.place_name} chưa nhận được bàn ${b.time} ${shortDate(b.date)}`,
+    body: `Lý do quán: ${b.place_reason || 'không ghi'}. Bàn đã được trả lại — mở Đặt bàn để chọn giờ khác.` })
+};
+async function syncBookingNotes(ms, userId) {
+  const rows = await ms.list('M13', 'booking', { ownerId: userId });
+  for (const b of rows) {
+    const st = b.place_status;
+    if (!BK_NOTE[st] || !b.place_answered_at) continue;
+    if (st === 'confirmed' && b.status !== 'confirmed_instant') continue; // cancelled after the answer
+    const id = `M8-BK-${b.id}-${st}`;
+    if (await ms.get(id)) continue;
+    const at = new Date(b.place_answered_at);
+    try {
+      await ms.insert({ module: M, kind: 'notification', id, ownerId: userId, data: {
+        slot: 'booking', slot_time: b.time, local_date: local(isNaN(at) ? clock() : at).date, test: false, ...BK_NOTE[st](b),
+        tip_title: st === 'confirmed' ? 'Quán đã xác nhận đặt bàn' : 'Quán đã từ chối đặt bàn', dishes: [], weather: null,
+        booking: { id: b.id, code: b.code || b.id, place_id: b.place_id, place_name: b.place_name, date: b.date, time: b.time,
+          party_size: b.party_size, place_status: st, place_reason: b.place_reason || null },
+        deeplink: 'M13-S01', channel: 'in_app', push: PUSH_SANDBOX, delivered_at: isoOf(isNaN(at) ? clock() : at), read_at: null } });
+    } catch (e) { if (e.status !== 409) throw e; }
+  }
+}
+
 /** Deliver today's due reminders (slot time passed, inside the 3h window, under the cap). */
 async function dispatchDue(ctx, settings) {
   const now = clock(), today = local(now).date;
@@ -317,7 +347,7 @@ function upcoming(settings, inbox) {
 const pubNote = n => ({ id: n.id, status: 'delivered', slot: n.slot, slot_time: n.slot_time, local_date: n.local_date, test: !!n.test,
   title: n.title, body: n.body, tip_title: n.tip_title, dishes: n.dishes || [], weather: n.weather || null, lunar: n.lunar || null,
   deeplink: n.deeplink, channel: n.channel, push: n.push, delivered_at: n.delivered_at, read_at: n.read_at,
-  template_id: n.template_id, is_demo: !!n.template_is_demo });
+  booking: n.booking || null, template_id: n.template_id, is_demo: !!n.template_is_demo });
 
 async function inboxFor(ms, userId) {
   return (await ms.list(M, 'notification', { ownerId: userId })).sort((a, b) => String(b.delivered_at).localeCompare(String(a.delivered_at)));
@@ -335,6 +365,7 @@ async function summary(ctx) {
       items: up, inbox: [], upcoming: up, push: PUSH_SANDBOX, is_demo: templatesDemo };
   }
   await dispatchDue(ctx, settings);
+  await syncBookingNotes(ms, authUser.id);
   const inbox = (await inboxFor(ms, authUser.id)).map(pubNote);
   const sent = await sentToday(ms, authUser.id, today);
   const up = upcoming(settings, inbox);

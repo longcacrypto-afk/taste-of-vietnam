@@ -69,3 +69,51 @@ export function dietConflict(name) {
   if (/(^|[^\p{L}])bơ([^\p{L}]|$)/u.test(s) && !/quả bơ|trái bơ|bơ sáp/.test(s)) return 'egg_dairy';
   return null;
 }
+
+// ── Safety guard (allergen-fix, 12/2026) ─────────────────────────────────────────────
+// A dish's declared allergen_tags can miss an allergen its own recipe names (DISH-105 Canh chua
+// cá lóc had none, so fish-allergic users were shown it). Every hard allergy filter therefore
+// uses effectiveAllergens(): declared tags ∪ tags implied by the recipe's ingredient names and
+// the dish name. Only ADDS tags (AGENTS.md rule 4); description/step text is not used here (too
+// many false hits like "xoắn ốc", "máy đánh trứng") — scripts/audit-allergens.mjs reviews those.
+const inferCache = new WeakMap();
+
+/** Allergen tags implied by a dish's ingredient names and its name (cached per dish object). */
+export function inferredDishAllergens(dish) {
+  if (!dish || typeof dish !== 'object') return [];
+  const names = (Array.isArray(dish.ingredients) ? dish.ingredients : [])
+    .map(i => (typeof i === 'string' ? i : i?.name)).filter(n => typeof n === 'string' && n.trim());
+  const key = [dish.name || '', ...names].join('\u0001');
+  const hit = inferCache.get(dish);
+  if (hit && hit.key === key) return hit.tags;
+  const tags = new Set(allergensForIngredient(dish.name));
+  for (const n of names) allergensForIngredient(n).forEach(t => tags.add(t));
+  const out = [...tags].sort();
+  inferCache.set(dish, { key, tags: out });
+  return out;
+}
+
+/** Declared allergen tags ∪ inferred ones. Never removes a declared tag. */
+export function effectiveAllergens(dish) {
+  const declared = Array.isArray(dish?.allergen_tags) ? dish.allergen_tags.filter(t => typeof t === 'string') : [];
+  const inferred = inferredDishAllergens(dish);
+  if (inferred.every(t => declared.includes(t))) return declared;
+  return [...declared, ...inferred.filter(t => !declared.includes(t))];
+}
+
+/**
+ * The dish with allergen_tags widened to effectiveAllergens (same object when nothing is added).
+ * A dish whose allergen_tags is not an array (undeclared) is returned unchanged: undeclared
+ * stays undeclared, which the hard filter already treats as unsafe for allergic users.
+ */
+export function withEffectiveAllergens(dish) {
+  if (!dish || !Array.isArray(dish.allergen_tags)) return dish;
+  const eff = effectiveAllergens(dish);
+  return eff === dish.allergen_tags || eff.length === dish.allergen_tags.length ? dish : { ...dish, allergen_tags: eff };
+}
+
+/** True when the dish (with inferred allergens) hits one of the user's hard allergies. */
+export function hitsAllergies(dish, allergies = []) {
+  if (!allergies.length) return false;
+  return effectiveAllergens(dish).some(t => allergies.includes(t));
+}

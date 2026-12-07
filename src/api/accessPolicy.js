@@ -38,6 +38,8 @@ const PERSONAL_PREFIXES = [
 ];
 
 // Non-GET routes that stay public (no stored data of other people changes)
+// "💬 Hỏi Măm khi nấu" is open like POST /chat (anonymous callers share the chat's anonymous LLM bucket).
+const PUBLIC_POST_PATTERNS = [/^\/api\/v1\/dishes\/[^/]+\/recipe\/ask$/, /^\/api\/v1\/recipes\/[^/]+\/ask$/];
 const PUBLIC_WRITES = new Set([
   'POST /api/v1/auth/login',
   'POST /api/v1/auth/google',
@@ -51,7 +53,11 @@ const PUBLIC_WRITES = new Set([
 ]);
 
 // Routes under a merchant prefix that any signed-in user may call
-const USER_ROUTES_UNDER_MERCHANT = [/^\/api\/v1\/ads\/campaigns\/[^/]+\/click$/];
+// Merchant claim flow (M6): any signed-in account may see its own claim state and ask to
+// become a place's owner; src/modules/m6.js refuses guests and checks membership for every
+// other /merchant/* route (403 for a place the caller does not manage).
+const USER_ROUTES_UNDER_MERCHANT = [/^\/api\/v1\/ads\/campaigns\/[^/]+\/click$/,
+  /^\/api\/v1\/merchant\/(me|claim|claims|claimable)$/, /^\/api\/v1\/merchant\/claims\/[^/]+$/];
 
 // 'x/' = anything under x/ ; 'x' = exactly x or anything under x/
 const matches = (path, p) => (p.endsWith('/') ? path.startsWith(p) : path === p || path.startsWith(p + '/'));
@@ -82,7 +88,7 @@ export function checkAccess(method, pathname, user) {
     return user ? null : deny(401, 'Cần đăng nhập (Authorization: Bearer <token>)');
   }
 
-  if (method !== 'GET' && method !== 'HEAD' && !PUBLIC_WRITES.has(key)) {
+  if (method !== 'GET' && method !== 'HEAD' && !PUBLIC_WRITES.has(key) && !(method === 'POST' && PUBLIC_POST_PATTERNS.some(r => r.test(pathname)))) {
     return user ? null : deny(401, 'Cần đăng nhập để thực hiện thao tác này');
   }
 

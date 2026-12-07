@@ -36,7 +36,20 @@ export const ADMIN_ROUTES = [
   ['GET', /^\/api\/v1\/admin\/audit-logs$/, 'audit'],
   ['GET', /^\/api\/v1\/admin\/rbac\/roles$/, 'rbac'],
   ['GET', /^\/api\/v1\/admin\/rbac\/users$/, 'rbac'],
-  ['POST', /^\/api\/v1\/admin\/rbac\/users$/, 'rbac']
+  ['POST', /^\/api\/v1\/admin\/rbac\/users$/, 'rbac'],
+  // Khu Quản trị console (src/api/adminConsole.js, docs/plan/ADMIN_AUDIT.md)
+  ['GET', /^\/api\/v1\/admin\/stats$/, 'dashboard'],
+  ['GET', /^\/api\/v1\/admin\/users$/, 'rbac'],
+  ['POST', /^\/api\/v1\/admin\/users\/[^/]+\/(role|lock|unlock)$/, 'rbac'],
+  ['GET', /^\/api\/v1\/admin\/catalog\/dishes$/, 'dishes'],
+  ['GET', /^\/api\/v1\/admin\/dishes\/[^/]+\/allergens$/, 'dishes'],
+  ['POST', /^\/api\/v1\/admin\/dishes\/[^/]+\/(visibility|allergens)$/, 'dishes'],
+  ['GET', /^\/api\/v1\/admin\/catalog\/places$/, 'places'],
+  ['POST', /^\/api\/v1\/admin\/places\/[^/]+\/visibility$/, 'places'],
+  ['GET', /^\/api\/v1\/admin\/claims$/, 'rbac'],
+  ['POST', /^\/api\/v1\/admin\/claims\/[^/]+\/(approve|reject)$/, 'rbac'],
+  ['GET', /^\/api\/v1\/admin\/demo-data$/, 'rbac'],
+  ['POST', /^\/api\/v1\/admin\/demo-data\/purge$/, 'rbac']
 ];
 export function adminAllowed(method, path, role) {
   const rule = ADMIN_ROUTES.find(([m, re]) => m === method && re.test(path));

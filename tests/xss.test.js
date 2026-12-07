@@ -17,13 +17,13 @@ test('Server strips HTML from community recipe fields and validates title', asyn
   const store = createInitialStore();
   const g = await guest(store);
   const res = await handleApiRequest(store, 'POST', '/api/v1/community/recipes', new URLSearchParams(), {
-    title: PAYLOAD, author: '<b>x</b>Mẹ', ingredients: ['<svg onload=alert(1)>Hành', 42, { a: 1 }], zero_waste_tag: '<i>♻</i>', calories: 'lots'
+    title: PAYLOAD, author: '<b>x</b>Mẹ', ingredients: ['<svg onload=alert(1)>Hành', 42, { a: 1 }], zero_waste_tag: '<i>♻</i>', prep_time_minutes: 20
   }, g.headers);
   assert.equal(res.status, 201);
   const stored = JSON.stringify(res.data);
   assert.ok(!/[<>]/.test(stored), `no angle brackets stored: ${stored}`);
   assert.equal(res.data.title, 'Búnwindow.__xss=2');
-  assert.equal(res.data.calories, 450);
+  assert.equal(res.data.calories, null, 'no invented calories');
 
   const empty = await handleApiRequest(store, 'POST', '/api/v1/community/recipes', new URLSearchParams(), { title: '<script></script>' }, g.headers);
   assert.equal(empty.status, 400);

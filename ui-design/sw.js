@@ -1,9 +1,16 @@
 // =============================================================================
-// SERVICE WORKER: Hôm nay ăn gì · Taste of Vietnam v0.1 — hnag-v7
-// Strategy: Network First with graceful offline fallback & precache (Never crashes)
+// SERVICE WORKER: Hôm nay ăn gì · Taste of Vietnam v0.1
+// Strategy: app shell precached + Network First with graceful offline fallback (never crashes);
+// split-img: dish pictures are files /assets/img/<name>.<content hash>.jpg (ui-design/build.js) → Cache First in
+// their own cache IMG_CACHE, which survives shell version bumps (a name never changes content).
 // =============================================================================
 
-const CACHE_NAME = 'hnag-v13-existing-ui';
+const CACHE_NAME = 'hnag-v14-split-img';
+const IMG_CACHE = 'hnag-img-v1';
+const IMG_MAX = 120; // entries kept in IMG_CACHE (34 pictures today; old hashes are trimmed oldest first)
+const isHashedImg = (p) => /^\/assets\/img\/[\w-]+\.[0-9a-f]{12}\.(jpg|png|webp)$/.test(p);
+// Offline and never seen: a neutral tile instead of a broken-image icon (same look as "Chưa có ảnh").
+const OFFLINE_IMG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 90"><rect width="120" height="90" fill="#F1F5F9"/><text x="60" y="52" font-size="30" text-anchor="middle">🍲</text></svg>';
 const PRECACHE_ASSETS = [
   '/',
   '/app',
@@ -40,7 +47,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) => {
       return Promise.all(
         keys.map((key) => {
-          if (key !== CACHE_NAME) {
+          if (key !== CACHE_NAME && key !== IMG_CACHE) {
             return caches.delete(key);
           }
         })
@@ -65,6 +72,11 @@ self.addEventListener('fetch', (event) => {
 
   // Never persist protected pages or per-user data, including offline fallbacks.
   if (url.pathname === '/studio' || url.pathname.startsWith('/api/') || url.pathname === '/health') return;
+
+  if (isHashedImg(url.pathname)) {
+    event.respondWith(cachedImage(event.request));
+    return;
+  }
 
   event.respondWith(
     fetch(event.request)
@@ -94,6 +106,27 @@ self.addEventListener('fetch', (event) => {
         });
       })
   );
+});
+
+// Cache First for content-hashed pictures; network fills the cache; offline + unseen → neutral tile.
+function cachedImage(request) {
+  return caches.open(IMG_CACHE).then((cache) => cache.match(request).then((hit) => hit || fetch(request).then((response) => {
+    if (response && response.status === 200) cache.put(request, response.clone()).then(() => trimImages(cache)).catch(() => {});
+    return response;
+  }).catch(() => new Response(OFFLINE_IMG, { status: 200, headers: { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'no-store' } }))));
+}
+function trimImages(cache) {
+  return cache.keys().then((keys) => Promise.all(keys.slice(0, Math.max(0, keys.length - IMG_MAX)).map((k) => cache.delete(k))));
+}
+
+// The page sends the picture URLs (window.CHATGPT_IMAGES) once it is idle, on a fast connection without
+// Save-Data, so the app keeps every picture offline as it did when they were inlined (ui-design/src/app_shell.html).
+self.addEventListener('message', (event) => {
+  const d = event.data || {};
+  if (d.type !== 'tov-warm-images' || !Array.isArray(d.urls)) return;
+  const urls = d.urls.filter((u) => typeof u === 'string' && isHashedImg(u)).slice(0, IMG_MAX);
+  event.waitUntil(caches.open(IMG_CACHE).then((cache) => Promise.all(urls.map((u) =>
+    cache.match(u).then((hit) => hit || fetch(u).then((r) => r.status === 200 ? cache.put(u, r) : null).catch(() => null))))));
 });
 
 // ---------------------------------------------------------------------------

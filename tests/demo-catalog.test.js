@@ -25,7 +25,11 @@ function parseCsv(text) {
 }
 const list = s => (s ? s.split(';') : []);
 
-test('CSV (docs/data) and the data module are the same 146 rows', () => {
+// Row counts come from the data (116 dishes + 40 drinks since backlog-3), never hard-coded.
+const N_ROWS = DEMO_CATALOG_ROWS.length;
+const N_DRINKS = DEMO_CATALOG_ROWS.filter(r => r.category === 'drink').length;
+
+test('CSV (docs/data) and the data module are the same rows', () => {
   const csv = parseCsv(fs.readFileSync(new URL('../docs/data/demo-catalog-dishes-drinks.csv', import.meta.url), 'utf8'));
   assert.equal(csv.length, DEMO_CATALOG_ROWS.length);
   csv.forEach((c, i) => {
@@ -43,12 +47,12 @@ test('CSV (docs/data) and the data module are the same 146 rows', () => {
   });
 });
 
-test('demo rows: 106 dishes + 40 drinks, distinct ids, valid vocabulary, sources, conservative allergens', () => {
+test('demo rows: ≥116 dishes + 40 drinks, distinct ids, valid vocabulary, sources, conservative allergens', () => {
   const seedIds = new Set(createInitialStore().dishes.map(d => d.id));
   const ids = DEMO_CATALOG_ROWS.map(r => r.id);
-  assert.equal(new Set(ids).size, 146);
-  assert.equal(DEMO_CATALOG_ROWS.filter(r => r.category === 'dish').length, 106);
-  assert.equal(DEMO_CATALOG_ROWS.filter(r => r.category === 'drink').length, 40);
+  assert.equal(new Set(ids).size, N_ROWS);
+  assert.ok(N_ROWS - N_DRINKS >= 116);
+  assert.equal(N_DRINKS, 40);
   for (const r of DEMO_CATALOG_ROWS) {
     assert.ok(!seedIds.has(r.id));
     assert.match(r.id, r.category === 'drink' ? /^DISH-DR\d{3}$/ : /^DISH-D\d{3}$/);
@@ -89,9 +93,9 @@ test('SEED_DEMO_CATALOG: on by default, only "false" turns it off', () => {
 test('memory import is idempotent and removal restores the original catalogue exactly', () => {
   const original = createInitialStore();
   const store = createInitialStore();
-  assert.deepEqual(applyDemoCatalog(store), { dishes: 146, links: DEMO_MENU_LINKS.length });
+  assert.deepEqual(applyDemoCatalog(store), { dishes: N_ROWS, links: DEMO_MENU_LINKS.length });
   assert.deepEqual(applyDemoCatalog(store), { dishes: 0, links: 0 });
-  assert.equal(store.dishes.length, 158);
+  assert.equal(store.dishes.length, original.dishes.length + N_ROWS);
   for (const l of DEMO_MENU_LINKS) {
     const place = store.places.find(p => p.id === l.place_id);
     assert.ok(place.menu.some(m => m.dish_id === l.dish_id && m.is_demo === true && m.price === l.price));
@@ -100,7 +104,7 @@ test('memory import is idempotent and removal restores the original catalogue ex
   }
   // Steps exist only where a sourced recipe was researched (docs/RECIPES_COOKING.md).
   assert.ok(demoCatalogDishes().every(d => d.is_demo === true && (d.steps.length > 0) === Boolean(DEMO_RECIPES[d.id])));
-  assert.equal(removeDemoCatalog(store), 146);
+  assert.equal(removeDemoCatalog(store), N_ROWS);
   assert.deepEqual(store.dishes, original.dishes);
   assert.deepEqual(store.places, original.places);
 });

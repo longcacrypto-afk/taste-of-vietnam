@@ -109,7 +109,10 @@ test('M7-S03: a dish without declared allergen tags cannot be promoted', async (
 
 test('M7 pause/resume changes serving; ownership 403/404; admin pause is not merchant-resumable', async () => {
   const { store, m, a } = await setup();
-  assert.ok((await sponsoredIds(store)).includes('CMP-701'), 'seed serves CMP-701 for the default profile');
+  // CMP-701 advertises DISH-103 Bún bò Huế, which has mắm ruốc (shrimp) since allergen-fix 12/2026, so the
+  // shrimp-allergic default profile never sees it; this test is about pause/resume, so use a profile without allergies.
+  store.userProfile.hard_allergies = [];
+  assert.ok((await sponsoredIds(store)).includes('CMP-701'), 'seed serves CMP-701 for a profile without allergies');
   assert.equal((await m('POST', '/api/v1/ads/campaigns/CMP-701/pause')).data.campaign.status, 'paused');
   assert.ok(!(await sponsoredIds(store)).includes('CMP-701'));
   const again = await m('POST', '/api/v1/ads/campaigns/CMP-701/pause');

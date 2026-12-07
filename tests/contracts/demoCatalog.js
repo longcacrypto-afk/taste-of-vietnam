@@ -28,10 +28,10 @@ export function registerDemoCatalogTests(test, getStore, options = {}) {
   };
   const t = (name, fn) => test(`Demo catalogue contract: ${name}`, options, fn);
 
-  t('all 146 demo rows are listed, flagged is_demo, original rows are not flagged', async () => {
+  t('all demo rows are listed, flagged is_demo, original rows are not flagged', async () => {
     const items = await allDishes(await guestWith(), { safe_only: 'false' });
     const demo = items.filter(d => d.is_demo === true);
-    assert.equal(demo.length, 146);
+    assert.equal(demo.length, DEMO_CATALOG_ROWS.length);
     assert.equal(demo.filter(d => d.category === 'drink').length, 40);
     assert.deepEqual(new Set(demo.map(d => d.id)), new Set(DEMO_CATALOG_ROWS.map(r => r.id)));
     for (const d of items.filter(d => /^DISH-1\d\d$/.test(d.id))) {

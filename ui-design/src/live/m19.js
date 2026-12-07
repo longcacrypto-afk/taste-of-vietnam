@@ -44,6 +44,15 @@
     if (d.low_gi_swaps?.length) parts.push("Hoặc: " + d.low_gi_swaps.map((x) => ctx.H(x.tip)).join("; "));
     return parts.join(". ") || "Chưa có món phù hợp sau khi lọc dị ứng.";
   };
+  // What "Calo nạp hôm nay" is made of: the dishes marked "Đã ăn" today (Lịch sử ăn uống), and
+  // which of them have no calorie figure in the catalogue (counted as 0, said out loud).
+  const intakeNote = (ctx, d) => {
+    const e = d.eaten_today || [];
+    if (!e.length) return `<div data-m19-intake class="text-[10px] text-[#64748B]">Chưa có món nào được đánh dấu "Đã ăn" hôm nay.</div>`;
+    const unknown = e.filter((x) => x.calories === null || x.calories === undefined).length;
+    return `<div data-m19-intake class="text-[10px] text-[#64748B]">Từ ${e.length} món đã ăn: ${ctx.H(e.map((x) => x.name).filter(Boolean).slice(0, 4).join(", "))}${e.length > 4 ? "…" : ""}${unknown ? ` · ${unknown} món chưa có số calo (tính 0)` : ""}</div>`;
+  };
+  const historyList = (ctx, d) => (d.history?.length ? `<div data-m19-history class="p-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-1 text-[10px] text-[#334155]"><b class="text-[11px] text-[#0F172A]">Số liệu vận động đã lưu</b>${d.history.map((h) => `<div class="flex justify-between gap-2"><span>${ctx.H(String(h.date || "").split("-").reverse().join("/"))} · ${ctx.H(h.source_label)}</span><span class="shrink-0">${n(h.daily_steps)} bước · ${n(h.active_calories_burned)} kcal</span></div>`).join("")}</div>` : "");
   const after = (ctx, scope) => (scope === "d" ? renderDesktop(ctx) : (ctx.reload("M19-S01"), ctx.reload("M19-S02")));
 
   async function renderDesktop(ctx) {
@@ -110,10 +119,12 @@
         bind(html, d, ctx) {
           const root = ctx.dom(html);
           const [, dark, grid, tip] = root.children;
-          ctx.$(".text-\\[10px\\]", dark).textContent = "ĐỒNG BỘ: " + (d.connected_wearable || "chưa có số liệu hôm nay");
+          ctx.$(".text-\\[10px\\]", dark).textContent = "VẬN ĐỘNG HÔM NAY: " + (d.connected_wearable || "chưa có số liệu");
           ctx.$("b", dark).textContent = `${n(d.daily_steps)} bước · ${n(d.active_calories_burned)} kcal`;
           const btn = ctx.$("button", dark);
           btn.setAttribute("onclick", "P2.live.M19.toggle('syncOpen')");
+          btn.textContent = S.syncOpen ? "Đóng" : "Nhập số liệu";
+          btn.setAttribute("aria-expanded", S.syncOpen ? "true" : "false");
           if (S.syncOpen) dark.insertAdjacentHTML("afterend", syncForm(ctx, d, "m"));
           const [goal, tdee] = grid.children;
           ctx.$(".text-base", goal).textContent = `${n(d.target_calories_daily)} kcal`;
@@ -121,12 +132,14 @@
           ctx.$(".text-\\[10px\\]", tdee).textContent = "TDEE thực tế (BMR × 1.2 + vận động)";
           grid.insertAdjacentHTML("afterend", `<div class="p-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex justify-between items-center text-[11px]">
               <span>🍽️ Calo nạp hôm nay (món đã ăn)</span><b>${n(d.intake_today_kcal)}${d.target_calories_daily ? " / " + n(d.target_calories_daily) : ""} kcal</b></div>
+            ${intakeNote(ctx, d)}
             ${d.needs_profile || S.editProfile ? profileForm(ctx, d, "m") : `<div class="text-[10px] text-[#64748B]">BMR ${n(d.bmr)} kcal (Mifflin-St Jeor) · ${ctx.H(d.goal_label)} · <button type="button" onclick="P2.live.M19.toggle('editProfile')" class="underline font-bold">Sửa hồ sơ</button></div>`}`);
           const over = d.remaining_kcal !== null && d.remaining_kcal < 0;
           if (over) tip.className = tip.className.replace("bg-[#F0FDF4]", "bg-[#FEF2F2]").replace("border-[#BBF7D0]", "border-[#FECACA]");
           const t = ctx.$("div", tip);
           t.textContent = d.recommendation;
           if (over) t.className = t.className.replace("text-[#15803D]", "text-[#B91C1C]");
+          tip.insertAdjacentHTML("afterend", historyList(ctx, d));
           return root;
         },
       },
@@ -144,7 +157,7 @@
             p.textContent = `${pc[k]}%`;
             p.insertAdjacentHTML("afterend", `<div class="text-[9px] text-[#64748B]">đã nạp ${n(im[k])}g</div>`);
           });
-          if (d.needs_profile) grid.insertAdjacentHTML("afterend", `<div class="text-[10px] text-[#64748B]">Cần hồ sơ thể trạng để tính mục tiêu. <button type="button" onclick="goScreen('M19-S01')" class="underline font-bold">Nhập ở M19-S01</button></div>`);
+          if (d.needs_profile) grid.insertAdjacentHTML("afterend", `<div class="text-[10px] text-[#64748B]">Cần hồ sơ thể trạng để tính mục tiêu. <button type="button" onclick="goScreen('M19-S01')" class="underline font-bold">Nhập hồ sơ thể trạng</button></div>`);
           ctx.$("div.font-extrabold", box).insertAdjacentHTML("afterend",
             `<div class="text-[10px]"><button type="button" onclick="P2.live.M19.lowGi(${d.blood_sugar_support ? "false" : "true"})" class="px-2 py-0.5 rounded-full font-bold ${d.blood_sugar_support ? "bg-[#DCFCE7] text-[#15803D]" : "bg-white border border-[#E2E8F0] text-[#64748B]"}">${d.blood_sugar_support ? "Chế độ Low-GI: Bật" : "Chế độ Low-GI: Tắt · bật"}</button></div>`);
           ctx.$(".text-\\[11px\\]", box).innerHTML = lowGiText(ctx, d);

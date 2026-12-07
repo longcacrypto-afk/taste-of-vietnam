@@ -213,7 +213,7 @@ test('memory seed: idempotent, fills a missing recipe + allergen union on demo r
   old.steps = [{ step: 1, title: 'Admin', text: 'admin' }];
   applyDemoCatalog(store);
   assert.equal(old.steps[0].title, 'Admin');
-  assert.equal(removeDemoCatalog(store), 146);
+  assert.equal(removeDemoCatalog(store), DEMO_CATALOG_ROWS.length);
   assert.deepEqual(store.dishes, createInitialStore().dishes);
   assert.ok(demoCatalogDishes().filter(d => d.steps.length).every(d => d.recipe_meta?.is_demo === true && d.recipe_meta.source_urls.length));
 });
