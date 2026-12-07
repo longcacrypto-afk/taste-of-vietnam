@@ -33,10 +33,12 @@ function source(v) {
   return {author:required(v.author,200),url:url(v.url||''),license:required(v.license,500)};
 }
 export function publicDish(d) {
+  // admin_hidden (khu Quản trị, migration 021): hidden from every consumer read until shown again.
+  if (d && d.admin_hidden === true) return false;
   // Legacy compatibility is deliberate until REQUIRE_SAFETY_APPROVAL is enabled.
   return d && (!d.cms || (d.cms.status==='published' && d.safety_status==='approved' && d.cms.verified_at && d.cms.verified_by));
 }
-export const publicPlace = p => p && p.is_verified===true && (!p.cms || p.cms.status==='verified');
+export const publicPlace = p => p && p.admin_hidden!==true && p.is_verified===true && (!p.cms || p.cms.status==='verified');
 export function publicRepository(repo) {
   const out=Object.create(repo);
   out.listDishes=async()=> (await repo.listDishes()).filter(publicDish);

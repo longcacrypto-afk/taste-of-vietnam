@@ -45,7 +45,7 @@ window.SCREENS_M9_M10_EXP = {
               ${window.UI_KIT.tagPill('M9-S06 →', 'rose')}
             </div>
             <div onclick="goScreen('M9-S07')" class="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex justify-between items-center cursor-pointer">
-              <div><div class="font-bold">Kiểm duyệt Chiến dịch Ads M7</div><div class="text-[10px] text-[#64748B]">Kiểm tra nhãn Tài trợ & bộ lọc dị ứng</div></div>
+              <div><div class="font-bold">Kiểm duyệt Chiến dịch Quảng cáo</div><div class="text-[10px] text-[#64748B]">Kiểm tra nhãn Tài trợ & bộ lọc dị ứng</div></div>
               ${window.UI_KIT.tagPill('M9-S07 →', 'green')}
             </div>
           </div>
@@ -251,7 +251,7 @@ window.SCREENS_M9_M10_EXP = {
     ac: ['Đảm bảo 100% chiến dịch quảng cáo có nhãn Tài trợ và không vi phạm bộ lọc cứng dị ứng'],
     render: () => window.UI_KIT.adminShell(
       'M9-S07',
-      'Kiểm Duyệt Chiến Dịch Quảng Cáo (M7 Moderation)',
+      'Kiểm Duyệt Chiến Dịch Quảng Cáo',
       'Rà soát nhãn Tài trợ, tính xác thực của giá bán và nhãn cảnh báo dị ứng',
       [],
       `
@@ -285,7 +285,7 @@ window.SCREENS_M9_M10_EXP = {
       `
         <div class="grid grid-cols-1 md:grid-cols-4 gap-3.5">
           <div class="bg-white p-4 rounded-2xl border border-[#E2E8F0] space-y-1 shadow-sm">${window.UI_KIT.tagPill('Super Admin (2)', 'dark')}<div class="font-extrabold text-sm pt-1">Toàn quyền hệ thống</div><p class="text-[11px] text-[#64748B]">Cấu hình AI Gateway, RBAC & Audit Log</p></div>
-          <div class="bg-white p-4 rounded-2xl border border-[#E2E8F0] space-y-1 shadow-sm">${window.UI_KIT.tagPill('Content & AI Ops (6)', 'blue')}<div class="font-extrabold text-sm pt-1">Biên tập Món & OCR</div><p class="text-[11px] text-[#64748B]">Quản lý M2 Dish Library & Duyệt M9-S05</p></div>
+          <div class="bg-white p-4 rounded-2xl border border-[#E2E8F0] space-y-1 shadow-sm">${window.UI_KIT.tagPill('Content & AI Ops (6)', 'blue')}<div class="font-extrabold text-sm pt-1">Biên tập Món & OCR</div><p class="text-[11px] text-[#64748B]">Quản lý Thư viện món & duyệt thực đơn AI</p></div>
           <div class="bg-white p-4 rounded-2xl border border-[#E2E8F0] space-y-1 shadow-sm">${window.UI_KIT.tagPill('Merchant Ops (4)', 'green')}<div class="font-extrabold text-sm pt-1">Quản lý Đối tác Quán</div><p class="text-[11px] text-[#64748B]">Duyệt quán M9-S04 & Quảng cáo M9-S07</p></div>
           <div class="bg-white p-4 rounded-2xl border border-[#E2E8F0] space-y-1 shadow-sm">${window.UI_KIT.tagPill('Consumer (18,540)', 'yellow')}<div class="font-extrabold text-sm pt-1">Người dùng Ứng dụng</div><p class="text-[11px] text-[#64748B]">Bảo vệ dữ liệu cá nhân theo PDPD</p></div>
         </div>
@@ -397,7 +397,7 @@ window.SCREENS_M9_M10_EXP = {
     ac: ['Thống kê chi tiết tỷ trọng chuyển đổi sang từng đối tác bên ngoài'],
     render: () => window.UI_KIT.adminShell(
       'M10-S04',
-      'Thống Kê Chuyển Đổi Sang Quán & Siêu Ứng Dụng (M5)',
+      'Thống Kê Chuyển Đổi Sang Quán & Siêu Ứng Dụng',
       'Phân tích hành vi người dùng sau khi chốt được món ăn trên Hôm nay ăn gì',
       [
         { label: 'Chỉ đường Google/Apple Maps', value: '42.0%', delta: '4,554 clicks', icon: 'pin', bg: 'bg-[#FEF3C7] text-[#F59E0B]' },
@@ -807,7 +807,7 @@ window.SCREENS_M9_M10_EXP = {
       'Cung cấp số liệu xu hướng ẩm thực vùng miền ẩn danh cho cơ quan xúc tiến du lịch & nhãn hàng FMCG',
       [
         { label: 'Truy vấn Đặc sản Địa phương', value: '142.5k', delta: '+28%', icon: 'globe', bg: 'bg-[#FEF3C7] text-[#F59E0B]' },
-        { label: 'Du khách Quốc tế (M16)', value: '18.4k', delta: 'EN/KO/JA', icon: 'users', bg: 'bg-[#DCFCE7] text-[#16A34A]' },
+        { label: 'Du khách Quốc tế', value: '18.4k', delta: 'EN/KO/JA', icon: 'users', bg: 'bg-[#DCFCE7] text-[#16A34A]' },
         { label: 'Điểm Food Trail Check-in', value: '340 quán', delta: 'QR Verified', icon: 'pin', bg: 'bg-[#DBEAFE] text-[#1D4ED8]' },
         { label: 'Chuẩn Ẩn Danh Dữ Liệu', value: '100%', delta: 'K-Anonymity', icon: 'shield', bg: 'bg-[#DCFCE7] text-[#16A34A]' }
       ],
@@ -818,7 +818,7 @@ window.SCREENS_M9_M10_EXP = {
             ${window.UI_KIT.lineChart('Lượt Check-in Food Trail & Tìm kiếm Đặc sản', '+34.2% YoY', '#3B82F6')}
           </div>
           <div class="md:col-span-5 bg-white p-4 rounded-2xl border border-[#E2E8F0] space-y-2 shadow-sm">
-            <div class="font-extrabold">Phân bổ Quốc tịch Du khách dùng M16 Menu AI</div>
+            <div class="font-extrabold">Phân bổ Quốc tịch Du khách dùng Dịch menu AI</div>
             ${window.UI_KIT.donutChart('Quốc tế', '18.4k', [
               { label: 'Hàn Quốc (KO)', pct: '38%', color: '#FBBF24' },
               { label: 'Tiếng Anh (EN)', pct: '32%', color: '#22C55E' },
@@ -887,7 +887,7 @@ window.SCREENS_M9_M10_EXP = {
               <span class="px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#16A34A] font-bold text-[10px]">Tươi ngon</span>
             </div>
           </div>
-          <button class="w-full py-2.5 rounded-xl bg-[#FBBF24] font-extrabold text-[#18181B] text-center">Nấu ngay với đồ có sẵn (Mẹ AI gợi ý)</button>
+          <button class="w-full py-2.5 rounded-xl bg-[#FBBF24] font-extrabold text-[#18181B] text-center">Nấu ngay với đồ có sẵn (Măm gợi ý)</button>
         </div>
       `;
     }
@@ -905,7 +905,7 @@ window.SCREENS_M9_M10_EXP = {
       const k = window.UI_KIT;
       return `
         <div class="p-4 space-y-3 bg-[#18181B] text-white text-xs">
-          ${k.mobileHeader('Barcode & OCR Scanner', 'M18-S02 · Quét mã vạch nguyên liệu', 'M18-S01')}
+          ${k.mobileHeader('Quét mã vạch', 'M18-S02 · Quét mã vạch nguyên liệu', 'M18-S01')}
           <div class="h-44 rounded-2xl border-2 border-dashed border-[#FBBF24] flex flex-col items-center justify-center space-y-2 relative overflow-hidden bg-black/40">
             <div class="w-36 h-24 border-2 border-[#22C55E] rounded-xl flex items-center justify-center animate-pulse"><span class="text-2xl">📷</span></div>
             <div class="text-[11px] text-white/80">Đặt mã vạch hoặc bao bì vào khung quét</div>
@@ -932,7 +932,7 @@ window.SCREENS_M9_M10_EXP = {
       const k = window.UI_KIT;
       return `
         <div class="p-4 space-y-3 bg-white text-[#0F172A] text-xs">
-          ${k.mobileHeader('Dinh dưỡng', 'M19-S01 · Apple Health Sync', 'M1-S09')}
+          ${k.mobileHeader('Dinh dưỡng', 'M19-S01 · Calo & vận động hôm nay', 'M1-S09')}
           <div class="p-3.5 rounded-2xl bg-[#0F172A] text-white flex justify-between items-center">
             <div><div class="text-[10px] text-white/60">ĐỒNG BỘ: Apple Health</div><b class="text-base text-[#FBBF24]">8,420 bước · 480 kcal</b></div>
             <button class="px-3 py-1.5 rounded-xl bg-white/20 text-white font-bold text-[11px]">Đồng bộ</button>
@@ -968,7 +968,7 @@ window.SCREENS_M9_M10_EXP = {
       const k = window.UI_KIT;
       return `
         <div class="p-4 space-y-3 bg-white text-[#0F172A] text-xs">
-          ${k.mobileHeader('Macronutrients & Low-GI', 'M19-S02 · Phân bổ Macro chuẩn y khoa', 'M19-S01')}
+          ${k.mobileHeader('Đạm · Tinh bột · Béo & Low-GI', 'M19-S02 · Phân bổ macro tham khảo 30/50/20', 'M19-S01')}
           <div class="grid grid-cols-3 gap-2 text-center">
             <div class="p-2.5 rounded-xl bg-[#EFF6FF] border border-[#DBEAFE]"><div class="text-[10px] text-[#3B82F6]">Đạm (Protein)</div><b class="text-sm text-[#1D4ED8]">120g</b><div class="text-[9px] text-[#64748B]">30%</div></div>
             <div class="p-2.5 rounded-xl bg-[#FFFBEB] border border-[#FEF3C7]"><div class="text-[10px] text-[#F59E0B]">Tinh bột (Carb)</div><b class="text-sm text-[#B45309]">230g</b><div class="text-[9px] text-[#64748B]">50%</div></div>
@@ -1025,7 +1025,7 @@ window.SCREENS_M9_M10_EXP = {
       const k = window.UI_KIT;
       return `
         <div class="p-4 space-y-3 bg-white text-[#0F172A] text-xs">
-          ${k.mobileHeader('VietQR 1-Click Tipping', 'M20-S02 · Thưởng đầu bếp cộng đồng', 'M20-S01')}
+          ${k.mobileHeader('Ủng hộ tác giả', 'M20-S02 · Tip VietQR cho đầu bếp cộng đồng', 'M20-S01')}
           <div class="p-3.5 rounded-2xl bg-[#FFFBEB] border border-[#FCD34D] text-center space-y-2">
             <div class="text-sm font-black text-[#B45309]">Tặng Thưởng Tác Giả: Chef Hưng</div>
             <div class="text-[11px] text-[#78350F]">100% tiền tip chuyển trực tiếp vào tài khoản ngân hàng tác giả</div>

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Hôm nay ăn gì · Taste of Vietnam — 93-Screen Master UI/UX Studio (v0.1)</title>
+  <title>Hôm nay ăn gì · Taste of Vietnam — Master UI/UX Studio (v0.1)</title>
   <link rel="manifest" href="/manifest.json" />
   <meta name="theme-color" content="#FBBF24" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -12,6 +12,15 @@
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('/sw.js').catch(() => {});
+        // split-img: pictures are files now. When idle on a fast connection (no Save-Data), let the service worker
+        // fetch them all into its picture cache so the app still shows them offline (they used to be inlined).
+        const c = navigator.connection || {};
+        if (c.saveData || /(^|-)2g$|^3g$/.test(c.effectiveType || '')) return;
+        const warm = () => navigator.serviceWorker.ready.then((reg) => {
+          const urls = Object.values(window.CHATGPT_IMAGES || {}).filter((u) => typeof u === 'string' && u.startsWith('/assets/img/'));
+          if (reg.active && urls.length) reg.active.postMessage({ type: 'tov-warm-images', urls });
+        }).catch(() => {});
+        setTimeout(() => (window.requestIdleCallback || ((f) => setTimeout(f, 1)))(warm, { timeout: 10000 }), 8000);
       });
     }
   </script>
@@ -26,7 +35,7 @@
 
     /* Critical Base Layout Fallback */
     img { max-width: 100%; height: auto; }
-    img[data-img="034"] { width: 36px !important; height: 36px !important; border-radius: 12px; object-fit: cover; }
+    img[data-img="034"]:not(.w-24):not(.w-28) { width: 36px !important; height: 36px !important; border-radius: 12px; object-fit: cover; }
     .hidden { display: none !important; }
 
     :root {
@@ -138,6 +147,11 @@
     body.web-app-mode[data-web-layout="split"] .phone-frame,
     body.web-app-mode[data-web-layout="profile"] .phone-frame { max-width: 1180px !important; }
     body.web-app-mode[data-web-layout="chat"] .phone-frame { max-width: 1120px !important; }
+    body.web-app-mode[data-web-layout="week"] .phone-frame { max-width: 1180px !important; }
+    body.web-app-mode[data-web-layout="week"] [data-m11-week] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+    body.web-app-mode[data-web-layout="week"] [data-m11-week] > * { margin-top: 0 !important; }
+    body.web-app-mode[data-web-layout="week"] [data-m11-daycard] { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 20px; padding: 10px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); }
+    body.web-app-mode[data-web-layout="week"] [data-m11-daycard][data-m11-today] { border-color: #F59E0B; }
     body.web-app-mode #stage-container .phone-frame > .overflow-y-auto > * { padding-left: 24px; padding-right: 24px; }
     body.web-app-mode [data-web-grid] { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)) !important; gap: 14px !important; }
     body.web-app-mode [data-web-home-sug] { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
@@ -283,9 +297,9 @@
           <div class="flex items-center gap-2">
             <span class="font-extrabold text-sm tracking-tight">HÔM NAY ĂN GÌ</span>
             <span class="text-xs font-bold text-[#D97736]">· Taste of Vietnam v0.1</span>
-            <span class="genui-pill-green">93 Màn Hình &amp; 17 Module Hoàn Chỉnh (M1–M17)</span>
+            <span class="genui-pill-green" data-studio-count="pill">Màn hình &amp; module</span>
           </div>
-          <p class="text-[11px] text-[var(--text-muted)]">40 Mobile MVP · 5 Consumer Web · 17 Merchant &amp; Ads (M6–M7) · 15 Admin &amp; Analytics (M9–M10) · 16 Expansion (M11–M17)</p>
+          <p class="text-[11px] text-[var(--text-muted)]" data-studio-count="groups"></p>
         </div>
       </div>
 
@@ -295,7 +309,7 @@
           🚀 Ứng Dụng Web Trực Tiếp (Live App)
         </button>
         <button onclick="setMainView('screens')" id="mview-screens" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text-main)] transition">
-          📐 Studio Thiết Kế (93 Màn Hình Spec)
+          📐 Studio Thiết Kế (<span data-studio-count="screens">…</span> Màn Hình Spec)
         </button>
         <button onclick="setMainView('chatgpt')" id="mview-chatgpt" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text-main)] transition">
           ✨ Bản Thiết Kế Gốc Trên ChatGPT
@@ -1212,7 +1226,7 @@
     <aside class="lg:col-span-3 genui-card p-3.5 space-y-3 lg:sticky lg:top-16 max-h-[85vh] flex flex-col">
       <div class="flex items-center justify-between pb-2 border-b border-[var(--border-subtle)]">
         <div>
-          <div class="text-xs font-extrabold">Danh mục 99 Màn hình (20 Modules)</div>
+          <div class="text-xs font-extrabold">Danh mục <span data-studio-count="screens">…</span> Màn hình (<span data-studio-count="modules">…</span> Modules)</div>
           <div class="text-[10px] text-[var(--text-muted)]">Chọn Module hoặc từng Screen ID</div>
         </div>
         <span id="total-screen-counter" class="px-2 py-0.5 rounded-full bg-[#E87935]/20 text-[#F08A4B] font-mono text-[11px] font-bold">99/99</span>
@@ -1253,7 +1267,7 @@
             🖼️ Storyboard Module
           </button>
           <button onclick="setCanvasMode('all')" id="cmode-all" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-main)]">
-            🗂️ Toàn bộ 99 Màn
+            🗂️ Toàn bộ <span data-studio-count="screens">…</span> Màn
           </button>
         </div>
 
@@ -1417,10 +1431,12 @@
       }
       window.TOV_AUTH = {
         role: () => ls.get(ROLE_KEY) || 'guest',
-        async google(id_token) { const guest = (ls.get(ROLE_KEY) || 'guest') === 'guest' ? ls.get(KEY) : null; const r = await postJson('/api/v1/auth/google', { id_token }, guest ? { Authorization: 'Bearer ' + guest } : {}); if (r.ok) save(r.data); return r; },
+        async google(id_token) { const guest = (ls.get(ROLE_KEY) || 'guest') === 'guest' ? ls.get(KEY) : null; const r = await postJson('/api/v1/auth/google', { id_token }, guest ? { Authorization: 'Bearer ' + guest } : {}); if (r.ok) { save(r.data); if (r.data.deletion_pending) setTimeout(() => window.PROFILE_UI?.deletionNotice?.(r.data.deletion_pending), 300); } return r; },
         requestOtp: (phone) => postJson('/api/v1/auth/otp/request', { phone }),
-        async verifyOtp(phone, code) { const r = await postJson('/api/v1/auth/otp/verify', { phone, code }); if (r.ok) save(r.data); return r; },
+        async verifyOtp(phone, code) { const r = await postJson('/api/v1/auth/otp/verify', { phone, code }); if (r.ok) { save(r.data); if (r.data.deletion_pending) setTimeout(() => window.PROFILE_UI?.deletionNotice?.(r.data.deletion_pending), 300); } return r; },
         logout() { ls.del(KEY); ls.del(ROLE_KEY); },
+        // profile2: keep this device signed in with the token POST /me/sessions/revoke-others returns.
+        adopt(d) { const role = ls.get(ROLE_KEY); save({ ...d, role: d.role || role }); },
         // Shows a phone + OTP form in `container` (used when an API answers 401/403).
         renderLoginRequired(container, status, retry) {
           const need = status === 403 ? 'Tài khoản hiện tại không có quyền xem mục này.' : 'Mục này cần đăng nhập.';
@@ -1455,7 +1471,7 @@
   </script>
   <!--/*__SCREENS_JS_PLACEHOLDER__*/-->
   <script>
-    // Merge all 84 screens into a single ordered map
+    // Merge every screen registry into a single ordered map (count: studioCounts below)
     const ALL_SCREENS = Object.assign(
       {},
       window.SCREENS_M1_M2 || {},
@@ -1489,11 +1505,38 @@
       'M20-S01','M20-S02'
     ];
 
+    // Cleanup 03/12: the header counts come from the registry, never a hand-written number
+    // (it used to show a stale hand-written screen/module count).
+    function studioCounts(screens) {
+      const ids = Object.keys(screens || {});
+      const mod = (id) => id.split('-')[0];
+      const n = (re) => ids.filter((id) => re.test(mod(id))).length;
+      const mods = [...new Set(ids.map(mod).filter((m) => /^M\d+$/.test(m)))].sort((a, b) => a.slice(1) - b.slice(1));
+      const last = mods.length ? mods[mods.length - 1] : 'M1';
+      return {
+        screens: ids.length, modules: mods.length, lastModule: last,
+        mobile: n(/^M[1-5]$|^M8$/), web: n(/^W$/), merchant: n(/^M[67]$/), admin: n(/^M(9|10)$/),
+        expansion: n(/^M(1[1-9]|[2-9]\d)$/),
+      };
+    }
+    window.studioCounts = studioCounts;
+    (function paintStudioCounts() {
+      const c = studioCounts(ALL_SCREENS);
+      const set = (k, v) => document.querySelectorAll(`[data-studio-count="${k}"]`).forEach((el) => { el.textContent = v; });
+      set('pill', `${c.screens} Màn Hình & ${c.modules} Module (M1–${c.lastModule})`);
+      set('screens', String(c.screens));
+      set('modules', String(c.modules));
+      set('groups', `${c.mobile} Mobile MVP · ${c.web} Consumer Web · ${c.merchant} Merchant & Ads (M6–M7) · ${c.admin} Admin & Analytics (M9–M10) · ${c.expansion} Expansion (M11–${c.lastModule})`);
+    })();
+
     function hydrateImages(root = document) {
       root.querySelectorAll('img[data-img]').forEach(img => {
         const k = img.getAttribute('data-img');
         if (window.CHATGPT_IMAGES && window.CHATGPT_IMAGES[k]) {
-          img.src = window.CHATGPT_IMAGES[k];
+          // split-img: pictures are files now (/assets/img/…); the browser fetches only those near the screen.
+          if (!img.hasAttribute('loading')) img.loading = 'lazy';
+          img.decoding = 'async';
+          if (img.getAttribute('src') !== window.CHATGPT_IMAGES[k]) img.src = window.CHATGPT_IMAGES[k];
         }
       });
     }
@@ -1563,11 +1606,11 @@
           <nav class="bg-white border-t border-[#F1F5F9] px-3 py-1.5 grid grid-cols-5 items-center text-[10px] font-semibold text-[#64748B] shrink-0 relative">
             <button onclick="goScreen('M3-S01')" class="flex flex-col items-center gap-0.5 ${isHome ? 'text-[#F59E0B] font-extrabold' : 'hover:text-[#0F172A]'}">
               ${k ? k.icon('home', 'w-4 h-4') : ''}
-              <span>Home</span>
+              <span>Trang chủ</span>
             </button>
             <button onclick="goScreen('M2-S01')" class="flex flex-col items-center gap-0.5 ${isExplore ? 'text-[#F59E0B] font-extrabold' : 'hover:text-[#0F172A]'}">
               ${k ? k.icon('compass', 'w-4 h-4') : ''}
-              <span>Explore</span>
+              <span>Khám phá</span>
             </button>
             <div class="flex justify-center">
               <button onclick="goScreen('M3-S04')" class="w-11 h-11 -mt-4 rounded-full bg-[#FBBF24] hover:bg-[#F59E0B] text-[#0F172A] shadow-lg flex items-center justify-center transition transform hover:scale-105" title="Mở Măm AI Chef">
@@ -1576,11 +1619,11 @@
             </div>
             <button onclick="goScreen('M2-S08')" class="flex flex-col items-center gap-0.5 ${isSaved ? 'text-[#F59E0B] font-extrabold' : 'hover:text-[#0F172A]'}">
               ${k ? k.icon('bookmark', 'w-4 h-4') : ''}
-              <span>Saved</span>
+              <span>Đã lưu</span>
             </button>
             <button onclick="goScreen('M1-S09')" class="flex flex-col items-center gap-0.5 ${isProfile ? 'text-[#F59E0B] font-extrabold' : 'hover:text-[#0F172A]'}">
               ${k ? k.icon('user', 'w-4 h-4') : ''}
-              <span>Profile</span>
+              <span>Hồ sơ</span>
             </button>
           </nav>
         </div>
@@ -1817,13 +1860,13 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
           </div>
         `;
       } else {
-        // Master Wall: All 99 Screens
+        // Master Wall: every screen
         stage.innerHTML = `
           <div class="space-y-6">
             <div class="genui-card flex items-center justify-between">
               <div>
-                <span class="genui-pill-green">Master Design Wall · 99 Screens (20 Modules)</span>
-                <h2 class="text-lg font-extrabold mt-1">Toàn bộ 99 Màn hình UI của Hệ sinh thái Hôm nay ăn gì (M1 → M20)</h2>
+                <span class="genui-pill-green">Master Design Wall · ${studioCounts(ALL_SCREENS).screens} Screens (${studioCounts(ALL_SCREENS).modules} Modules)</span>
+                <h2 class="text-lg font-extrabold mt-1">Toàn bộ ${studioCounts(ALL_SCREENS).screens} Màn hình UI của Hệ sinh thái Hôm nay ăn gì (M1 → ${studioCounts(ALL_SCREENS).lastModule})</h2>
               </div>
               <button onclick="setCanvasMode('single')" class="px-3 py-1.5 rounded-xl bg-[#E87935] text-white text-xs font-bold">Quay về Chế độ 1 Màn hình</button>
             </div>

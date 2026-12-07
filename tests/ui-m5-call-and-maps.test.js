@@ -111,19 +111,14 @@ test('M5-S04: a refused call (bad phone) dials nothing and records nothing', asy
   assert.ok(p.ctx.messages.some((m) => /^error: Invalid phone/.test(m)), 'the refusal is shown');
 });
 
-test('M5-S03: Apple Maps stays "sắp có" while the allowlist builds Google Maps only', () => {
+test('M5-S03: main\'s real Apple Maps button stays (partner apple_maps), no "sắp có" flag left', () => {
   const place = createInitialStore().places[0];
-  assert.equal(buildRedirect(place, 'apple_maps').status, 400, 'no Apple Maps partner on the server');
+  assert.equal(new URL(buildRedirect(place, 'apple_maps').target_deeplink).hostname, 'maps.apple.com');
   assert.match(new URL(buildRedirect(place, 'maps').target_deeplink).hostname, /google\.com$/);
-  assert.match(runtime, /appleMaps: false,/);
+  assert.doesNotMatch(runtime, /appleMaps:/);
   const s03 = between('    if (id === "M5-S03") {', '    if (id === "M5-S04") {');
-  assert.match(s03, /click\(google, "P2\.order\('maps'\)"\)/);
-  assert.match(s03, /if \(FEATURES\.appleMaps\) click\(apple, "P2\.order\('apple_maps'\)"\);/);
-  assert.match(s03, /text\(apple, apple\.textContent\.trimEnd\(\) \+ SOON\);\s*soon\(apple,/, 'kept in place, labelled and disabled');
-  assert.doesNotMatch(s03, /forEach\(\(b\) => click\(b, "P2\.order\('maps'\)"\)\)/, 'Apple label no longer opens Google Maps');
-  assert.doesNotMatch(s03, /\.remove\(\)/);
-  const design = fs.readFileSync('ui-design/src/screens_m3_m4_m5_m8.js', 'utf8');
-  assert.match(design.slice(design.indexOf("'M5-S03': {"), design.indexOf("'M5-S04': {")), / Apple Maps<\/button>/, 'original button stays');
+  assert.match(s03, /i === 1 \? "P2\.order\('apple_maps'\)" : "P2\.order\('maps'\)"/);
+  assert.doesNotMatch(s03, /Apple Maps chưa mở/);
 });
 
 test('M5-S03 directions send only a dish the user chose', () => {

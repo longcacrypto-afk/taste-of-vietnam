@@ -4,6 +4,7 @@
 
 import { haversineDistanceMeters, removeVietnameseTones } from './textUtils.js';
 import { extractVietnameseIntent } from './intentParser.js';
+import { effectiveAllergens } from './allergenLexicon.js';
 
 // M5: External Order Deep-Link Redirect & Loopback Confirmation
 export function createOrderRedirect(store, payload = {}) {
@@ -135,7 +136,7 @@ export function generateWeeklyMealPlanAndGroceries(store, fridgeItems = ['Hành 
   const scaleFactor = familySize / 2;
 
   const safeDishes = store.dishes.filter(
-    d => !(d.allergen_tags || []).some(tag => (store.userProfile.hard_allergies || []).includes(tag))
+    d => !effectiveAllergens(d).some(tag => (store.userProfile.hard_allergies || []).includes(tag))
   );
   const days = ['Thứ 2', 'Thứ 3', 'Thứ 4 (Mùng 1)', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ Nhật'];
   const plan = days.map((day, idx) => {
@@ -348,7 +349,7 @@ export function scanFridgeBarcodeOrPhoto(store, payload = {}) {
 
   // Auto-generate Zero-Waste Recipe Suggestion using expiring ingredients
   const expiringItems = store.fridgeInventory.filter(i => i.is_expiring_soon).map(i => i.name);
-  const zeroWasteDish = store.dishes.find(d => !d.allergen_tags.includes('shrimp')) || store.dishes[0];
+  const zeroWasteDish = store.dishes.find(d => !effectiveAllergens(d).includes('shrimp')) || store.dishes[0];
 
   return {
     scanned_item: newItem,

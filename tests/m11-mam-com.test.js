@@ -176,3 +176,17 @@ test('UI M11-S01 renders tray positions with per-position actions (no new screen
   const src = fs.readFileSync(new URL('../ui-design/src/live/m11.js', import.meta.url), 'utf8');
   for (const s of ['posAct', 'posAdd', 'data-m11-pos', '+ Thêm món', 'chưa có giá đi chợ', '🔄 Cả ngày', '📌', '🎲']) assert.ok(src.includes(s), s);
 });
+
+test('backlog-3: a week has many priced rau/canh dishes, none repeated more than twice (no allergies)', async () => {
+  const { store, u, byId } = await setup([], '0912000882');
+  const p = (await hit(store, 'POST', '/api/v1/meal-plans/weekly', u, { meals_per_day: 3 })).data;
+  const count = { rau: new Map(), canh: new Map() };
+  for (const day of p.days) for (const sl of day.slots) for (const pos of sl.positions) {
+    if (!pos.meal || !count[pos.role]) continue;
+    count[pos.role].set(pos.meal.dish_id, (count[pos.role].get(pos.meal.dish_id) || 0) + 1);
+    assert.ok(byId.get(pos.meal.dish_id).market_cost_base > 0, pos.meal.name + ' has a market cost');
+  }
+  assert.ok(count.rau.size >= 6, `rau distinct ${count.rau.size}`);
+  assert.ok(count.canh.size >= 5, `canh distinct ${count.canh.size}`);
+  for (const m of Object.values(count)) for (const [id, n] of m) assert.ok(n <= 2, `${byId.get(id).name} ×${n}`);
+});

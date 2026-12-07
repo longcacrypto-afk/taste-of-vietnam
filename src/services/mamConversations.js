@@ -111,7 +111,7 @@ export function sanitizeMessage(m) {
     const v = m.vision && typeof m.vision === 'object' && m.vision.type ? m.vision : null;
     out.vision = v ? { type: safeStr(v.type, 20), needs_confirm: v.needs_confirm === true,
       items: (v.items || []).slice(0, 30).map(i => ({ name_vi: safeStr(i.name_vi || i.name, 60), qty_estimate: Number.isFinite(Number(i.qty_estimate)) ? Number(i.qty_estimate) : null,
-        unit: i.unit ? safeStr(i.unit, 20) : null, allergy: (i.allergy || []).slice(0, 3).map(a => safeStr(a, 30)) })),
+        unit: i.unit ? safeStr(i.unit, 20) : null, allergy: (i.allergy || []).slice(0, 3).map(a => safeStr(a, 30)), ...(i.maybe_empty === true ? { maybe_empty: true } : {}) })),
       summary: v.summary ? safeStr(v.summary, 200) : null } : null;
     out.dish_ref = m.dish_ref?.dish_id ? { dish_id: safeStr(m.dish_ref.dish_id, 32), dish_name: safeStr(m.dish_ref.dish_name, 80), img_key: /^\d+$/.test(m.dish_ref.img_key || '') ? m.dish_ref.img_key : null, has_recipe: m.dish_ref.has_recipe === true } : null;
     out.suggestions = (Array.isArray(m.suggestions) ? m.suggestions : []).slice(0, 5).map(s => ({ dish_id: safeStr(s.dish_id, 32), dish_name: safeStr(s.dish_name, 80),

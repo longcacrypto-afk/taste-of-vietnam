@@ -182,7 +182,17 @@
           const [t0, t1, t2] = cards;
           cards.forEach((c) => c.remove());
           st.plan = d;
-          d.days.forEach((day, i) => list.append(dayCard(ctx, t0, t1, t2, day, i), slotRows(ctx, day)));
+          // One wrapper per day (day card + its mâm rows): same look on phones (space-y-2 inside);
+          // on wide screens (web-app ≥1024px, body[data-web-layout="week"]) the list is a 2-column grid.
+          list.setAttribute("data-m11-week", "");
+          d.days.forEach((day, i) => {
+            const w = document.createElement("div");
+            w.className = "space-y-2";
+            w.setAttribute("data-m11-daycard", day.date);
+            if (day.is_today) w.setAttribute("data-m11-today", "");
+            w.append(dayCard(ctx, t0, t1, t2, day, i), slotRows(ctx, day));
+            list.append(w);
+          });
           list.insertAdjacentHTML("beforebegin", `<div class="flex items-center justify-between gap-2 text-[11px]">
             <div class="flex items-center gap-1.5 font-bold">👥 <button type="button" onclick="P2.live.M11.servings(${d.servings - 1})" ${d.servings <= 1 ? "disabled" : ""} class="w-6 h-6 rounded-full border border-[#E2E8F0]">−</button><span>${ctx.H(d.servings)} người</span><button type="button" onclick="P2.live.M11.servings(${d.servings + 1})" ${d.servings >= 12 ? "disabled" : ""} class="w-6 h-6 rounded-full border border-[#E2E8F0]">+</button></div>
             <button type="button" onclick="P2.live.M11.regenAll()" title="Món đã ghim 📌 được giữ" class="px-3 py-1 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] font-bold">🔄 Lên lại cả tuần</button></div>

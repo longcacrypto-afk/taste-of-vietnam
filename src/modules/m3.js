@@ -14,6 +14,7 @@ import { llmHealth } from '../services/llmClient.js';
 import { isFridgeIntent, fridgeChatAnswer } from '../services/fridgeChat.js';
 import { fridgePicks } from './m18.js';
 import { mergeFacts, historyFacts, publicMemory, memorySummary, emptyMemory, redactName } from '../services/mamMemory.js';
+import { personalizationOff } from '../services/profileService.js';
 import { validateImages, llmVision, visionReply, visionAvailable, imageDailyLimit, vnDay, visionModel,
   suggestFromIngredients, ingredientsReply, VISION_OFFLINE_REPLY, VISION_FAILED_REPLY } from '../services/mamVision.js';
 import { buildEatingHistory, buildFoodMap, buildInsights, loadEatingSources } from '../services/eatingHistory.js';
@@ -28,6 +29,31 @@ const anonCalls = [];
 const sessionId = userId => `M3-CHAT-${String(userId).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 80)}`;
 const ACTION_LABELS = { eaten: '✓ Đã ăn', liked: 'Yêu thích', skipped: 'Bỏ qua' };
 const COOLDOWN_MS = 72 * HOUR;
+
+/**
+ * Shared hourly Măm LLM budget for other Măm features (e.g. "💬 Hỏi Măm khi nấu", src/modules/m2.js):
+ * signed-in users (and guests) count in their M3 chat_session llm_calls, anonymous callers in the
+ * same anonymous bucket as the chat.
+ */
+export async function mamLlmLeft(ms, userId, now = Date.now()) {
+  if (!userId) {
+    while (anonCalls.length && now - anonCalls[0] >= HOUR) anonCalls.shift();
+    return { left: anonLimit() - anonCalls.length, per_hour: anonLimit() };
+  }
+  const s = await ms.get(sessionId(userId));
+  return { left: perUserLimit() - (s?.llm_calls || []).filter(t => now - t < HOUR).length, per_hour: perUserLimit() };
+}
+export async function chargeMamLlm(ms, userId, calls = 1, tokens = 0, now = Date.now()) {
+  if (calls <= 0) return;
+  const stamps = Array.from({ length: calls }, () => now);
+  if (!userId) { anonCalls.push(...stamps); return; }
+  const next = cur => ({ ...(cur || {}), turns: cur?.turns || [],
+    llm_calls: [...(cur?.llm_calls || []).filter(t => now - t < HOUR), ...stamps], tokens_total: (cur?.tokens_total || 0) + tokens });
+  const id = sessionId(userId);
+  if (await ms.get(id)) { await ms.update(id, next); return; }
+  try { await ms.insert({ module: 'M3', kind: 'chat_session', id, ownerId: userId, data: next(null) }); }
+  catch (e) { if (e.status === 409) await ms.update(id, next); else throw e; }
+}
 
 async function loadSession(ms, userId) {
   if (!userId) return null;
@@ -66,7 +92,7 @@ async function eating(ctx, since) {
 const optionBrief = o => ({ dish_id: o.dish_id, dish_name: o.dish_name, img_key: o.img_key ?? null, category: o.category ?? null,
   place_id: o.place?.place_id ?? null, place_name: o.place?.place_name ?? null, distance_m: o.place ? Math.round(o.place.distance_m) : null,
   price_per_person_vnd: o.price_per_person_vnd ?? null, estimated_group_cost_vnd: o.estimated_group_cost_vnd ?? null,
-  is_sponsored: o.is_sponsored === true, prep_minutes: o.prep_minutes ?? null });
+  is_sponsored: o.is_sponsored === true, prep_minutes: o.prep_minutes ?? null, ...(o.is_demo === true ? { is_demo: true } : {}) });
 const replyBrief = t => redactPii(String(t || '')).slice(0, 900);
 
 async function saveTurn(ctx, session, turn, { calls = 0, tokens = 0, guestMem, reset = false, images = 0, now = Date.now() } = {}) {
@@ -104,16 +130,19 @@ async function textChat(ctx, rawQuery) {
     const budget = Math.max(0, Math.min(2, left));
     const view = await ctx.view();
     // Long-term memory (+ what the feedback history says) and habit insights.
-    let memory = await loadMemory(ms, ctx.authUser, session);
+    // "Đồng ý cá nhân hóa bằng AI" turned off (M1-S10): no long-term memory, no habit insights,
+    // nothing new learned. Allergies/diet from the profile still apply (safety, not personalisation).
+    const noPersonal = personalizationOff(ctx.profile);
+    let memory = noPersonal ? null : await loadMemory(ms, ctx.authUser, session);
     let insights = null;
-    if (userId) {
+    if (userId && !noPersonal) {
       const since = memory?.history_cleared_at || null;
       const hf = historyFacts(view.suggestionHistory || [], since);
       if (hf.length) memory = mergeFacts(memory || emptyMemory(), hf, now);
       try { insights = buildInsights((await eating(ctx, since)).events, { now }); } catch { insights = null; }
     }
     const result = await runMamChat(view, rawQuery, { session, llmBudget: budget, now, memory, insights });
-    const nextMemory = result.memory ? { ...result.memory, history_cleared_at: memory?.history_cleared_at || null } : memory;
+    const nextMemory = noPersonal ? null : result.memory ? { ...result.memory, history_cleared_at: memory?.history_cleared_at || null } : memory;
     if (userId && nextMemory) await saveMemory(ms, ctx.authUser, nextMemory);
     const calls = Array.from({ length: result.llm.calls }, () => now);
     result.turn.reply = replyBrief(result.reply);
@@ -138,7 +167,8 @@ async function textChat(ctx, rawQuery) {
     }
     if (result.llm.usage) console.log(`[MamAI] chat tokens=${result.llm.usage.total_tokens} calls=${result.llm.calls} intent=${result.llm.intent} reply=${result.llm.reply} ${result.llm.latency_ms}ms`);
     const { turn, query, memory: _m, explicit: _e, talk: _t, ...data } = result;
-    data.memory_persisted = Boolean(userId && !isGuest(ctx.authUser));
+    data.memory_persisted = Boolean(userId && !isGuest(ctx.authUser) && !noPersonal);
+    if (noPersonal) data.personalization_off = true;
     data.session_turns = userId ? Math.min(MAX_TURNS, ((session?.turns || []).length) + 1) : 0;
     data.llm.rate_limit = { per_hour: userId ? perUserLimit() : anonLimit(), remaining: Math.max(0, left - result.llm.calls) };
     return { status: result.context.valid ? 200 : 400, data };
@@ -452,6 +482,7 @@ export default {
       try { insights = buildInsights((await eating(ctx, memory?.history_cleared_at || null)).events); } catch { insights = null; }
       return { status: 200, data: { persisted: !isGuest(ctx.authUser), facts: publicMemory(memory), summary: memorySummary(memory, { insights }),
         habit_lines: insights?.lines || [], updated_at: memory?.updated_at || null, history_cleared_at: memory?.history_cleared_at || null,
+        personalization_off: personalizationOff(ctx.profile),
         note: isGuest(ctx.authUser) ? 'Tài khoản khách: Măm chỉ nhớ trong cuộc trò chuyện này.' : null } };
     }
     if (pathname === '/api/v1/chat/memory' && method === 'DELETE') {

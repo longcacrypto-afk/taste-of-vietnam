@@ -1,6 +1,6 @@
 # AGENTS.md — hướng dẫn cho AI agent làm việc trên Taste of Vietnam
 
-Đọc file này trước khi sửa code. Kế hoạch và tiến độ chi tiết: `docs/plan/` (bắt đầu từ `docs/plan/ROADMAP.md`).
+Đọc file này trước khi sửa code. Kế hoạch và tiến độ chi tiết: `docs/plan/` — tổng quan `docs/plan/PROGRESS.md`, chi tiết `docs/plan/ROADMAP.md`, lịch sử lên prod `docs/plan/DEPLOY_HISTORY.md`, bàn giao `docs/plan/HANDOFF.md`.
 
 ## Sản phẩm
 "Hôm nay ăn gì" — app gợi ý món/quán Việt (Biên Hòa trước), có Măm AI (chat), công thức + chế độ nấu, tủ lạnh, thực đơn tuần, đặt bàn, v.v.
@@ -41,4 +41,5 @@ npm run db:migrate && npm run db:seed      # khi có migration/seed mới
 - Làm trên branch `feat/<tên>` từ `main`, PR/merge vào `main` khi test xanh. Commit message rõ ràng (vd `feat(m11): ...`, `fix(mam): ...`).
 - Mỗi thay đổi: test mới cho hành vi mới, `npm test` + `test:db` xanh, build index.html, chụp ảnh 430px và 1400px để tự kiểm.
 - Cập nhật tài liệu liên quan và mục "Trạng thái" trong `docs/plan/APP_NAV_PLAN.md` hoặc `docs/plan/ROADMAP.md`.
+- Mỗi lần lên prod: thêm một dòng vào `docs/plan/DEPLOY_HISTORY.md` (giờ +07, sha `main`, nội dung, migration, cách deploy, sự cố) và cập nhật `docs/plan/PROGRESS.md`.
 - **Phối hợp:** Hark (agent chính của chủ dự án) có lịch chạy tự động ngày 2026-11-30 (xem ROADMAP). Trước khi bắt đầu, `git pull` và đọc mục Trạng thái để tránh làm trùng; ghi tên phần bạn nhận vào ROADMAP (mục "Đang làm") và push sớm.

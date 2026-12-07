@@ -1,4 +1,6 @@
 import { publicDish, publicPlace } from './dataEntry.js';
+import { effectiveAllergens } from './allergenLexicon.js';
+import { cookFit, cookScore, dislikedIngredientHit } from './kitchenPrefs.js';
 // One candidate gate for Today, chat and decision games. No network/provider calls.
 import { getPlaceOpenStatus, isPlaceEligible } from './placeHours.js';
 import { haversineDistanceMeters } from './textUtils.js';
@@ -7,6 +9,8 @@ export const REJECTION_MESSAGES = {
   safety: 'Thông tin an toàn chưa được duyệt hoặc thiếu nhãn dị ứng.',
   allergy: 'Có thành phần trùng dị ứng của bạn.',
   disliked: 'Món nằm trong danh sách không thích.',
+  disliked_ingredient: 'Có nguyên liệu bạn không thích (chế độ ẩn hẳn).',
+  cook_prefs: 'Công thức vượt thời gian nấu, trình độ hoặc dụng cụ bếp bạn đã chọn (và không có quán phù hợp).',
   diet: 'Không phù hợp chế độ ăn đã chọn.',
   meal: 'Không phù hợp bữa ăn đã chọn.',
   spice: 'Vượt mức cay cho phép.',
@@ -20,10 +24,15 @@ export const UNPRICED_LABEL = 'chưa có giá đi chợ';
 const finite = value => (typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')) && Number.isFinite(Number(value));
 const number = (value, fallback) => value === undefined ? fallback : finite(value) ? Number(value) : NaN;
 const MODES = ['both', 'eat_out', 'cook'];
+export const SOFT_DIETS = ['eat_clean', 'low_fat', 'low_carb', 'high_protein'];
+// eat_clean / low_fat: a light preference for dishes whose recorded calories are ≤ 500 kcal.
+const LIGHT_KCAL = 500;
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snack'];
 
 export function candidateContext(profile = {}, opts = {}) {
-  const diets = [...new Set([profile.diet_mode, opts.diet_mode].filter(d => d && !['balanced', 'normal', 'none'].includes(d)))];
+  // Only vegetarian/vegan filter dishes. Soft goals (eat_clean, low_fat, low_carb, high_protein)
+  // have no dish flag in the catalogue: as a filter they removed every dish.
+  const diets = [...new Set([profile.diet_mode, opts.diet_mode].filter(d => d && !['balanced', 'normal', 'none'].includes(d) && !SOFT_DIETS.includes(d)))];
   const context = {
     mode: opts.mode ?? profile.mode ?? 'both',
     meal_slot: opts.meal_slot ?? profile.meal_slot ?? 'lunch',
@@ -68,9 +77,29 @@ export function eligiblePlaces(store, dishId, context, now = Date.now(), predica
   return results.sort((a, b) => a.distance_m - b.distance_m);
 }
 
+/**
+ * Hồ sơ đợt 3 — mục tiêu năng lượng (tùy chọn, không phải tư vấn y khoa): the kcal one meal may
+ * use = what is left of profile.kcal_goal today (only "Đã ăn" dishes with a recorded kcal count),
+ * kept between 15% and 40% of the goal. null when no goal. Soft preference only: dishes without
+ * a kcal value are never moved.
+ */
+export function mealKcalTarget(profile = {}, store = {}, now = Date.now()) {
+  const goal = Number(profile.kcal_goal);
+  if (!Number.isInteger(goal) || goal <= 0) return null;
+  const vnDay = t => new Date(t + 7 * 3600000).toISOString().slice(0, 10);
+  const today = vnDay(now);
+  const kcal = new Map((store.dishes || []).filter(d => Number(d.calories) > 0).map(d => [d.id, Number(d.calories)]));
+  const eaten = (store.suggestionHistory || []).filter(h => h?.action === 'eaten' && Number.isFinite(Date.parse(h.created_at)) && vnDay(Date.parse(h.created_at)) === today);
+  const known = eaten.filter(h => kcal.has(h.dish_id));
+  const used = known.reduce((a, h) => a + kcal.get(h.dish_id), 0);
+  const target = Math.round(Math.min(goal * 0.4, Math.max(goal * 0.15, goal - used)));
+  return { goal, used_kcal: used, meals_today: eaten.length, meals_with_kcal: known.length, target };
+}
+
 export function buildCandidates(store, opts = {}, { now = Date.now(), placePredicate = placeEligibility } = {}) {
   const profile = store.userProfile || {};
   const context = candidateContext(profile, opts);
+  const kcalTarget = mealKcalTarget(profile, store, now);
   const excluded = {};
   const reject = reason => { excluded[reason] = (excluded[reason] || 0) + 1; };
   const candidates = [];
@@ -88,8 +117,12 @@ export function buildCandidates(store, opts = {}, { now = Date.now(), placePredi
     const allergies = profile.hard_allergies || [];
     if (dish.safety_status === 'rejected' || (approvalRequired && dish.safety_status !== 'approved')
       || ((allergies.length > 0 || approvalRequired || allergens !== undefined) && (!Array.isArray(allergens) || allergens.some(t => typeof t !== 'string')))) { reject('safety'); continue; }
-    if ((allergens || []).some(t => allergies.includes(t))) { reject('allergy'); continue; }
+    // Hard filter on declared ∪ recipe-implied allergens (allergen-fix: a dish missing a tag never slips through).
+    if (effectiveAllergens(dish).some(t => allergies.includes(t))) { reject('allergy'); continue; }
     if ((profile.disliked_dish_ids || []).includes(dish.id)) { reject('disliked'); continue; }
+    // Nguyên liệu không thích: "hard" hides the dish, "soft" (default) only ranks it lower.
+    const dislikedHit = dislikedIngredientHit(dish, profile.disliked_ingredients);
+    if (dislikedHit && profile.dislike_mode === 'hard') { reject('disliked_ingredient'); continue; }
     const flags = Array.isArray(dish.diet_flags) ? dish.diet_flags : [];
     if (!context.diets.every(d => flags.includes(d) || (d === 'vegetarian' && flags.includes('vegan')))) { reject('diet'); continue; }
     if (!drinksOnly && (!Array.isArray(dish.meal_slots) || !dish.meal_slots.includes(context.meal_slot))) { reject('meal'); continue; }
@@ -104,8 +137,10 @@ export function buildCandidates(store, opts = {}, { now = Date.now(), placePredi
     // cookable when the caller opts in (fridge/"use what I have" paths, where no budget applies);
     // it is then labelled "chưa có giá đi chợ" and never priced. Budget-driven paths (Today,
     // chat with a budget, weekly menu) keep requiring a cost. docs/RECIPES_COOKING.md.
-    const canCook = context.mode !== 'eat_out' && recipe && (costKnown || opts.allow_unpriced_recipe === true);
-    if (!places.length && !canCook) { reject('mode'); continue; }
+    // Bếp của tôi: a recipe over the user's max time / skill / tools is not offered to cook.
+    const fit = recipe ? cookFit(dish, profile) : { ok: true };
+    const canCook = context.mode !== 'eat_out' && recipe && fit.ok && (costKnown || opts.allow_unpriced_recipe === true);
+    if (!places.length && !canCook) { reject(recipe && !fit.ok && context.mode !== 'eat_out' ? 'cook_prefs' : 'mode'); continue; }
     const withinBudget = price => price >= context.budget_min && price <= context.budget_max;
     const affordablePlaces = places.filter(p => withinBudget(p.price_vnd));
     const recipePrice = canCook && costKnown ? Number(dish.market_cost_base) / Number(dish.base_servings) : null;
@@ -117,10 +152,20 @@ export function buildCandidates(store, opts = {}, { now = Date.now(), placePredi
     if ((profile.regions || []).includes(dish.region)) score += 20;
     if ((dish.weather_fit || []).includes(store.weather?.condition)) score += 15;
     if (Number(dish.spice_level) === profile.spice_level) score += 10;
+    if (['eat_clean', 'low_fat'].includes(profile.diet_mode) && Number(dish.calories) > 0 && Number(dish.calories) <= LIGHT_KCAL) score += 8;
     if (place) score += 15;
+    if (!place) score += cookScore(dish, profile);
+    if (dislikedHit) score -= 25;
+    let kcalFit = null;
+    if (kcalTarget && Number(dish.calories) > 0) {
+      kcalFit = Number(dish.calories) <= kcalTarget.target ? 'within' : Number(dish.calories) > kcalTarget.target * 1.25 ? 'over' : 'near';
+      score += kcalFit === 'within' ? 5 : kcalFit === 'over' ? -5 : 0;
+    }
     if (!place && unpriced) score -= 10;
     candidates.push({ dish, dish_id: dish.id, price_vnd: unitPrice, nearest_place: place,
       open_places: affordablePlaces, option_type: place ? 'verified_restaurant' : 'home_recipe', score,
+      ...(dislikedHit ? { disliked_ingredient: dislikedHit } : {}),
+      ...(kcalFit ? { kcal_fit: kcalFit } : {}),
       ...(!place && unpriced ? { market_cost_known: false, market_cost_label: UNPRICED_LABEL } : {}) });
   }
   candidates.sort((a, b) => b.score - a.score || a.dish_id.localeCompare(b.dish_id));

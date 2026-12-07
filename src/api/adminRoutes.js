@@ -9,6 +9,7 @@ import { cleanText } from './router.js';
 import { moderationChecks, MODERATION_DECISIONS } from '../services/adModeration.js';
 import { ensureDemoData } from '../modules/index.js';
 import { moduleStore } from '../modules/moduleStore.js';
+import { handleAdminConsole } from './adminConsole.js';
 
 const ok = data => ({status:200,data});
 const number = (v,min,max,fallback) => Number.isFinite(Number(v)) ? Math.min(max,Math.max(min,Number(v))) : fallback;
@@ -51,6 +52,8 @@ const changed = (data,action,target,before,after,reason,status=200) =>
   ({status,data,audit:{action,target,before:structuredClone(before ?? null),after:structuredClone(after ?? null),reason:reason || 'M9 content update'}});
 
 async function dispatch(repo,actor,method,path,q,body,store) {
+  const console_=await handleAdminConsole(repo,actor,method,path,q,body,store);
+  if(console_) return console_;
   const content=await handleAdminDataRoute(repo,actor,method,path,q,body);
   if(content) return content;
   if(path==='/api/v1/admin/dashboard') {
@@ -201,8 +204,13 @@ async function adsForModeration(repo,q) {
     items=items.filter(c=>c.status===status);
   }
   items.sort((a,b)=>(STATUS_ORDER[a.status]??9)-(STATUS_ORDER[b.status]??9)||String(a.id).localeCompare(String(b.id)));
+  const term=cleanText(q.get('q')||'',80).toLowerCase();
+  if(term) items=items.filter(c=>[c.title,c.dish_name,c.place_name,c.id].some(v=>String(v||'').toLowerCase().includes(term)));
   const counts={};
   for(const c of campaigns) counts[c.status]=(counts[c.status]||0)+1;
-  return {items,total:items.length,counts,pending_review:counts.pending_review||0,
+  const matched=items.length;
+  // Paging only when asked (limit/offset): M9-S07 without them still gets every campaign.
+  if(q.has('limit')||q.has('offset')) items=page(items,q).items;
+  return {items,total:matched,counts,pending_review:counts.pending_review||0,
     serving_rules:moderationChecks({},null,null).serving_rules,is_demo:items.some(c=>c.is_demo)};
 }

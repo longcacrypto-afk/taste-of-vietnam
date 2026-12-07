@@ -1,6 +1,7 @@
 // Backend only; existing UI hooks and compatibility aliases are documented in docs/M2_API.md.
 import { randomUUID } from 'node:crypto';
 import { parseDishQuery, filterDishes, scaleDish, fail, notFound } from '../services/dishContract.js';
+import { effectiveAllergens } from '../services/allergenLexicon.js';
 
 export async function handleDishRoutes({ repo, method, pathname, searchParams, body, userId, profile, openPlaces, bump, cleanText }) {
   if (pathname === '/api/v1/dishes/categories' && method === 'GET') {
@@ -34,6 +35,13 @@ export async function handleDishRoutes({ repo, method, pathname, searchParams, b
     const data = scaleDish(dish, searchParams.get('servings'));
     if (!data) return fail(400, 'Khẩu phần phải là số nguyên từ 1 đến 10');
     data.open_places = await openPlaces(dish.id);
+    // sweep-core: a dish opened directly (link, saved, history) is not filtered out, so the
+    // caller's declared allergens it carries are named; allergy_unknown = no allergen data recorded.
+    const mine = profile?.hard_allergies || [];
+    if (mine.length) {
+      if (!Array.isArray(dish.allergen_tags)) data.allergy_unknown = true;
+      else { const hit = [...new Set(effectiveAllergens(dish).filter(t => mine.includes(t)))]; if (hit.length) data.allergy_conflict = hit; }
+    }
     bump('dish_view');
     return { status: 200, data };
   }

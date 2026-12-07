@@ -13,9 +13,33 @@
 // The legacy one-step POST /community/recipes/:id/tip stays in the core router unchanged.
 import { buildVietQrTransfer, VIETQR_BANKS } from '../services/paymentService.js';
 import { removeVietnameseTones } from '../services/textUtils.js';
+import { inferredDishAllergens, dietConflict } from '../services/allergenLexicon.js';
 
 const M = 'M20';
 const PRESETS = [10000, 20000, 50000, 100000];
+const DIFFICULTY = ['Rất dễ', 'Dễ', 'Trung bình', 'Khó'];
+
+// Community recipes are food suggestions too (AGENTS.md rule 4): allergens are inferred from the
+// title + every ingredient line (allergenLexicon, only adds), a recipe that hits one of the user's
+// hard allergies is never listed, and a recipe without any ingredient line is unknown → hidden for
+// an allergic user. Vegetarian / vegan users do not see recipes whose ingredients contain meat/fish
+// (vegan: also egg / dairy).
+export const recipeAllergens = r => inferredDishAllergens({ name: r?.title || '', ingredients: Array.isArray(r?.ingredients) ? r.ingredients : [] });
+export function recipeBlocked(r, profile) {
+  const allergies = (profile?.hard_allergies || []).filter(t => typeof t === 'string');
+  const ings = Array.isArray(r?.ingredients) ? r.ingredients.filter(i => typeof i === 'string' && i.trim()) : [];
+  if (allergies.length) {
+    if (!ings.length) return 'allergy_unknown';
+    if (recipeAllergens(r).some(t => allergies.includes(t))) return 'allergy';
+  }
+  const diet = profile?.diet_mode;
+  if (diet === 'vegetarian' || diet === 'vegan') {
+    const lines = [r?.title || '', ...ings];
+    if (lines.some(l => dietConflict(l) === 'meat')) return 'diet';
+    if (diet === 'vegan' && lines.some(l => dietConflict(l) === 'egg_dairy')) return 'diet';
+  }
+  return null;
+}
 
 async function payoutOf(ms, userId) {
   if (!userId) return null;
@@ -45,9 +69,38 @@ export default {
       const authors = [...new Set(recipes.map(r => r.author_id).filter(Boolean))];
       const ready = new Set();
       for (const a of authors) if (await payoutOf(ms, a)) ready.add(a);
-      recipes = recipes.map(r => ({ ...r, is_demo: !r.author_id, liked_by_me: likes.has(r.id), payout_ready: !!(r.author_id && ready.has(r.author_id)),
+      const profile = ctx.profile || {};
+      const before = recipes.length;
+      recipes = recipes.filter(r => !recipeBlocked(r, profile));
+      recipes = recipes.map(r => ({ ...r, calories: r.calories ?? null, allergen_tags: recipeAllergens(r), is_demo: !r.author_id, liked_by_me: likes.has(r.id), payout_ready: !!(r.author_id && ready.has(r.author_id)),
         is_mine: !!(userId && r.author_id === userId) }));
-      return { status: 200, data: { total: recipes.length, recipes, tip_presets_vnd: PRESETS } };
+      return { status: 200, data: { total: recipes.length, recipes, tip_presets_vnd: PRESETS, hidden_by_profile: before - recipes.length,
+        applied_allergies: [...(profile.hard_allergies || [])], applied_diet: ['vegetarian', 'vegan'].includes(profile.diet_mode) ? profile.diet_mode : null } };
+    }
+    // Post a recipe (replaces the core one-step POST): nothing is invented — no default calories
+    // or prep time, no self-like; at least one ingredient line so allergens can be inferred.
+    if (pathname === '/api/v1/community/recipes' && method === 'POST') {
+      if (!userId) return util.unauthorized();
+      const body = ctx.body || {};
+      const title = util.cleanText(body.title, 120);
+      if (title.length < 2) return util.bad('Tên công thức 2–120 ký tự');
+      const ingredients = (Array.isArray(body.ingredients) ? body.ingredients : String(body.ingredients || '').split('\n'))
+        .map(i => util.cleanText(i, 60)).filter(Boolean).slice(0, 30);
+      if (!ingredients.length) return util.bad('Ghi ít nhất 1 nguyên liệu (mỗi dòng một thứ) để kiểm tra dị ứng');
+      const prep = Number(body.prep_time_minutes);
+      if (!Number.isInteger(prep) || prep < 1 || prep > 1440) return util.bad('Thời gian nấu từ 1 đến 1440 phút');
+      let calories = null;
+      if (body.calories !== undefined && body.calories !== null && body.calories !== '') {
+        calories = Number(body.calories);
+        if (!Number.isInteger(calories) || calories < 0 || calories > 10000) return util.bad('Calo mỗi phần từ 0 đến 10000 kcal (để trống nếu chưa biết)');
+      }
+      const difficulty = DIFFICULTY.includes(body.difficulty) ? body.difficulty : 'Dễ';
+      const author = util.cleanText(ctx.profile?.name || ctx.authUser?.display_name || ctx.authUser?.name, 60) || 'Thành viên cộng đồng';
+      const rec = await repo.createRecipe({
+        id: `CREC-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, title, author, author_id: userId, author_avatar: '👨‍🍳',
+        prep_time_minutes: prep, difficulty, calories, likes_count: 0, tips_received_vnd: 0,
+        zero_waste_tag: util.cleanText(body.zero_waste_tag, 40) || null, ingredients });
+      return { status: 201, data: { ...rec, calories: rec.calories ?? null, allergen_tags: recipeAllergens(rec), is_mine: true, is_demo: false } };
     }
     const like = pathname.match(/^\/api\/v1\/community\/recipes\/([^/]+)\/like$/);
     if (like && method === 'POST') {
@@ -75,7 +128,9 @@ export default {
       const r = await repo.getRecipe(decodeURIComponent(one[1]));
       if (!r) return util.notFound('Recipe not found');
       const tips = (await ms.list(M, 'tip', { where: t => t.recipe_id === r.id && t.status === 'CONFIRMED_BY_TIPPER' }));
-      return { status: 200, data: { ...r, is_demo: !r.author_id, payout_ready: !!(await payoutOf(ms, r.author_id)), confirmed_tip_count: tips.length, tip_presets_vnd: PRESETS } };
+      const blocked = recipeBlocked(r, ctx.profile || {});
+      return { status: 200, data: { ...r, calories: r.calories ?? null, allergen_tags: recipeAllergens(r), is_demo: !r.author_id, payout_ready: !!(await payoutOf(ms, r.author_id)), confirmed_tip_count: tips.length, tip_presets_vnd: PRESETS,
+        ...(blocked ? { profile_warning: blocked === 'diet' ? 'Công thức có nguyên liệu không hợp chế độ ăn của bạn.' : 'Công thức có nguyên liệu bạn khai báo dị ứng (hoặc chưa ghi nguyên liệu) — đừng nấu theo.' } : {}) } };
     }
 
     if (pathname === '/api/v1/community/payout-account') {

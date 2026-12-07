@@ -27,7 +27,8 @@ test('W: hard allergy filter applies to collections (anonymous default profile b
   const r = await handleApiRequest(store, 'GET', '/api/v1/collections/public/W-COL-PHO-BUN', q());
   assert.equal(r.status, 200);
   assert.ok(!r.data.dishes.some(d => d.allergen_tags.includes('shrimp')));
-  assert.equal(r.data.hidden_by_allergy, 1);
+  // DISH-106 (tôm/cua), DISH-103 (mắm ruốc + chả cua) and DISH-111 (đậu phộng) are hidden for shrimp+peanut (allergen-fix 12/2026).
+  assert.equal(r.data.hidden_by_allergy, 3);
   assert.deepEqual(r.data.applied_allergies, store.userProfile.hard_allergies);
 });
 

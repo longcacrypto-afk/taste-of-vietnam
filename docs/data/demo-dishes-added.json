@@ -1,0 +1,1485 @@
+{
+  "note": "DEMO (is_demo). Món rau/gỏi/luộc + canh thêm ở backlog-3 (12/2026) cho mâm cơm M11. Mỗi món: trường danh mục, trang công thức nguồn (source_url, tìm bằng Exa), và công thức được CẤU TRÚC HOÁ từ đúng trang đó (structured: nguyên liệu kèm đoạn nguyên văn source_text, bước nấu diễn đạt sát nguồn; duration_in_source=false là thời gian ước lượng). scripts/add-demo-dishes.mjs kiểm lại với văn bản trang như bản build nghiên cứu. calories là ước tính.",
+  "dishes": [
+    {
+      "row": {
+        "id": "DISH-D107",
+        "name": "Rau muống luộc",
+        "region": "bac",
+        "description": "Rau muống ngọn non luộc xanh giòn, bát nước luộc dầm sấu chua thanh, chấm nước mắm tỏi ớt.",
+        "ingredients": [
+          "Rau muống",
+          "Sấu xanh",
+          "Nước mắm tỏi ớt"
+        ],
+        "is_soup": false,
+        "spice_level": 1,
+        "calories": 40,
+        "weather_fit": [
+          "hot_sunny",
+          "any"
+        ]
+      },
+      "source_url": "https://cenfood.vn/rau-muong-luoc",
+      "cache": "rau_muong_luoc",
+      "exa_query": "cách làm rau muống luộc xanh giòn nguyên liệu định lượng các bước",
+      "researched_at": "2026-12-02",
+      "structured": {
+        "usable": true,
+        "servings_text": "Khẩu phần 4 người",
+        "base_servings": 4,
+        "difficulty": "Dễ",
+        "ingredients": [
+          {
+            "name": "Rau muống",
+            "amount": 800,
+            "unit": "g",
+            "group": "Rau luộc",
+            "source_text": "Rau muống khoảng 800 g"
+          },
+          {
+            "name": "Muối",
+            "amount": 1,
+            "unit": "muỗng cà phê",
+            "group": "Rau luộc",
+            "source_text": "Muối 1 thìa cà phê"
+          },
+          {
+            "name": "Sấu xanh",
+            "amount": 4,
+            "unit": "quả",
+            "group": "Rau luộc",
+            "source_text": "Sấu xanh hoặc 1 quả chanh 4 quả"
+          },
+          {
+            "name": "Nước mắm",
+            "amount": 3,
+            "unit": "muỗng canh",
+            "group": "Nước chấm",
+            "source_text": "Nước mắm 3 thìa canh"
+          },
+          {
+            "name": "Tỏi",
+            "amount": 3,
+            "unit": "tép",
+            "group": "Nước chấm",
+            "source_text": "Tỏi 3 tép"
+          },
+          {
+            "name": "Ớt tươi",
+            "amount": 1,
+            "unit": "quả",
+            "group": "Nước chấm",
+            "source_text": "Ớt tươi 1 quả"
+          },
+          {
+            "name": "Đường",
+            "amount": 1,
+            "unit": "muỗng cà phê",
+            "group": "Nước chấm",
+            "source_text": "Đường 1 thìa cà phê"
+          },
+          {
+            "name": "Chanh",
+            "amount": 0.5,
+            "unit": "quả",
+            "group": "Nước chấm",
+            "source_text": "Chanh 1/2 quả"
+          },
+          {
+            "name": "Nước đun sôi để nguội",
+            "amount": 3,
+            "unit": "muỗng canh",
+            "group": "Nước chấm",
+            "source_text": "Nước đun sôi để nguội 3 thìa canh"
+          }
+        ],
+        "steps": [
+          {
+            "title": "Nhặt rau",
+            "instruction": "Nhặt bỏ lá úa và phần thân già, ngắt rau thành đoạn dài khoảng 10–12 cm; phần thân to đập dập nhẹ để chín đều.",
+            "duration_min": 5,
+            "duration_in_source": false,
+            "type": "prep",
+            "parallel_ok": false
+          },
+          {
+            "title": "Rửa rau",
+            "instruction": "Ngâm rau trong nước muối loãng 10 phút rồi rửa lại 2–3 lần nước sạch, để ráo.",
+            "duration_min": 10,
+            "duration_in_source": true,
+            "type": "prep",
+            "parallel_ok": false
+          },
+          {
+            "title": "Pha nước chấm",
+            "instruction": "Tỏi, ớt băm nhỏ. Hòa đường với nước nguội, thêm nước mắm và nước cốt chanh, khuấy tan rồi cho tỏi ớt vào.",
+            "duration_min": 5,
+            "duration_in_source": false,
+            "type": "prep",
+            "parallel_ok": true
+          },
+          {
+            "title": "Đun nước",
+            "instruction": "Đun sôi khoảng 2,5 lít nước với 1 thìa cà phê muối ở lửa lớn. Sấu rửa sạch, cho vào một chiếc nồi nhỏ riêng để dầm sau.",
+            "duration_min": 8,
+            "duration_in_source": false,
+            "type": "cook",
+            "parallel_ok": false
+          },
+          {
+            "title": "Luộc rau",
+            "instruction": "Khi nước sôi mạnh, cho rau vào, nhấn cho rau ngập nước, không đậy vung; khi nước sôi trở lại và rau chuyển xanh đậm (khoảng 1–2 phút) thì vớt ra ngay.",
+            "duration_min": 2,
+            "duration_in_source": true,
+            "type": "cook",
+            "parallel_ok": false
+          },
+          {
+            "title": "Làm nguội rau",
+            "instruction": "Nhúng nhanh rau vào bát nước đun sôi để nguội rồi vớt ra đĩa, để rau giòn và giữ màu.",
+            "duration_min": 1,
+            "duration_in_source": false,
+            "type": "prep",
+            "parallel_ok": false
+          },
+          {
+            "title": "Làm nước rau sấu",
+            "instruction": "Múc nước luộc sang nồi có sấu, đun sôi lại khoảng 3–4 phút cho sấu mềm, dầm nhẹ sấu lấy vị chua, nêm thêm chút muối nếu cần. Dọn rau cùng bát nước sấu và nước chấm.",
+            "duration_min": 3,
+            "duration_in_source": true,
+            "type": "cook",
+            "parallel_ok": false
+          }
+        ],
+        "source_index": 2
+      }
+    },
+    {
+      "row": {
+        "id": "DISH-D108",
+        "name": "Cải thìa xào tỏi",
+        "region": "toan_quoc",
+        "description": "Cải thìa xào nhanh với tỏi phi thơm, giữ độ giòn ngọt, rắc chút tiêu.",
+        "ingredients": [
+          "Cải thìa",
+          "Tỏi",
+          "Dầu ăn"
+        ],
+        "is_soup": false,
+        "spice_level": 0,
+        "calories": 70,
+        "weather_fit": [
+          "any"
+        ]
+      },
+      "source_url": "https://vietgiaitri.com/cach-lam-cai-thia-xao-toi-don-gian-thom-ngon-chi-trong-2-buoc-20210810i5949570/",
+      "cache": "cai_thia_xao_toi",
+      "exa_query": "cách làm cải thìa xào tỏi nguyên liệu định lượng các bước",
+      "researched_at": "2026-12-02",
+      "structured": {
+        "usable": true,
+        "servings_text": null,
+        "base_servings": null,
+        "difficulty": null,
+        "ingredients": [
+          {
+            "name": "Cải thìa",
+            "amount": 200,
+            "unit": "g",
+            "group": "Nguyên liệu chính",
+            "source_text": "Cải thìa 200 gr"
+          },
+          {
+            "name": "Tỏi",
+            "amount": 4,
+            "unit": "tép",
+            "group": "Nguyên liệu chính",
+            "source_text": "Tỏi 4 tép"
+          },
+          {
+            "name": "Dầu ăn",
+            "amount": 2,
+            "unit": "muỗng canh",
+            "group": "Nguyên liệu chính",
+            "source_text": "Dầu ăn 2 muỗng canh"
+          },
+          {
+            "name": "Hạt nêm",
+            "amount": 2,
+            "unit": "muỗng cà phê",
+            "group": "Gia vị",
+            "source_text": "2 muỗng cà phê hạt nêm"
+          },
+          {
+            "name": "Bột ngọt",
+            "amount": 0.5,
+            "unit": "muỗng cà phê",
+            "group": "Gia vị",
+            "source_text": "1/2 muỗng cà phê bột ngọt"
+          },
+          {
+            "name": "Nước lọc",
+            "amount": 4,
+            "unit": "muỗng canh",
+            "group": "Gia vị",
+            "source_text": "4 muỗng canh nước lọc"
+          },
+          {
+            "name": "Tiêu xay",
+            "amount": null,
+            "unit": "vừa đủ",
+            "group": "Gia vị",
+            "source_text": "rắc thêm ít tiêu"
+          }
+        ],
+        "steps": [
+          {
+            "title": "Sơ chế nguyên liệu",
+            "instruction": "Cải thìa nhặt bỏ các lá hư xấu, rửa với nước muối pha loãng rồi rửa lại với nước sạch, cắt làm đôi cho vừa ăn. Tỏi lột bỏ vỏ, rửa sạch, đập dập.",
+            "duration_min": 5,
+            "duration_in_source": false,
+            "type": "prep",
+            "parallel_ok": false
+          },
+          {
+            "title": "Phi tỏi",
+            "instruction": "Bắc chảo lên bếp, cho vào 2 muỗng canh dầu ăn và phi thơm tỏi đã đập dập.",
+            "duration_min": 1,
+            "duration_in_source": false,
+            "type": "cook",
+            "parallel_ok": false
+          },
+          {
+            "title": "Xào cải thìa",
+            "instruction": "Khi tỏi vàng thì cho tiếp cải thìa đã sơ chế vào xào nhanh tay khoảng 1 phút cho áo dầu bóng đẹp.",
+            "duration_min": 1,
+            "duration_in_source": true,
+            "type": "cook",
+            "parallel_ok": false
+          },
+          {
+            "title": "Nêm gia vị",
+            "instruction": "Nêm 2 muỗng cà phê hạt nêm, 1/2 muỗng cà phê bột ngọt, 4 muỗng canh nước lọc; xào đều tay thêm khoảng 5 phút cho cải chín và ngấm gia vị, nêm nếm lại rồi tắt bếp.",
+            "duration_min": 5,
+            "duration_in_source": true,
+            "type": "cook",
+            "parallel_ok": false
+          },
+          {
+            "title": "Hoàn thành",
+            "instruction": "Cho cải thìa xào tỏi ra dĩa, rắc thêm ít tiêu cho dậy mùi thơm.",
+            "duration_min": 1,
+            "duration_in_source": false,
+            "type": "prep",
+            "parallel_ok": false
+          }
+        ],
+        "source_index": 1
+      }
+    },
+    {
+      "row": {
+        "id": "DISH-D109",
+        "name": "Su su xào tỏi",
+        "region": "bac",
+        "description": "Su su non thái sợi xào lửa lớn với tỏi phi, thêm chút cà rốt, giòn ngọt thanh.",
+        "ingredients": [
+          "Su su",
+          "Cà rốt",
+          "Tỏi",
+          "Nước mắm"
+        ],
+        "is_soup": false,
+        "spice_level": 0,
+        "calories": 80,
+        "weather_fit": [
+          "any"
+        ]
+      },
+      "source_url": "https://cenfood.vn/su-su-xao-toi",
+      "cache": "su_su_xao_toi",
+      "exa_query": "cách làm su su xào tỏi nguyên liệu định lượng các bước",
+      "researched_at": "2026-12-02",
+      "structured": {
+        "usable": true,
+        "servings_text": "Khẩu phần 3 người",
+        "base_servings": 3,
+        "difficulty": "Dễ",
+        "ingredients": [
+          {
+            "name": "Su su non",
+            "amount": 600,
+            "unit": "g",
+            "group": "Nguyên liệu chính",
+            "source_text": "Su su non khoảng 600 g, gọt vỏ, thái sợi"
+          },
+          {
+            "name": "Cà rốt",
+            "amount": 0.5,
+            "unit": "củ",
+            "group": "Nguyên liệu chính",
+            "source_text": "Cà rốt thái sợi, tùy chọn 1/2 củ"
+          },
+          {
+            "name": "Tỏi",
+            "amount": 6,
+            "unit": "tép",
+            "group": "Nguyên liệu chính",
+            "source_text": "Tỏi băm nhỏ 6 tép"
+          },
+          {
+            "name": "Dầu ăn",
+            "amount": 2,
+            "unit": "muỗng canh",
+            "group": "Gia vị",
+            "source_text": "Dầu ăn 2 thìa canh"
+          },
+          {
+            "name": "Nước mắm",
+            "amount": 1,
+            "unit": "muỗng cà phê",
+            "group": "Gia vị",
+            "source_text": "Nước mắm 1 thìa cà phê"
+          },
+          {
+            "name": "Hạt nêm",
+            "amount": 0.5,
+            "unit": "muỗng cà phê",
+            "group": "Gia vị",
+            "source_text": "Hạt nêm 1/2 thìa cà phê"
+          },
+          {
+            "name": "Hành lá",
+            "amount": 2,
+            "unit": "nhánh",
+            "group": "Gia vị",
+            "source_text": "Hành lá cắt khúc 2 nhánh"
+          },
+          {
+            "name": "Tiêu xay",
+            "amount": 0.25,
+            "unit": "muỗng cà phê",
+            "group": "Gia vị",
+            "source_text": "Tiêu xay 1/4 thìa cà phê"
+          }
+        ],
+        "steps": [
+          {
+            "title": "Sơ chế su su",
+            "instruction": "Đeo găng tay, gọt vỏ su su, bổ đôi, bỏ ruột nếu quả hơi già. Thái sợi dày khoảng 3 – 4 mm, ngâm nước muối loãng 5 phút rồi rửa lại và để thật ráo.",
+            "duration_min": 10,
+            "duration_in_source": false,
+            "type": "prep",
+            "parallel_ok": false
+          },
+          {
+            "title": "Chuẩn bị rau thơm, gia vị",
+            "instruction": "Cà rốt gọt vỏ thái sợi mảnh. Tỏi bóc vỏ băm nhỏ, hành lá cắt khúc 3 cm.",
+            "duration_min": 5,
+            "duration_in_source": false,
+            "type": "prep",
+            "parallel_ok": true
+          },
+          {
+            "title": "Phi tỏi",
+            "instruction": "Đun nóng dầu trong chảo trên lửa lớn, cho tỏi vào phi khoảng 30 giây đến khi vàng nhạt, dậy mùi thơm.",
+            "duration_min": 1,
+            "duration_in_source": false,
+            "type": "cook",
+            "parallel_ok": false
+          },
+          {
+            "title": "Xào su su và cà rốt",
+            "instruction": "Cho su su và cà rốt vào, giữ lửa lớn, đảo đều tay 3 – 4 phút đến khi sợi su su chuyển trong hơn nhưng vẫn giòn.",
+            "duration_min": 3,
+            "duration_in_source": true,
+            "type": "cook",
+            "parallel_ok": false
+          },
+          {
+            "title": "Nêm nếm",
+            "instruction": "Nêm nước mắm và hạt nêm, đảo thêm 30 giây cho thấm đều, nếm lại cho vừa ăn.",
+            "duration_min": 1,
+            "duration_in_source": false,
+            "type": "cook",
+            "parallel_ok": false
+          },
+          {
+            "title": "Hoàn thành",
+            "instruction": "Cho hành lá vào, đảo nhanh rồi tắt bếp. Bày ra đĩa, rắc tiêu và dùng nóng.",
+            "duration_min": 1,
+            "duration_in_source": false,
+            "type": "cook",
+            "parallel_ok": false
+          }
+        ],
+        "source_index": 1
+      }
+    },
+    {
+      "row": {
+        "id": "DISH-D110",
+        "name": "Bắp cải luộc chấm trứng",
+        "region": "bac",
+        "description": "Bắp cải luộc xanh giòn chấm nước mắm dầm trứng, nước luộc nấu thành bát canh cà chua.",
+        "ingredients": [
+          "Bắp cải",
+          "Trứng gà",
+          "Nước mắm",
+          "Cà chua"
+        ],
+        "is_soup": false,
+        "spice_level": 0,
+        "calories": 90,
+        "weather_fit": [
+          "rain_cool",
+          "any"
+        ]
+      },
+      "source_url": "https://naumonngon.com/bap-cai-luoc-cham-trung-xanh-ngot.htm",
+      "cache": "bap_cai_luoc",
+      "exa_query": "cách làm bắp cải luộc chấm trứng nước mắm nguyên liệu định lượng",
+      "researched_at": "2026-12-02",
+      "structured": {
+        "usable": true,
+        "servings_text": "Nguyên liệu cho 4 người",
+        "base_servings": 4,
+        "difficulty": null,
+        "ingredients": [
+          {
+            "name": "Bắp cải",
+            "amount": 1,
+            "unit": "kg",
+            "group": "Rau luộc",
+            "source_text": "Bắp cải | 1 bắp khoảng 1 kg"
+          },
+          {
+            "name": "Nước lọc",
+            "amount": 2.5,
+            "unit": "lít",
+            "group": "Rau luộc",
+            "source_text": "Nước lọc | 2,5 lít"
+          },
+          {
+            "name": "Muối",
+            "amount": 1,
+            "unit": "muỗng cà phê",
+            "group": "Rau luộc",
+            "source_text": "Muối | 1 muỗng cà phê"
+          },
+          {
+            "name": "Trứng gà",
+            "amount": 2,
+            "unit": "quả",
+            "group": "Nước chấm",
+            "source_text": "Trứng gà | 2 quả"
+          },
+          {
+            "name": "Nước mắm",
+            "amount": 4,
+            "unit": "muỗng canh",
+            "group": "Nước chấm",
+            "source_text": "Nước mắm | 4 muỗng canh (60 ml)"
+          },
+          {
+            "name": "Nước luộc bắp cải để nguội",
+            "amount": 2,
+            "unit": "muỗng canh",
+            "group": "Nước chấm",
+            "source_text": "Nước luộc bắp cải để nguội | 2 muỗng canh (30 ml)"
+          },
+          {
+            "name": "Đường",
+            "amount": 1,
+            "unit": "muỗng cà phê",
+            "group": "Nước chấm",
+            "source_text": "Đường | 1 muỗng cà phê"
+          },
+          {
+            "name": "Chanh",
+            "amount": 0.5,
+            "unit": "quả",
+            "group": "Nước chấm",
+            "source_text": "Chanh | Nửa quả (khoảng 1 muỗng canh nước cốt)"
+          },
+          {
+            "name": "Tỏi",
+            "amount": 2,
+            "unit": "tép",
+            "group": "Nước chấm",
+            "source_text": "Tỏi, ớt | 2 tép tỏi, 1 quả ớt"
+          },
+          {
+            "name": "Ớt",
+            "amount": 1,
+            "unit": "quả",
+            "group": "Nước chấm",
+            "source_text": "Tỏi, ớt | 2 tép tỏi, 1 quả ớt"
+          },
+          {
+            "name": "Hạt tiêu",
+            "amount": 0.25,
+            "unit": "muỗng cà phê",
+            "group": "Nước chấm",
+            "source_text": "Hạt tiêu | 1/4 muỗng cà phê"
+          },
+          {
+            "name": "Cà chua",
+            "amount": 200,
+            "unit": "g",
+            "group": "Canh từ nước luộc",
+            "source_text": "Cà chua | 2 quả (khoảng 200 g)"
+          },
+          {
+            "name": "Hành lá",
+            "amount": 2,
+            "unit": "nhánh",
+            "group": "Canh từ nước luộc",
+            "source_text": "Hành lá | 2 nhánh"
+          }
+        ],
+        "steps": [
+          {
+            "title": "Sơ chế bắp cải",
+            "instruction": "Bóc bỏ 2-3 lá ngoài cùng, bổ múi cau hoặc tách lá xé miếng. Ngâm bắp cải trong nước muối loãng khoảng 10 phút, rửa lại 2-3 lần, để ráo.",
+            "duration_min": 15,
+            "duration_in_source": false,
+            "type": "prep",
+            "parallel_ok": false
+          },
+          {
+            "title": "Đun nước luộc",
+            "instruction": "Đun 2,5 lít nước với 1 muỗng cà phê muối đến khi sôi bùng.",
+            "duration_min": 8,
+            "duration_in_source": false,
+            "type": "cook",
+            "parallel_ok": false
+          },
+          {
+            "title": "Luộc trứng",
+            "instruction": "Thả nhẹ trứng vào nồi nước đang sôi, luộc khoảng 10 phút cho chín hẳn (6-7 phút nếu muốn lòng đào), vớt ra ngâm ngay vào nước lạnh.",
+            "duration_min": 10,
+            "duration_in_source": true,
+            "type": "cook",
+            "parallel_ok": true
+          },
+          {
+            "title": "Luộc bắp cải",
+            "instruction": "Thả bắp cải vào, nhấn cho ngập nước, không đậy vung để rau giữ màu xanh; tính giờ từ lúc nước sôi trở lại, khoảng 4 phút với lá xé miếng (6-7 phút với múi cau).",
+            "duration_min": 4,
+            "duration_in_source": true,
+            "type": "cook",
+            "parallel_ok": false
+          },
+          {
+            "title": "Vớt rau, giữ nước luộc",
+            "instruction": "Vớt rau ra rổ, xòe ra cho thoát hơi; muốn giòn hơn nhúng nhanh vào nước nguội khoảng 30 giây. Để lại nồi nước luộc, không đổ đi.",
+            "duration_min": 1,
+            "duration_in_source": false,
+            "type": "prep",
+            "parallel_ok": false
+          },
+          {
+            "title": "Pha nước mắm dầm trứng",
+            "instruction": "Khuấy 4 muỗng canh nước mắm với 2 muỗng canh nước luộc bắp cải để nguội và 1 muỗng cà phê đường cho tan, vắt nửa quả chanh, cho tỏi ớt băm vào; bóc trứng, dầm lòng đỏ hòa vào mắm, rắc tiêu, nếm lại.",
+            "duration_min": 5,
+            "duration_in_source": false,
+            "type": "prep",
+            "parallel_ok": false
+          },
+          {
+            "title": "Nấu canh từ nước luộc",
+            "instruction": "Giữ lại khoảng 1,5 lít nước luộc, đun sôi, thả 2 quả cà chua bổ múi, nấu 3-4 phút, nêm chút muối hoặc nước mắm, rắc hành lá.",
+            "duration_min": 4,
+            "duration_in_source": true,
+            "type": "cook",
+            "parallel_ok": false
+          }
+        ],
+        "source_index": 0
+      }
+    },
+    {
+      "row": {
+        "id": "DISH-D111",
+        "name": "Mướp xào tỏi",
+        "region": "toan_quoc",
+        "description": "Mướp hương non xào tỏi lửa lớn, mềm ngọt mà không nát, nước xào trong chan cơm.",
+        "ingredients": [
+          "Mướp hương",
+          "Tỏi",
+          "Hành lá",
+          "Nước mắm"
+        ],
+        "is_soup": false,
+        "spice_level": 0,
+        "calories": 80,
+        "weather_fit": [
+          "hot_sunny",
+          "any"
+        ]
+      },
+      "source_url": "https://cenfood.vn/muop-xao-toi",
+      "cache": "muop_xao",
+      "exa_query": "cách làm mướp xào tỏi nguyên liệu định lượng các bước",
+      "researched_at": "2026-12-02",
+      "structured": {
+        "usable": true,
+        "servings_text": "Khẩu phần 3–4 người",
+        "base_servings": 3,
+        "difficulty": "Dễ",
+        "ingredients": [
+          {
+            "name": "Mướp hương",
+            "amount": 700,
+            "unit": "g",
+            "group": "Nguyên liệu chính",
+            "source_text": "Mướp hương chọn quả non, chắc tay 2 quả (khoảng 700 g)"
+          },
+          {
+            "name": "Tỏi",
+            "amount": 5,
+            "unit": "tép",
+            "group": "Nguyên liệu chính",
+            "source_text": "Tỏi băm nhỏ 5 tép"
+          },
+          {
+            "name": "Hành lá",
+            "amount": 1,
+            "unit": "nhánh",
+            "group": "Nguyên liệu chính",
+            "source_text": "Hành lá cắt khúc ngắn 1 nhánh"
+          },
+          {
+            "name": "Dầu ăn",
+            "amount": 1.5,
+            "unit": "muỗng canh",
+            "group": "Gia vị",
+            "source_text": "Dầu ăn 1,5 thìa canh"
+          },
+          {
+            "name": "Muối",
+            "amount": 0.5,
+            "unit": "muỗng cà phê",
+            "group": "Gia vị",
+            "source_text": "Muối pha nước ngâm mướp 1/2 thìa cà phê"
+          },
+          {
+            "name": "Hạt nêm",
+            "amount": 1,
+            "unit": "muỗng cà phê",
+            "group": "Gia vị",
+            "source_text": "Hạt nêm 1 thìa cà phê"
+          },
+          {
+            "name": "Nước mắm",
+            "amount": 1,
+            "unit": "muỗng cà phê",
+            "group": "Gia vị",
+            "source_text": "Nước mắm 1 thìa cà phê"
+          },
+          {
+            "name": "Tiêu xay",
+            "amount": 0.25,
+            "unit": "muỗng cà phê",
+            "group": "Gia vị",
+            "source_text": "Tiêu xay 1/4 thìa cà phê"
+          }
+        ],
+        "steps": [
+          {
+            "title": "Gọt và cắt mướp",
+            "instruction": "Dùng dao cạo mỏng lớp vỏ ngoài để giữ phần thịt xanh, cắt bỏ hai đầu, nếm thử một miếng nhỏ, nếu đắng thì bỏ quả. Cắt mướp thành miếng xéo dày khoảng 1 cm.",
+            "duration_min": 5,
+            "duration_in_source": false,
+            "type": "prep",
+            "parallel_ok": false
+          },
+          {
+            "title": "Ngâm nước muối",
+            "instruction": "Ngâm ngay mướp vào bát nước có pha muối khoảng 3–5 phút cho khỏi thâm, sau đó vớt ra để ráo.",
+            "duration_min": 3,
+            "duration_in_source": true,
+            "type": "wait",
+            "parallel_ok": false
+          },
+          {
+            "title": "Phi tỏi",
+            "instruction": "Đun nóng dầu ăn trên lửa vừa, cho tỏi vào phi đến khi vàng nhạt, dậy mùi thơm.",
+            "duration_min": 1,
+            "duration_in_source": false,
+            "type": "cook",
+            "parallel_ok": false
+          },
+          {
+            "title": "Xào mướp",
+            "instruction": "Tăng lửa lớn, cho mướp vào đảo nhẹ tay 2–3 phút đến khi miếng mướp chuyển hơi trong và bắt đầu ra nước.",
+            "duration_min": 2,
+            "duration_in_source": true,
+            "type": "cook",
+            "parallel_ok": false
+          },
+          {
+            "title": "Nêm gia vị",
+            "instruction": "Nêm hạt nêm và nước mắm, đảo nhẹ thêm khoảng 1 phút; mướp chín khi mềm nhưng vẫn giữ nguyên miếng.",
+            "duration_min": 1,
+            "duration_in_source": true,
+            "type": "cook",
+            "parallel_ok": false
+          },
+          {
+            "title": "Hoàn thiện",
+            "instruction": "Cho hành lá vào, rắc tiêu, tắt bếp ngay và múc ra đĩa cả phần nước ngọt để chan cơm.",
+            "duration_min": 1,
+            "duration_in_source": false,
+            "type": "cook",
+            "parallel_ok": false
+          }
+        ],
+        "source_index": 1
+      }
+    },
+    {
+      "row": {
+        "id": "DISH-D112",
+        "name": "Gỏi ngó sen tôm thịt",
+        "region": "nam",
+        "description": "Ngó sen giòn trộn tôm luộc, thịt ba chỉ, cà rốt, rau răm với nước mắm chua ngọt, rắc đậu phộng và hành phi.",
+        "ingredients": [
+          "Ngó sen",
+          "Tôm",
+          "Thịt ba chỉ",
+          "Cà rốt",
+          "Đậu phộng rang",
+          "Nước mắm"
+        ],
+        "is_soup": false,
+        "spice_level": 1,
+        "calories": 250,
+        "weather_fit": [
+          "hot_sunny",
+          "any"
+        ]
+      },
+      "source_url": "https://www.bluestone.com.vn/blogs/vao-bep/goi-ngo-sen-tom-thit",
+      "cache": "goi_ngo_sen",
+      "exa_query": "cách làm gỏi ngó sen tôm thịt nguyên liệu định lượng các bước",
+      "researched_at": "2026-12-02",
+      "structured": {
+        "usable": true,
+        "servings_text": null,
+        "base_servings": null,
+        "difficulty": null,
+        "ingredients": [
+          {
+            "name": "Ngó sen tươi",
+            "amount": 400,
+            "unit": "g",
+            "group": "Nguyên liệu chính",
+            "source_text": "Ngó sen tươi | 400g"
+          },
+          {
+            "name": "Tôm sú tươi",
+            "amount": 200,
+            "unit": "g",
+            "group": "Nguyên liệu chính",
+            "source_text": "Tôm sú tươi | 200g"
+          },
+          {
+            "name": "Thịt ba chỉ heo",
+            "amount": 200,
+            "unit": "g",
+            "group": "Nguyên liệu chính",
+            "source_text": "Thịt ba rọi (ba chỉ) heo | 200g"
+          },
+          {
+            "name": "Cà rốt",
+            "amount": 1,
+            "unit": "củ",
+            "group": "Nguyên liệu chính",
+            "source_text": "Cà rốt | 1 củ nhỏ"
+          },
+          {
+            "name": "Hành tây",
+            "amount": 0.5,
+            "unit": "củ",
+            "group": "Nguyên liệu chính",
+            "source_text": "Hành tây | 1/2 củ"
+          },
+          {
+            "name": "Rau răm, ngò rí",
+            "amount": null,
+            "unit": "vừa đủ",
+            "group": "Ăn kèm",
+            "source_text": "Rau răm, ngò rí | 1 ít"
+          },
+          {
+            "name": "Đậu phộng rang",
+            "amount": 3,
+            "unit": "muỗng canh",
+            "group": "Ăn kèm",
+            "source_text": "Đậu phộng rang | 3 muỗng canh"
+          },
+          {
+            "name": "Hành phi",
+            "amount": 2,
+            "unit": "muỗng canh",
+            "group": "Ăn kèm",
+            "source_text": "Hành phi | 2 muỗng canh"
+          },
+          {
+            "name": "Đường",
+            "amount": 3,
+            "unit": "muỗng canh",
+            "group": "Nước mắm trộn gỏi",
+            "source_text": "3 muỗng canh đường"
+          },
+          {
+            "name": "Nước mắm",
+            "amount": 3,
+            "unit": "muỗng canh",
+            "group": "Nước mắm trộn gỏi",
+            "source_text": "3 muỗng canh nước mắm ngon"
+          },
+          {
+            "name": "Nước cốt chanh",
+            "amount": 2,
+            "unit": "muỗng canh",
+            "group": "Nước mắm trộn gỏi",
+            "source_text": "2 muỗng canh nước cốt chanh (hoặc giấm)"
+          },
+          {
+            "name": "Nước lọc",
+            "amount": 4,
+            "unit": "muỗng canh",
+            "group": "Nước mắm trộn gỏi",
+            "source_text": "4 muỗng canh nước lọc"
+          },
+          {
+            "name": "Tỏi, ớt",
+            "amount": null,
+            "unit": "vừa đủ",
+            "group": "Nước mắm trộn gỏi",
+            "source_text": "Chanh, tỏi, ớt | Tùy khẩu vị"
+          }
+        ],
+        "steps": [
+          {
+            "title": "Sơ chế ngó sen",
+            "instruction": "Ngó sen tươi rửa sạch, cắt khúc dài khoảng 5-7cm, chẻ mỏng làm đôi hoặc làm tư.",
+            "duration_min": 5,
+            "duration_in_source": false,
+            "type": "prep",
+            "parallel_ok": false
+          },
+          {
+            "title": "Ngâm ngó sen",
+            "instruction": "Ngâm ngó sen vào thau nước đá lạnh có vắt 1 quả chanh (hoặc 2 muỗng canh giấm) khoảng 20-30 phút cho giòn và không thâm, rồi vớt ra để thật ráo nước.",
+            "duration_min": 20,
+            "duration_in_source": true,
+            "type": "wait",
+            "parallel_ok": false
+          },
+          {
+            "title": "Luộc thịt",
+            "instruction": "Thịt ba rọi rửa sạch, luộc chín với ít muối và vài lát gừng đập dập; vớt ra ngâm nước đá lạnh rồi thái lát mỏng.",
+            "duration_min": 20,
+            "duration_in_source": false,
+            "type": "passive",
+            "parallel_ok": false
+          },
+          {
+            "title": "Luộc tôm",
+            "instruction": "Tôm rửa sạch, luộc chín tới khi tôm chuyển màu đỏ cam; vớt ra ngâm nước đá, bóc vỏ, chừa phần đuôi.",
+            "duration_min": 5,
+            "duration_in_source": false,
+            "type": "cook",
+            "parallel_ok": false
+          },
+          {
+            "title": "Sơ chế rau củ",
+            "instruction": "Cà rốt gọt vỏ, bào sợi. Hành tây thái lát thật mỏng ngâm nước đá. Rau răm, ngò rí nhặt sạch, thái nhỏ. Đậu phộng rang vàng, giã dập.",
+            "duration_min": 10,
+            "duration_in_source": false,
+            "type": "prep",
+            "parallel_ok": true
+          },
+          {
+            "title": "Pha nước mắm trộn gỏi",
+            "instruction": "Cho vào chén 3 muỗng canh đường, 3 muỗng canh nước mắm ngon, 2 muỗng canh nước cốt chanh (hoặc giấm), 4 muỗng canh nước lọc, khuấy tan; cho tỏi và ớt băm nhuyễn vào.",
+            "duration_min": 5,
+            "duration_in_source": false,
+            "type": "prep",
+            "parallel_ok": true
+          },
+          {
+            "title": "Trộn gỏi",
+            "instruction": "Cho ngó sen, cà rốt, hành tây vào tô, rưới khoảng 2/3 nước mắm, trộn đều; thêm tôm, thịt, rau răm và phần nước mắm còn lại, trộn nhẹ. Bày ra đĩa, rắc đậu phộng rang và hành phi.",
+            "duration_min": 5,
+            "duration_in_source": false,
+            "type": "prep",
+            "parallel_ok": false
+          }
+        ],
+        "source_index": 0
+      }
+    },
+    {
+      "row": {
+        "id": "DISH-D113",
+        "name": "Đậu que xào tỏi",
+        "region": "toan_quoc",
+        "description": "Đậu que tước xơ, cắt xéo, xào với tỏi phi vàng, chín vừa vẫn giòn ngọt.",
+        "ingredients": [
+          "Đậu que",
+          "Tỏi",
+          "Dầu ăn"
+        ],
+        "is_soup": false,
+        "spice_level": 0,
+        "calories": 80,
+        "weather_fit": [
+          "any"
+        ]
+      },
+      "source_url": "https://www.dienmayxanh.com/vao-bep/cach-lam-dau-que-dau-co-ve-xao-toi-don-gian-bat-com-08115",
+      "cache": "dau_que_xao_toi",
+      "exa_query": "cách làm đậu que xào tỏi nguyên liệu định lượng các bước",
+      "researched_at": "2026-12-02",
+      "structured": {
+        "usable": true,
+        "servings_text": "Cho 2 người",
+        "base_servings": 2,
+        "difficulty": "Dễ",
+        "ingredients": [
+          {
+            "name": "Đậu que",
+            "amount": 100,
+            "unit": "g",
+            "group": "Nguyên liệu chính",
+            "source_text": "Đậu que 100 gr"
+          },
+          {
+            "name": "Tỏi",
+            "amount": 4,
+            "unit": "tép",
+            "group": "Nguyên liệu chính",
+            "source_text": "Tỏi 4 tép"
+          },
+          {
+            "name": "Dầu ăn",
+            "amount": 2,
+            "unit": "muỗng canh",
+            "group": "Nguyên liệu chính",
+            "source_text": "Dầu ăn 2 muỗng canh"
+          },
+          {
+            "name": "Hạt nêm",
+            "amount": 2,
+            "unit": "muỗng cà phê",
+            "group": "Gia vị",
+            "source_text": "2 muỗng cà phê hạt nêm"
+          },
+          {
+            "name": "Bột ngọt",
+            "amount": 0.5,
+            "unit": "muỗng cà phê",
+            "group": "Gia vị",
+            "source_text": "1/2 muỗng cà phê bột ngọt"
+          },
+          {
+            "name": "Tiêu xay",
+            "amount": null,
+            "unit": "vừa đủ",
+            "group": "Gia vị",
+            "source_text": "rắc thêm ít tiêu"
+          }
+        ],
+        "steps": [
+          {
+            "title": "Sơ chế nguyên liệu",
+            "instruction": "Đậu que tước bỏ chỉ xơ ở 2 bên, cắt xéo làm 3 hoặc 4 cho vừa ăn, rồi rửa sạch và để ráo. Tỏi lột bỏ vỏ, đập dập.",
+            "duration_min": 5,
+            "duration_in_source": false,
+            "type": "prep",
+            "parallel_ok": false
+          },
+          {
+            "title": "Phi tỏi",
+            "instruction": "Bắc chảo lên bếp, vặn lửa vừa, cho vào chảo 2 muỗng canh dầu ăn; đợi dầu nóng, cho tỏi vào phi vàng thơm.",
+            "duration_min": 2,
+            "duration_in_source": false,
+            "type": "cook",
+            "parallel_ok": false
+          },
+          {
+            "title": "Xào đậu que",
+            "instruction": "Hạ nhỏ lửa rồi cho đậu que đã sơ chế vào xào khoảng 5 phút cho chín mềm đều.",
+            "duration_min": 5,
+            "duration_in_source": true,
+            "type": "cook",
+            "parallel_ok": false
+          },
+          {
+            "title": "Nêm gia vị",
+            "instruction": "Nêm 2 muỗng cà phê hạt nêm, 1/2 muỗng cà phê bột ngọt, xào đều tay 1 phút cho gia vị ngấm đều vào đậu que, nêm nếm lại rồi tắt bếp.",
+            "duration_min": 1,
+            "duration_in_source": true,
+            "type": "cook",
+            "parallel_ok": false
+          },
+          {
+            "title": "Hoàn thành",
+            "instruction": "Cho đậu que xào tỏi ra dĩa, rắc thêm ít tiêu cho món ăn thêm dậy mùi.",
+            "duration_min": 1,
+            "duration_in_source": false,
+            "type": "prep",
+            "parallel_ok": false
+          }
+        ],
+        "source_index": 0
+      }
+    },
+    {
+      "row": {
+        "id": "DISH-D114",
+        "name": "Canh bí đao nấu tôm",
+        "region": "toan_quoc",
+        "description": "Bí đao nấu với tôm xào săn, nước canh ngọt thanh giải nhiệt, thêm hành lá, rau mùi.",
+        "ingredients": [
+          "Bí đao",
+          "Tôm",
+          "Hành tím",
+          "Nước mắm"
+        ],
+        "is_soup": true,
+        "spice_level": 0,
+        "calories": 120,
+        "weather_fit": [
+          "hot_sunny",
+          "any"
+        ]
+      },
+      "source_url": "https://phunutoday.vn/cach-nau-canh-bi-dao-tom-ngon-d500693.html",
+      "cache": "canh_bi_dao",
+      "exa_query": "cách nấu canh bí đao nấu tôm nguyên liệu định lượng các bước",
+      "researched_at": "2026-12-02",
+      "structured": {
+        "usable": true,
+        "servings_text": null,
+        "base_servings": null,
+        "difficulty": null,
+        "ingredients": [
+          {
+            "name": "Bí đao",
+            "amount": 300,
+            "unit": "g",
+            "group": "Nguyên liệu chính",
+            "source_text": "300g bí đao"
+          },
+          {
+            "name": "Tôm tươi",
+            "amount": 200,
+            "unit": "g",
+            "group": "Nguyên liệu chính",
+            "source_text": "200g tôm tươi (hoặc 100g tôm nõn)"
+          },
+          {
+            "name": "Hành tím",
+            "amount": 2,
+            "unit": "củ",
+            "group": "Nguyên liệu chính",
+            "source_text": "2 củ hành tím"
+          },
+          {
+            "name": "Hành lá, rau mùi",
+            "amount": null,
+            "unit": "vừa đủ",
+            "group": "Nguyên liệu chính",
+            "source_text": "Hành lá, rau mùi"
+          },
+          {
+            "name": "Hạt nêm",
+            "amount": 0.5,
+            "unit": "muỗng cà phê",
+            "group": "Ướp",
+            "source_text": "1/2 thìa cà phê hạt nêm"
+          },
+          {
+            "name": "Tiêu xay",
+            "amount": null,
+            "unit": "vừa đủ",
+            "group": "Ướp",
+            "source_text": "Một ít tiêu xay"
+          },
+          {
+            "name": "Nước mắm",
+            "amount": 1,
+            "unit": "muỗng cà phê",
+            "group": "Ướp",
+            "source_text": "1 thìa cà phê nước mắm"
+          },
+          {
+            "name": "Nước",
+            "amount": 1,
+            "unit": "lít",
+            "group": "Nước dùng",
+            "source_text": "Đổ khoảng 1-1,2 lít nước vào nồi"
+          },
+          {
+            "name": "Dầu ăn",
+            "amount": null,
+            "unit": "vừa đủ",
+            "group": "Gia vị",
+            "source_text": "Gia vị: Muối, hạt nêm, nước mắm, tiêu xay, dầu ăn"
+          },
+          {
+            "name": "Muối",
+            "amount": null,
+            "unit": "vừa đủ",
+            "group": "Gia vị",
+            "source_text": "Gia vị: Muối, hạt nêm, nước mắm, tiêu xay, dầu ăn"
+          }
+        ],
+        "steps": [
+          {
+            "title": "Sơ chế",
+            "instruction": "Bí đao gọt vỏ, bỏ ruột, rửa sạch rồi cắt miếng vừa ăn. Tôm bóc vỏ, bỏ chỉ lưng, rửa sạch; băm nhỏ một nửa số tôm, phần còn lại để nguyên con. Hành tím băm nhỏ, hành lá, rau mùi thái nhỏ.",
+            "duration_min": 10,
+            "duration_in_source": false,
+            "type": "prep",
+            "parallel_ok": false
+          },
+          {
+            "title": "Ướp tôm",
+            "instruction": "Ướp tôm với 1/2 thìa cà phê hạt nêm, một ít tiêu xay, 1 thìa cà phê nước mắm, để khoảng 10 phút cho tôm thấm gia vị.",
+            "duration_min": 10,
+            "duration_in_source": true,
+            "type": "wait",
+            "parallel_ok": false
+          },
+          {
+            "title": "Xào tôm",
+            "instruction": "Đun nóng một ít dầu ăn, phi thơm hành tím, cho phần tôm băm vào xào trước đến khi săn lại, rồi cho tôm nguyên con vào đảo nhanh khoảng 1-2 phút.",
+            "duration_min": 2,
+            "duration_in_source": true,
+            "type": "cook",
+            "parallel_ok": false
+          },
+          {
+            "title": "Đun nước",
+            "instruction": "Đổ khoảng 1-1,2 lít nước vào nồi, đun sôi, hớt sạch bọt để nước canh trong.",
+            "duration_min": 5,
+            "duration_in_source": false,
+            "type": "cook",
+            "parallel_ok": false
+          },
+          {
+            "title": "Nấu bí",
+            "instruction": "Cho bí đao vào nấu khoảng 5-7 phút đến khi bí vừa chín trong; nêm hạt nêm, nước mắm và một chút muối nếu cần.",
+            "duration_min": 5,
+            "duration_in_source": true,
+            "type": "cook",
+            "parallel_ok": false
+          },
+          {
+            "title": "Hoàn thành",
+            "instruction": "Tắt bếp, cho hành lá và rau mùi vào, rắc thêm chút tiêu xay.",
+            "duration_min": 1,
+            "duration_in_source": false,
+            "type": "cook",
+            "parallel_ok": false
+          }
+        ],
+        "source_index": 2
+      }
+    },
+    {
+      "row": {
+        "id": "DISH-D115",
+        "name": "Canh mồng tơi nấu tôm",
+        "region": "toan_quoc",
+        "description": "Mồng tơi nấu với tôm tươi băm, có thể thêm mướp, nước canh ngọt mát, rau mềm.",
+        "ingredients": [
+          "Mồng tơi",
+          "Tôm",
+          "Mướp",
+          "Hành khô",
+          "Nước mắm"
+        ],
+        "is_soup": true,
+        "spice_level": 0,
+        "calories": 120,
+        "weather_fit": [
+          "hot_sunny",
+          "any"
+        ]
+      },
+      "source_url": "https://agni.vn/mon/canh-mong-toi-nau-tom",
+      "cache": "canh_mong_toi",
+      "exa_query": "cách nấu canh mồng tơi nấu tôm nguyên liệu định lượng các bước",
+      "researched_at": "2026-12-02",
+      "structured": {
+        "usable": true,
+        "servings_text": "Khẩu phần 4 người",
+        "base_servings": 4,
+        "difficulty": "Dễ",
+        "ingredients": [
+          {
+            "name": "Mồng tơi",
+            "amount": 350,
+            "unit": "g",
+            "group": "Nguyên liệu chính",
+            "source_text": "mồng tơi 350 g"
+          },
+          {
+            "name": "Tôm",
+            "amount": 280,
+            "unit": "g",
+            "group": "Nguyên liệu chính",
+            "source_text": "tôm 280 g"
+          },
+          {
+            "name": "Mướp",
+            "amount": 1,
+            "unit": "quả",
+            "group": "Nguyên liệu chính",
+            "source_text": "mướp (tuỳ chọn) 1 quả"
+          },
+          {
+            "name": "Hành khô",
+            "amount": 2,
+            "unit": "củ",
+            "group": "Ướp",
+            "source_text": "hành khô (thường có sẵn) (tuỳ chọn) 2 củ"
+          },
+          {
+            "name": "Hạt tiêu",
+            "amount": 0.5,
+            "unit": "muỗng cà phê",
+            "group": "Ướp",
+            "source_text": "hạt tiêu (thường có sẵn) (tuỳ chọn) 1/2 thìa cà phê"
+          },
+          {
+            "name": "Dầu ăn",
+            "amount": 1,
+            "unit": "muỗng canh",
+            "group": "Ướp",
+            "source_text": "dầu ăn (thường có sẵn) (tuỳ chọn) 1 thìa canh"
+          },
+          {
+            "name": "Nước mắm",
+            "amount": 2,
+            "unit": "muỗng cà phê",
+            "group": "Gia vị",
+            "source_text": "nước mắm (thường có sẵn) 2 thìa cà phê"
+          },
+          {
+            "name": "Muối",
+            "amount": 0.5,
+            "unit": "muỗng cà phê",
+            "group": "Gia vị",
+            "source_text": "muối (thường có sẵn) (tuỳ chọn) 1/2 thìa cà phê"
+          },
+          {
+            "name": "Hạt nêm",
+            "amount": 1,
+            "unit": "muỗng cà phê",
+            "group": "Gia vị",
+            "source_text": "hạt nêm (thường có sẵn) (tuỳ chọn) 1 thìa cà phê"
+          },
+          {
+            "name": "Nước",
+            "amount": 1,
+            "unit": "lít",
+            "group": "Nước dùng",
+            "source_text": "Đổ khoảng 1 lít nước"
+          }
+        ],
+        "steps": [
+          {
+            "title": "Sơ chế tôm và ướp gia vị",
+            "instruction": "Tôm bóc vỏ, rút chỉ, giã hoặc băm nhỏ, ướp với hành khô băm, chút nước mắm và tiêu.",
+            "duration_min": 10,
+            "duration_in_source": false,
+            "type": "prep",
+            "parallel_ok": false
+          },
+          {
+            "title": "Nhặt mồng tơi, cắt mướp",
+            "instruction": "Mồng tơi nhặt ngọn và lá non, rửa sạch, vò nhẹ hoặc cắt khúc; mướp gọt vỏ, cắt miếng.",
+            "duration_min": 5,
+            "duration_in_source": false,
+            "type": "prep",
+            "parallel_ok": true
+          },
+          {
+            "title": "Phi hành xào tôm",
+            "instruction": "Phi thơm hành khô với dầu, cho tôm vào xào đến khi chuyển màu hồng.",
+            "duration_min": 3,
+            "duration_in_source": false,
+            "type": "cook",
+            "parallel_ok": false
+          },
+          {
+            "title": "Đun sôi nước nấu mướp",
+            "instruction": "Đổ khoảng 1 lít nước, đun sôi, cho mướp vào nấu 2 phút.",
+            "duration_min": 2,
+            "duration_in_source": true,
+            "type": "cook",
+            "parallel_ok": false
+          },
+          {
+            "title": "Thả mồng tơi và nêm nếm",
+            "instruction": "Thả mồng tơi vào, sôi lại là nêm muối, hạt nêm, nước mắm cho vừa và tắt bếp.",
+            "duration_min": 2,
+            "duration_in_source": false,
+            "type": "cook",
+            "parallel_ok": false
+          }
+        ],
+        "source_index": 0
+      }
+    },
+    {
+      "row": {
+        "id": "DISH-D116",
+        "name": "Canh rau ngót thịt băm",
+        "region": "bac",
+        "description": "Rau ngót vò nhẹ nấu với thịt băm xào săn, nước canh trong, ngọt thịt, rau xanh mềm.",
+        "ingredients": [
+          "Rau ngót",
+          "Thịt heo băm",
+          "Hành khô",
+          "Nước mắm"
+        ],
+        "is_soup": true,
+        "spice_level": 0,
+        "calories": 110,
+        "weather_fit": [
+          "any"
+        ]
+      },
+      "source_url": "https://www.cookbeo.com/recipes/cach-nau-canh-rau-ngot-thit-bam",
+      "cache": "canh_rau_ngot",
+      "exa_query": "cách nấu canh rau ngót thịt băm nguyên liệu định lượng các bước",
+      "researched_at": "2026-12-02",
+      "structured": {
+        "usable": true,
+        "servings_text": "Khẩu phần ăn: 3",
+        "base_servings": 3,
+        "difficulty": null,
+        "ingredients": [
+          {
+            "name": "Rau ngót",
+            "amount": 250,
+            "unit": "g",
+            "group": "Nguyên liệu chính",
+            "source_text": "1 bó rau ngót ~ 250g"
+          },
+          {
+            "name": "Thịt băm",
+            "amount": 250,
+            "unit": "g",
+            "group": "Nguyên liệu chính",
+            "source_text": "250g thịt bằm"
+          },
+          {
+            "name": "Hành khô",
+            "amount": 1,
+            "unit": "củ",
+            "group": "Nguyên liệu chính",
+            "source_text": "1-2 củ hành khô"
+          },
+          {
+            "name": "Bột nêm",
+            "amount": 1,
+            "unit": "muỗng cà phê",
+            "group": "Ướp",
+            "source_text": "1 thìa cà phê bột nêm"
+          },
+          {
+            "name": "Bột ngọt",
+            "amount": 0.5,
+            "unit": "muỗng cà phê",
+            "group": "Ướp",
+            "source_text": "1/2 thìa cà phê bột ngọt"
+          },
+          {
+            "name": "Dầu ăn",
+            "amount": 1,
+            "unit": "muỗng canh",
+            "group": "Gia vị",
+            "source_text": "1 thìa canh dầu ăn"
+          },
+          {
+            "name": "Nước",
+            "amount": 1.5,
+            "unit": "lít",
+            "group": "Nước dùng",
+            "source_text": "3-4 người ăn thì tầm 1,5-2 lít nước"
+          },
+          {
+            "name": "Nước mắm",
+            "amount": null,
+            "unit": "vừa đủ",
+            "group": "Gia vị",
+            "source_text": "1 ít nước mắm"
+          }
+        ],
+        "steps": [
+          {
+            "title": "Sơ chế rau ngót",
+            "instruction": "Rau ngót tuốt lấy lá, ngâm nước muối pha loãng rồi rửa sạch, vớt ra để ráo, dùng tay vò để rau ngót được mềm. Hành khô bóc vỏ, băm nhỏ.",
+            "duration_min": 10,
+            "duration_in_source": false,
+            "type": "prep",
+            "parallel_ok": false
+          },
+          {
+            "title": "Ướp thịt",
+            "instruction": "Thịt băm ướp với 1 thìa cà phê bột nêm, 1/2 thìa cà phê bột ngọt, 1 chút xíu dầu ăn, trộn đều và ướp khoảng 10 phút.",
+            "duration_min": 10,
+            "duration_in_source": true,
+            "type": "wait",
+            "parallel_ok": false
+          },
+          {
+            "title": "Phi hành, xào thịt",
+            "instruction": "Cho 1 thìa canh dầu ăn vào nồi, nóng dầu thì cho hành khô vào phi thơm, tiếp đến cho thịt băm vào xào đến khi chín.",
+            "duration_min": 3,
+            "duration_in_source": false,
+            "type": "cook",
+            "parallel_ok": false
+          },
+          {
+            "title": "Xào rau ngót",
+            "instruction": "Cho rau ngót vào đảo cùng thịt trong khoảng 1 phút.",
+            "duration_min": 1,
+            "duration_in_source": true,
+            "type": "cook",
+            "parallel_ok": false
+          },
+          {
+            "title": "Đun sôi",
+            "instruction": "Thêm lượng nước vừa ăn vào nồi (3-4 người ăn thì tầm 1,5-2 lít nước), tăng nhiệt độ để nước canh sôi, hớt bỏ bọt.",
+            "duration_min": 7,
+            "duration_in_source": false,
+            "type": "cook",
+            "parallel_ok": false
+          },
+          {
+            "title": "Nêm và hoàn thành",
+            "instruction": "Nêm bột nêm, bột canh và 1 ít nước mắm; nấu thêm khoảng 1-2 phút khi rau ngót mềm là được, tắt bếp, không đậy nắp.",
+            "duration_min": 1,
+            "duration_in_source": true,
+            "type": "cook",
+            "parallel_ok": false
+          }
+        ],
+        "source_index": 2
+      }
+    }
+  ]
+}
