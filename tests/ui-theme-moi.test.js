@@ -40,12 +40,19 @@ test('token theme Flutter: charcoal #18181B, amber #FBBF24, emerald #22C55E; ch�
   assert.match(css, /--tov-hero:\s*#18181B/i);
   assert.match(css, /--tov-amber:\s*#FBBF24/i);
   assert.match(css, /--tov-emerald:\s*#22C55E/i);
-  // Mọi rule (ngoài token .tov-tile/.tov-badge dùng chung với studio) nằm trong body.pwa-mobile-mode / body.web-app-mode.
+  // Mọi rule (ngoài token .tov-tile/.tov-badge/.tov-glyph dùng chung) nằm trong body.pwa-mobile-mode / body.web-app-mode.
   const rules = css.replace(/\/\*[\s\S]*?\*\//g, '').split('}').map((r) => r.split('{')[0].trim()).filter(Boolean);
   for (const sel of rules) {
     if (sel.startsWith('@') || sel.startsWith('.tov-')) continue;
-    assert.match(sel, /^(html\s+)?body\.(pwa-mobile-mode|web-app-mode)/, 'selector ngoài phạm vi sản phẩm: ' + sel.slice(0, 80));
+    assert.match(sel, /^(html(\[data-tov-theme="dark"\])?\s+)?body\.(pwa-mobile-mode|web-app-mode)/, 'selector ngoài phạm vi sản phẩm: ' + sel.slice(0, 80));
   }
+  // Màu tối (mục 1 token tối, 2–15 ánh xạ) chỉ khi người dùng chọn: html[data-tov-theme="dark"]. Mặc định = bản sáng gốc.
+  const colour = css.slice(css.indexOf('/* (B) Token tối'), css.lastIndexOf('/* ====', css.indexOf('* 16.')));
+  for (const sel of colour.replace(/\/\*[\s\S]*?\*\//g, '').split('}').map((r) => r.split('{')[0].trim()).filter(Boolean)) {
+    if (sel.startsWith('@') || sel.startsWith('*') || sel.startsWith('::')) continue;
+    assert.match(sel, /^html\[data-tov-theme="dark"\] body\./, 'rule màu tối chưa gắn với giao diện người dùng chọn: ' + sel.slice(0, 80));
+  }
+  assert.match(css, /^body\.pwa-mobile-mode \{\n  --tov-page: #FFFFFF;/m, 'token sáng dùng chung cho mọi giao diện');
 });
 
 test('mọi lớp Tailwind màu sáng của bản cũ (nền sáng, chữ tối, viền sáng) được ánh xạ sang token tối', () => {

@@ -5,7 +5,47 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Hôm nay ăn gì · Taste of Vietnam — Master UI/UX Studio (v0.1)</title>
   <link rel="manifest" href="/manifest.json" />
-  <meta name="theme-color" content="#18181B" />
+  <meta name="theme-color" content="#FBBF24" />
+  <script data-tov-theme-boot>
+    /* Giao diện người dùng chọn (Hồ sơ → Giao diện): default | dark | system. Chạy trước khi vẽ để không chớp sáng/tối.
+       Mặc định = giao diện sáng gốc. Lưu localStorage "tov_theme"; tài khoản đăng nhập đồng bộ qua trường ui_theme
+       của hồ sơ (TOV_THEME.sync, gọi từ product_runtime khi tải /me/profile). CSS: theme_moi.css, html[data-tov-theme="dark"]. */
+    (function () {
+      var KEY = "tov_theme", VALUES = ["default", "dark", "system"], DARK = "#18181B", LIGHT = "#FBBF24";
+      function valid(v) { return VALUES.indexOf(v) >= 0 ? v : "default"; }
+      function systemDark() { try { return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches); } catch (_) { return false; } }
+      var T = window.TOV_THEME = {
+        KEY: KEY, VALUES: VALUES,
+        LABELS: { "default": "Mặc định", dark: "Tối · AI Chef", system: "Theo hệ thống" },
+        get: function () { try { return valid(localStorage.getItem(KEY)); } catch (_) { return "default"; } },
+        resolve: function (v) { v = valid(v); return v === "system" ? (systemDark() ? "dark" : "default") : v; },
+        apply: function (v) {
+          v = valid(v);
+          var r = T.resolve(v), h = document.documentElement;
+          if (r === "dark") h.setAttribute("data-tov-theme", "dark"); else h.removeAttribute("data-tov-theme");
+          h.setAttribute("data-tov-theme-pref", v);
+          var m = document.querySelector ? document.querySelector('meta[name="theme-color"]') : null;
+          if (m) m.setAttribute("content", r === "dark" ? DARK : LIGHT);
+          return r;
+        },
+        set: function (v) { v = valid(v); try { localStorage.setItem(KEY, v); } catch (_) {} return T.apply(v); },
+        // Hồ sơ tải về sau đăng nhập: giá trị trên máy chủ thắng. Khách dùng hồ sơ chung → không đồng bộ.
+        sync: function (profile) {
+          var role = "guest";
+          try { role = (window.TOV_AUTH && window.TOV_AUTH.role && window.TOV_AUTH.role()) || "guest"; } catch (_) {}
+          if (role === "guest" || !profile || typeof profile.ui_theme !== "string" || VALUES.indexOf(profile.ui_theme) < 0) return false;
+          if (profile.ui_theme === T.get()) return false;
+          T.set(profile.ui_theme);
+          return true;
+        }
+      };
+      T.apply(T.get());
+      try {
+        var mq = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
+        if (mq && mq.addEventListener) mq.addEventListener("change", function () { if (T.get() === "system") T.apply("system"); });
+      } catch (_) {}
+    })();
+  </script>
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <script>
@@ -285,20 +325,71 @@
   </style>
   <style id="tov-theme-moi">
 /* =============================================================================
- * theme_moi.css — Lớp giao diện mới "AI Chef Dark" cho route sản phẩm (/, /app, /app/*)
+ * theme_moi.css — Lớp giao diện mới cho route sản phẩm (/, /app, /app/*)
  * -----------------------------------------------------------------------------
- * Theme Flutter (mobile-flutter/lib/theme/app_theme.dart, chỉ đọc): nền tối charcoal
- * #18181B / #0D0D0D, điểm nhấn vàng amber #FBBF24, badge/success emerald #22C55E,
- * font Be Vietnam Pro. Áp lên các màn có sẵn mà không đổi markup/logic: các lớp màu
- * Tailwind của bản sáng (bg-white, text-[#0F172A], border-[#E2E8F0]…) được ánh xạ sang
- * token tối bằng selector [class~="…"] (khớp đúng tên lớp, không đụng biến thể hover:).
+ * Hai phần:
+ *  (A) Dùng chung cho mọi giao diện (mặc định sáng như bản gốc): token sáng, bộ icon riêng
+ *      (.tov-tile / .tov-badge / .tov-glyph), bố cục desktop ≥1024px 12 cột (mục 16–18).
+ *  (B) Giao diện "Tối · AI Chef" — chỉ bật khi <html data-tov-theme="dark"> (người dùng chọn
+ *      trong Hồ sơ → Giao diện; lưu localStorage tov_theme + trường ui_theme của hồ sơ):
+ *      token tối theo Flutter (mobile-flutter/lib/theme/app_theme.dart, chỉ đọc) charcoal
+ *      #18181B / #0D0D0D, amber #FBBF24, emerald #22C55E; các lớp màu Tailwind của bản sáng
+ *      (bg-white, text-[#0F172A], border-[#E2E8F0]…) ánh xạ sang token tối bằng selector
+ *      [class~="…"] (khớp đúng tên lớp, không đụng biến thể hover:). Mục 1–15.
  * Phạm vi: body.pwa-mobile-mode (điện thoại + khung web ≥1024px). /studio giữ bản sáng.
- * Tương phản: chữ chính ≥ 12:1, chữ phụ ≥ 6:1, chữ mờ ≥ 4.5:1 trên #18181B (WCAG AA).
+ * Tương phản (tối): chữ chính ≥ 12:1, chữ phụ ≥ 6:1, chữ mờ ≥ 4.5:1 trên #18181B (WCAG AA).
  * build.js chèn file này vào app_shell.html tại placeholder __THEME_CSS__ (sau <style> gốc).
  * ========================================================================== */
 
+
 /* ---------- 1. Design tokens ---------- */
+/* (A) Token sáng = bảng màu bản gốc; dùng chung cho bộ icon, glyph, bố cục desktop và ô "Chưa có ảnh". */
 body.pwa-mobile-mode {
+  --tov-page: #FFFFFF;
+  --tov-hero: #18181B;
+  --tov-surface: #FFFFFF;
+  --tov-elevated: #F1F5F9;
+  --tov-elevated-2: #E2E8F0;
+  --tov-border: #E2E8F0;
+  --tov-border-strong: #CBD5E1;
+  --tov-text: #0F172A;
+  --tov-text-2: #1E293B;
+  --tov-text-3: #475569;
+  --tov-text-4: #64748B;
+  --tov-amber: #FBBF24;
+  --tov-amber-dark: #F59E0B;
+  --tov-amber-soft: #FEF3C7;
+  --tov-amber-text: #B45309;
+  --tov-on-amber: #0F172A;
+  --tov-emerald: #22C55E;
+  --tov-emerald-soft: #DCFCE7;
+  --tov-emerald-text: #15803D;
+  --tov-on-emerald: #052E16;
+  --tov-rose-soft: #FFE4E6;
+  --tov-rose-text: #BE123C;
+  --tov-rose-border: #FDA4AF;
+  --tov-sky-soft: #E0F2FE;
+  --tov-sky-text: #0369A1;
+  --tov-sky-border: #7DD3FC;
+  --tov-blue-text: #1D4ED8;
+  --tov-violet-soft: #EDE9FE;
+  --tov-violet-text: #6D28D9;
+  --tov-pink-soft: #FCE7F3;
+  --tov-pink-text: #BE185D;
+  --tov-orange-soft: #FFEDD5;
+  --tov-orange-text: #C2410C;
+  --tov-price: #F97316;
+  --tov-yellow-soft: #FEF9C3;
+  --tov-yellow-text: #A16207;
+  --tov-radius-md: 14px;
+  --tov-radius-lg: 18px;
+  --tov-radius-xl: 22px;
+  --tov-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05), 0 10px 24px -14px rgba(15, 23, 42, 0.18);
+  --tov-shadow-float: 0 12px 30px -8px rgba(251, 191, 36, 0.45);
+  --tov-ring: 0 0 0 3px rgba(251, 191, 36, 0.28);
+}
+/* (B) Token tối "Tối · AI Chef" — chỉ khi người dùng chọn (html[data-tov-theme="dark"]) */
+html[data-tov-theme="dark"] body.pwa-mobile-mode {
   --tov-page: #0D0D0D;            /* nền trang (Flutter dark scaffold) */
   --tov-hero: #18181B;            /* charcoal: hero, sheet, thanh điều hướng */
   --tov-surface: #18181B;         /* thẻ, card, modal */
@@ -351,7 +442,7 @@ body.pwa-mobile-mode {
 }
 
 /* ---------- 2. Nền, chữ, khung ---------- */
-html body.pwa-mobile-mode {
+html[data-tov-theme="dark"] body.pwa-mobile-mode {
   background: var(--tov-page) !important;
   color: var(--tov-text);
   color-scheme: dark;
@@ -359,117 +450,117 @@ html body.pwa-mobile-mode {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
-html body.pwa-mobile-mode .phone-frame {
+html[data-tov-theme="dark"] body.pwa-mobile-mode .phone-frame {
   background: var(--tov-page) !important;
   color: var(--tov-text);
 }
-html body.pwa-mobile-mode .phone-frame > .overflow-y-auto {
+html[data-tov-theme="dark"] body.pwa-mobile-mode .phone-frame > .overflow-y-auto {
   background-color: var(--tov-page);
   color: var(--tov-text);
 }
-html body.pwa-mobile-mode :is(.font-black, .font-extrabold) { letter-spacing: -0.01em; }
-html body.pwa-mobile-mode hr { border-color: var(--tov-border); }
-html body.pwa-mobile-mode ::selection { background: rgba(251, 191, 36, 0.35); color: #fff; }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is(.font-black, .font-extrabold) { letter-spacing: -0.01em; }
+html[data-tov-theme="dark"] body.pwa-mobile-mode hr { border-color: var(--tov-border); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode ::selection { background: rgba(251, 191, 36, 0.35); color: #fff; }
 
 /* ---------- 3. Ánh xạ nền (surface) ---------- */
-html body.pwa-mobile-mode :is([class~="bg-white"], [class~="bg-white/95"], [class~="bg-white/90"], [class~="bg-[#FFFFFF]"]) {
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="bg-white"], [class~="bg-white/95"], [class~="bg-white/90"], [class~="bg-[#FFFFFF]"]) {
   background-color: var(--tov-surface);
 }
-html body.pwa-mobile-mode :is([class~="bg-[#F8FAFC]"], [class~="bg-[#F1F5F9]"], [class~="bg-[#E2E8F0]"], [class~="bg-[#CBD5E1]"], [class~="bg-gray-50"], [class~="bg-gray-100"], [class~="bg-slate-50"], [class~="bg-slate-100"]) {
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="bg-[#F8FAFC]"], [class~="bg-[#F1F5F9]"], [class~="bg-[#E2E8F0]"], [class~="bg-[#CBD5E1]"], [class~="bg-gray-50"], [class~="bg-gray-100"], [class~="bg-slate-50"], [class~="bg-slate-100"]) {
   background-color: var(--tov-elevated);
 }
 /* Khối charcoal gốc (hero, nút tối) nổi lên khỏi nền bằng gradient + viền mảnh */
-html body.pwa-mobile-mode :is([class~="bg-[#18181B]"], [class~="bg-[#0F172A]"]) {
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="bg-[#18181B]"], [class~="bg-[#0F172A]"]) {
   background-color: #27272A;
   background-image: linear-gradient(145deg, #313137 0%, #1F1F23 100%);
   box-shadow: inset 0 0 0 1px #3F3F46, 0 14px 34px -16px rgba(0, 0, 0, 0.85);
 }
 /* Tấm nền toàn màn (sheet bo góc trên đè lên ảnh hero, khối nền trực tiếp dưới root màn) là
    một phần của trang, không phải thẻ → dùng màu trang để không tạo vệt tối/sáng ở mép. */
-html body.pwa-mobile-mode .phone-frame > .overflow-y-auto > :is([class~="bg-white"], [class~="bg-[#F8FAFC]"]),
-html body.pwa-mobile-mode .phone-frame > .overflow-y-auto > * > [class~="rounded-t-3xl"]:is([class~="bg-white"], [class~="bg-[#F8FAFC]"]) {
+html[data-tov-theme="dark"] body.pwa-mobile-mode .phone-frame > .overflow-y-auto > :is([class~="bg-white"], [class~="bg-[#F8FAFC]"]),
+html[data-tov-theme="dark"] body.pwa-mobile-mode .phone-frame > .overflow-y-auto > * > [class~="rounded-t-3xl"]:is([class~="bg-white"], [class~="bg-[#F8FAFC]"]) {
   background-color: var(--tov-page);
 }
 /* Tint pastel → tint trong suốt trên nền tối */
-html body.pwa-mobile-mode :is([class~="bg-[#FEF3C7]"], [class~="bg-[#FFFBEB]"], [class~="bg-amber-100"], [class~="bg-amber-50"]) { background-color: var(--tov-amber-soft); }
-html body.pwa-mobile-mode :is([class~="bg-[#FEF9C3]"]) { background-color: var(--tov-yellow-soft); }
-html body.pwa-mobile-mode :is([class~="bg-[#DCFCE7]"], [class~="bg-[#F0FDF4]"], [class~="bg-[#D1FAE5]"], [class~="bg-emerald-50"], [class~="bg-emerald-100"], [class~="bg-green-50"], [class~="bg-green-100"]) { background-color: var(--tov-emerald-soft); }
-html body.pwa-mobile-mode :is([class~="bg-[#FFE4E6]"], [class~="bg-[#FEF2F2]"], [class~="bg-[#FEE2E2]"], [class~="bg-[#FFF1F2]"], [class~="bg-red-100"], [class~="bg-red-50"], [class~="bg-rose-50"], [class~="bg-rose-100"]) { background-color: var(--tov-rose-soft); }
-html body.pwa-mobile-mode :is([class~="bg-[#DBEAFE]"], [class~="bg-[#EFF6FF]"], [class~="bg-[#E0F2FE]"], [class~="bg-[#F0F9FF]"], [class~="bg-blue-50"], [class~="bg-sky-50"]) { background-color: var(--tov-sky-soft); }
-html body.pwa-mobile-mode :is([class~="bg-[#EDE9FE]"], [class~="bg-[#E0E7FF]"]) { background-color: var(--tov-violet-soft); }
-html body.pwa-mobile-mode :is([class~="bg-[#FCE7F3]"], [class~="bg-[#FDF2F8]"]) { background-color: var(--tov-pink-soft); }
-html body.pwa-mobile-mode :is([class~="bg-[#FFEDD5]"], [class~="bg-[#FFF7ED]"]) { background-color: var(--tov-orange-soft); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="bg-[#FEF3C7]"], [class~="bg-[#FFFBEB]"], [class~="bg-amber-100"], [class~="bg-amber-50"]) { background-color: var(--tov-amber-soft); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="bg-[#FEF9C3]"]) { background-color: var(--tov-yellow-soft); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="bg-[#DCFCE7]"], [class~="bg-[#F0FDF4]"], [class~="bg-[#D1FAE5]"], [class~="bg-emerald-50"], [class~="bg-emerald-100"], [class~="bg-green-50"], [class~="bg-green-100"]) { background-color: var(--tov-emerald-soft); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="bg-[#FFE4E6]"], [class~="bg-[#FEF2F2]"], [class~="bg-[#FEE2E2]"], [class~="bg-[#FFF1F2]"], [class~="bg-red-100"], [class~="bg-red-50"], [class~="bg-rose-50"], [class~="bg-rose-100"]) { background-color: var(--tov-rose-soft); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="bg-[#DBEAFE]"], [class~="bg-[#EFF6FF]"], [class~="bg-[#E0F2FE]"], [class~="bg-[#F0F9FF]"], [class~="bg-blue-50"], [class~="bg-sky-50"]) { background-color: var(--tov-sky-soft); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="bg-[#EDE9FE]"], [class~="bg-[#E0E7FF]"]) { background-color: var(--tov-violet-soft); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="bg-[#FCE7F3]"], [class~="bg-[#FDF2F8]"]) { background-color: var(--tov-pink-soft); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="bg-[#FFEDD5]"], [class~="bg-[#FFF7ED]"]) { background-color: var(--tov-orange-soft); }
 
 /* ---------- 4. Ánh xạ chữ ---------- */
-html body.pwa-mobile-mode :is([class~="text-[#0F172A]"], [class~="text-[#1E293B]"], [class~="text-[#18181B]"], [class~="text-black"], [class~="text-slate-900"], [class~="text-gray-900"]) { color: var(--tov-text); }
-html body.pwa-mobile-mode :is([class~="text-[#334155]"], [class~="text-[#475569]"], [class~="text-slate-700"], [class~="text-gray-700"]) { color: var(--tov-text-2); }
-html body.pwa-mobile-mode :is([class~="text-[#64748B]"], [class~="text-slate-500"], [class~="text-gray-500"], [class~="text-gray-600"]) { color: var(--tov-text-3); }
-html body.pwa-mobile-mode :is([class~="text-[#94A3B8]"], [class~="text-[#CBD5E1]"], [class~="text-slate-400"], [class~="text-gray-400"], [class~="text-gray-300"]) { color: var(--tov-text-4); }
-html body.pwa-mobile-mode :is([class~="text-[#B45309]"], [class~="text-[#92400E]"], [class~="text-[#78350F]"], [class~="text-amber-800"], [class~="text-amber-700"], [class~="text-amber-600"]) { color: var(--tov-amber-text); }
-html body.pwa-mobile-mode :is([class~="text-[#D97706]"]) { color: var(--tov-amber); }
-html body.pwa-mobile-mode :is([class~="text-[#15803D]"], [class~="text-[#16A34A]"], [class~="text-[#166534]"], [class~="text-[#047857]"], [class~="text-emerald-900"], [class~="text-emerald-800"], [class~="text-emerald-700"], [class~="text-emerald-600"], [class~="text-green-700"]) { color: var(--tov-emerald-text); }
-html body.pwa-mobile-mode :is([class~="text-[#BE123C]"], [class~="text-[#DC2626]"], [class~="text-[#991B1B]"], [class~="text-[#B91C1C]"], [class~="text-[#7F1D1D]"], [class~="text-[#E11D48]"], [class~="text-[#BE185D]"], [class~="text-red-700"], [class~="text-red-600"], [class~="text-rose-700"]) { color: var(--tov-rose-text); }
-html body.pwa-mobile-mode :is([class~="text-[#1D4ED8]"], [class~="text-[#075985]"], [class~="text-[#0C4A6E]"], [class~="text-[#1E40AF]"], [class~="text-[#2563EB]"], [class~="text-[#3B82F6]"], [class~="text-blue-700"], [class~="text-blue-600"]) { color: var(--tov-blue-text); }
-html body.pwa-mobile-mode :is([class~="text-[#6D28D9]"], [class~="text-[#7C3AED]"], [class~="text-[#4F46E5]"], [class~="text-[#6366F1]"]) { color: var(--tov-violet-text); }
-html body.pwa-mobile-mode :is([class~="text-[#DB2777]"], [class~="text-[#EC4899]"], [class~="text-pink-700"], [class~="text-pink-600"]) { color: var(--tov-pink-text); }
-html body.pwa-mobile-mode :is([class~="text-[#C2410C]"], [class~="text-[#9A3412]"]) { color: var(--tov-orange-text); }
-html body.pwa-mobile-mode :is([class~="text-[#D97736]"], [class~="text-[#E87935]"], [class~="text-[#F08A4B]"]) { color: var(--tov-price); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="text-[#0F172A]"], [class~="text-[#1E293B]"], [class~="text-[#18181B]"], [class~="text-black"], [class~="text-slate-900"], [class~="text-gray-900"]) { color: var(--tov-text); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="text-[#334155]"], [class~="text-[#475569]"], [class~="text-slate-700"], [class~="text-gray-700"]) { color: var(--tov-text-2); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="text-[#64748B]"], [class~="text-slate-500"], [class~="text-gray-500"], [class~="text-gray-600"]) { color: var(--tov-text-3); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="text-[#94A3B8]"], [class~="text-[#CBD5E1]"], [class~="text-slate-400"], [class~="text-gray-400"], [class~="text-gray-300"]) { color: var(--tov-text-4); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="text-[#B45309]"], [class~="text-[#92400E]"], [class~="text-[#78350F]"], [class~="text-amber-800"], [class~="text-amber-700"], [class~="text-amber-600"]) { color: var(--tov-amber-text); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="text-[#D97706]"]) { color: var(--tov-amber); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="text-[#15803D]"], [class~="text-[#16A34A]"], [class~="text-[#166534]"], [class~="text-[#047857]"], [class~="text-emerald-900"], [class~="text-emerald-800"], [class~="text-emerald-700"], [class~="text-emerald-600"], [class~="text-green-700"]) { color: var(--tov-emerald-text); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="text-[#BE123C]"], [class~="text-[#DC2626]"], [class~="text-[#991B1B]"], [class~="text-[#B91C1C]"], [class~="text-[#7F1D1D]"], [class~="text-[#E11D48]"], [class~="text-[#BE185D]"], [class~="text-red-700"], [class~="text-red-600"], [class~="text-rose-700"]) { color: var(--tov-rose-text); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="text-[#1D4ED8]"], [class~="text-[#075985]"], [class~="text-[#0C4A6E]"], [class~="text-[#1E40AF]"], [class~="text-[#2563EB]"], [class~="text-[#3B82F6]"], [class~="text-blue-700"], [class~="text-blue-600"]) { color: var(--tov-blue-text); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="text-[#6D28D9]"], [class~="text-[#7C3AED]"], [class~="text-[#4F46E5]"], [class~="text-[#6366F1]"]) { color: var(--tov-violet-text); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="text-[#DB2777]"], [class~="text-[#EC4899]"], [class~="text-pink-700"], [class~="text-pink-600"]) { color: var(--tov-pink-text); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="text-[#C2410C]"], [class~="text-[#9A3412]"]) { color: var(--tov-orange-text); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="text-[#D97736]"], [class~="text-[#E87935]"], [class~="text-[#F08A4B]"]) { color: var(--tov-price); }
 
 /* ---------- 5. Ánh xạ viền ---------- */
-html body.pwa-mobile-mode :is([class~="border-[#E2E8F0]"], [class~="border-[#F1F5F9]"], [class~="border-[#CBD5E1]"], [class~="border-[#94A3B8]"], [class~="border-gray-300"], [class~="border-gray-200"], [class~="border-slate-200"], [class~="divide-[#F1F5F9]"], [class~="divide-[#E2E8F0]"]) { border-color: var(--tov-border); }
-html body.pwa-mobile-mode :is([class~="divide-[#F1F5F9]"], [class~="divide-[#E2E8F0]"], [class~="divide-y"], [class~="divide-x"]):not([class*="divide-white"]):not([class*="divide-amber"]) > :not([hidden]) ~ :not([hidden]) { border-color: var(--tov-border); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="border-[#E2E8F0]"], [class~="border-[#F1F5F9]"], [class~="border-[#CBD5E1]"], [class~="border-[#94A3B8]"], [class~="border-gray-300"], [class~="border-gray-200"], [class~="border-slate-200"], [class~="divide-[#F1F5F9]"], [class~="divide-[#E2E8F0]"]) { border-color: var(--tov-border); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="divide-[#F1F5F9]"], [class~="divide-[#E2E8F0]"], [class~="divide-y"], [class~="divide-x"]):not([class*="divide-white"]):not([class*="divide-amber"]) > :not([hidden]) ~ :not([hidden]) { border-color: var(--tov-border); }
 /* Viền không ghi màu (mặc định Tailwind = xám sáng) → viền tối */
-html body.pwa-mobile-mode :is([class~="border"], [class~="border-2"], [class~="border-t"], [class~="border-b"], [class~="border-l"], [class~="border-r"], [class~="border-x"], [class~="border-y"]):not([class*="border-["]):not([class*="border-white"]):not([class*="border-transparent"]):not([class*="border-amber"]):not([class*="border-red"]):not([class*="border-rose"]):not([class*="border-emerald"]):not([class*="border-green"]):not([class*="border-gray"]):not([class*="border-slate"]):not([class*="border-blue"]):not([class*="border-sky"]):not([class*="border-pink"]):not([class*="border-current"]):not([class*="border-dashed"]) { border-color: var(--tov-border); }
-html body.pwa-mobile-mode :is([class~="border-[#18181B]"], [class~="border-[#0F172A]"]) { border-color: var(--tov-border-strong); }
-html body.pwa-mobile-mode :is([class~="border-[#FDE68A]"], [class~="border-[#FCD34D]"], [class~="border-[#FEF3C7]"], [class~="border-amber-200"]) { border-color: rgba(251, 191, 36, 0.4); }
-html body.pwa-mobile-mode :is([class~="border-[#BBF7D0]"], [class~="border-[#86EFAC]"], [class~="border-emerald-200"]) { border-color: rgba(34, 197, 94, 0.4); }
-html body.pwa-mobile-mode :is([class~="border-[#FECDD3]"], [class~="border-[#FECACA]"], [class~="border-[#FDA4AF]"], [class~="border-[#FCA5A5]"], [class~="border-red-300"], [class~="border-red-400"], [class~="border-rose-200"]) { border-color: var(--tov-rose-border); }
-html body.pwa-mobile-mode :is([class~="border-[#DBEAFE]"], [class~="border-[#BFDBFE]"], [class~="border-[#BAE6FD]"], [class~="border-blue-200"]) { border-color: var(--tov-sky-border); }
-html body.pwa-mobile-mode :is([class~="border-[#FCE7F3]"], [class~="border-pink-200"]) { border-color: rgba(236, 72, 153, 0.4); }
-html body.pwa-mobile-mode :is([class~="border-[#FED7AA]"]) { border-color: rgba(249, 115, 22, 0.4); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="border"], [class~="border-2"], [class~="border-t"], [class~="border-b"], [class~="border-l"], [class~="border-r"], [class~="border-x"], [class~="border-y"]):not([class*="border-["]):not([class*="border-white"]):not([class*="border-transparent"]):not([class*="border-amber"]):not([class*="border-red"]):not([class*="border-rose"]):not([class*="border-emerald"]):not([class*="border-green"]):not([class*="border-gray"]):not([class*="border-slate"]):not([class*="border-blue"]):not([class*="border-sky"]):not([class*="border-pink"]):not([class*="border-current"]):not([class*="border-dashed"]) { border-color: var(--tov-border); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="border-[#18181B]"], [class~="border-[#0F172A]"]) { border-color: var(--tov-border-strong); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="border-[#FDE68A]"], [class~="border-[#FCD34D]"], [class~="border-[#FEF3C7]"], [class~="border-amber-200"]) { border-color: rgba(251, 191, 36, 0.4); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="border-[#BBF7D0]"], [class~="border-[#86EFAC]"], [class~="border-emerald-200"]) { border-color: rgba(34, 197, 94, 0.4); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="border-[#FECDD3]"], [class~="border-[#FECACA]"], [class~="border-[#FDA4AF]"], [class~="border-[#FCA5A5]"], [class~="border-red-300"], [class~="border-red-400"], [class~="border-rose-200"]) { border-color: var(--tov-rose-border); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="border-[#DBEAFE]"], [class~="border-[#BFDBFE]"], [class~="border-[#BAE6FD]"], [class~="border-blue-200"]) { border-color: var(--tov-sky-border); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="border-[#FCE7F3]"], [class~="border-pink-200"]) { border-color: rgba(236, 72, 153, 0.4); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="border-[#FED7AA]"]) { border-color: rgba(249, 115, 22, 0.4); }
 
 /* ---------- 6. Đổ bóng ---------- */
-html body.pwa-mobile-mode :is([class~="shadow-sm"], [class~="shadow"], [class~="shadow-md"], [class~="shadow-lg"], [class~="shadow-xl"], [class~="shadow-2xl"]) { box-shadow: var(--tov-shadow-card); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="shadow-sm"], [class~="shadow"], [class~="shadow-md"], [class~="shadow-lg"], [class~="shadow-xl"], [class~="shadow-2xl"]) { box-shadow: var(--tov-shadow-card); }
 
 /* ---------- 7. Component: nút ---------- */
 /* Nút amber: chữ tối, glow nhẹ, nhấn thì co lại */
-html body.pwa-mobile-mode [class~="bg-[#FBBF24]"],
-html body.pwa-mobile-mode [class~="bg-[#FBBF24]"] :is([class~="text-[#0F172A]"], [class~="text-[#18181B]"], [class~="text-[#334155]"], [class~="text-white"]),
-html body.pwa-mobile-mode [class~="bg-[#FBBF24]"][class~="text-white"] { color: var(--tov-on-amber); }
-html body.pwa-mobile-mode :is(button, a, [role="button"])[class~="bg-[#FBBF24]"] { box-shadow: var(--tov-shadow-float); transition: transform .15s ease, box-shadow .15s ease, background-color .15s ease; }
-html body.pwa-mobile-mode :is(button, a, [role="button"])[class~="bg-[#FBBF24]"]:hover { box-shadow: 0 14px 34px -8px rgba(251, 191, 36, 0.5); }
-html body.pwa-mobile-mode :is(button, a, [role="button"])[class~="bg-[#FBBF24]"]:active { transform: scale(0.98); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode [class~="bg-[#FBBF24]"],
+html[data-tov-theme="dark"] body.pwa-mobile-mode [class~="bg-[#FBBF24]"] :is([class~="text-[#0F172A]"], [class~="text-[#18181B]"], [class~="text-[#334155]"], [class~="text-white"]),
+html[data-tov-theme="dark"] body.pwa-mobile-mode [class~="bg-[#FBBF24]"][class~="text-white"] { color: var(--tov-on-amber); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is(button, a, [role="button"])[class~="bg-[#FBBF24]"] { box-shadow: var(--tov-shadow-float); transition: transform .15s ease, box-shadow .15s ease, background-color .15s ease; }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is(button, a, [role="button"])[class~="bg-[#FBBF24]"]:hover { box-shadow: 0 14px 34px -8px rgba(251, 191, 36, 0.5); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is(button, a, [role="button"])[class~="bg-[#FBBF24]"]:active { transform: scale(0.98); }
 /* Badge emerald đặc: chữ tối cho đủ tương phản */
-html body.pwa-mobile-mode [class~="bg-[#22C55E]"],
-html body.pwa-mobile-mode [class~="bg-[#22C55E]"] [class~="text-white"],
-html body.pwa-mobile-mode [class~="bg-[#22C55E]"][class~="text-white"] { color: var(--tov-on-emerald); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode [class~="bg-[#22C55E]"],
+html[data-tov-theme="dark"] body.pwa-mobile-mode [class~="bg-[#22C55E]"] [class~="text-white"],
+html[data-tov-theme="dark"] body.pwa-mobile-mode [class~="bg-[#22C55E]"][class~="text-white"] { color: var(--tov-on-emerald); }
 /* Nút tối (bg-[#18181B] text-white): hover sáng hơn */
-html body.pwa-mobile-mode :is(button, a)[class~="bg-[#18181B]"]:hover { background-image: linear-gradient(145deg, #303036 0%, #1C1C20 100%); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is(button, a)[class~="bg-[#18181B]"]:hover { background-image: linear-gradient(145deg, #303036 0%, #1C1C20 100%); }
 /* Nút/ô phụ trên surface: hover lên elevated */
-html body.pwa-mobile-mode :is(button, a, [onclick]):is([class~="bg-white"], [class~="bg-[#F8FAFC]"], [class~="bg-[#F1F5F9]"]):hover { background-color: var(--tov-elevated-2); }
-html body.pwa-mobile-mode :is([class~="hover:bg-[#F1F5F9]"], [class~="hover:bg-[#F8FAFC]"], [class~="hover:bg-white"], [class~="hover:bg-[#E2E8F0]"], [class~="hover:bg-gray-50"], [class~="hover:bg-gray-100"]):hover { background-color: var(--tov-elevated-2); }
-html body.pwa-mobile-mode :is([class~="hover:text-[#0F172A]"], [class~="hover:text-[#18181B]"]):hover { color: var(--tov-text); }
-html body.pwa-mobile-mode [class~="hover:bg-[#FEF3C7]"]:hover { background-color: var(--tov-amber-soft); }
-html body.pwa-mobile-mode [class~="hover:border-[#FBBF24]"]:hover { border-color: var(--tov-amber); }
-html body.pwa-mobile-mode :is(button, [role="button"]):disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is(button, a, [onclick]):is([class~="bg-white"], [class~="bg-[#F8FAFC]"], [class~="bg-[#F1F5F9]"]):hover { background-color: var(--tov-elevated-2); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="hover:bg-[#F1F5F9]"], [class~="hover:bg-[#F8FAFC]"], [class~="hover:bg-white"], [class~="hover:bg-[#E2E8F0]"], [class~="hover:bg-gray-50"], [class~="hover:bg-gray-100"]):hover { background-color: var(--tov-elevated-2); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="hover:text-[#0F172A]"], [class~="hover:text-[#18181B]"]):hover { color: var(--tov-text); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode [class~="hover:bg-[#FEF3C7]"]:hover { background-color: var(--tov-amber-soft); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode [class~="hover:border-[#FBBF24]"]:hover { border-color: var(--tov-amber); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is(button, [role="button"]):disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
 
 /* ---------- 8. Component: ô nhập ---------- */
-html body.pwa-mobile-mode :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([class~="bg-transparent"]), textarea:not([class~="bg-transparent"]), select) {
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([class~="bg-transparent"]), textarea:not([class~="bg-transparent"]), select) {
   background-color: var(--tov-elevated);
   color: var(--tov-text);
   border-color: var(--tov-border);
 }
-html body.pwa-mobile-mode :is(input, textarea, select)[class~="bg-transparent"] { color: var(--tov-text); }
-html body.pwa-mobile-mode ::placeholder { color: var(--tov-text-4); opacity: 1; }
-html body.pwa-mobile-mode :is(input, textarea, select):focus { outline: none; border-color: rgba(251, 191, 36, 0.6); box-shadow: var(--tov-ring); }
-html body.pwa-mobile-mode :is(input[type="checkbox"], input[type="radio"], input[type="range"], progress) { accent-color: var(--tov-amber); }
-html body.pwa-mobile-mode select option { background: var(--tov-elevated); color: var(--tov-text); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is(input, textarea, select)[class~="bg-transparent"] { color: var(--tov-text); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode ::placeholder { color: var(--tov-text-4); opacity: 1; }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is(input, textarea, select):focus { outline: none; border-color: rgba(251, 191, 36, 0.6); box-shadow: var(--tov-ring); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is(input[type="checkbox"], input[type="radio"], input[type="range"], progress) { accent-color: var(--tov-amber); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode select option { background: var(--tov-elevated); color: var(--tov-text); }
 
 /* ---------- 9. Trạng thái focus (bàn phím) ---------- */
-html body.pwa-mobile-mode :is(button, a, [tabindex], summary, [role="button"]):focus-visible { outline: 2px solid var(--tov-amber); outline-offset: 2px; border-radius: var(--tov-radius-md); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is(button, a, [tabindex], summary, [role="button"]):focus-visible { outline: 2px solid var(--tov-amber); outline-offset: 2px; border-radius: var(--tov-radius-md); }
 
 /* ---------- 10. Thanh điều hướng điện thoại ---------- */
-html body.pwa-mobile-mode .phone-frame > nav {
+html[data-tov-theme="dark"] body.pwa-mobile-mode .phone-frame > nav {
   background: rgba(13, 13, 13, 0.92) !important;
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
@@ -477,53 +568,53 @@ html body.pwa-mobile-mode .phone-frame > nav {
   box-shadow: 0 -8px 24px -16px rgba(0, 0, 0, 0.8);
   color: var(--tov-text-3);
 }
-html body.pwa-mobile-mode .phone-frame > nav > button { border-radius: var(--tov-radius-md); padding-top: 4px; padding-bottom: 4px; transition: color .15s ease, transform .15s ease; }
-html body.pwa-mobile-mode .phone-frame > nav > button:active { transform: scale(0.94); }
-html body.pwa-mobile-mode .phone-frame > nav > button[class~="text-[#F59E0B]"] { color: var(--tov-amber); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode .phone-frame > nav > button { border-radius: var(--tov-radius-md); padding-top: 4px; padding-bottom: 4px; transition: color .15s ease, transform .15s ease; }
+html[data-tov-theme="dark"] body.pwa-mobile-mode .phone-frame > nav > button:active { transform: scale(0.94); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode .phone-frame > nav > button[class~="text-[#F59E0B]"] { color: var(--tov-amber); }
 
 /* ---------- 11. Sidebar web (≥1024px) ---------- */
-html body.web-app-mode #web-shell-nav {
+html[data-tov-theme="dark"] body.web-app-mode #web-shell-nav {
   background: var(--tov-hero) !important;
   border-right-color: var(--tov-border) !important;
   box-shadow: 1px 0 0 rgba(0, 0, 0, 0.4);
 }
-html body.web-app-mode #web-shell-nav [data-web-nav][aria-current="page"] { background-color: var(--tov-amber-soft); color: var(--tov-text); box-shadow: inset 3px 0 0 var(--tov-amber); }
-html body.web-app-mode #web-shell-nav [data-web-nav]:not([aria-current="page"]):hover { background-color: var(--tov-elevated-2); color: var(--tov-text); }
-html body.web-app-mode #main-screens { background: var(--tov-page) !important; }
-html body.web-app-mode .phone-frame { border-left-color: var(--tov-border) !important; border-right-color: var(--tov-border) !important; }
-html body.web-app-mode[data-web-layout="week"] [data-m11-daycard] { background: var(--tov-surface); border-color: var(--tov-border); box-shadow: var(--tov-shadow-card); }
-html body.web-app-mode[data-web-layout="week"] [data-m11-daycard][data-m11-today] { border-color: var(--tov-amber); }
+html[data-tov-theme="dark"] body.web-app-mode #web-shell-nav [data-web-nav][aria-current="page"] { background-color: var(--tov-amber-soft); color: var(--tov-text); box-shadow: inset 3px 0 0 var(--tov-amber); }
+html[data-tov-theme="dark"] body.web-app-mode #web-shell-nav [data-web-nav]:not([aria-current="page"]):hover { background-color: var(--tov-elevated-2); color: var(--tov-text); }
+html[data-tov-theme="dark"] body.web-app-mode #main-screens { background: var(--tov-page) !important; }
+html[data-tov-theme="dark"] body.web-app-mode .phone-frame { border-left-color: var(--tov-border) !important; border-right-color: var(--tov-border) !important; }
+html[data-tov-theme="dark"] body.web-app-mode[data-web-layout="week"] [data-m11-daycard] { background: var(--tov-surface); border-color: var(--tov-border); box-shadow: var(--tov-shadow-card); }
+html[data-tov-theme="dark"] body.web-app-mode[data-web-layout="week"] [data-m11-daycard][data-m11-today] { border-color: var(--tov-amber); }
 
 /* ---------- 12. Tiện ích, chip danh mục, pill đặc biệt ---------- */
 /* Vòng icon Tiện ích (màu inline pastel) → nền elevated, giữ màu icon */
-html body.pwa-mobile-mode [data-app-nav-item] > div[style] { background: var(--tov-elevated) !important; box-shadow: inset 0 0 0 1px var(--tov-border); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode [data-app-nav-item] > div[style] { background: var(--tov-elevated) !important; box-shadow: inset 0 0 0 1px var(--tov-border); }
 /* Pill "Dữ liệu demo" (lớp + inline) luôn nổi rõ */
-html body.pwa-mobile-mode [data-demo-pill],
-html body.pwa-mobile-mode [style*="background:#E0F2FE"] { background: var(--tov-sky-soft) !important; color: var(--tov-sky-text) !important; box-shadow: inset 0 0 0 1px var(--tov-sky-border); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode [data-demo-pill],
+html[data-tov-theme="dark"] body.pwa-mobile-mode [style*="background:#E0F2FE"] { background: var(--tov-sky-soft) !important; color: var(--tov-sky-text) !important; box-shadow: inset 0 0 0 1px var(--tov-sky-border); }
 /* Nhãn "Tài trợ" (tagPill orange) có viền để không lẫn vào thẻ */
-html body.pwa-mobile-mode [class~="bg-[#FFEDD5]"] { box-shadow: inset 0 0 0 1px rgba(249, 115, 22, 0.45); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode [class~="bg-[#FFEDD5]"] { box-shadow: inset 0 0 0 1px rgba(249, 115, 22, 0.45); }
 /* Khối cảnh báo dị ứng / lỗi: viền rõ */
-html body.pwa-mobile-mode :is([class~="bg-[#FFE4E6]"], [class~="bg-[#FEF2F2]"], [class~="bg-[#FEE2E2]"], [class~="bg-[#FFF1F2]"]) { box-shadow: inset 0 0 0 1px var(--tov-rose-border); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is([class~="bg-[#FFE4E6]"], [class~="bg-[#FEF2F2]"], [class~="bg-[#FEE2E2]"], [class~="bg-[#FFF1F2]"]) { box-shadow: inset 0 0 0 1px var(--tov-rose-border); }
 
 /* Chip inline của Hồ sơ (style="background:#fff;…;border:1px solid #E2E8F0") */
-html body.pwa-mobile-mode button[style*="background:#fff"] { background: var(--tov-elevated) !important; color: var(--tov-text-2) !important; border-color: var(--tov-border) !important; }
-html body.pwa-mobile-mode button[style*="background:#fff"]:hover { background: var(--tov-elevated-2) !important; color: var(--tov-text) !important; }
+html[data-tov-theme="dark"] body.pwa-mobile-mode button[style*="background:#fff"] { background: var(--tov-elevated) !important; color: var(--tov-text-2) !important; border-color: var(--tov-border) !important; }
+html[data-tov-theme="dark"] body.pwa-mobile-mode button[style*="background:#fff"]:hover { background: var(--tov-elevated-2) !important; color: var(--tov-text) !important; }
 /* Thanh CTA dính đáy màn (sticky bottom-0 bg-white) → mờ tối, không thành dải sáng */
-html body.pwa-mobile-mode [class~="sticky"][class~="bg-white"] { background: rgba(13, 13, 13, 0.86); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode [class~="sticky"][class~="bg-white"] { background: rgba(13, 13, 13, 0.86); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 
 /* ---------- 13. Trạng thái loading / trống ---------- */
-html body.pwa-mobile-mode [class~="animate-pulse"] { background-color: var(--tov-elevated); color: transparent; }
-html body.pwa-mobile-mode [class~="animate-pulse"] * { background-color: var(--tov-elevated-2); }
-html body.pwa-mobile-mode [class~="animate-spin"] { border-color: rgba(251, 191, 36, 0.3); border-top-color: var(--tov-amber); }
-html body.pwa-mobile-mode [class~="border-dashed"] { border-color: var(--tov-border-strong); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode [class~="animate-pulse"] { background-color: var(--tov-elevated); color: transparent; }
+html[data-tov-theme="dark"] body.pwa-mobile-mode [class~="animate-pulse"] * { background-color: var(--tov-elevated-2); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode [class~="animate-spin"] { border-color: rgba(251, 191, 36, 0.3); border-top-color: var(--tov-amber); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode [class~="border-dashed"] { border-color: var(--tov-border-strong); }
 
 /* ---------- 14. Ảnh & mascot ---------- */
-html body.pwa-mobile-mode :is(img[data-img], img[data-no-photo]) { background-color: var(--tov-elevated); }
-html body.pwa-mobile-mode .phone-frame img.object-cover { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode :is(img[data-img], img[data-no-photo]) { background-color: var(--tov-elevated); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode .phone-frame img.object-cover { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04); }
 
 /* ---------- 15. Giảm chuyển động theo hệ thống ---------- */
 @media (prefers-reduced-motion: reduce) {
-  html body.pwa-mobile-mode * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+  html[data-tov-theme="dark"] body.pwa-mobile-mode * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
 
 /* =============================================================================
@@ -542,17 +633,17 @@ html body.pwa-mobile-mode .phone-frame img.object-cover { box-shadow: 0 0 0 1px 
 .tov-badge[data-tone="emerald"] { background: #DCFCE7; color: #15803D; box-shadow: inset 0 0 0 1px #86EFAC; }
 .tov-badge[data-tone="amber"] { background: #FEF3C7; color: #B45309; box-shadow: inset 0 0 0 1px #FCD34D; }
 .tov-badge[data-tone="rose"] { background: #FFE4E6; color: #BE123C; box-shadow: inset 0 0 0 1px #FDA4AF; }
-html body.pwa-mobile-mode .tov-tile[data-tone="amber"] { background: var(--tov-amber-soft); color: var(--tov-amber); }
-html body.pwa-mobile-mode .tov-tile[data-tone="emerald"] { background: var(--tov-emerald-soft); color: var(--tov-emerald-text); }
-html body.pwa-mobile-mode .tov-tile[data-tone="sky"] { background: var(--tov-sky-soft); color: var(--tov-sky-text); }
-html body.pwa-mobile-mode .tov-tile[data-tone="violet"] { background: var(--tov-violet-soft); color: var(--tov-violet-text); }
-html body.pwa-mobile-mode .tov-tile[data-tone="rose"] { background: var(--tov-rose-soft); color: var(--tov-rose-text); }
-html body.pwa-mobile-mode .tov-tile[data-tone="orange"] { background: var(--tov-orange-soft); color: var(--tov-orange-text); }
-html body.pwa-mobile-mode .tov-tile[data-tone="slate"] { background: var(--tov-elevated); color: var(--tov-text-2); }
-html body.pwa-mobile-mode .tov-tile { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
-html body.pwa-mobile-mode .tov-badge[data-tone="emerald"] { background: var(--tov-emerald-soft); color: var(--tov-emerald-text); box-shadow: inset 0 0 0 1px rgba(34, 197, 94, 0.45); }
-html body.pwa-mobile-mode .tov-badge[data-tone="amber"] { background: var(--tov-amber-soft); color: var(--tov-amber-text); box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.45); }
-html body.pwa-mobile-mode .tov-badge[data-tone="rose"] { background: var(--tov-rose-soft); color: var(--tov-rose-text); box-shadow: inset 0 0 0 1px var(--tov-rose-border); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode .tov-tile[data-tone="amber"] { background: var(--tov-amber-soft); color: var(--tov-amber); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode .tov-tile[data-tone="emerald"] { background: var(--tov-emerald-soft); color: var(--tov-emerald-text); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode .tov-tile[data-tone="sky"] { background: var(--tov-sky-soft); color: var(--tov-sky-text); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode .tov-tile[data-tone="violet"] { background: var(--tov-violet-soft); color: var(--tov-violet-text); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode .tov-tile[data-tone="rose"] { background: var(--tov-rose-soft); color: var(--tov-rose-text); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode .tov-tile[data-tone="orange"] { background: var(--tov-orange-soft); color: var(--tov-orange-text); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode .tov-tile[data-tone="slate"] { background: var(--tov-elevated); color: var(--tov-text-2); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode .tov-tile { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode .tov-badge[data-tone="emerald"] { background: var(--tov-emerald-soft); color: var(--tov-emerald-text); box-shadow: inset 0 0 0 1px rgba(34, 197, 94, 0.45); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode .tov-badge[data-tone="amber"] { background: var(--tov-amber-soft); color: var(--tov-amber-text); box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.45); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode .tov-badge[data-tone="rose"] { background: var(--tov-rose-soft); color: var(--tov-rose-text); box-shadow: inset 0 0 0 1px var(--tov-rose-border); }
 /* Nút "Đã ăn" (bg amber-soft gốc) chứa badge: nền nút trong suốt, badge là nhãn */
 html body.pwa-mobile-mode button[class~="bg-[#FEF3C7]"]:has(> .tov-badge) { background: transparent; padding: 0; }
 html body.pwa-mobile-mode button[class~="bg-[#FEF3C7]"]:has(> .tov-badge) > .tov-badge { width: 100%; padding: 6px 9px; }
@@ -661,7 +752,7 @@ html body.web-app-mode #web-shell-nav [data-web-nav], html body.web-app-mode #we
 html body.web-app-mode #web-shell-nav [data-web-nav] > span:first-child svg, html body.web-app-mode #web-shell-nav [data-web-nav-group] > span:first-child svg { width: 20px; height: 20px; }
 html body.web-app-mode #web-shell-nav [data-web-nav][aria-current="page"] > span:first-child { color: var(--tov-amber); }
 html body.web-app-mode #web-shell-nav [data-web-nav-list] [data-web-nav] { padding: 8px 12px !important; font-size: 13px !important; }
-html body.web-app-mode #web-shell-nav [data-web-nav-foot] { padding: 12px; background: rgba(0, 0, 0, 0.18); }
+html body.web-app-mode #web-shell-nav [data-web-nav-foot] { padding: 12px; background: var(--tov-elevated); border-top: 1px solid var(--tov-border); }
 html body.web-app-mode #web-shell-nav [data-web-nav-foot] > [data-web-nav="M1-S09"] { padding: 8px 10px; }
 html body.web-app-mode #web-shell-nav [data-web-nav-foot] > [data-web-nav="M1-S09"][aria-current="page"] { box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.45); }
 
@@ -675,11 +766,11 @@ html body.web-app-mode #web-shell-nav [data-web-nav-foot] > [data-web-nav="M1-S0
 .tov-glyph[data-tone="sky"] { color: #0284C7; }
 .tov-glyph[data-tone="rose"] { color: #E11D48; }
 .tov-glyph[data-tone="slate"] { color: #64748B; }
-html body.pwa-mobile-mode .tov-glyph[data-tone="amber"] { color: var(--tov-amber); }
-html body.pwa-mobile-mode .tov-glyph[data-tone="emerald"] { color: var(--tov-emerald); }
-html body.pwa-mobile-mode .tov-glyph[data-tone="sky"] { color: var(--tov-sky-text); }
-html body.pwa-mobile-mode .tov-glyph[data-tone="rose"] { color: var(--tov-rose-text); }
-html body.pwa-mobile-mode .tov-glyph[data-tone="slate"] { color: var(--tov-text-3); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode .tov-glyph[data-tone="amber"] { color: var(--tov-amber); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode .tov-glyph[data-tone="emerald"] { color: var(--tov-emerald); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode .tov-glyph[data-tone="sky"] { color: var(--tov-sky-text); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode .tov-glyph[data-tone="rose"] { color: var(--tov-rose-text); }
+html[data-tov-theme="dark"] body.pwa-mobile-mode .tov-glyph[data-tone="slate"] { color: var(--tov-text-3); }
 /* Trong nút vàng (CTA) hoặc nền đậm cùng tone, glyph lấy màu chữ của nút để không chìm */
 html body.pwa-mobile-mode [class~="bg-[#FBBF24]"] > .tov-glyph, html body.pwa-mobile-mode [class~="bg-[#22C55E]"] > .tov-glyph,
 html body.pwa-mobile-mode [class~="bg-[#DC2626]"] > .tov-glyph, html body.pwa-mobile-mode [class~="bg-[#18181B]"] > .tov-glyph { color: currentColor; }
@@ -1998,6 +2089,7 @@ window.UI_KIT = {
       undo: '<path d="M8 8H4V4"/><path d="M4.5 8.5A8 8 0 1 1 6 16.5"/>',
       circle: '<circle cx="12" cy="12" r="7"/>',
       dot: '<circle cx="12" cy="12" r="6" fill="currentColor" stroke="none"/>',
+      palette: '<path d="M12 3a9 9 0 1 0 0 18c1.3 0 2-.9 2-2 0-.6-.3-1-.6-1.4-.3-.4-.6-.8-.6-1.4a2 2 0 0 1 2-2h2.2A4 4 0 0 0 21 10.4C20.6 6.3 16.7 3 12 3Z"/><circle cx="7.5" cy="11.5" r="1.1" fill="currentColor"/><circle cx="10.5" cy="7.5" r="1.1" fill="currentColor"/><circle cx="15.5" cy="7.5" r="1.1" fill="currentColor"/>',
       spark: '<path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M5.6 18.4l2.2-2.2M16.2 7.8l2.2-2.2"/><circle cx="12" cy="12" r="3"/>'
     };
     return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.sparkles}</svg>`;
@@ -2037,7 +2129,7 @@ window.UI_KIT = {
     '🛡️': ['shieldCheck', 'emerald'], '🔒': ['lock', 'slate'], '🔐': ['lock', 'slate'], '🔑': ['key', 'amber'], '🔗': ['link', 'sky'], '🔍': ['search', 'slate'], '🔖': ['bookmark', 'amber'], '🏷️': ['tag', 'amber'], '🎟️': ['ticket', 'amber'],
     '📞': ['phone', 'emerald'], '📱': ['mobile', 'slate'], '📲': ['mobile', 'slate'], '💻': ['monitor', 'slate'], '📡': ['antenna', 'sky'], '📤': ['share', 'sky'], '💾': ['save', 'slate'], '🗑': ['trash', 'rose'], '🗑️': ['trash', 'rose'], '✏️': ['pencil', 'slate'], '✍️': ['pencil', 'slate'], '✎': ['pencil', 'slate'],
     '📋': ['clipboard', 'slate'], '📖': ['book', 'amber'], '🗳️': ['clipboard', 'slate'], '📣': ['megaphone', 'amber'], '🧪': ['flask', 'sky'], '🩺': ['stethoscope', 'rose'],
-    '💰': ['wallet', 'amber'], '💸': ['coins', 'amber'], '🛒': ['cart', 'amber'], '⚙️': ['gear', 'slate'], '🦐': ['fish', 'rose'], '🦀': ['fish', 'rose']
+    '💰': ['wallet', 'amber'], '🎨': ['palette', 'amber'], '💸': ['coins', 'amber'], '🛒': ['cart', 'amber'], '⚙️': ['gear', 'slate'], '🦐': ['fish', 'rose'], '🦀': ['fish', 'rose']
   },
   glyph(emoji, cls = 'tov-glyph') {
     const g = this.GLYPHS[emoji] || this.GLYPHS[emoji.replace(/\uFE0F/g, '')];
@@ -9614,6 +9706,20 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
       <p class="text-[10px] text-[#64748B]">Công thức dài hơn thời gian đã chọn, món “Khó” khi bạn mới tập, hoặc cần dụng cụ bạn không có sẽ không được gợi ý tự nấu (vẫn gợi ý quán). Món chưa ghi thời gian không bị lọc. Dụng cụ nhận biết từ chữ trong công thức.</p>
     </div>`;
   }
+  // Giao diện (UI mới): người dùng tự chọn; khách lưu trên máy (localStorage), tài khoản lưu vào hồ sơ (ui_theme).
+  function themeHtml() {
+    const T = window.TOV_THEME;
+    if (!T) return "";
+    const cur = T.get();
+    const dark = T.resolve(cur) === "dark";
+    const hint = cur === "system" ? "Đang theo cài đặt thiết bị: " + (dark ? "tối." : "sáng.")
+      : cur === "dark" ? "Nền charcoal, điểm nhấn vàng — phong cách AI Chef như bản điện thoại." : "Giao diện sáng gốc của ứng dụng.";
+    return `<div data-prof-theme class="bg-[#F8FAFC] rounded-3xl p-4 border border-[#E2E8F0] space-y-2.5">
+      <div class="flex justify-between items-center"><b class="text-sm">🎨 Giao diện</b><span class="text-[10px] text-[#64748B]">${signedIn() ? "lưu theo tài khoản" : "lưu trên máy này"}</span></div>
+      <div class="flex flex-wrap gap-1.5">${T.VALUES.map((v) => chip(cur === v, T.LABELS[v], `PROFILE_UI.theme('${v}')`, `data-ui-theme="${v}"`)).join("")}</div>
+      <p class="text-[10px] text-[#64748B]">${hint}</p>
+    </div>`;
+  }
   function placesHtml(p) {
     const list = Array.isArray(p.saved_places) ? p.saved_places : [];
     const cur = (sp) => Math.abs(sp.lat - p.lat) < 1e-6 && Math.abs(sp.lng - p.lng) < 1e-6;
@@ -9714,7 +9820,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
           <div data-prof-party class="flex justify-between items-center pt-3"><div><b>Số người ăn thường ngày</b><div class="text-[10px] text-[#64748B]">${party ? "Măm dùng khi bạn không nói số người" : "Chưa đặt · Măm tạm tính 2 người"}</div></div>
             <div class="flex items-center gap-2"><button type="button" aria-label="Bớt 1 người" onclick="PROFILE_UI.party(-1)" ${party === 1 ? 'disabled style="opacity:.4"' : ""} class="w-8 h-8 rounded-full bg-white border border-[#E2E8F0] font-extrabold">−</button><b data-prof-party-n class="w-6 text-center">${party ?? "–"}</b><button type="button" aria-label="Thêm 1 người" onclick="PROFILE_UI.party(1)" ${party === 20 ? 'disabled style="opacity:.4"' : ""} class="w-8 h-8 rounded-full bg-white border border-[#E2E8F0] font-extrabold">+</button></div></div>
         </div>`
-        + (S.sheet === "member" && S.member ? memberForm(S.member) : "") + householdHtml(p) + dislikeHtml(p)
+        + themeHtml() + (S.sheet === "member" && S.member ? memberForm(S.member) : "") + householdHtml(p) + dislikeHtml(p)
         + statsHtml() + kcalHtml(p) + kitchenHtml(p) + placesHtml(p)
         + `<div data-prof-links class="bg-[#F8FAFC] rounded-3xl px-4 pb-4 pt-1 border border-[#E2E8F0] divide-y divide-[#E2E8F0] space-y-3">
           ${row("🍽️ Lịch sử ăn uống", "Món đã ăn, đã nấu, đã đặt", "goScreen('M3-S07')", "Xem →")}
@@ -9812,6 +9918,15 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     dislikeMode(m) { return PROFILE_UI.patch({ dislike_mode: m }, m === "hard" ? "Món có nguyên liệu không thích sẽ bị ẩn." : "Món có nguyên liệu không thích sẽ được xếp sau."); },
     unhideAll() { return PROFILE_UI.patch({ disliked_dish_ids: [] }, "Đã bỏ ẩn các món đã bấm không thích."); },
     kset(k, v) { return PROFILE_UI.patch({ [k]: v }, "Đã lưu Bếp của tôi — gợi ý tự nấu cập nhật ngay."); },
+    // Giao diện: áp ngay trên máy; tài khoản đăng nhập lưu thêm vào hồ sơ để máy khác cùng giao diện.
+    theme(v) {
+      const T = window.TOV_THEME;
+      if (!T || !T.VALUES.includes(v)) return;
+      T.set(v);
+      rerender();
+      if (signedIn()) return PROFILE_UI.patch({ ui_theme: v }, "Đã lưu giao diện: " + T.LABELS[v] + ".");
+      note("Đã đổi giao diện: " + T.LABELS[v] + " (lưu trên máy này).");
+    },
     tool(t) { const cur = Array.isArray(prof().kitchen_tools) ? prof().kitchen_tools : []; return PROFILE_UI.kset("kitchen_tools", cur.includes(t) ? cur.filter((x) => x !== t) : [...cur, t]); },
     savePlace(id) {
       const p = prof();
@@ -18778,6 +18893,8 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
         throw new Error("Dữ liệu chưa hợp lệ. Vui lòng thử lại.");
       state.cache[key] = { status: "success", data };
       if (key === "today") { appState.liveToday = data; desktopWeather(); }
+      // Giao diện lưu theo tài khoản (ui_theme) thắng giá trị trên máy khi đăng nhập.
+      if (key === "profile") { try { window.TOV_THEME?.sync?.(data); } catch (_) { /* giao diện không chặn dữ liệu */ } }
     } catch (e) {
       state.cache[key] = { status: "error", error: e };
     }

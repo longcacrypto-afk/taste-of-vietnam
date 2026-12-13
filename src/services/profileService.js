@@ -22,9 +22,11 @@ const enums = {
   cook_skill: ['beginner', 'home', 'confident'],
   dislike_mode: ['soft', 'hard'],
   kitchen_tools: ['oven', 'microwave', 'air_fryer', 'pressure_cooker', 'steamer', 'blender'],
-  location_source: ['default', 'area', 'gps', 'saved']
+  location_source: ['default', 'area', 'gps', 'saved'],
+  // UI mới (feat/ui-moi): giao diện người dùng chọn trong Hồ sơ; 'default' = bản sáng gốc, 'dark' = Tối · AI Chef.
+  ui_theme: ['default', 'dark', 'system']
 };
-const SINGLE_ENUMS = ['diet_mode', 'cook_skill', 'dislike_mode', 'location_source'];
+const SINGLE_ENUMS = ['diet_mode', 'cook_skill', 'dislike_mode', 'location_source', 'ui_theme'];
 export const ALLERGY_TAGS = enums.hard_allergies;
 export const KITCHEN_TOOLS = enums.kitchen_tools;
 export const COOK_MINUTES = [15, 30, 45, 60, 90, 120];

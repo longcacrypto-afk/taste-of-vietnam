@@ -122,6 +122,7 @@ window.UI_KIT = {
       undo: '<path d="M8 8H4V4"/><path d="M4.5 8.5A8 8 0 1 1 6 16.5"/>',
       circle: '<circle cx="12" cy="12" r="7"/>',
       dot: '<circle cx="12" cy="12" r="6" fill="currentColor" stroke="none"/>',
+      palette: '<path d="M12 3a9 9 0 1 0 0 18c1.3 0 2-.9 2-2 0-.6-.3-1-.6-1.4-.3-.4-.6-.8-.6-1.4a2 2 0 0 1 2-2h2.2A4 4 0 0 0 21 10.4C20.6 6.3 16.7 3 12 3Z"/><circle cx="7.5" cy="11.5" r="1.1" fill="currentColor"/><circle cx="10.5" cy="7.5" r="1.1" fill="currentColor"/><circle cx="15.5" cy="7.5" r="1.1" fill="currentColor"/>',
       spark: '<path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M5.6 18.4l2.2-2.2M16.2 7.8l2.2-2.2"/><circle cx="12" cy="12" r="3"/>'
     };
     return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.sparkles}</svg>`;
@@ -161,7 +162,7 @@ window.UI_KIT = {
     '🛡️': ['shieldCheck', 'emerald'], '🔒': ['lock', 'slate'], '🔐': ['lock', 'slate'], '🔑': ['key', 'amber'], '🔗': ['link', 'sky'], '🔍': ['search', 'slate'], '🔖': ['bookmark', 'amber'], '🏷️': ['tag', 'amber'], '🎟️': ['ticket', 'amber'],
     '📞': ['phone', 'emerald'], '📱': ['mobile', 'slate'], '📲': ['mobile', 'slate'], '💻': ['monitor', 'slate'], '📡': ['antenna', 'sky'], '📤': ['share', 'sky'], '💾': ['save', 'slate'], '🗑': ['trash', 'rose'], '🗑️': ['trash', 'rose'], '✏️': ['pencil', 'slate'], '✍️': ['pencil', 'slate'], '✎': ['pencil', 'slate'],
     '📋': ['clipboard', 'slate'], '📖': ['book', 'amber'], '🗳️': ['clipboard', 'slate'], '📣': ['megaphone', 'amber'], '🧪': ['flask', 'sky'], '🩺': ['stethoscope', 'rose'],
-    '💰': ['wallet', 'amber'], '💸': ['coins', 'amber'], '🛒': ['cart', 'amber'], '⚙️': ['gear', 'slate'], '🦐': ['fish', 'rose'], '🦀': ['fish', 'rose']
+    '💰': ['wallet', 'amber'], '🎨': ['palette', 'amber'], '💸': ['coins', 'amber'], '🛒': ['cart', 'amber'], '⚙️': ['gear', 'slate'], '🦐': ['fish', 'rose'], '🦀': ['fish', 'rose']
   },
   glyph(emoji, cls = 'tov-glyph') {
     const g = this.GLYPHS[emoji] || this.GLYPHS[emoji.replace(/\uFE0F/g, '')];

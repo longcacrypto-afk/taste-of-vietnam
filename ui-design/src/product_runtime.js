@@ -1027,6 +1027,8 @@
         throw new Error("Dữ liệu chưa hợp lệ. Vui lòng thử lại.");
       state.cache[key] = { status: "success", data };
       if (key === "today") { appState.liveToday = data; desktopWeather(); }
+      // Giao diện lưu theo tài khoản (ui_theme) thắng giá trị trên máy khi đăng nhập.
+      if (key === "profile") { try { window.TOV_THEME?.sync?.(data); } catch (_) { /* giao diện không chặn dữ liệu */ } }
     } catch (e) {
       state.cache[key] = { status: "error", error: e };
     }
