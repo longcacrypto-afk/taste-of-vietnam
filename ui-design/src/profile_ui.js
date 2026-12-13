@@ -268,6 +268,20 @@
       <p class="text-[10px] text-[#64748B]">Công thức dài hơn thời gian đã chọn, món “Khó” khi bạn mới tập, hoặc cần dụng cụ bạn không có sẽ không được gợi ý tự nấu (vẫn gợi ý quán). Món chưa ghi thời gian không bị lọc. Dụng cụ nhận biết từ chữ trong công thức.</p>
     </div>`;
   }
+  // Giao diện (UI mới): người dùng tự chọn; khách lưu trên máy (localStorage), tài khoản lưu vào hồ sơ (ui_theme).
+  function themeHtml() {
+    const T = window.TOV_THEME;
+    if (!T) return "";
+    const cur = T.get();
+    const dark = T.resolve(cur) === "dark";
+    const hint = cur === "system" ? "Đang theo cài đặt thiết bị: " + (dark ? "tối." : "sáng.")
+      : cur === "dark" ? "Nền charcoal, điểm nhấn vàng — phong cách AI Chef như bản điện thoại." : "Giao diện sáng gốc của ứng dụng.";
+    return `<div data-prof-theme class="bg-[#F8FAFC] rounded-3xl p-4 border border-[#E2E8F0] space-y-2.5">
+      <div class="flex justify-between items-center"><b class="text-sm">🎨 Giao diện</b><span class="text-[10px] text-[#64748B]">${signedIn() ? "lưu theo tài khoản" : "lưu trên máy này"}</span></div>
+      <div class="flex flex-wrap gap-1.5">${T.VALUES.map((v) => chip(cur === v, T.LABELS[v], `PROFILE_UI.theme('${v}')`, `data-ui-theme="${v}"`)).join("")}</div>
+      <p class="text-[10px] text-[#64748B]">${hint}</p>
+    </div>`;
+  }
   function placesHtml(p) {
     const list = Array.isArray(p.saved_places) ? p.saved_places : [];
     const cur = (sp) => Math.abs(sp.lat - p.lat) < 1e-6 && Math.abs(sp.lng - p.lng) < 1e-6;
@@ -368,7 +382,7 @@
           <div data-prof-party class="flex justify-between items-center pt-3"><div><b>Số người ăn thường ngày</b><div class="text-[10px] text-[#64748B]">${party ? "Măm dùng khi bạn không nói số người" : "Chưa đặt · Măm tạm tính 2 người"}</div></div>
             <div class="flex items-center gap-2"><button type="button" aria-label="Bớt 1 người" onclick="PROFILE_UI.party(-1)" ${party === 1 ? 'disabled style="opacity:.4"' : ""} class="w-8 h-8 rounded-full bg-white border border-[#E2E8F0] font-extrabold">−</button><b data-prof-party-n class="w-6 text-center">${party ?? "–"}</b><button type="button" aria-label="Thêm 1 người" onclick="PROFILE_UI.party(1)" ${party === 20 ? 'disabled style="opacity:.4"' : ""} class="w-8 h-8 rounded-full bg-white border border-[#E2E8F0] font-extrabold">+</button></div></div>
         </div>`
-        + (S.sheet === "member" && S.member ? memberForm(S.member) : "") + householdHtml(p) + dislikeHtml(p)
+        + themeHtml() + (S.sheet === "member" && S.member ? memberForm(S.member) : "") + householdHtml(p) + dislikeHtml(p)
         + statsHtml() + kcalHtml(p) + kitchenHtml(p) + placesHtml(p)
         + `<div data-prof-links class="bg-[#F8FAFC] rounded-3xl px-4 pb-4 pt-1 border border-[#E2E8F0] divide-y divide-[#E2E8F0] space-y-3">
           ${row("🍽️ Lịch sử ăn uống", "Món đã ăn, đã nấu, đã đặt", "goScreen('M3-S07')", "Xem →")}
@@ -466,6 +480,15 @@
     dislikeMode(m) { return PROFILE_UI.patch({ dislike_mode: m }, m === "hard" ? "Món có nguyên liệu không thích sẽ bị ẩn." : "Món có nguyên liệu không thích sẽ được xếp sau."); },
     unhideAll() { return PROFILE_UI.patch({ disliked_dish_ids: [] }, "Đã bỏ ẩn các món đã bấm không thích."); },
     kset(k, v) { return PROFILE_UI.patch({ [k]: v }, "Đã lưu Bếp của tôi — gợi ý tự nấu cập nhật ngay."); },
+    // Giao diện: áp ngay trên máy; tài khoản đăng nhập lưu thêm vào hồ sơ để máy khác cùng giao diện.
+    theme(v) {
+      const T = window.TOV_THEME;
+      if (!T || !T.VALUES.includes(v)) return;
+      T.set(v);
+      rerender();
+      if (signedIn()) return PROFILE_UI.patch({ ui_theme: v }, "Đã lưu giao diện: " + T.LABELS[v] + ".");
+      note("Đã đổi giao diện: " + T.LABELS[v] + " (lưu trên máy này).");
+    },
     tool(t) { const cur = Array.isArray(prof().kitchen_tools) ? prof().kitchen_tools : []; return PROFILE_UI.kset("kitchen_tools", cur.includes(t) ? cur.filter((x) => x !== t) : [...cur, t]); },
     savePlace(id) {
       const p = prof();

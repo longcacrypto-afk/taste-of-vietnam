@@ -6,6 +6,46 @@
   <title>Hôm nay ăn gì · Taste of Vietnam — Master UI/UX Studio (v0.1)</title>
   <link rel="manifest" href="/manifest.json" />
   <meta name="theme-color" content="#FBBF24" />
+  <script data-tov-theme-boot>
+    /* Giao diện người dùng chọn (Hồ sơ → Giao diện): default | dark | system. Chạy trước khi vẽ để không chớp sáng/tối.
+       Mặc định = giao diện sáng gốc. Lưu localStorage "tov_theme"; tài khoản đăng nhập đồng bộ qua trường ui_theme
+       của hồ sơ (TOV_THEME.sync, gọi từ product_runtime khi tải /me/profile). CSS: theme_moi.css, html[data-tov-theme="dark"]. */
+    (function () {
+      var KEY = "tov_theme", VALUES = ["default", "dark", "system"], DARK = "#18181B", LIGHT = "#FBBF24";
+      function valid(v) { return VALUES.indexOf(v) >= 0 ? v : "default"; }
+      function systemDark() { try { return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches); } catch (_) { return false; } }
+      var T = window.TOV_THEME = {
+        KEY: KEY, VALUES: VALUES,
+        LABELS: { "default": "Mặc định", dark: "Tối · AI Chef", system: "Theo hệ thống" },
+        get: function () { try { return valid(localStorage.getItem(KEY)); } catch (_) { return "default"; } },
+        resolve: function (v) { v = valid(v); return v === "system" ? (systemDark() ? "dark" : "default") : v; },
+        apply: function (v) {
+          v = valid(v);
+          var r = T.resolve(v), h = document.documentElement;
+          if (r === "dark") h.setAttribute("data-tov-theme", "dark"); else h.removeAttribute("data-tov-theme");
+          h.setAttribute("data-tov-theme-pref", v);
+          var m = document.querySelector ? document.querySelector('meta[name="theme-color"]') : null;
+          if (m) m.setAttribute("content", r === "dark" ? DARK : LIGHT);
+          return r;
+        },
+        set: function (v) { v = valid(v); try { localStorage.setItem(KEY, v); } catch (_) {} return T.apply(v); },
+        // Hồ sơ tải về sau đăng nhập: giá trị trên máy chủ thắng. Khách dùng hồ sơ chung → không đồng bộ.
+        sync: function (profile) {
+          var role = "guest";
+          try { role = (window.TOV_AUTH && window.TOV_AUTH.role && window.TOV_AUTH.role()) || "guest"; } catch (_) {}
+          if (role === "guest" || !profile || typeof profile.ui_theme !== "string" || VALUES.indexOf(profile.ui_theme) < 0) return false;
+          if (profile.ui_theme === T.get()) return false;
+          T.set(profile.ui_theme);
+          return true;
+        }
+      };
+      T.apply(T.get());
+      try {
+        var mq = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
+        if (mq && mq.addEventListener) mq.addEventListener("change", function () { if (T.get() === "system") T.apply("system"); });
+      } catch (_) {}
+    })();
+  </script>
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <script>
@@ -283,6 +323,7 @@
       animation: popIn 0.45s cubic-bezier(0.18, 0.89, 0.32, 1.28) forwards;
     }
   </style>
+  <!--/*__THEME_CSS__*/-->
 </head>
 <body class="min-h-screen flex flex-col">
 

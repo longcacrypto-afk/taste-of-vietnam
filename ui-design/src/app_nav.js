@@ -11,18 +11,18 @@
  * APP_NAV.UTILITIES / APP_NAV.profileEntries(role) are also read by tests/app-nav-reachability.test.js. */
 (function () {
   const UTILITIES = [
-    { id: "M3-S03", label: "Quay món", icon: "sparkles", bg: "#FEF3C7", fg: "#D97706" },
-    { id: "M4-S01", label: "Quán gần", icon: "pin", bg: "#DCFCE7", fg: "#16A34A" },
-    { id: "M11-S01", label: "Thực đơn tuần", icon: "calendar", bg: "#E0F2FE", fg: "#0284C7" },
-    { id: "M12-S01", label: "Bình chọn nhóm", icon: "users", bg: "#EDE9FE", fg: "#7C3AED" },
-    { id: "M13-S01", label: "Đặt bàn", icon: "utensils", bg: "#FFE4E6", fg: "#E11D48" },
-    { id: "M14-S01", label: "Văn hóa món", icon: "globe", bg: "#FCE7F3", fg: "#DB2777" },
-    { id: "M15-S01", label: "Food trail", icon: "compass", bg: "#FFEDD5", fg: "#EA580C" },
-    { id: "M16-S01", label: "Dịch menu", icon: "scan", bg: "#E0E7FF", fg: "#4F46E5" },
-    { id: "M18-S01", label: "Tủ lạnh", icon: "leaf", bg: "#D1FAE5", fg: "#059669" },
-    { id: "M19-S01", label: "Dinh dưỡng", icon: "flame", bg: "#FEE2E2", fg: "#DC2626" },
-    { id: "M20-S01", label: "Bếp cộng đồng", icon: "chefHat", bg: "#FEF9C3", fg: "#CA8A04" },
-    { id: "W-S01", label: "Bản web", icon: "dashboard", bg: "#F1F5F9", fg: "#475569" },
+    { id: "M3-S03", label: "Quay món", icon: "wheel", tone: "amber" },
+    { id: "M4-S01", label: "Quán gần", icon: "pin", tone: "emerald" },
+    { id: "M11-S01", label: "Thực đơn tuần", icon: "calendar", tone: "sky" },
+    { id: "M12-S01", label: "Bình chọn nhóm", icon: "users", tone: "violet" },
+    { id: "M13-S01", label: "Đặt bàn", icon: "cloche", tone: "rose" },
+    { id: "M14-S01", label: "Văn hóa món", icon: "lantern", tone: "orange" },
+    { id: "M15-S01", label: "Food trail", icon: "route", tone: "amber" },
+    { id: "M16-S01", label: "Dịch menu", icon: "translate", tone: "sky" },
+    { id: "M18-S01", label: "Tủ lạnh", icon: "fridge", tone: "emerald" },
+    { id: "M19-S01", label: "Dinh dưỡng", icon: "nutrition", tone: "rose" },
+    { id: "M20-S01", label: "Bếp cộng đồng", icon: "pot", tone: "orange" },
+    { id: "W-S01", label: "Bản web", icon: "monitor", tone: "slate" },
   ];
   const MERCHANT_ROLES = ["merchant", "merchant_owner", "merchant_staff"];
   const ADMIN_ROLES = ["admin", "content_moderator", "ops_admin", "super_admin"];
@@ -49,11 +49,11 @@
   }
   // Sub-screens with no way in on the phone: one link at the end of the module's own screen.
   const SUBLINKS = {
-    "M2-S01": { id: "M2-S03", label: "🗺️ Món theo vùng miền →", after: ".grid.grid-cols-5" },
-    "M2-S04": { id: "M3-S02", label: "💡 Vì sao Măm gợi ý món này? →" },
-    "M3-S02": { id: "M3-S06", label: "👍 Góp ý cho gợi ý này →" },
-    "M12-S02": { id: "M12-S03", label: "📸 Đánh giá quán đã ăn →" },
-    "M19-S01": { id: "M19-S02", label: "🥗 Xem phân bổ đạm / tinh bột / béo →" },
+    "M2-S01": { id: "M2-S03", label: "Món theo vùng miền →", icon: "map", after: ".grid.grid-cols-5" },
+    "M2-S04": { id: "M3-S02", label: "Vì sao Măm gợi ý món này? →", icon: "bulb" },
+    "M3-S02": { id: "M3-S06", label: "Góp ý cho gợi ý này →", icon: "thumbsUp" },
+    "M12-S02": { id: "M12-S03", label: "Đánh giá quán đã ăn →", icon: "camera" },
+    "M19-S01": { id: "M19-S02", label: "Xem phân bổ đạm / tinh bột / béo →", icon: "salad" },
   };
   const GROUP_TITLE = { account: "Tài khoản", merchant: "Quản lý quán", admin: "Quản trị" };
 
@@ -101,7 +101,7 @@
     box.innerHTML = `<div class="flex items-center justify-between"><h4 class="font-extrabold text-sm text-[#0F172A]">Tiện ích</h4><span data-app-nav-hint class="text-[10px] font-semibold text-[#64748B]">Vuốt để xem thêm ›</span></div>
       <div data-app-nav-grid class="flex gap-1 overflow-x-auto no-scrollbar -mx-4 px-4 pb-1 text-center snap-x">${UTILITIES.map((u) => `
         <button type="button" onclick="goScreen('${u.id}')" data-app-nav-item="${u.id}" style="width:76px" class="shrink-0 snap-start flex flex-col items-center gap-1 group">
-          <div class="w-11 h-11 rounded-full flex items-center justify-center shadow-sm group-hover:scale-105 transition" style="background:${u.bg};color:${u.fg}">${K.icon(u.icon, "w-5 h-5")}</div>
+          <div class="w-11 h-11 tov-tile flex items-center justify-center group-hover:scale-105 transition" data-tone="${u.tone}">${K.icon(u.icon, "w-5 h-5")}</div>
           <span class="text-[10px] font-semibold text-[#334155] leading-tight">${H(u.label)}</span>
         </button>`).join("")}
       </div>`;
@@ -147,8 +147,10 @@
     b.type = "button";
     b.dataset.appNav = "sub";
     b.setAttribute("onclick", `goScreen('${l.id}')`);
-    b.className = "w-full py-3 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] font-extrabold text-xs text-[#0F172A]";
-    b.textContent = l.label;
+    b.className = "w-full py-3 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] font-extrabold text-xs text-[#0F172A] inline-flex items-center justify-center gap-1.5";
+    // Icon SVG cùng họ (ui_kit.js) thay emoji đầu nhãn; chữ vẫn là l.label.
+    const K = window.UI_KIT;
+    b.innerHTML = (l.icon && K ? K.icon(l.icon, "w-4 h-4 text-[#D97706]") : "") + `<span>${H(l.label)}</span>`;
     const spot = l.after && body.querySelector(l.after);
     if (spot) { spot.after(b); return; }
     const wrap = document.createElement("div");

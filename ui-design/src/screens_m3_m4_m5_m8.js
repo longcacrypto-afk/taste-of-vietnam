@@ -220,7 +220,7 @@ window.SCREENS_M3_M4_M5_M8 = {
                         <span class="inline-flex items-center gap-1">${window.UI_KIT.icon('clock', 'w-3 h-3')} ${escHtml(c1.calories) || 480} kcal</span>
                         <span class="font-extrabold text-[#D97736]">${Number(c1.ref_price || 45000).toLocaleString('vi-VN')}đ</span>
                       </div>
-                      <button onclick="window.LIVE_APP && LIVE_APP.markDishEaten('${escJs(c1.dish_id)}','${escJs(c1.dish_name)}')" class="w-full py-1 rounded-lg bg-[#FEF3C7] text-[#B45309] text-[10px] font-extrabold hover:bg-[#FBBF24] hover:text-[#0F172A]">✅ Đã ăn</button>
+                      <button onclick="window.LIVE_APP && LIVE_APP.markDishEaten('${escJs(c1.dish_id)}','${escJs(c1.dish_name)}')" class="w-full py-1 rounded-lg bg-[#FEF3C7] text-[#B45309] text-[10px] font-extrabold hover:bg-[#FBBF24] hover:text-[#0F172A]">${window.UI_KIT.badge('Đã ăn')}</button>
                     </div>
                   </div>
 
@@ -238,7 +238,7 @@ window.SCREENS_M3_M4_M5_M8 = {
                         <span class="inline-flex items-center gap-1">${window.UI_KIT.icon('clock', 'w-3 h-3')} ${escHtml(c2.calories) || 580} kcal</span>
                         <span class="font-extrabold text-[#D97736]">${Number(c2.ref_price || 40000).toLocaleString('vi-VN')}đ</span>
                       </div>
-                      <button onclick="window.LIVE_APP && LIVE_APP.markDishEaten('${escJs(c2.dish_id)}','${escJs(c2.dish_name)}')" class="w-full py-1 rounded-lg bg-[#FEF3C7] text-[#B45309] text-[10px] font-extrabold hover:bg-[#FBBF24] hover:text-[#0F172A]">✅ Đã ăn</button>
+                      <button onclick="window.LIVE_APP && LIVE_APP.markDishEaten('${escJs(c2.dish_id)}','${escJs(c2.dish_name)}')" class="w-full py-1 rounded-lg bg-[#FEF3C7] text-[#B45309] text-[10px] font-extrabold hover:bg-[#FBBF24] hover:text-[#0F172A]">${window.UI_KIT.badge('Đã ăn')}</button>
                     </div>
                   </div>
                 `;
@@ -589,7 +589,7 @@ window.SCREENS_M3_M4_M5_M8 = {
             <div class="flex-1"><div class="font-extrabold">Phở Gia Truyền Phát Tài ✔</div><div class="text-[10px] text-[#64748B]">Cách 400m · 06:00–22:00 · ⭐ 4.8</div><div class="font-extrabold text-[#D97736] mt-0.5">45.000đ</div></div>
             ${k.icon('arrowRight', 'w-4 h-4 text-[#94A3B8]')}
           </div>
-          <button onclick="goScreen('M4-S02')" class="w-full py-3 rounded-full bg-[#18181B] text-white font-extrabold shadow-md">🗺️ Xem trên Bản đồ tương tác (M4-S02) →</button>
+          <button onclick="goScreen('M4-S02')" class="w-full py-3 rounded-full bg-[#18181B] text-white font-extrabold shadow-md inline-flex items-center justify-center gap-2">${window.UI_KIT.icon('map', 'w-4 h-4 text-[#FBBF24]')} Xem trên Bản đồ tương tác (M4-S02) →</button>
         </div>
       `;
     }

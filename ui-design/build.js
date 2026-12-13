@@ -57,9 +57,13 @@ const liveFiles = fs.existsSync(liveDir)
   : [];
 const runtimeFiles = ['profile_ui.js', 'mam_chat.js', 'admin_dish_forms.js', 'admin_place_forms.js', 'admin_rbac_audit.js', 'admin_forms.js', 'live_modules.js', ...liveFiles, 'recipes_cooking.js', 'product_runtime.js', 'admin_console.js', 'mam_ui.js', 'app_nav.js', 'web_shell.js', 'consumer_mode.js'];
 
+// UI mới (feat/ui-moi): lớp theme 'AI Chef Dark' cho route sản phẩm, một file CSS chèn sau <style> gốc của shell.
+const themeCss = fs.readFileSync(path.join(srcDir, 'theme_moi.css'), 'utf8');
+
 const bundled = shellHtml
+  .replace('<!--/*__THEME_CSS__*/-->', () => `<style id="tov-theme-moi">\n${themeCss}\n</style>`)
   .replace('/*__IMAGES_DATA_PLACEHOLDER__*/ {}', JSON.stringify(imagesMap))
-  .replace('<!--/*__SCREENS_JS_PLACEHOLDER__*/-->', scriptsBlock)
+  .replace('<!--/*__SCREENS_JS_PLACEHOLDER__*/-->', () => scriptsBlock)
   .replace('<!--/*__PRODUCT_RUNTIME__*/-->', () => `<script>\n${runtimeFiles.map(f => fs.readFileSync(path.join(srcDir, f), 'utf8')).join('\n')}\n</script>`);
 
 const outIndex = path.join(__dirname, 'index.html');

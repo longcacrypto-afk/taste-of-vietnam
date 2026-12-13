@@ -196,6 +196,7 @@
     const kind = layoutFor(id);
     if (!root || root.dataset.webWide || kind === "default" || kind === "chat" || kind === "week") return;
     root.dataset.webWide = kind;
+    root.dataset.webScreen = id; // theme_moi.css: bố cục desktop riêng cho từng màn (Trang chủ, Khám phá…)
     if (kind === "grid") {
       root.querySelectorAll(".grid.grid-cols-2").forEach((g) => {
         if (g.querySelector("img")) g.dataset.webGrid = "";
@@ -269,7 +270,11 @@
         <div><div class="font-black text-sm tracking-tight text-[#0F172A]">Hôm nay ăn gì</div>
         <div class="text-[11px] font-bold text-[#D97706]">Taste of Vietnam</div></div></div>
       <div class="flex-1 overflow-y-auto no-scrollbar px-3 py-3 space-y-1">`;
+    // Nhóm mục (feat/ui-moi): "Khám phá" (5 mục chính) · "Tiện ích" · vai trò; Hồ sơ nằm ở khối người dùng dưới đáy.
+    const head = (t) => `<div class="pt-3 pb-1 px-3 text-[10px] font-extrabold uppercase tracking-wide text-[#94A3B8]" data-web-nav-head>${H(t)}</div>`;
+    html += head("Khám phá");
     for (const n of NAV) {
+      if (n.key === "profile") continue; // → footer
       if (n.group) {
         html += `<button type="button" data-web-nav-group="utilities" aria-expanded="${utilOpen ? "true" : "false"}" onclick="WEB_SHELL.toggleUtilities()"
           class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-left transition ${utilActive ? "text-[#0F172A] font-extrabold" : "text-[#334155] font-semibold"} hover:bg-[#F1F5F9]">
@@ -289,7 +294,16 @@
       html += groups[g].map((e) => item(e.id, clean(e.label), ROLE_GROUP[g].icon, e === lit)).join("");
     }
     html += `</div>`;
-    if (groups.account) html += `<div class="p-3 border-t border-[#F1F5F9]">${item("M1-S01", "Đăng nhập", "user", id === "M1-S01")}</div>`;
+    // Khối người dùng dưới đáy: Hồ sơ (+ Đăng nhập cho khách). Nhãn vai trò theo GET /auth/me.
+    const prof = NAV.find((n) => n.key === "profile");
+    const roleLabel = role === undefined ? "" : (!role || role === "guest" || role === "user_guest") ? "Khách trải nghiệm"
+      : window.APP_NAV?.ADMIN_ROLES?.includes(role) ? "Quản trị viên" : window.APP_NAV?.MERCHANT_ROLES?.includes(role) ? "Chủ quán" : "Thành viên";
+    html += `<div class="p-3 border-t border-[#F1F5F9] space-y-1" data-web-nav-foot>
+      <button type="button" onclick="WEB_SHELL.go('M1-S09')" data-web-nav="M1-S09" ${prof.match(id) ? 'aria-current="page"' : ""}
+        class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm text-left transition ${prof.match(id) ? "bg-[#FEF3C7] text-[#0F172A] font-extrabold" : "text-[#334155] font-semibold hover:bg-[#F1F5F9]"}">
+        <span class="tov-tile w-9 h-9" data-tone="amber">${K() ? K().icon("user", "w-4 h-4") : ""}</span>
+        <span class="min-w-0"><span class="block truncate">${H(prof.label)}</span>${roleLabel ? `<span class="block text-[10px] font-medium text-[#94A3B8] truncate">${H(roleLabel)}</span>` : ""}</span></button>
+      ${groups.account ? item("M1-S01", "Đăng nhập", "lock", id === "M1-S01") : ""}</div>`;
     nav.innerHTML = html;
     if (typeof window.hydrateImages === "function") { try { window.hydrateImages(); } catch (_) {} }
   }
