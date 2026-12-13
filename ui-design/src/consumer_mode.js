@@ -91,6 +91,9 @@
           (el.textContent || "").trim().length <= 3) el.style.display = "none";
     }
     if (HAS_CODE.test(document.title)) document.title = clean(document.title).trim() || "Hôm nay ăn gì · Taste of Vietnam";
+    // Lớp giao diện mới: emoji làm icon trong nút/nhãn/tiêu đề → SVG cùng họ (ui_kit.js glyphSweep); chuỗi nguồn giữ nguyên.
+    var kit = typeof window !== "undefined" && window.UI_KIT;
+    if (kit && typeof kit.glyphSweep === "function") { try { kit.glyphSweep(root); } catch (_) { /* không chặn consumer mode */ } }
   }
 
   var queued = false;

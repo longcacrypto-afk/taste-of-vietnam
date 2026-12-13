@@ -374,7 +374,7 @@ window.SCREENS_M1_M2 = {
           <div onclick="goScreen('M2-S04')" class="bg-[#F8FAFC] rounded-3xl p-3 border border-[#E2E8F0] space-y-2.5 cursor-pointer hover:border-[#FBBF24]">
             <div class="relative h-36 rounded-2xl overflow-hidden">
               <img data-img="298" class="w-full h-full object-cover" />
-              <span class="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full bg-[#22C55E] text-white text-[10px] font-bold">✨ Món ngon ngày mát</span>
+              <span class="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full bg-[#22C55E] text-white text-[10px] font-bold inline-flex items-center gap-1">${window.UI_KIT.icon('sparkles', 'w-3 h-3')}<span>Món ngon ngày mát</span></span>
             </div>
             <div class="flex justify-between items-baseline"><b class="text-sm">Phở Bò Tái Nạm Hà Nội</b><b class="text-[#D97736] text-sm">45.000đ</b></div>
             <div class="flex gap-1.5">${k.tagPill('25 phút', 'yellow')}${k.tagPill('480 kcal', 'blue')}${k.tagPill('Dễ nấu', 'green')}</div>

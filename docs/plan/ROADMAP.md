@@ -65,7 +65,7 @@ Agent khác muốn nhận một phần trên: ghi vào mục "Đang làm" và pu
 
 ## 3. Đang làm
 (ghi: tên agent/người — phần — branch — thời điểm bắt đầu)
-(trống — partner/Cổng Quán đã xong và lên prod 2026-12-04, `b64eb47`)
+- Viktor (agent) — UI mới cho web app: lớp theme AI Chef Dark (charcoal/amber/emerald theo Flutter), desktop 12 cột, bộ icon SVG riêng thay emoji trong nút/nhãn/tiêu đề — branch `feat/ui-moi` — bắt đầu 2026-12-12, PR chờ chủ dự án duyệt.
 
 ## 4. Backlog (chưa lên lịch)
 - Tính năng AI (docs/AI_FEATURES_RESEARCH.md): ~~dùng đồ sắp hết hạn~~ (xong 30/11, cả chip M3-S04 + câu giải thích AI); ~~hỏi khi nấu/thay thế nguyên liệu~~ (xong 02/12, ui-cook); ảnh món → tên + khoảng calo; hóa đơn chợ → tủ lạnh; thực đơn tuần theo ngân sách; chụp menu → dịch; quét mã vạch; ảnh nhãn → cảnh báo dị ứng.

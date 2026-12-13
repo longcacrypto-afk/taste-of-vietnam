@@ -1,0 +1,401 @@
+/* =============================================================================
+ * theme_moi.css — Lớp giao diện mới "AI Chef Dark" cho route sản phẩm (/, /app, /app/*)
+ * -----------------------------------------------------------------------------
+ * Theme Flutter (mobile-flutter/lib/theme/app_theme.dart, chỉ đọc): nền tối charcoal
+ * #18181B / #0D0D0D, điểm nhấn vàng amber #FBBF24, badge/success emerald #22C55E,
+ * font Be Vietnam Pro. Áp lên các màn có sẵn mà không đổi markup/logic: các lớp màu
+ * Tailwind của bản sáng (bg-white, text-[#0F172A], border-[#E2E8F0]…) được ánh xạ sang
+ * token tối bằng selector [class~="…"] (khớp đúng tên lớp, không đụng biến thể hover:).
+ * Phạm vi: body.pwa-mobile-mode (điện thoại + khung web ≥1024px). /studio giữ bản sáng.
+ * Tương phản: chữ chính ≥ 12:1, chữ phụ ≥ 6:1, chữ mờ ≥ 4.5:1 trên #18181B (WCAG AA).
+ * build.js chèn file này vào app_shell.html tại placeholder __THEME_CSS__ (sau <style> gốc).
+ * ========================================================================== */
+
+/* ---------- 1. Design tokens ---------- */
+body.pwa-mobile-mode {
+  --tov-page: #0D0D0D;            /* nền trang (Flutter dark scaffold) */
+  --tov-hero: #18181B;            /* charcoal: hero, sheet, thanh điều hướng */
+  --tov-surface: #18181B;         /* thẻ, card, modal */
+  --tov-elevated: #232328;        /* ô nhập, chip, hàng phụ, skeleton */
+  --tov-elevated-2: #2C2C33;      /* hover của elevated */
+  --tov-border: rgba(255, 255, 255, 0.08);
+  --tov-border-strong: rgba(255, 255, 255, 0.18);
+  --tov-text: #F5F5F3;            /* tiêu đề, tên món, giá */
+  --tov-text-2: #D4D4D8;          /* nội dung */
+  --tov-text-3: #A1A1AA;          /* mô tả phụ */
+  --tov-text-4: #8A8A94;          /* nhãn mờ (≥4.5:1 trên #18181B) */
+  --tov-amber: #FBBF24;           /* primary / CTA / trạng thái active */
+  --tov-amber-dark: #F59E0B;      /* hover của amber */
+  --tov-amber-soft: rgba(251, 191, 36, 0.14);
+  --tov-amber-text: #FCD34D;
+  --tov-on-amber: #18181B;        /* chữ trên nền amber */
+  --tov-emerald: #22C55E;         /* badge AI, đang mở, thành công */
+  --tov-emerald-soft: rgba(34, 197, 94, 0.14);
+  --tov-emerald-text: #4ADE80;
+  --tov-on-emerald: #052E16;
+  --tov-rose-soft: rgba(244, 63, 94, 0.16);   /* dị ứng, lỗi, đóng cửa */
+  --tov-rose-text: #FDA4AF;
+  --tov-rose-border: rgba(244, 63, 94, 0.45);
+  --tov-sky-soft: rgba(56, 189, 248, 0.16);   /* bong bóng Măm, pill "Dữ liệu demo" */
+  --tov-sky-text: #7DD3FC;
+  --tov-sky-border: rgba(56, 189, 248, 0.45);
+  --tov-blue-text: #93C5FD;
+  --tov-violet-soft: rgba(139, 92, 246, 0.18);
+  --tov-violet-text: #C4B5FD;
+  --tov-pink-soft: rgba(236, 72, 153, 0.18);
+  --tov-pink-text: #F9A8D4;
+  --tov-orange-soft: rgba(249, 115, 22, 0.18);
+  --tov-orange-text: #FDBA74;
+  --tov-price: #FB923C;           /* giá tiền */
+  --tov-yellow-soft: rgba(250, 204, 21, 0.14);
+  --tov-yellow-text: #FDE68A;
+  --tov-radius-md: 14px;
+  --tov-radius-lg: 18px;
+  --tov-radius-xl: 22px;
+  --tov-shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 10px 28px -14px rgba(0, 0, 0, 0.7);
+  --tov-shadow-float: 0 12px 30px -8px rgba(251, 191, 36, 0.38);
+  --tov-ring: 0 0 0 3px rgba(251, 191, 36, 0.22);
+  /* token cũ của shell (studio) trỏ sang bộ tối */
+  --bg-page: var(--tov-page);
+  --bg-card: var(--tov-surface);
+  --bg-elevated: var(--tov-elevated);
+  --text-main: var(--tov-text);
+  --text-muted: var(--tov-text-3);
+  --border-subtle: var(--tov-border);
+}
+
+/* ---------- 2. Nền, chữ, khung ---------- */
+html body.pwa-mobile-mode {
+  background: var(--tov-page) !important;
+  color: var(--tov-text);
+  color-scheme: dark;
+  font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+html body.pwa-mobile-mode .phone-frame {
+  background: var(--tov-page) !important;
+  color: var(--tov-text);
+}
+html body.pwa-mobile-mode .phone-frame > .overflow-y-auto {
+  background-color: var(--tov-page);
+  color: var(--tov-text);
+}
+html body.pwa-mobile-mode :is(.font-black, .font-extrabold) { letter-spacing: -0.01em; }
+html body.pwa-mobile-mode hr { border-color: var(--tov-border); }
+html body.pwa-mobile-mode ::selection { background: rgba(251, 191, 36, 0.35); color: #fff; }
+
+/* ---------- 3. Ánh xạ nền (surface) ---------- */
+html body.pwa-mobile-mode :is([class~="bg-white"], [class~="bg-white/95"], [class~="bg-white/90"], [class~="bg-[#FFFFFF]"]) {
+  background-color: var(--tov-surface);
+}
+html body.pwa-mobile-mode :is([class~="bg-[#F8FAFC]"], [class~="bg-[#F1F5F9]"], [class~="bg-[#E2E8F0]"], [class~="bg-[#CBD5E1]"], [class~="bg-gray-50"], [class~="bg-gray-100"], [class~="bg-slate-50"], [class~="bg-slate-100"]) {
+  background-color: var(--tov-elevated);
+}
+/* Khối charcoal gốc (hero, nút tối) nổi lên khỏi nền bằng gradient + viền mảnh */
+html body.pwa-mobile-mode :is([class~="bg-[#18181B]"], [class~="bg-[#0F172A]"]) {
+  background-color: #27272A;
+  background-image: linear-gradient(145deg, #313137 0%, #1F1F23 100%);
+  box-shadow: inset 0 0 0 1px #3F3F46, 0 14px 34px -16px rgba(0, 0, 0, 0.85);
+}
+/* Tấm nền toàn màn (sheet bo góc trên đè lên ảnh hero, khối nền trực tiếp dưới root màn) là
+   một phần của trang, không phải thẻ → dùng màu trang để không tạo vệt tối/sáng ở mép. */
+html body.pwa-mobile-mode .phone-frame > .overflow-y-auto > :is([class~="bg-white"], [class~="bg-[#F8FAFC]"]),
+html body.pwa-mobile-mode .phone-frame > .overflow-y-auto > * > [class~="rounded-t-3xl"]:is([class~="bg-white"], [class~="bg-[#F8FAFC]"]) {
+  background-color: var(--tov-page);
+}
+/* Tint pastel → tint trong suốt trên nền tối */
+html body.pwa-mobile-mode :is([class~="bg-[#FEF3C7]"], [class~="bg-[#FFFBEB]"], [class~="bg-amber-100"], [class~="bg-amber-50"]) { background-color: var(--tov-amber-soft); }
+html body.pwa-mobile-mode :is([class~="bg-[#FEF9C3]"]) { background-color: var(--tov-yellow-soft); }
+html body.pwa-mobile-mode :is([class~="bg-[#DCFCE7]"], [class~="bg-[#F0FDF4]"], [class~="bg-[#D1FAE5]"], [class~="bg-emerald-50"], [class~="bg-emerald-100"], [class~="bg-green-50"], [class~="bg-green-100"]) { background-color: var(--tov-emerald-soft); }
+html body.pwa-mobile-mode :is([class~="bg-[#FFE4E6]"], [class~="bg-[#FEF2F2]"], [class~="bg-[#FEE2E2]"], [class~="bg-[#FFF1F2]"], [class~="bg-red-100"], [class~="bg-red-50"], [class~="bg-rose-50"], [class~="bg-rose-100"]) { background-color: var(--tov-rose-soft); }
+html body.pwa-mobile-mode :is([class~="bg-[#DBEAFE]"], [class~="bg-[#EFF6FF]"], [class~="bg-[#E0F2FE]"], [class~="bg-[#F0F9FF]"], [class~="bg-blue-50"], [class~="bg-sky-50"]) { background-color: var(--tov-sky-soft); }
+html body.pwa-mobile-mode :is([class~="bg-[#EDE9FE]"], [class~="bg-[#E0E7FF]"]) { background-color: var(--tov-violet-soft); }
+html body.pwa-mobile-mode :is([class~="bg-[#FCE7F3]"], [class~="bg-[#FDF2F8]"]) { background-color: var(--tov-pink-soft); }
+html body.pwa-mobile-mode :is([class~="bg-[#FFEDD5]"], [class~="bg-[#FFF7ED]"]) { background-color: var(--tov-orange-soft); }
+
+/* ---------- 4. Ánh xạ chữ ---------- */
+html body.pwa-mobile-mode :is([class~="text-[#0F172A]"], [class~="text-[#1E293B]"], [class~="text-[#18181B]"], [class~="text-black"], [class~="text-slate-900"], [class~="text-gray-900"]) { color: var(--tov-text); }
+html body.pwa-mobile-mode :is([class~="text-[#334155]"], [class~="text-[#475569]"], [class~="text-slate-700"], [class~="text-gray-700"]) { color: var(--tov-text-2); }
+html body.pwa-mobile-mode :is([class~="text-[#64748B]"], [class~="text-slate-500"], [class~="text-gray-500"], [class~="text-gray-600"]) { color: var(--tov-text-3); }
+html body.pwa-mobile-mode :is([class~="text-[#94A3B8]"], [class~="text-[#CBD5E1]"], [class~="text-slate-400"], [class~="text-gray-400"], [class~="text-gray-300"]) { color: var(--tov-text-4); }
+html body.pwa-mobile-mode :is([class~="text-[#B45309]"], [class~="text-[#92400E]"], [class~="text-[#78350F]"], [class~="text-amber-800"], [class~="text-amber-700"], [class~="text-amber-600"]) { color: var(--tov-amber-text); }
+html body.pwa-mobile-mode :is([class~="text-[#D97706]"]) { color: var(--tov-amber); }
+html body.pwa-mobile-mode :is([class~="text-[#15803D]"], [class~="text-[#16A34A]"], [class~="text-[#166534]"], [class~="text-[#047857]"], [class~="text-emerald-900"], [class~="text-emerald-800"], [class~="text-emerald-700"], [class~="text-emerald-600"], [class~="text-green-700"]) { color: var(--tov-emerald-text); }
+html body.pwa-mobile-mode :is([class~="text-[#BE123C]"], [class~="text-[#DC2626]"], [class~="text-[#991B1B]"], [class~="text-[#B91C1C]"], [class~="text-[#7F1D1D]"], [class~="text-[#E11D48]"], [class~="text-[#BE185D]"], [class~="text-red-700"], [class~="text-red-600"], [class~="text-rose-700"]) { color: var(--tov-rose-text); }
+html body.pwa-mobile-mode :is([class~="text-[#1D4ED8]"], [class~="text-[#075985]"], [class~="text-[#0C4A6E]"], [class~="text-[#1E40AF]"], [class~="text-[#2563EB]"], [class~="text-[#3B82F6]"], [class~="text-blue-700"], [class~="text-blue-600"]) { color: var(--tov-blue-text); }
+html body.pwa-mobile-mode :is([class~="text-[#6D28D9]"], [class~="text-[#7C3AED]"], [class~="text-[#4F46E5]"], [class~="text-[#6366F1]"]) { color: var(--tov-violet-text); }
+html body.pwa-mobile-mode :is([class~="text-[#DB2777]"], [class~="text-[#EC4899]"], [class~="text-pink-700"], [class~="text-pink-600"]) { color: var(--tov-pink-text); }
+html body.pwa-mobile-mode :is([class~="text-[#C2410C]"], [class~="text-[#9A3412]"]) { color: var(--tov-orange-text); }
+html body.pwa-mobile-mode :is([class~="text-[#D97736]"], [class~="text-[#E87935]"], [class~="text-[#F08A4B]"]) { color: var(--tov-price); }
+
+/* ---------- 5. Ánh xạ viền ---------- */
+html body.pwa-mobile-mode :is([class~="border-[#E2E8F0]"], [class~="border-[#F1F5F9]"], [class~="border-[#CBD5E1]"], [class~="border-[#94A3B8]"], [class~="border-gray-300"], [class~="border-gray-200"], [class~="border-slate-200"], [class~="divide-[#F1F5F9]"], [class~="divide-[#E2E8F0]"]) { border-color: var(--tov-border); }
+html body.pwa-mobile-mode :is([class~="divide-[#F1F5F9]"], [class~="divide-[#E2E8F0]"], [class~="divide-y"], [class~="divide-x"]):not([class*="divide-white"]):not([class*="divide-amber"]) > :not([hidden]) ~ :not([hidden]) { border-color: var(--tov-border); }
+/* Viền không ghi màu (mặc định Tailwind = xám sáng) → viền tối */
+html body.pwa-mobile-mode :is([class~="border"], [class~="border-2"], [class~="border-t"], [class~="border-b"], [class~="border-l"], [class~="border-r"], [class~="border-x"], [class~="border-y"]):not([class*="border-["]):not([class*="border-white"]):not([class*="border-transparent"]):not([class*="border-amber"]):not([class*="border-red"]):not([class*="border-rose"]):not([class*="border-emerald"]):not([class*="border-green"]):not([class*="border-gray"]):not([class*="border-slate"]):not([class*="border-blue"]):not([class*="border-sky"]):not([class*="border-pink"]):not([class*="border-current"]):not([class*="border-dashed"]) { border-color: var(--tov-border); }
+html body.pwa-mobile-mode :is([class~="border-[#18181B]"], [class~="border-[#0F172A]"]) { border-color: var(--tov-border-strong); }
+html body.pwa-mobile-mode :is([class~="border-[#FDE68A]"], [class~="border-[#FCD34D]"], [class~="border-[#FEF3C7]"], [class~="border-amber-200"]) { border-color: rgba(251, 191, 36, 0.4); }
+html body.pwa-mobile-mode :is([class~="border-[#BBF7D0]"], [class~="border-[#86EFAC]"], [class~="border-emerald-200"]) { border-color: rgba(34, 197, 94, 0.4); }
+html body.pwa-mobile-mode :is([class~="border-[#FECDD3]"], [class~="border-[#FECACA]"], [class~="border-[#FDA4AF]"], [class~="border-[#FCA5A5]"], [class~="border-red-300"], [class~="border-red-400"], [class~="border-rose-200"]) { border-color: var(--tov-rose-border); }
+html body.pwa-mobile-mode :is([class~="border-[#DBEAFE]"], [class~="border-[#BFDBFE]"], [class~="border-[#BAE6FD]"], [class~="border-blue-200"]) { border-color: var(--tov-sky-border); }
+html body.pwa-mobile-mode :is([class~="border-[#FCE7F3]"], [class~="border-pink-200"]) { border-color: rgba(236, 72, 153, 0.4); }
+html body.pwa-mobile-mode :is([class~="border-[#FED7AA]"]) { border-color: rgba(249, 115, 22, 0.4); }
+
+/* ---------- 6. Đổ bóng ---------- */
+html body.pwa-mobile-mode :is([class~="shadow-sm"], [class~="shadow"], [class~="shadow-md"], [class~="shadow-lg"], [class~="shadow-xl"], [class~="shadow-2xl"]) { box-shadow: var(--tov-shadow-card); }
+
+/* ---------- 7. Component: nút ---------- */
+/* Nút amber: chữ tối, glow nhẹ, nhấn thì co lại */
+html body.pwa-mobile-mode [class~="bg-[#FBBF24]"],
+html body.pwa-mobile-mode [class~="bg-[#FBBF24]"] :is([class~="text-[#0F172A]"], [class~="text-[#18181B]"], [class~="text-[#334155]"], [class~="text-white"]),
+html body.pwa-mobile-mode [class~="bg-[#FBBF24]"][class~="text-white"] { color: var(--tov-on-amber); }
+html body.pwa-mobile-mode :is(button, a, [role="button"])[class~="bg-[#FBBF24]"] { box-shadow: var(--tov-shadow-float); transition: transform .15s ease, box-shadow .15s ease, background-color .15s ease; }
+html body.pwa-mobile-mode :is(button, a, [role="button"])[class~="bg-[#FBBF24]"]:hover { box-shadow: 0 14px 34px -8px rgba(251, 191, 36, 0.5); }
+html body.pwa-mobile-mode :is(button, a, [role="button"])[class~="bg-[#FBBF24]"]:active { transform: scale(0.98); }
+/* Badge emerald đặc: chữ tối cho đủ tương phản */
+html body.pwa-mobile-mode [class~="bg-[#22C55E]"],
+html body.pwa-mobile-mode [class~="bg-[#22C55E]"] [class~="text-white"],
+html body.pwa-mobile-mode [class~="bg-[#22C55E]"][class~="text-white"] { color: var(--tov-on-emerald); }
+/* Nút tối (bg-[#18181B] text-white): hover sáng hơn */
+html body.pwa-mobile-mode :is(button, a)[class~="bg-[#18181B]"]:hover { background-image: linear-gradient(145deg, #303036 0%, #1C1C20 100%); }
+/* Nút/ô phụ trên surface: hover lên elevated */
+html body.pwa-mobile-mode :is(button, a, [onclick]):is([class~="bg-white"], [class~="bg-[#F8FAFC]"], [class~="bg-[#F1F5F9]"]):hover { background-color: var(--tov-elevated-2); }
+html body.pwa-mobile-mode :is([class~="hover:bg-[#F1F5F9]"], [class~="hover:bg-[#F8FAFC]"], [class~="hover:bg-white"], [class~="hover:bg-[#E2E8F0]"], [class~="hover:bg-gray-50"], [class~="hover:bg-gray-100"]):hover { background-color: var(--tov-elevated-2); }
+html body.pwa-mobile-mode :is([class~="hover:text-[#0F172A]"], [class~="hover:text-[#18181B]"]):hover { color: var(--tov-text); }
+html body.pwa-mobile-mode [class~="hover:bg-[#FEF3C7]"]:hover { background-color: var(--tov-amber-soft); }
+html body.pwa-mobile-mode [class~="hover:border-[#FBBF24]"]:hover { border-color: var(--tov-amber); }
+html body.pwa-mobile-mode :is(button, [role="button"]):disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
+
+/* ---------- 8. Component: ô nhập ---------- */
+html body.pwa-mobile-mode :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([class~="bg-transparent"]), textarea:not([class~="bg-transparent"]), select) {
+  background-color: var(--tov-elevated);
+  color: var(--tov-text);
+  border-color: var(--tov-border);
+}
+html body.pwa-mobile-mode :is(input, textarea, select)[class~="bg-transparent"] { color: var(--tov-text); }
+html body.pwa-mobile-mode ::placeholder { color: var(--tov-text-4); opacity: 1; }
+html body.pwa-mobile-mode :is(input, textarea, select):focus { outline: none; border-color: rgba(251, 191, 36, 0.6); box-shadow: var(--tov-ring); }
+html body.pwa-mobile-mode :is(input[type="checkbox"], input[type="radio"], input[type="range"], progress) { accent-color: var(--tov-amber); }
+html body.pwa-mobile-mode select option { background: var(--tov-elevated); color: var(--tov-text); }
+
+/* ---------- 9. Trạng thái focus (bàn phím) ---------- */
+html body.pwa-mobile-mode :is(button, a, [tabindex], summary, [role="button"]):focus-visible { outline: 2px solid var(--tov-amber); outline-offset: 2px; border-radius: var(--tov-radius-md); }
+
+/* ---------- 10. Thanh điều hướng điện thoại ---------- */
+html body.pwa-mobile-mode .phone-frame > nav {
+  background: rgba(13, 13, 13, 0.92) !important;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border-top-color: var(--tov-border) !important;
+  box-shadow: 0 -8px 24px -16px rgba(0, 0, 0, 0.8);
+  color: var(--tov-text-3);
+}
+html body.pwa-mobile-mode .phone-frame > nav > button { border-radius: var(--tov-radius-md); padding-top: 4px; padding-bottom: 4px; transition: color .15s ease, transform .15s ease; }
+html body.pwa-mobile-mode .phone-frame > nav > button:active { transform: scale(0.94); }
+html body.pwa-mobile-mode .phone-frame > nav > button[class~="text-[#F59E0B]"] { color: var(--tov-amber); }
+
+/* ---------- 11. Sidebar web (≥1024px) ---------- */
+html body.web-app-mode #web-shell-nav {
+  background: var(--tov-hero) !important;
+  border-right-color: var(--tov-border) !important;
+  box-shadow: 1px 0 0 rgba(0, 0, 0, 0.4);
+}
+html body.web-app-mode #web-shell-nav [data-web-nav][aria-current="page"] { background-color: var(--tov-amber-soft); color: var(--tov-text); box-shadow: inset 3px 0 0 var(--tov-amber); }
+html body.web-app-mode #web-shell-nav [data-web-nav]:not([aria-current="page"]):hover { background-color: var(--tov-elevated-2); color: var(--tov-text); }
+html body.web-app-mode #main-screens { background: var(--tov-page) !important; }
+html body.web-app-mode .phone-frame { border-left-color: var(--tov-border) !important; border-right-color: var(--tov-border) !important; }
+html body.web-app-mode[data-web-layout="week"] [data-m11-daycard] { background: var(--tov-surface); border-color: var(--tov-border); box-shadow: var(--tov-shadow-card); }
+html body.web-app-mode[data-web-layout="week"] [data-m11-daycard][data-m11-today] { border-color: var(--tov-amber); }
+
+/* ---------- 12. Tiện ích, chip danh mục, pill đặc biệt ---------- */
+/* Vòng icon Tiện ích (màu inline pastel) → nền elevated, giữ màu icon */
+html body.pwa-mobile-mode [data-app-nav-item] > div[style] { background: var(--tov-elevated) !important; box-shadow: inset 0 0 0 1px var(--tov-border); }
+/* Pill "Dữ liệu demo" (lớp + inline) luôn nổi rõ */
+html body.pwa-mobile-mode [data-demo-pill],
+html body.pwa-mobile-mode [style*="background:#E0F2FE"] { background: var(--tov-sky-soft) !important; color: var(--tov-sky-text) !important; box-shadow: inset 0 0 0 1px var(--tov-sky-border); }
+/* Nhãn "Tài trợ" (tagPill orange) có viền để không lẫn vào thẻ */
+html body.pwa-mobile-mode [class~="bg-[#FFEDD5]"] { box-shadow: inset 0 0 0 1px rgba(249, 115, 22, 0.45); }
+/* Khối cảnh báo dị ứng / lỗi: viền rõ */
+html body.pwa-mobile-mode :is([class~="bg-[#FFE4E6]"], [class~="bg-[#FEF2F2]"], [class~="bg-[#FEE2E2]"], [class~="bg-[#FFF1F2]"]) { box-shadow: inset 0 0 0 1px var(--tov-rose-border); }
+
+/* Chip inline của Hồ sơ (style="background:#fff;…;border:1px solid #E2E8F0") */
+html body.pwa-mobile-mode button[style*="background:#fff"] { background: var(--tov-elevated) !important; color: var(--tov-text-2) !important; border-color: var(--tov-border) !important; }
+html body.pwa-mobile-mode button[style*="background:#fff"]:hover { background: var(--tov-elevated-2) !important; color: var(--tov-text) !important; }
+/* Thanh CTA dính đáy màn (sticky bottom-0 bg-white) → mờ tối, không thành dải sáng */
+html body.pwa-mobile-mode [class~="sticky"][class~="bg-white"] { background: rgba(13, 13, 13, 0.86); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+
+/* ---------- 13. Trạng thái loading / trống ---------- */
+html body.pwa-mobile-mode [class~="animate-pulse"] { background-color: var(--tov-elevated); color: transparent; }
+html body.pwa-mobile-mode [class~="animate-pulse"] * { background-color: var(--tov-elevated-2); }
+html body.pwa-mobile-mode [class~="animate-spin"] { border-color: rgba(251, 191, 36, 0.3); border-top-color: var(--tov-amber); }
+html body.pwa-mobile-mode [class~="border-dashed"] { border-color: var(--tov-border-strong); }
+
+/* ---------- 14. Ảnh & mascot ---------- */
+html body.pwa-mobile-mode :is(img[data-img], img[data-no-photo]) { background-color: var(--tov-elevated); }
+html body.pwa-mobile-mode .phone-frame img.object-cover { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04); }
+
+/* ---------- 15. Giảm chuyển động theo hệ thống ---------- */
+@media (prefers-reduced-motion: reduce) {
+  html body.pwa-mobile-mode * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
+
+/* =============================================================================
+ * 16. Bộ icon riêng: ô token (.tov-tile) và nhãn trạng thái (.tov-badge) — ui_kit.iconTile / badge
+ * Dùng được cả bản sáng (/studio); trong theme tối tint trong suốt + icon sáng hơn.
+ * ========================================================================== */
+.tov-tile { display: inline-flex; align-items: center; justify-content: center; border-radius: 12px; flex-shrink: 0; transition: transform .15s ease, background-color .15s ease; }
+.tov-tile[data-tone="amber"] { background: #FEF3C7; color: #D97706; }
+.tov-tile[data-tone="emerald"] { background: #DCFCE7; color: #16A34A; }
+.tov-tile[data-tone="sky"] { background: #E0F2FE; color: #0284C7; }
+.tov-tile[data-tone="violet"] { background: #EDE9FE; color: #7C3AED; }
+.tov-tile[data-tone="rose"] { background: #FFE4E6; color: #E11D48; }
+.tov-tile[data-tone="orange"] { background: #FFEDD5; color: #EA580C; }
+.tov-tile[data-tone="slate"] { background: #F1F5F9; color: #475569; }
+.tov-badge { display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: 10px; font-weight: 800; line-height: 1.4; letter-spacing: .01em; }
+.tov-badge[data-tone="emerald"] { background: #DCFCE7; color: #15803D; box-shadow: inset 0 0 0 1px #86EFAC; }
+.tov-badge[data-tone="amber"] { background: #FEF3C7; color: #B45309; box-shadow: inset 0 0 0 1px #FCD34D; }
+.tov-badge[data-tone="rose"] { background: #FFE4E6; color: #BE123C; box-shadow: inset 0 0 0 1px #FDA4AF; }
+html body.pwa-mobile-mode .tov-tile[data-tone="amber"] { background: var(--tov-amber-soft); color: var(--tov-amber); }
+html body.pwa-mobile-mode .tov-tile[data-tone="emerald"] { background: var(--tov-emerald-soft); color: var(--tov-emerald-text); }
+html body.pwa-mobile-mode .tov-tile[data-tone="sky"] { background: var(--tov-sky-soft); color: var(--tov-sky-text); }
+html body.pwa-mobile-mode .tov-tile[data-tone="violet"] { background: var(--tov-violet-soft); color: var(--tov-violet-text); }
+html body.pwa-mobile-mode .tov-tile[data-tone="rose"] { background: var(--tov-rose-soft); color: var(--tov-rose-text); }
+html body.pwa-mobile-mode .tov-tile[data-tone="orange"] { background: var(--tov-orange-soft); color: var(--tov-orange-text); }
+html body.pwa-mobile-mode .tov-tile[data-tone="slate"] { background: var(--tov-elevated); color: var(--tov-text-2); }
+html body.pwa-mobile-mode .tov-tile { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
+html body.pwa-mobile-mode .tov-badge[data-tone="emerald"] { background: var(--tov-emerald-soft); color: var(--tov-emerald-text); box-shadow: inset 0 0 0 1px rgba(34, 197, 94, 0.45); }
+html body.pwa-mobile-mode .tov-badge[data-tone="amber"] { background: var(--tov-amber-soft); color: var(--tov-amber-text); box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.45); }
+html body.pwa-mobile-mode .tov-badge[data-tone="rose"] { background: var(--tov-rose-soft); color: var(--tov-rose-text); box-shadow: inset 0 0 0 1px var(--tov-rose-border); }
+/* Nút "Đã ăn" (bg amber-soft gốc) chứa badge: nền nút trong suốt, badge là nhãn */
+html body.pwa-mobile-mode button[class~="bg-[#FEF3C7]"]:has(> .tov-badge) { background: transparent; padding: 0; }
+html body.pwa-mobile-mode button[class~="bg-[#FEF3C7]"]:has(> .tov-badge) > .tov-badge { width: 100%; padding: 6px 9px; }
+html body.pwa-mobile-mode button[class~="bg-[#FEF3C7]"]:has(> .tov-badge):hover > .tov-badge { background: rgba(34, 197, 94, 0.24); }
+/* Chip bữa ăn đang chọn (bindMealChips đặt inline màu sáng) */
+html body.pwa-mobile-mode .grid-cols-5 > button[aria-pressed="true"] > .tov-tile { box-shadow: 0 0 0 2px var(--tov-page), 0 0 0 4px var(--tov-amber) !important; }
+html body.pwa-mobile-mode .grid-cols-5 > button[aria-pressed="true"] > span { color: var(--tov-amber-text) !important; }
+
+/* =============================================================================
+ * 17. Desktop ≥1024px (body.web-app-mode, web_shell.js): lưới 12 cột, max 1280, bố cục riêng từng màn
+ * ========================================================================== */
+html body.web-app-mode .phone-frame { max-width: none !important; border-left: 0 !important; border-right: 0 !important; }
+html body.web-app-mode #stage-container .phone-frame > .overflow-y-auto > * { max-width: 1280px; margin: 0 auto; padding: 24px 36px 48px !important; }
+html body.web-app-mode #stage-container .phone-frame > .overflow-y-auto > * > * { margin-top: 0 !important; }
+html body.web-app-mode #stage-container .phone-frame > .overflow-y-auto > :not([data-web-screen]) > * + * { margin-top: 16px !important; }
+/* Header dạng mobileHeader (nút lùi · tiêu đề giữa · nút phải) → thanh tiêu đề desktop: trái, to, có gạch */
+html body.web-app-mode .phone-frame > .overflow-y-auto > * > .flex.items-center.justify-between.pb-1:first-child {
+  justify-content: flex-start; gap: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--tov-border);
+}
+html body.web-app-mode .phone-frame > .overflow-y-auto > * > .flex.items-center.justify-between.pb-1:first-child > .text-center { text-align: left; flex: 1; }
+html body.web-app-mode .phone-frame > .overflow-y-auto > * > .flex.items-center.justify-between.pb-1:first-child > .text-center > .font-extrabold { font-size: 20px; justify-content: flex-start; letter-spacing: -0.01em; }
+html body.web-app-mode .phone-frame > .overflow-y-auto > * > .flex.items-center.justify-between.pb-1:first-child > .text-center > .text-\[10px\] { font-size: 12px; margin-top: 2px; }
+html body.web-app-mode .phone-frame > .overflow-y-auto > * > .flex.items-center.justify-between.pb-1:first-child > * > button.w-9 { width: 40px; height: 40px; }
+
+/* ---- Trang chủ (M3-S01): 12 cột; thanh trên = lời chào + ô tìm; trái 8 cột (hero · chip bữa · gợi ý), phải 4 cột (Tiện ích) ---- */
+html body.web-app-mode [data-web-screen="M3-S01"] { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 22px 24px; align-items: start; }
+/* Thanh trên: lời chào (trái) · ô tìm (giữa) · avatar + chuông (phải) — khối chào "display: contents" để 2 phần của nó vào lưới */
+html body.web-app-mode [data-web-screen="M3-S01"] > :nth-child(1) { display: contents; }
+html body.web-app-mode [data-web-screen="M3-S01"] > :nth-child(1) > div { grid-column: 1 / 5; grid-row: 1; align-self: center; }
+html body.web-app-mode [data-web-screen="M3-S01"] > :nth-child(1) > .flex { grid-column: 11 / 13; grid-row: 1; justify-self: end; align-self: center; margin-top: 0 !important; }
+html body.web-app-mode [data-web-screen="M3-S01"] > :nth-child(1) > div > .text-lg { font-size: 24px; }
+html body.web-app-mode [data-web-screen="M3-S01"] > :nth-child(1) > div > .text-xs { font-size: 13px; }
+html body.web-app-mode [data-web-screen="M3-S01"] > :nth-child(1) > div > .text-\[11px\] { font-size: 13px; }
+html body.web-app-mode [data-web-screen="M3-S01"] > :nth-child(1) > .flex > button { width: 42px; height: 42px; }
+html body.web-app-mode [data-web-screen="M3-S01"] > :nth-child(2) { grid-column: 5 / 11; grid-row: 1; align-self: center; font-size: 14px; padding: 13px 18px; border-radius: 999px; }
+html body.web-app-mode [data-web-screen="M3-S01"] > [class~="bg-[#18181B]"] {
+  grid-column: 1 / 9; min-height: 268px; padding: 34px 36px; display: grid; grid-template-columns: minmax(0, 1fr) 232px; align-items: center; column-gap: 24px;
+  background-image: radial-gradient(420px 260px at 88% 28%, rgba(251, 191, 36, 0.18), transparent 62%), linear-gradient(145deg, #313137 0%, #1F1F23 100%);
+}
+html body.web-app-mode [data-web-screen="M3-S01"] > [class~="bg-[#18181B]"] > .z-10 { max-width: 560px !important; }
+html body.web-app-mode [data-web-screen="M3-S01"] > [class~="bg-[#18181B]"] h3 { font-size: 30px; line-height: 1.15; letter-spacing: -0.02em; margin-top: 10px; }
+html body.web-app-mode [data-web-screen="M3-S01"] > [class~="bg-[#18181B]"] p { font-size: 14px; max-width: 440px; margin-top: 8px; }
+html body.web-app-mode [data-web-screen="M3-S01"] > [class~="bg-[#18181B]"] .pt-1 { padding-top: 14px; }
+html body.web-app-mode [data-web-screen="M3-S01"] > [class~="bg-[#18181B]"] .pt-1 > button { padding: 12px 22px; font-size: 13px; border-radius: 999px; }
+html body.web-app-mode [data-web-screen="M3-S01"] > [class~="bg-[#18181B]"] > img { position: static; width: 200px; height: 200px; justify-self: center; border-color: #3F3F46; }
+html body.web-app-mode [data-web-screen="M3-S01"] > [class~="bg-[#18181B]"] > div.absolute { right: 196px; bottom: 6px; }
+html body.web-app-mode [data-web-screen="M3-S01"] > [class~="bg-[#18181B]"] > div.absolute svg { width: 112px; height: 112px; }
+html body.web-app-mode [data-web-screen="M3-S01"] > .grid-cols-5 { grid-column: 1 / 9; }
+html body.web-app-mode [data-web-screen="M3-S01"] > [data-web-home-sug] { grid-column: 1 / 9; gap: 16px; }
+html body.web-app-mode [data-web-screen="M3-S01"] > [data-web-home-sug] > .flex > h4 { font-size: 18px; }
+html body.web-app-mode [data-web-screen="M3-S01"] > [data-web-home-sug] .relative.h-24 { height: auto; aspect-ratio: 16 / 10; }
+html body.web-app-mode [data-web-screen="M3-S01"] > [data-web-home-sug] > div.grid > div { padding: 10px; }
+html body.web-app-mode [data-web-screen="M3-S01"] > [data-web-home-sug] > button { padding: 10px !important; gap: 8px; }
+html body.web-app-mode [data-web-screen="M3-S01"] > [data-web-home-sug] > button > img { height: auto !important; aspect-ratio: 16 / 10; border-radius: 12px; }
+html body.web-app-mode [data-web-screen="M3-S01"] > [data-app-nav] {
+  grid-column: 9 / 13; grid-row: 2 / span 3; position: sticky; top: 24px;
+  background: var(--tov-surface); border: 1px solid var(--tov-border); border-radius: 22px; padding: 18px 16px 16px; box-shadow: var(--tov-shadow-card);
+}
+html body.web-app-mode [data-web-screen="M3-S01"] > [data-app-nav] h4 { font-size: 15px; }
+html body.web-app-mode [data-web-screen="M3-S01"] > [data-app-nav] > .flex { margin-bottom: 12px; }
+/* Chip bữa ăn: 5 ô tròn dàn đều → hàng pill compact (mọi màn có categoryRow) */
+html body.web-app-mode .phone-frame .overflow-y-auto > * > .grid-cols-5 { display: flex !important; flex-wrap: wrap; gap: 10px; text-align: left; }
+html body.web-app-mode .phone-frame .overflow-y-auto > * > .grid-cols-5 > button {
+  flex-direction: row; gap: 10px; padding: 5px 16px 5px 6px; border-radius: 999px; background: var(--tov-surface); border: 1px solid var(--tov-border); transition: border-color .15s ease, background-color .15s ease;
+}
+html body.web-app-mode .phone-frame .overflow-y-auto > * > .grid-cols-5 > button:hover { border-color: var(--tov-border-strong); background: var(--tov-elevated); }
+html body.web-app-mode .phone-frame .overflow-y-auto > * > .grid-cols-5 > button > .tov-tile { width: 34px; height: 34px; border-radius: 10px; }
+html body.web-app-mode .phone-frame .overflow-y-auto > * > .grid-cols-5 > button > span { font-size: 13px; }
+html body.web-app-mode .phone-frame .overflow-y-auto > * > .grid-cols-5 > button[aria-pressed="true"] { border-color: var(--tov-amber); background: var(--tov-amber-soft); }
+html body.web-app-mode .phone-frame .overflow-y-auto > * > .grid-cols-5 > button[aria-pressed="true"] > .tov-tile { box-shadow: none !important; }
+/* Tiện ích: lưới 2 cột dạng hàng (tile + nhãn), không phải dải cuộn ngang */
+html body.web-app-mode [data-app-nav-grid] { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 4px !important; }
+html body.web-app-mode [data-app-nav-grid] > [data-app-nav-item] { flex-direction: row !important; width: auto !important; gap: 10px; padding: 7px 8px; border-radius: 14px; text-align: left; transition: background-color .15s ease; }
+html body.web-app-mode [data-app-nav-grid] > [data-app-nav-item]:hover { background: var(--tov-elevated); }
+html body.web-app-mode [data-app-nav-grid] > [data-app-nav-item] > .tov-tile { width: 38px; height: 38px; }
+html body.web-app-mode [data-app-nav-grid] > [data-app-nav-item] > span { font-size: 12.5px; line-height: 1.25; }
+
+/* ---- Khám phá (M2-S01): tiêu đề · chip bữa + link vùng miền · banner món nổi bật 2 cột · lưới 4 cột ---- */
+html body.web-app-mode [data-web-screen="M2-S01"] { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 20px 24px; align-items: start; }
+html body.web-app-mode [data-web-screen="M2-S01"] > * { grid-column: 1 / -1; }
+html body.web-app-mode [data-web-screen="M2-S01"] > .grid-cols-5 { grid-column: 1 / 9; }
+html body.web-app-mode [data-web-screen="M2-S01"] > [data-app-nav="sub"] { grid-column: 9 / 13; width: auto; justify-self: end; align-self: center; padding: 11px 20px; font-size: 13px; }
+html body.web-app-mode [data-web-screen="M2-S01"] > .rounded-3xl { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: auto auto; column-gap: 28px; row-gap: 10px; align-items: center; padding: 16px; }
+html body.web-app-mode [data-web-screen="M2-S01"] > .rounded-3xl > .relative { grid-row: 1 / span 2; height: 232px; }
+html body.web-app-mode [data-web-screen="M2-S01"] > .rounded-3xl > .flex.justify-between { align-self: end; }
+html body.web-app-mode [data-web-screen="M2-S01"] > .rounded-3xl > .flex.justify-between > b:first-child { font-size: 24px; letter-spacing: -0.01em; }
+html body.web-app-mode [data-web-screen="M2-S01"] > .rounded-3xl > .flex.justify-between > b:last-child { font-size: 20px; }
+html body.web-app-mode [data-web-screen="M2-S01"] > .rounded-3xl > .flex.gap-1\.5 { align-self: start; gap: 8px; }
+html body.web-app-mode [data-web-screen="M2-S01"] > .rounded-3xl > .flex.gap-1\.5 > span { font-size: 12px; padding: 4px 12px; }
+html body.web-app-mode [data-web-screen="M2-S01"] > [data-web-grid] { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 16px !important; }
+html body.web-app-mode [data-web-screen="M2-S01"] > [data-web-grid] > * { padding: 12px; border-radius: 18px; }
+html body.web-app-mode [data-web-screen="M2-S01"] > [data-web-grid] > * > img { height: auto; aspect-ratio: 4 / 3; border-radius: 12px; }
+html body.web-app-mode [data-web-screen="M2-S01"] > [data-web-grid] > * > b { font-size: 14px; display: block; margin-top: 8px; }
+html body.web-app-mode [data-web-screen="M2-S01"] > [data-web-grid] > * > .text-\[10px\] { font-size: 12px; }
+/* Lưới món ở Tìm kiếm / Vùng miền / Đã lưu: 4 cột, cùng tỉ lệ ảnh */
+html body.web-app-mode [data-web-screen]:not([data-web-screen="M3-S01"]) [data-web-grid] { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 16px !important; }
+html body.web-app-mode [data-web-screen]:not([data-web-screen="M3-S01"]) [data-web-grid] > * > img.h-24 { height: auto; aspect-ratio: 4 / 3; }
+
+/* ---- Sidebar: nhóm mục, active rõ, khối người dùng ở đáy ---- */
+html body.web-app-mode #web-shell-nav > div:first-child { padding: 22px 20px 18px; }
+html body.web-app-mode #web-shell-nav > div:first-child img { width: 40px; height: 40px; border-radius: 12px; }
+html body.web-app-mode #web-shell-nav > div:first-child .font-black { font-size: 15px; }
+html body.web-app-mode #web-shell-nav > .flex-1 { padding: 8px 12px 12px; }
+html body.web-app-mode #web-shell-nav [data-web-nav-head] { font-size: 10px; letter-spacing: 0.1em; color: var(--tov-text-4); padding: 14px 12px 6px; }
+html body.web-app-mode #web-shell-nav [data-web-nav], html body.web-app-mode #web-shell-nav [data-web-nav-group] { padding: 10px 12px; border-radius: 12px; font-size: 14px; color: var(--tov-text-2); }
+html body.web-app-mode #web-shell-nav [data-web-nav] > span:first-child svg, html body.web-app-mode #web-shell-nav [data-web-nav-group] > span:first-child svg { width: 20px; height: 20px; }
+html body.web-app-mode #web-shell-nav [data-web-nav][aria-current="page"] > span:first-child { color: var(--tov-amber); }
+html body.web-app-mode #web-shell-nav [data-web-nav-list] [data-web-nav] { padding: 8px 12px !important; font-size: 13px !important; }
+html body.web-app-mode #web-shell-nav [data-web-nav-foot] { padding: 12px; background: rgba(0, 0, 0, 0.18); }
+html body.web-app-mode #web-shell-nav [data-web-nav-foot] > [data-web-nav="M1-S09"] { padding: 8px 10px; }
+html body.web-app-mode #web-shell-nav [data-web-nav-foot] > [data-web-nav="M1-S09"][aria-current="page"] { box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.45); }
+
+/* 18. Glyph thay emoji (ui_kit.glyphSweep): cùng kích thước chữ, màu theo tone */
+.tov-glyph { display: inline-flex; align-items: center; justify-content: center; width: 1.2em; height: 1.2em; vertical-align: -0.22em; margin-right: 0.38em; flex-shrink: 0; line-height: 1; }
+.tov-glyph--solo { margin-right: 0; }
+.tov-glyph--tail { margin-right: 0; margin-left: 0.3em; }
+.tov-glyph > svg { width: 100%; height: 100%; display: block; }
+.tov-glyph[data-tone="amber"] { color: #D97706; }
+.tov-glyph[data-tone="emerald"] { color: #16A34A; }
+.tov-glyph[data-tone="sky"] { color: #0284C7; }
+.tov-glyph[data-tone="rose"] { color: #E11D48; }
+.tov-glyph[data-tone="slate"] { color: #64748B; }
+html body.pwa-mobile-mode .tov-glyph[data-tone="amber"] { color: var(--tov-amber); }
+html body.pwa-mobile-mode .tov-glyph[data-tone="emerald"] { color: var(--tov-emerald); }
+html body.pwa-mobile-mode .tov-glyph[data-tone="sky"] { color: var(--tov-sky-text); }
+html body.pwa-mobile-mode .tov-glyph[data-tone="rose"] { color: var(--tov-rose-text); }
+html body.pwa-mobile-mode .tov-glyph[data-tone="slate"] { color: var(--tov-text-3); }
+/* Trong nút vàng (CTA) hoặc nền đậm cùng tone, glyph lấy màu chữ của nút để không chìm */
+html body.pwa-mobile-mode [class~="bg-[#FBBF24]"] > .tov-glyph, html body.pwa-mobile-mode [class~="bg-[#22C55E]"] > .tov-glyph,
+html body.pwa-mobile-mode [class~="bg-[#DC2626]"] > .tov-glyph, html body.pwa-mobile-mode [class~="bg-[#18181B]"] > .tov-glyph { color: currentColor; }
+/* Tiêu đề khối (b.text-sm) trong Hồ sơ: glyph đặt trong ô token nhỏ để thành một "hàng tiêu đề" đồng nhất */
+html body.pwa-mobile-mode b.text-sm > .tov-glyph:first-child, html body.pwa-mobile-mode h3 > .tov-glyph:first-child, html body.pwa-mobile-mode h2 > .tov-glyph:first-child { width: 1.75em; height: 1.75em; border-radius: 8px; padding: 0.3em; background: var(--tov-elevated); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.06); vertical-align: -0.5em; margin-right: 0.5em; }

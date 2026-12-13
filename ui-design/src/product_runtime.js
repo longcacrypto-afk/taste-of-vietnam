@@ -165,7 +165,7 @@
       "Món có thành phần anh đánh dấu dưới đây sẽ không được gợi ý, kể cả slot Tài trợ (theo thành phần đã ghi của món). Hãy xác nhận lại với quán khi gọi món."],
     [/🚫 Dị ứng \(Chặn cứng\)/g, "🚫 Dị ứng (Lọc khỏi gợi ý)"],
     [/Định dạng JSON chuẩn PDPD/g, "Định dạng JSON"],
-    [/✨ Món ngon ngày mát/g, "✨ Món ngon hôm nay"],
+    [/✨ Món ngon ngày mát/g, "✨ Món ngon hôm nay"], [/Món ngon ngày mát/g, "Món ngon hôm nay"],
     [/M3-S03 · Đã lọc 100% dị ứng & Cooldown 3 ngày/g, "M3-S03 · Lọc theo dị ứng đã khai báo & không lặp món 3 ngày"],
     [/Bộ lọc AI: 0% Dị ứng · 0% Lặp món 3 ngày qua/g, "Đã lọc: dị ứng đã khai báo · món đã ăn 3 ngày qua"],
     [/M4-S04 · Chuẩn hóa bởi AI OCR/g, "M4-S04 · Theo thực đơn quán đã nhập"],
@@ -622,18 +622,25 @@
   // the phở photo (a phở picture on "Bánh chưng" reads as that dish's photo). Keys that are not in
   // the bundled photo set fall back the same way. `kind` "ing" = ingredient tile (the bundled
   // pictures are dish photos, never ingredient photos).
-  const NO_PHOTO = (label, emoji) => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 90"><rect width="120" height="90" fill="#F1F5F9"/><text x="60" y="46" font-size="30" text-anchor="middle">${emoji}</text><text x="60" y="72" font-size="10" fill="#64748B" text-anchor="middle" font-family="sans-serif">${label}</text></svg>`);
+  // Tile colours follow the theme tokens (theme_moi.css: --tov-elevated / --tov-text-4 on product routes); light defaults elsewhere.
+  const tok = (name, fallback) => { try { return (getComputedStyle(document.body).getPropertyValue(name) || "").trim() || fallback; } catch (_) { return fallback; } };
+  // Icon cùng họ với UI_KIT (bowl / leaf), vẽ bằng stroke màu chữ phụ — không còn emoji trong ô ảnh.
+  const NO_PHOTO_ICON = {
+    bowl: '<path d="M3 11h18a9 9 0 0 1-18 0Z"/><path d="M8 11V8.5M12 11V7M16 11V8.5"/>',
+    leaf: '<path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>',
+  };
+  const NO_PHOTO = (label, icon) => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 90"><rect width="120" height="90" fill="${tok("--tov-elevated", "#F1F5F9")}"/><g transform="${label ? "translate(46 24) scale(1.17)" : "translate(39 24) scale(1.75)"}" fill="none" stroke="${tok("--tov-text-4", "#64748B")}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${NO_PHOTO_ICON[icon] || NO_PHOTO_ICON.bowl}</g><text x="60" y="72" font-size="10" fill="${tok("--tov-text-4", "#64748B")}" text-anchor="middle" font-family="sans-serif">${label}</text></svg>`);
   const noPhoto = (el, kind) => {
     if (!el) return;
     el.removeAttribute("data-img");
-    el.src = kind === "ing" ? NO_PHOTO("", "🥬") : NO_PHOTO("Chưa có ảnh", "🍲");
+    el.src = kind === "ing" ? NO_PHOTO("", "leaf") : NO_PHOTO("Chưa có ảnh", "bowl");
     el.alt = kind === "ing" ? "" : "Chưa có ảnh món";
     el.dataset.noPhoto = "1";
     // The tile is 4:3; in wide card slots object-cover cropped the "Chưa có ảnh" line into the
     // dish name below. Fit the whole tile and fill the rest with the tile's own background.
     el.style.objectFit = "contain";
-    el.style.backgroundColor = "#F1F5F9";
+    el.style.backgroundColor = tok("--tov-elevated", "#F1F5F9");
   };
   const img = (el, key, kind) => {
     if (!el) return;
