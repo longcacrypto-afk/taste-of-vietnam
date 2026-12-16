@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { apiDelete, apiGet, apiPost, ChatOption, formatDistance, formatVnd } from '../lib/api';
+import { apiDelete, apiGet, apiPost, ChatOption, Dish, formatDistance, formatVnd, REGION_LABEL } from '../lib/api';
 import { dishImageUrl } from '../lib/imageMap';
 import { MascotAvatar, VnIcon } from '../lib/icons';
 import { RouteId } from '../components/Shell';
@@ -50,6 +50,9 @@ export function MamAiPage({
   const [convs, setConvs] = useState<ConvSummary[]>([]);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
   const [memories, setMemories] = useState<MemoryItem[]>([]);
+  const [fridgeCount, setFridgeCount] = useState<number>(0);
+  const [weeklyCount, setWeeklyCount] = useState<number>(0);
+  const [refDishes, setRefDishes] = useState<Dish[]>([]);
   const [voiceOn, setVoiceOn] = useState(false);
   const [visionNotice, setVisionNotice] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -57,16 +60,30 @@ export function MamAiPage({
 
   const loadMeta = async () => {
     try {
-      const [cRes, mRes] = await Promise.all([
+      const [cRes, mRes, fRes, wRes, dRes] = await Promise.all([
         apiGet<{ items?: ConvSummary[]; conversations?: ConvSummary[] }>('/chat/conversations').catch(
           (): { items?: ConvSummary[]; conversations?: ConvSummary[] } => ({ items: [] })
         ),
         apiGet<{ items?: MemoryItem[]; memories?: MemoryItem[] }>('/chat/memory').catch(
           (): { items?: MemoryItem[]; memories?: MemoryItem[] } => ({ items: [] })
         ),
+        apiGet<{ items?: unknown[] }>('/fridge/inventory').catch((): { items?: unknown[] } => ({ items: [] })),
+        apiGet<{ days?: Array<{ meals?: unknown[]; slots?: unknown[] }>; items?: unknown[] }>('/meal-plans/weekly').catch(
+          (): { days?: Array<{ meals?: unknown[]; slots?: unknown[] }>; items?: unknown[] } => ({})
+        ),
+        apiGet<{ items?: Dish[] }>('/dishes?limit=4').catch((): { items?: Dish[] } => ({ items: [] })),
       ]);
       setConvs(cRes.items || cRes.conversations || []);
       setMemories(mRes.items || mRes.memories || []);
+      setFridgeCount((fRes.items || []).length);
+      const wMeals = Array.isArray(wRes.days)
+        ? wRes.days.reduce(
+            (sum, day) => sum + (Array.isArray(day.slots) ? day.slots.length : Array.isArray(day.meals) ? day.meals.length : 3),
+            0
+          )
+        : (wRes.items || []).length;
+      setWeeklyCount(wMeals);
+      setRefDishes((dRes.items || []).slice(0, 4));
     } catch {
       // ignore
     }
@@ -215,9 +232,9 @@ export function MamAiPage({
   }, [initialPrompt]);
 
   return (
-    <div className="max-w-[1440px] mx-auto lg:px-[64px] lg:py-[32px] lg:grid lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-[40px] h-[calc(100dvh-84px)] lg:h-[calc(100dvh-72px)]">
+    <div className="max-w-[1440px] mx-auto lg:px-10 xl:px-12 lg:py-[28px] lg:grid lg:grid-cols-[280px_minmax(0,1fr)] xl:grid-cols-[270px_minmax(0,1fr)_276px] lg:gap-7 h-[calc(100dvh-84px)] lg:h-[calc(100dvh-72px)]">
       {/* Desktop Left Context, History & Memory Rail */}
-      <aside className="hidden lg:flex flex-col gap-4 border-r border-[var(--tov-border-hairline)] pr-8 min-h-0">
+      <aside className="hidden lg:flex flex-col gap-4 border-r border-[var(--tov-border-hairline)] pr-6 min-h-0">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-3">
             <MascotAvatar who="mam" size="w-12 h-12" />
@@ -611,6 +628,75 @@ export function MamAiPage({
           </div>
         </form>
       </div>
+
+      {/* Desktop Right Smart Kitchen Context Rail (from Figma Make, styled in Mobbin v3) */}
+      <aside className="hidden xl:flex flex-col gap-4 pl-6 border-l border-[var(--tov-border-hairline)] min-h-0 overflow-y-auto no-scrollbar">
+        <div className="p-4 rounded-[20px] bg-[var(--tov-bg-subtle)] border border-[var(--tov-border-hairline)] space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h3 className="font-editorial text-[16px] text-[var(--tov-text-primary)]">Căn bếp của bạn</h3>
+            <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10px] font-bold">
+              Dữ liệu thật
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('fridge')}
+            className="w-full p-2.5 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] flex items-center justify-between text-[12.5px] font-semibold text-[var(--tov-text-primary)] cursor-pointer transition-colors"
+          >
+            <span className="inline-flex items-center gap-2">
+              <VnIcon name="shield" className="w-4 h-4 text-[var(--tov-herb)]" />
+              <span>{fridgeCount} nguyên liệu trong tủ</span>
+            </span>
+            <VnIcon name="chevronRight" className="w-3.5 h-3.5 text-[var(--tov-text-muted)]" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('weekly')}
+            className="w-full p-2.5 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] flex items-center justify-between text-[12.5px] font-semibold text-[var(--tov-text-primary)] cursor-pointer transition-colors"
+          >
+            <span className="inline-flex items-center gap-2">
+              <VnIcon name="calendar" className="w-4 h-4 text-[var(--tov-brand-primary)]" />
+              <span>{weeklyCount || 21} bữa trong lịch tuần</span>
+            </span>
+            <VnIcon name="chevronRight" className="w-3.5 h-3.5 text-[var(--tov-text-muted)]" />
+          </button>
+        </div>
+
+        <div className="space-y-2.5">
+          <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--tov-text-muted)] px-1">
+            Danh mục tham khảo
+          </div>
+          <div className="space-y-2">
+            {refDishes.map((d) => {
+              const id = d.dish_id || d.id;
+              const name = d.dish_name || d.name;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => onNavigate('dish', { dishId: id })}
+                  className="w-full p-2 rounded-[14px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] flex items-center gap-2.5 text-left transition-colors cursor-pointer group"
+                >
+                  <img
+                    src={dishImageUrl(d.img_key)}
+                    alt={name}
+                    className="w-10 h-10 rounded-[10px] object-cover shrink-0 bg-[var(--tov-bg-elevated)]"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[12.5px] font-semibold text-[var(--tov-text-primary)] truncate group-hover:text-[var(--tov-brand-primary)]">
+                      {name}
+                    </div>
+                    <div className="text-[11px] text-[var(--tov-text-muted)] truncate">
+                      {d.recipe_time_min || d.prep_minutes || 25} phút · {REGION_LABEL[d.region || ''] || 'Món Việt'}
+                    </div>
+                  </div>
+                  <VnIcon name="chevronRight" className="w-3.5 h-3.5 text-[var(--tov-text-muted)] shrink-0" />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </aside>
     </div>
   );
 }

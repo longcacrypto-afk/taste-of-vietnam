@@ -30,6 +30,36 @@ const AI_CHIPS = [
   'Gợi ý món chay thanh đạm',
 ];
 
+const REGIONAL_DISCOVERY: Array<{
+  id: string;
+  title: string;
+  sub: string;
+  imgKey: string;
+  tag: string;
+}> = [
+  {
+    id: 'bac',
+    title: 'Ẩm thực Miền Bắc',
+    sub: 'Thanh tao, chuẩn vị nước dùng & gia vị truyền thống',
+    imgKey: '298',
+    tag: 'Hà Nội · Đồng bằng Bắc Bộ',
+  },
+  {
+    id: 'trung',
+    title: 'Ẩm thực Miền Trung',
+    sub: 'Đậm đà, cay nồng sả ớt & tinh hoa cung đình Huế',
+    imgKey: '304',
+    tag: 'Huế · Đà Nẵng · Quảng Nam',
+  },
+  {
+    id: 'nam',
+    title: 'Ẩm thực Miền Nam',
+    sub: 'Hào sảng, chua ngọt tự nhiên & phong phú miệt vườn',
+    imgKey: '310',
+    tag: 'Sài Gòn · Biên Hòa · Miền Tây',
+  },
+];
+
 export function HomePage({
   onNavigate,
   userName,
@@ -98,6 +128,12 @@ export function HomePage({
 
   const heroDish = pool[0] || todayList[0] || catalog[0] || null;
   const gridDishes = pool.slice(1, 9);
+  const seasonalDish =
+    catalog.find((d) => /canh chua|goi cuon|bun rieu|banh mi/i.test(d.name || d.dish_name || '')) ||
+    pool[4] ||
+    catalog[2] ||
+    heroDish;
+  const trendingDishes = (catalog.length >= 6 ? catalog.slice(3, 6) : pool.slice(1, 4)).slice(0, 3);
 
   const heroName = heroDish?.dish_name || heroDish?.name || 'Phở Bò Tái Nạm Hà Nội';
   const heroId = heroDish?.dish_id || heroDish?.id || 'DISH-101';
@@ -468,6 +504,153 @@ export function HomePage({
               </div>
             );
           })}
+        </div>
+      </section>
+
+      {/* Missing UI from Figma Make: Món theo mùa & Xu hướng hôm nay (Mobbin v3 crisp styling) */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5">
+        {seasonalDish && (
+          <div
+            onClick={() => onNavigate('dish', { dishId: seasonalDish.dish_id || seasonalDish.id })}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') onNavigate('dish', { dishId: seasonalDish.dish_id || seasonalDish.id });
+            }}
+            className="lg:col-span-7 relative min-h-[230px] lg:min-h-[260px] rounded-[22px] overflow-hidden border border-[var(--tov-border-hairline)] cursor-pointer group"
+          >
+            <img
+              src={dishImageUrl(seasonalDish.img_key)}
+              alt={seasonalDish.dish_name || seasonalDish.name}
+              loading="lazy"
+              className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-black/10" />
+            <div className="relative h-full p-5 lg:p-6 flex flex-col justify-between">
+              <div className="flex items-center gap-2">
+                <span className="px-3 py-1 rounded-full bg-[var(--tov-brand-primary)] text-white text-[11px] font-bold">
+                  Món theo mùa
+                </span>
+                <span className="px-2.5 py-1 rounded-full bg-black/50 backdrop-blur-md text-white text-[11px] font-medium">
+                  {REGION_LABEL[seasonalDish.region || ''] || 'Ẩm thực Việt'}
+                </span>
+              </div>
+              <div className="flex items-end justify-between gap-4">
+                <div className="min-w-0">
+                  <h3 className="font-editorial text-[22px] lg:text-[26px] leading-tight text-white">
+                    {seasonalDish.dish_name || seasonalDish.name}
+                  </h3>
+                  <p className="text-[13px] text-white/85 mt-1 line-clamp-2 max-w-[460px]">
+                    {seasonalDish.description ||
+                      'Thanh mát, cân bằng dinh dưỡng và phù hợp thời tiết Biên Hòa hôm nay.'}
+                  </p>
+                </div>
+                <span className="w-10 h-10 rounded-full bg-white text-[#0F0F12] flex items-center justify-center shrink-0 shadow-sm group-hover:translate-x-0.5 transition-transform">
+                  <VnIcon name="chevronRight" className="w-4 h-4" />
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="lg:col-span-5 p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex flex-col justify-between gap-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="w-7 h-7 rounded-[9px] bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] flex items-center justify-center">
+                <VnIcon name="flame" className="w-4 h-4" />
+              </span>
+              <h3 className="font-editorial text-[18px] text-[var(--tov-text-primary)]">
+                Xu hướng hôm nay
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('explore')}
+              className="text-[12.5px] font-semibold text-[var(--tov-brand-primary)] hover:underline cursor-pointer"
+            >
+              Xem thêm →
+            </button>
+          </div>
+          <div className="space-y-2">
+            {trendingDishes.map((d, idx) => {
+              const id = d.dish_id || d.id;
+              const name = d.dish_name || d.name;
+              return (
+                <button
+                  key={id || idx}
+                  type="button"
+                  onClick={() => onNavigate('dish', { dishId: id })}
+                  className="w-full flex items-center gap-3 p-2 rounded-[14px] hover:bg-[var(--tov-bg-subtle)] transition-colors text-left cursor-pointer group"
+                >
+                  <span
+                    className={`w-6 text-center text-[13px] font-extrabold tabular-nums ${
+                      idx === 0 ? 'text-[var(--tov-brand-primary)]' : 'text-[var(--tov-text-muted)]'
+                    }`}
+                  >
+                    {idx + 1}
+                  </span>
+                  <img
+                    src={dishImageUrl(d.img_key)}
+                    alt={name}
+                    loading="lazy"
+                    className="w-11 h-11 rounded-[10px] object-cover shrink-0 bg-[var(--tov-bg-elevated)]"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[13.5px] font-semibold text-[var(--tov-text-primary)] truncate group-hover:text-[var(--tov-brand-primary)] transition-colors">
+                      {name}
+                    </div>
+                    <div className="text-[11.5px] text-[var(--tov-text-muted)] truncate">
+                      {REGION_LABEL[d.region || ''] || 'Món Việt'} · {formatVnd(d.ref_price ?? d.price_vnd)}
+                    </div>
+                  </div>
+                  <VnIcon name="chevronRight" className="w-4 h-4 text-[var(--tov-text-muted)] shrink-0" />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* Missing UI from Figma Make: Khám phá ẩm thực ba miền */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between gap-4">
+          <h2 className="font-editorial text-[20px] lg:text-[22px] text-[var(--tov-text-primary)]">
+            Khám phá ẩm thực ba miền
+          </h2>
+          <button
+            type="button"
+            onClick={() => onNavigate('culture')}
+            className="text-[13px] font-semibold text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)] cursor-pointer"
+          >
+            Câu chuyện di sản →
+          </button>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {REGIONAL_DISCOVERY.map((reg) => (
+            <button
+              key={reg.id}
+              type="button"
+              onClick={() => onNavigate('culture')}
+              className="relative h-[168px] rounded-[20px] overflow-hidden border border-[var(--tov-border-hairline)] text-left group cursor-pointer"
+            >
+              <img
+                src={dishImageUrl(reg.imgKey)}
+                alt={reg.title}
+                loading="lazy"
+                className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/82 via-black/35 to-transparent" />
+              <div className="relative h-full p-4 flex flex-col justify-between">
+                <span className="self-start px-2.5 py-0.5 rounded-full bg-white/18 backdrop-blur-md text-white text-[10.5px] font-semibold">
+                  {reg.tag}
+                </span>
+                <div>
+                  <div className="font-editorial text-[18px] text-white leading-tight">{reg.title}</div>
+                  <div className="text-[12px] text-white/80 mt-0.5 line-clamp-1">{reg.sub}</div>
+                </div>
+              </div>
+            </button>
+          ))}
         </div>
       </section>
 

@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { apiGet, Dish, formatVnd, REGION_LABEL } from '../lib/api';
+import { apiGet, apiPost, Dish, formatVnd, REGION_LABEL } from '../lib/api';
 import { dishImageUrl } from '../lib/imageMap';
 import { MascotAvatar, VnIcon } from '../lib/icons';
+import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
 
 const REGIONS = [
@@ -19,17 +20,28 @@ const BUDGETS = [
   { id: 'high', label: 'Trên 60k', min: 60000, max: Infinity },
 ];
 
+type SortMode = 'default' | 'price_asc' | 'price_desc' | 'fast' | 'kcal_asc';
+
 export function ExplorePage({
   onNavigate,
 }: {
   onNavigate: (r: RouteId, extra?: { dishId?: string }) => void;
 }) {
+  const { toast } = useAppUi();
   const [dishes, setDishes] = useState<Dish[]>([]);
   const [region, setRegion] = useState('');
   const [budget, setBudget] = useState('all');
+  const [fastOnly, setFastOnly] = useState(false);
+  const [savedOnly, setSavedOnly] = useState(false);
+  const [savedIds, setSavedIds] = useState<Record<string, boolean>>({});
+  const [sortBy, setSortBy] = useState<SortMode>('default');
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [visibleCount, setVisibleCount] = useState(20);
+  const [quickViewDish, setQuickViewDish] = useState<Dish | null>(null);
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [compareOpen, setCompareOpen] = useState(false);
 
   useEffect(() => {
     setLoading(true);
@@ -61,22 +73,71 @@ export function ExplorePage({
     return counts;
   }, [dishes]);
 
+  const savedCount = useMemo(() => Object.values(savedIds).filter(Boolean).length, [savedIds]);
+
   const filtered = useMemo(() => {
     const b = BUDGETS.find((x) => x.id === budget) || BUDGETS[0];
     const norm = (s: string) =>
       s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const q = norm(query.trim());
-    return dishes.filter((d) => {
+    const list = dishes.filter((d) => {
+      const id = d.dish_id || d.id;
       if (region && d.region !== region) return false;
       const p = d.ref_price ?? d.price_vnd ?? 45000;
       if (p < b.min || p > b.max) return false;
+      const prep = d.recipe_time_min || d.prep_minutes || 25;
+      if (fastOnly && prep > 30) return false;
+      if (savedOnly && !savedIds[id]) return false;
       if (q && !norm(d.name || d.dish_name || '').includes(q)) return false;
       return true;
     });
-  }, [dishes, region, budget, query]);
+
+    if (sortBy === 'price_asc') {
+      return [...list].sort((a, b2) => (a.ref_price ?? a.price_vnd ?? 45000) - (b2.ref_price ?? b2.price_vnd ?? 45000));
+    }
+    if (sortBy === 'price_desc') {
+      return [...list].sort((a, b2) => (b2.ref_price ?? b2.price_vnd ?? 45000) - (a.ref_price ?? a.price_vnd ?? 45000));
+    }
+    if (sortBy === 'fast') {
+      return [...list].sort((a, b2) => (a.recipe_time_min || a.prep_minutes || 25) - (b2.recipe_time_min || b2.prep_minutes || 25));
+    }
+    if (sortBy === 'kcal_asc') {
+      return [...list].sort((a, b2) => (a.calories || 450) - (b2.calories || 450));
+    }
+    return list;
+  }, [dishes, region, budget, fastOnly, savedOnly, savedIds, query, sortBy]);
+
+  const compareDishes = useMemo(
+    () => compareIds.map((id) => dishes.find((d) => (d.dish_id || d.id) === id)).filter(Boolean) as Dish[],
+    [compareIds, dishes]
+  );
+
+  async function toggleSave(e: React.MouseEvent, id: string) {
+    e.stopPropagation();
+    const next = !savedIds[id];
+    setSavedIds((prev) => ({ ...prev, [id]: next }));
+    try {
+      await apiPost('/me/collections', { dish_id: id });
+      toast(next ? 'Đã lưu món vào Bộ sưu tập' : 'Đã bỏ đánh dấu lưu', 'herb');
+    } catch {
+      // ignore if demo
+    }
+  }
+
+  function toggleCompare(e: React.MouseEvent, id: string) {
+    e.stopPropagation();
+    setCompareIds((prev) => {
+      if (prev.includes(id)) return prev.filter((x) => x !== id);
+      if (prev.length >= 3) {
+        toast('So sánh tối đa 3 món cùng lúc', 'espresso');
+        return prev;
+      }
+      return [...prev, id];
+    });
+  }
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 pt-4 pb-12 lg:px-10 xl:px-12 lg:py-8 space-y-6">
+    <div className="max-w-[1440px] mx-auto px-4 pt-4 pb-16 lg:px-10 xl:px-12 lg:py-8 space-y-6">
       {/* Header Row */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
@@ -98,82 +159,169 @@ export function ExplorePage({
               Dữ liệu demo
             </span>
           )}
-          <span className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] text-[12.5px] font-bold tabular-nums">
-            {filtered.length} món
-          </span>
+          <button
+            type="button"
+            onClick={() => onNavigate('community')}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-[12.5px] font-semibold text-[var(--tov-text-primary)] cursor-pointer transition-colors"
+          >
+            <span>+ Góp công thức</span>
+          </button>
         </div>
       </div>
 
-      {/* Mobbin-Style Horizontal Filter & Search Bar (Full-Width Clean Controls) */}
-      <div className="p-3 rounded-[18px] bg-[var(--tov-bg-subtle)] border border-[var(--tov-border-hairline)] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        {/* Search Input */}
-        <div className="relative flex-1 max-w-full lg:max-w-[340px]">
-          <VnIcon
-            name="search"
-            className="w-4 h-4 text-[var(--tov-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-          />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setVisibleCount(20);
-            }}
-            placeholder="Tìm tên món (phở, bún bò, cơm tấm)..."
-            className="w-full h-[38px] pl-10 pr-4 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] focus:border-[var(--tov-brand-primary)] text-[13px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] focus:outline-none"
-          />
-        </div>
+      {/* Horizontal Filter, Search & Sort Toolbar (Mobbin v3 + Figma Make power controls) */}
+      <div className="p-3.5 rounded-[18px] bg-[var(--tov-bg-subtle)] border border-[var(--tov-border-hairline)] space-y-3">
+        {/* Top Row: Full-Width Search + Sort + Grid/List Toggle */}
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+          <div className="relative flex-1">
+            <VnIcon
+              name="search"
+              className="w-4 h-4 text-[var(--tov-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setVisibleCount(20);
+              }}
+              placeholder="Tìm không dấu: phở bò, cơm tấm, bún bò, canh chua..."
+              className="w-full h-[40px] pl-10 pr-4 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] focus:border-[var(--tov-brand-primary)] text-[13.5px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] focus:outline-none"
+            />
+          </div>
 
-        {/* Region Filter Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          {REGIONS.map((r) => {
-            const on = region === r.id;
-            return (
+          <div className="flex items-center gap-2 shrink-0">
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortMode)}
+              aria-label="Sắp xếp món ăn"
+              className="h-[40px] px-3.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] font-semibold text-[var(--tov-text-primary)] focus:outline-none focus:border-[var(--tov-brand-primary)] cursor-pointer"
+            >
+              <option value="default">Sắp xếp: Mặc định</option>
+              <option value="price_asc">Giá: Thấp → Cao</option>
+              <option value="price_desc">Giá: Cao → Thấp</option>
+              <option value="fast">Nấu nhanh nhất</option>
+              <option value="kcal_asc">Ít calo nhất</option>
+            </select>
+
+            <div className="hidden sm:inline-flex p-1 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
               <button
-                key={r.id || 'all'}
                 type="button"
-                onClick={() => {
-                  setRegion(r.id);
-                  setVisibleCount(20);
-                }}
-                className={`shrink-0 px-3.5 h-[34px] rounded-full text-[12.5px] border transition-colors cursor-pointer ${
-                  on
-                    ? 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold'
-                    : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-border-strong)] font-medium'
+                onClick={() => setViewMode('grid')}
+                title="Dạng lưới"
+                className={`px-3 h-[30px] rounded-full text-[12px] font-semibold transition-colors cursor-pointer ${
+                  viewMode === 'grid'
+                    ? 'bg-[var(--tov-espresso)] text-white'
+                    : 'text-[var(--tov-text-muted)] hover:text-[var(--tov-text-primary)]'
                 }`}
               >
-                {r.label} <span className="opacity-70 ml-0.5 tabular-nums">({regionCounts[r.id] || 0})</span>
+                Lưới
               </button>
-            );
-          })}
-        </div>
-
-        {/* Budget Filter Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          {BUDGETS.map((b) => {
-            const on = budget === b.id;
-            return (
               <button
-                key={b.id}
                 type="button"
-                onClick={() => {
-                  setBudget(b.id);
-                  setVisibleCount(20);
-                }}
-                className={`shrink-0 px-3 h-[34px] rounded-full text-[12px] border transition-colors cursor-pointer ${
-                  on
-                    ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] border-[var(--tov-brand-primary)]/30 font-semibold'
-                    : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] font-medium'
+                onClick={() => setViewMode('list')}
+                title="Dạng danh sách"
+                className={`px-3 h-[30px] rounded-full text-[12px] font-semibold transition-colors cursor-pointer ${
+                  viewMode === 'list'
+                    ? 'bg-[var(--tov-espresso)] text-white'
+                    : 'text-[var(--tov-text-muted)] hover:text-[var(--tov-text-primary)]'
                 }`}
               >
-                {b.label}
+                Danh sách
               </button>
-            );
-          })}
+            </div>
+          </div>
+        </div>
+
+        {/* Bottom Row: Region Pills + Quick Filters + Budget Pills */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            {REGIONS.map((r) => {
+              const on = region === r.id;
+              return (
+                <button
+                  key={r.id || 'all'}
+                  type="button"
+                  onClick={() => {
+                    setRegion(r.id);
+                    setVisibleCount(20);
+                  }}
+                  className={`shrink-0 px-3.5 h-[33px] rounded-full text-[12.5px] border transition-colors cursor-pointer ${
+                    on
+                      ? 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold'
+                      : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-border-strong)] font-medium'
+                  }`}
+                >
+                  {r.label} <span className="opacity-70 ml-0.5 tabular-nums">({regionCounts[r.id] || 0})</span>
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setFastOnly((v) => !v)}
+              className={`shrink-0 px-3 h-[33px] rounded-full text-[12px] border transition-colors cursor-pointer ${
+                fastOnly
+                  ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] border-[var(--tov-herb)]/30 font-semibold'
+                  : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] font-medium'
+              }`}
+            >
+              ≤ 30 phút
+            </button>
+            <button
+              type="button"
+              onClick={() => setSavedOnly((v) => !v)}
+              className={`shrink-0 px-3 h-[33px] rounded-full text-[12px] border transition-colors cursor-pointer ${
+                savedOnly
+                  ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] border-[var(--tov-brand-primary)]/30 font-semibold'
+                  : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] font-medium'
+              }`}
+            >
+              Đã lưu ({savedCount})
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            {BUDGETS.map((b) => {
+              const on = budget === b.id;
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => {
+                    setBudget(b.id);
+                    setVisibleCount(20);
+                  }}
+                  className={`shrink-0 px-3 h-[33px] rounded-full text-[12px] border transition-colors cursor-pointer ${
+                    on
+                      ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] border-[var(--tov-brand-primary)]/30 font-semibold'
+                      : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] font-medium'
+                  }`}
+                >
+                  {b.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
-      {/* Main 4-Col Desktop / 2-Col Mobile Dish Grid */}
+      {/* Count Line */}
+      <div className="flex items-center justify-between text-[13px] text-[var(--tov-text-muted)]">
+        <span>
+          Hiển thị <strong className="text-[var(--tov-text-primary)] tabular-nums">{filtered.length}</strong> món phù hợp
+        </span>
+        {compareIds.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setCompareOpen(true)}
+            className="text-[12.5px] font-semibold text-[var(--tov-brand-primary)] hover:underline cursor-pointer"
+          >
+            Đang chọn so sánh ({compareIds.length}/3) →
+          </button>
+        )}
+      </div>
+
+      {/* Main Grid or List View */}
       {loading ? (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 lg:gap-5">
           {Array.from({ length: 8 }).map((_, i) => (
@@ -196,6 +344,8 @@ export function ExplorePage({
             onClick={() => {
               setRegion('');
               setBudget('all');
+              setFastOnly(false);
+              setSavedOnly(false);
               setQuery('');
             }}
             className="mt-1 px-5 py-2.5 rounded-full bg-[var(--tov-espresso)] text-white text-[13px] font-semibold cursor-pointer"
@@ -205,18 +355,88 @@ export function ExplorePage({
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 lg:gap-5">
+          <div
+            className={
+              viewMode === 'list'
+                ? 'grid grid-cols-1 md:grid-cols-2 gap-3.5'
+                : 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 lg:gap-5'
+            }
+          >
             {filtered.slice(0, visibleCount).map((d) => {
               const id = d.dish_id || d.id;
               const name = d.dish_name || d.name;
               const price = formatVnd(d.ref_price ?? d.price_vnd);
               const reg = REGION_LABEL[d.region || ''] || 'Món Việt';
               const prep = d.recipe_time_min || d.prep_minutes || 25;
+              const inCompare = compareIds.includes(id);
+
+              if (viewMode === 'list') {
+                return (
+                  <div
+                    key={id}
+                    onClick={() => onNavigate('dish', { dishId: id })}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') onNavigate('dish', { dishId: id });
+                    }}
+                    className="p-3 rounded-[18px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-border-strong)] flex items-center gap-3.5 transition-all cursor-pointer group"
+                  >
+                    <img
+                      src={dishImageUrl(d.img_key)}
+                      alt={name}
+                      loading="lazy"
+                      className="w-24 h-20 rounded-[12px] object-cover shrink-0 bg-[var(--tov-bg-elevated)]"
+                    />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="font-semibold text-[15px] text-[var(--tov-text-primary)] truncate group-hover:text-[var(--tov-brand-primary)]">
+                          {name}
+                        </span>
+                        <span className="font-bold text-[13.5px] text-[var(--tov-text-primary)] tabular-nums shrink-0">
+                          {price}
+                        </span>
+                      </div>
+                      <div className="text-[12px] text-[var(--tov-text-muted)]">
+                        {reg} · {prep} phút · {d.calories || 450} kcal
+                      </div>
+                      <div className="flex items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setQuickViewDish(d);
+                          }}
+                          className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[11.5px] font-semibold text-[var(--tov-text-primary)] hover:bg-[var(--tov-border-hairline)] cursor-pointer"
+                        >
+                          Xem nhanh
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => toggleCompare(e, id)}
+                          className={`px-2.5 py-1 rounded-full text-[11.5px] font-semibold border cursor-pointer ${
+                            inCompare
+                              ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] border-[var(--tov-brand-primary)]/30'
+                              : 'bg-transparent text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)]'
+                          }`}
+                        >
+                          {inCompare ? '✓ Đã chọn' : '+ So sánh'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
+
               return (
-                <button
+                <div
                   key={id}
-                  type="button"
                   onClick={() => onNavigate('dish', { dishId: id })}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') onNavigate('dish', { dishId: id });
+                  }}
                   className="group text-left flex flex-col gap-2.5 cursor-pointer"
                 >
                   <div className="relative w-full aspect-[4/3] rounded-[16px] overflow-hidden bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)]">
@@ -231,11 +451,22 @@ export function ExplorePage({
                         Demo
                       </span>
                     )}
+                    <button
+                      type="button"
+                      onClick={(e) => toggleSave(e, id)}
+                      aria-label={`Lưu ${name}`}
+                      className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-white/92 text-[#0F0F12] flex items-center justify-center shadow-xs hover:scale-105 transition-transform cursor-pointer"
+                    >
+                      <VnIcon
+                        name="bookmark"
+                        className={`w-3.5 h-3.5 ${savedIds[id] ? 'text-[var(--tov-brand-primary)]' : ''}`}
+                      />
+                    </button>
                     <span className="absolute bottom-2.5 left-2.5 px-2 py-0.5 rounded-[7px] bg-white/92 text-[#0F0F12] text-[11px] font-bold tabular-nums shadow-xs">
                       {prep}p
                     </span>
                   </div>
-                  <div className="space-y-0.5 px-0.5">
+                  <div className="space-y-1 px-0.5">
                     <div className="flex items-baseline justify-between gap-2">
                       <span className="font-semibold text-[14.5px] text-[var(--tov-text-primary)] truncate group-hover:text-[var(--tov-brand-primary)] transition-colors">
                         {name}
@@ -247,8 +478,31 @@ export function ExplorePage({
                     <div className="text-[12px] text-[var(--tov-text-muted)] truncate">
                       {reg} · {d.calories || 450} kcal
                     </div>
+                    <div className="flex items-center justify-between gap-1.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setQuickViewDish(d);
+                        }}
+                        className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[11px] font-semibold text-[var(--tov-text-primary)] cursor-pointer transition-colors"
+                      >
+                        Xem nhanh
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => toggleCompare(e, id)}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
+                          inCompare
+                            ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] border-[var(--tov-brand-primary)]/35'
+                            : 'bg-transparent text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-border-strong)]'
+                        }`}
+                      >
+                        {inCompare ? '✓ So sánh' : '+ So sánh'}
+                      </button>
+                    </div>
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>
@@ -258,13 +512,236 @@ export function ExplorePage({
               <button
                 type="button"
                 onClick={() => setVisibleCount((c) => c + 20)}
-                className="px-6 py-2.5 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[13.5px] font-semibold text-[var(--tov-text-primary)] transition-colors cursor-pointer"
+                className="px-6 py-2.5 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[13.5px] font-semibold text-[var(--tov-text-primary)] cursor-pointer transition-colors"
               >
                 Xem thêm {Math.min(20, filtered.length - visibleCount)} món ({filtered.length - visibleCount} còn lại)
               </button>
             </div>
           )}
         </>
+      )}
+
+      {/* Floating Comparison Bar (when >= 1 dish selected) */}
+      {compareDishes.length > 0 && (
+        <div className="fixed bottom-[78px] lg:bottom-6 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-[680px] p-3 rounded-[18px] bg-[var(--tov-espresso)] text-white shadow-2xl flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0 overflow-x-auto no-scrollbar">
+            <span className="text-[12px] font-bold shrink-0 px-2 py-0.5 rounded-full bg-white/15">
+              So sánh ({compareDishes.length}/3)
+            </span>
+            {compareDishes.map((d) => {
+              const id = d.dish_id || d.id;
+              return (
+                <span
+                  key={id}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/12 text-[12px] shrink-0"
+                >
+                  <span className="max-w-[110px] truncate">{d.dish_name || d.name}</span>
+                  <button
+                    type="button"
+                    onClick={(e) => toggleCompare(e, id)}
+                    className="opacity-70 hover:opacity-100 cursor-pointer"
+                  >
+                    ×
+                  </button>
+                </span>
+              );
+            })}
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setCompareIds([])}
+              className="px-2.5 py-1.5 rounded-full text-[12px] text-white/75 hover:text-white cursor-pointer"
+            >
+              Xóa
+            </button>
+            <button
+              type="button"
+              disabled={compareDishes.length < 2}
+              onClick={() => setCompareOpen(true)}
+              className="px-4 py-1.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12.5px] font-semibold disabled:opacity-45 cursor-pointer"
+            >
+              Đối chiếu ngay
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Quick View Modal (Figma Make feature in Mobbin v3 crisp modal) */}
+      {quickViewDish && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setQuickViewDish(null)}
+        >
+          <div
+            className="w-full sm:max-w-[520px] rounded-t-[24px] sm:rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="relative h-[220px] bg-[var(--tov-bg-elevated)]">
+              <img
+                src={dishImageUrl(quickViewDish.img_key)}
+                alt={quickViewDish.dish_name || quickViewDish.name}
+                className="w-full h-full object-cover"
+              />
+              <button
+                type="button"
+                onClick={() => setQuickViewDish(null)}
+                aria-label="Đóng xem nhanh"
+                className="absolute top-3 right-3 w-9 h-9 rounded-full bg-black/60 text-white text-[16px] font-bold flex items-center justify-center cursor-pointer"
+              >
+                ×
+              </button>
+              <span className="absolute bottom-3 left-3 px-2.5 py-1 rounded-full bg-[var(--tov-herb)] text-white text-[11px] font-semibold">
+                An toàn Lá Guard
+              </span>
+            </div>
+            <div className="p-5 space-y-4">
+              <div>
+                <div className="text-[11.5px] font-semibold text-[var(--tov-brand-primary)]">
+                  {REGION_LABEL[quickViewDish.region || ''] || 'Ẩm thực Việt'}
+                </div>
+                <h2 className="font-editorial text-[24px] text-[var(--tov-text-primary)] leading-tight mt-0.5">
+                  {quickViewDish.dish_name || quickViewDish.name}
+                </h2>
+                <p className="text-[13.5px] text-[var(--tov-text-secondary)] mt-1.5 leading-relaxed">
+                  {quickViewDish.description ||
+                    'Món Việt chuẩn vị đã qua kiểm tra dị ứng Lá Guard, sẵn sàng xem công thức định lượng hoặc tìm quán gần đang mở.'}
+                </p>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div className="p-3 rounded-[12px] bg-[var(--tov-bg-subtle)] text-center">
+                  <div className="text-[11px] text-[var(--tov-text-muted)]">Giá tham khảo</div>
+                  <div className="text-[14px] font-bold text-[var(--tov-text-primary)] tabular-nums mt-0.5">
+                    {formatVnd(quickViewDish.ref_price ?? quickViewDish.price_vnd)}
+                  </div>
+                </div>
+                <div className="p-3 rounded-[12px] bg-[var(--tov-bg-subtle)] text-center">
+                  <div className="text-[11px] text-[var(--tov-text-muted)]">Thời gian</div>
+                  <div className="text-[14px] font-bold text-[var(--tov-text-primary)] tabular-nums mt-0.5">
+                    {quickViewDish.recipe_time_min || quickViewDish.prep_minutes || 25} phút
+                  </div>
+                </div>
+                <div className="p-3 rounded-[12px] bg-[var(--tov-bg-subtle)] text-center">
+                  <div className="text-[11px] text-[var(--tov-text-muted)]">Năng lượng</div>
+                  <div className="text-[14px] font-bold text-[var(--tov-text-primary)] tabular-nums mt-0.5">
+                    {quickViewDish.calories || 450} kcal
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const id = quickViewDish.dish_id || quickViewDish.id;
+                    setQuickViewDish(null);
+                    onNavigate('dish', { dishId: id });
+                  }}
+                  className="flex-1 h-[44px] rounded-[12px] bg-[var(--tov-brand-primary)] text-white text-[13.5px] font-semibold cursor-pointer"
+                >
+                  Mở chi tiết & công thức →
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuickViewDish(null);
+                    onNavigate('nearby');
+                  }}
+                  className="h-[44px] px-4 rounded-[12px] bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] text-[13px] font-semibold cursor-pointer"
+                >
+                  Tìm quán
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Side-by-Side Comparison Modal */}
+      {compareOpen && compareDishes.length >= 2 && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setCompareOpen(false)}
+        >
+          <div
+            className="w-full sm:max-w-[760px] max-h-[85dvh] overflow-y-auto rounded-t-[24px] sm:rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] p-5 lg:p-6 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="font-editorial text-[22px] text-[var(--tov-text-primary)]">
+                  Đối chiếu món ăn
+                </h2>
+                <p className="text-[12.5px] text-[var(--tov-text-muted)]">
+                  So sánh nhanh giá tham khảo, thời gian nấu, calo và vùng miền
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCompareOpen(false)}
+                aria-label="Đóng bảng so sánh"
+                className="w-9 h-9 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] text-[18px] font-bold flex items-center justify-center cursor-pointer"
+              >
+                ×
+              </button>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {compareDishes.map((d) => {
+                const id = d.dish_id || d.id;
+                const name = d.dish_name || d.name;
+                return (
+                  <div
+                    key={id}
+                    className="rounded-[18px] border border-[var(--tov-border-hairline)] overflow-hidden bg-[var(--tov-bg-subtle)] flex flex-col"
+                  >
+                    <img
+                      src={dishImageUrl(d.img_key)}
+                      alt={name}
+                      className="w-full h-32 object-cover bg-[var(--tov-bg-elevated)]"
+                    />
+                    <div className="p-3.5 space-y-2.5 flex-1 flex flex-col justify-between">
+                      <div>
+                        <div className="font-semibold text-[14.5px] text-[var(--tov-text-primary)] leading-snug">
+                          {name}
+                        </div>
+                        <div className="text-[11.5px] text-[var(--tov-text-muted)] mt-0.5">
+                          {REGION_LABEL[d.region || ''] || 'Món Việt'}
+                        </div>
+                      </div>
+                      <div className="space-y-1.5 text-[12.5px] border-t border-[var(--tov-border-hairline)] pt-2.5">
+                        <div className="flex justify-between">
+                          <span className="text-[var(--tov-text-muted)]">Giá</span>
+                          <strong className="tabular-nums">{formatVnd(d.ref_price ?? d.price_vnd)}</strong>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-[var(--tov-text-muted)]">Thời gian</span>
+                          <strong className="tabular-nums">{d.recipe_time_min || d.prep_minutes || 25} phút</strong>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-[var(--tov-text-muted)]">Calo</span>
+                          <strong className="tabular-nums">{d.calories || 450} kcal</strong>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-[var(--tov-text-muted)]">Dị ứng</span>
+                          <strong className="text-[var(--tov-herb)]">Lá Guard ✓</strong>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCompareOpen(false);
+                          onNavigate('dish', { dishId: id });
+                        }}
+                        className="w-full py-2 rounded-[10px] bg-[var(--tov-brand-primary)] text-white text-[12.5px] font-semibold cursor-pointer"
+                      >
+                        Chọn món này
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

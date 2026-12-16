@@ -29,6 +29,7 @@ const FILTERS = [
 export function NearbyPage({ onNavigate }: NearbyPageProps) {
   const [places, setPlaces] = useState<PlaceItem[]>([]);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]['id']>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [reportOpen, setReportOpen] = useState(false);
@@ -66,13 +67,20 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
   }, []);
 
   const filtered = useMemo(() => {
+    const norm = (s: string) =>
+      s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const q = norm(searchQuery.trim());
     return places.filter((p) => {
-      if (filter === 'open') return p.is_open_override !== false;
-      if (filter === 'ac') return Boolean(p.has_ac);
-      if (filter === 'top') return (p.rating || 0) >= 4.6;
+      if (filter === 'open' && p.is_open_override === false) return false;
+      if (filter === 'ac' && !p.has_ac) return false;
+      if (filter === 'top' && (p.rating || 0) < 4.6) return false;
+      if (q) {
+        const hay = norm(`${p.name || ''} ${p.address || ''}`);
+        if (!hay.includes(q)) return false;
+      }
       return true;
     });
-  }, [places, filter]);
+  }, [places, filter, searchQuery]);
 
   const selected = useMemo(
     () => filtered.find((p) => (p.id || p.place_id) === selectedId) || filtered[0] || null,
@@ -141,6 +149,40 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onNavigate('booking')}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-white text-[12.5px] font-semibold cursor-pointer hover:opacity-90 transition-opacity"
+          >
+            <VnIcon name="calendar" className="w-3.5 h-3.5" />
+            <span>Đặt bàn</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setReportOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-[12.5px] font-semibold text-[var(--tov-text-secondary)] cursor-pointer transition-colors"
+          >
+            <span>Báo sai dữ liệu</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Search Bar & Filter Pills (Figma Make Places Toolbar in Mobbin v3 Style) */}
+      <div className="mt-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="relative flex-1 max-w-full lg:max-w-[440px]">
+          <VnIcon
+            name="search"
+            className="w-4 h-4 text-[var(--tov-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+          />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Tìm tên quán, phường hoặc khu vực..."
+            className="w-full h-[40px] pl-10 pr-4 rounded-full bg-[var(--tov-bg-subtle)] border border-[var(--tov-border-hairline)] focus:border-[var(--tov-brand-primary)] text-[13.5px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] focus:outline-none"
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
           {FILTERS.map((f) => {
             const active = filter === f.id;
             return (
@@ -150,7 +192,7 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
                 onClick={() => setFilter(f.id)}
                 className={`px-3.5 py-2 rounded-full text-[12.5px] font-medium border transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[var(--tov-brand-primary)] text-[#FFFFFF] border-transparent font-semibold'
+                    ? 'bg-[var(--tov-espresso)] text-[#FFFFFF] border-transparent font-semibold'
                     : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)]'
                 }`}
               >
