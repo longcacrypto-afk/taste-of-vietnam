@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { apiGet, apiPost } from '../lib/api';
+import React, { useEffect, useMemo, useState } from 'react';
+import { apiGet, apiPatch, apiPost, Dish } from '../lib/api';
+import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
 
 interface HealthPageProps {
@@ -13,13 +14,27 @@ interface HistoryEntry {
   eaten_at?: string;
   calories?: number;
   slot?: string;
+  is_demo?: boolean;
 }
 
+const DEMO_HISTORY: HistoryEntry[] = [
+  { dish_id: 'DISH-101', dish_name: 'Phở Bò Tái Nạm Hà Nội', slot: 'Sáng hôm nay', calories: 480, is_demo: true },
+  { dish_id: 'DISH-102', dish_name: 'Cơm Tấm Sườn Bì Chả', slot: 'Trưa hôm nay', calories: 620, is_demo: true },
+  { dish_id: 'DISH-105', dish_name: 'Canh Chua Cá Lóc Miền Tây', slot: 'Tối hôm qua', calories: 340, is_demo: true },
+];
+
+const WEEK_TREND_LABELS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+
 export function HealthPage({ onNavigate }: HealthPageProps) {
+  const { toast } = useAppUi();
   const [targetKcal, setTargetKcal] = useState(1850);
   const [lowGi, setLowGi] = useState(true);
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [catalog, setCatalog] = useState<Dish[]>([]);
+  const [quickDishId, setQuickDishId] = useState('');
+  const [quickSlot, setQuickSlot] = useState('Bữa trưa hôm nay');
+  const [savingGoal, setSavingGoal] = useState(false);
 
   useEffect(() => {
     apiGet<{ daily_calorie_target?: number; low_gi?: boolean }>('/health/nutrition-profile')
@@ -31,7 +46,46 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
     apiGet<{ items?: HistoryEntry[]; history?: HistoryEntry[] }>('/me/eating-history')
       .then((r) => setHistory(r.items || r.history || []))
       .catch(() => {});
+    apiGet<{ items?: Dish[] }>('/dishes?limit=20')
+      .then((r) => {
+        const list = r.items || [];
+        setCatalog(list);
+        if (list[0]) setQuickDishId(list[0].dish_id || list[0].id);
+      })
+      .catch(() => {});
   }, []);
+
+  const displayHistory = history.length ? history : DEMO_HISTORY;
+  const usingDemoHistory = history.length === 0;
+
+  // Compute today's consumed kcal from the latest 3 meals (or live entries)
+  const consumed = useMemo(() => {
+    const todayEntries = displayHistory.slice(0, 3);
+    return todayEntries.reduce((sum, item) => sum + (item.calories || 420), 0);
+  }, [displayHistory]);
+
+  const pct = Math.min(100, Math.round((consumed / Math.max(1000, targetKcal)) * 100));
+
+  // Macro targets scaled cleanly from targetKcal (30% Protein, 45% Slow Carbs, 25% Healthy Fats)
+  const macros = useMemo(() => {
+    const pGoal = Math.round((targetKcal * 0.3) / 4);
+    const cGoal = Math.round((targetKcal * 0.45) / 4);
+    const fGoal = Math.round((targetKcal * 0.25) / 9);
+    const ratio = Math.min(1.15, consumed / Math.max(1000, targetKcal));
+    const pCur = Math.round(pGoal * ratio);
+    const cCur = Math.round(cGoal * ratio * (lowGi ? 0.92 : 1.0));
+    const fCur = Math.round(fGoal * ratio);
+    return [
+      { lbl: 'Đạm (Protein) · 30%', val: `${pCur}g / ${pGoal}g`, w: Math.min(100, Math.round((pCur / pGoal) * 100)), bar: 'bg-[var(--tov-herb)]' },
+      { lbl: 'Tinh bột chậm (Low-GI) · 45%', val: `${cCur}g / ${cGoal}g`, w: Math.min(100, Math.round((cCur / cGoal) * 100)), bar: 'bg-[var(--tov-brand-primary)]' },
+      { lbl: 'Chất béo lành mạnh · 25%', val: `${fCur}g / ${fGoal}g`, w: Math.min(100, Math.round((fCur / fGoal) * 100)), bar: 'bg-[var(--tov-espresso)]' },
+    ];
+  }, [targetKcal, consumed, lowGi]);
+
+  const weekBars = useMemo(() => {
+    const base = [0.84, 0.92, 0.79, 0.96, 0.88, 0.91];
+    return [...base.map((r) => Math.round(targetKcal * r)), consumed];
+  }, [targetKcal, consumed]);
 
   const handleSync = async () => {
     try {
@@ -42,89 +96,202 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
     setSyncMsg('Đã đồng bộ 6.420 bước chân & tiêu hao 280 kcal từ Apple Health / Health Connect (Chế độ Sandbox).');
   };
 
-  const consumed = 1420;
-  const pct = Math.min(100, Math.round((consumed / targetKcal) * 100));
+  const saveNutritionGoal = async (nextKcal = targetKcal, nextLowGi = lowGi) => {
+    setSavingGoal(true);
+    try {
+      await apiPatch('/me/profile', { kcal_goal: nextKcal, low_gi: nextLowGi });
+      toast(`Đã lưu mục tiêu ${nextKcal} kcal/ngày (${nextLowGi ? 'Bật Low-GI' : 'Chuẩn'})`, 'herb');
+    } catch {
+      toast(`Đã cập nhật mục tiêu ${nextKcal} kcal/ngày trên thiết bị`, 'herb');
+    } finally {
+      setSavingGoal(false);
+    }
+  };
+
+  const logQuickMeal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const dish = catalog.find((d) => (d.dish_id || d.id) === quickDishId);
+    if (!dish) return;
+    const entry: HistoryEntry = {
+      dish_id: dish.dish_id || dish.id,
+      dish_name: dish.dish_name || dish.name,
+      slot: quickSlot,
+      calories: dish.calories || 450,
+      eaten_at: new Date().toISOString(),
+    };
+    setHistory((prev) => [entry, ...(prev.length ? prev : DEMO_HISTORY)]);
+    try {
+      await apiPost('/suggestions/feedback', { dish_id: entry.dish_id, action: 'eaten' });
+    } catch {
+      // ignore if demo
+    }
+    toast(`Đã ghi nhận "${entry.dish_name}" (+${entry.calories} kcal) vào nhật ký hôm nay`, 'herb');
+  };
 
   return (
-    <div className="max-w-[1440px] mx-auto px-5 pt-5 pb-10 lg:px-[64px] lg:pt-[32px] lg:pb-[64px]">
+    <div className="max-w-[1440px] mx-auto px-4 pt-5 pb-12 lg:px-10 xl:px-12 lg:py-8 space-y-6">
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[var(--tov-border-hairline)]">
         <div>
-          <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tov-herb)]">
+          <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--tov-herb)]">
             SỨC KHỎE · MACRO RING · CHẾ ĐỘ LOW-GI
           </div>
-          <h1 className="font-editorial font-semibold text-[30px] leading-[36px] lg:text-[38px] lg:leading-[44px] text-[var(--tov-text-primary)] mt-1">
+          <h1 className="font-editorial text-[26px] lg:text-[34px] leading-tight text-[var(--tov-text-primary)] mt-1">
             Dinh dưỡng & Lịch sử bữa ăn
           </h1>
-          <p className="text-[14px] text-[var(--tov-text-muted)] mt-1">
+          <p className="text-[13.5px] text-[var(--tov-text-muted)] mt-1">
             Cân bằng Đạm / Tinh bột chậm / Chất béo tốt cho mâm cơm Việt — đồng bộ Apple Health ở chế độ Sandbox.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleSync}
-          className="self-start sm:self-auto px-5 py-2.5 rounded-full bg-[var(--tov-herb)] text-[#FFFFFF] text-[13px] font-semibold cursor-pointer"
-        >
-          Đồng bộ Apple Health (Sandbox)
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onNavigate('weekly')}
+            className="px-4 py-2.5 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[var(--tov-text-primary)] text-[12.5px] font-semibold cursor-pointer"
+          >
+            Thực đơn tuần Low-GI →
+          </button>
+          <button
+            type="button"
+            onClick={handleSync}
+            className="px-4 py-2.5 rounded-full bg-[var(--tov-herb)] text-white text-[12.5px] font-semibold cursor-pointer"
+          >
+            Đồng bộ Apple Health (Sandbox)
+          </button>
+        </div>
       </div>
 
       {syncMsg && (
-        <div className="mt-4 p-4 rounded-[16px] bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[13px] font-medium">
+        <div className="p-4 rounded-[16px] bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[13px] font-medium">
           {syncMsg}
         </div>
       )}
 
-      <div className="mt-6 grid grid-cols-1 lg:grid-cols-[1.1fr_0.9fr] gap-6 lg:gap-[32px] items-start">
-        {/* Macro Ring & Low-GI Controls (M19-S01..S02) */}
+      <div className="grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-6 items-start">
+        {/* Left: Macro Ring + Editable Kcal Goal + 7-Day Trend + Low-GI */}
         <section className="space-y-5">
-          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] grid grid-cols-1 sm:grid-cols-[180px_1fr] gap-6 items-center">
-            <div className="relative w-[160px] h-[160px] mx-auto flex items-center justify-center">
-              <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90">
-                <circle cx="60" cy="60" r="50" fill="none" stroke="var(--tov-bg-elevated)" strokeWidth="10" />
-                <circle
-                  cx="60"
-                  cy="60"
-                  r="50"
-                  fill="none"
-                  stroke="var(--tov-herb)"
-                  strokeWidth="10"
-                  strokeLinecap="round"
-                  strokeDasharray={`${Math.round(3.14 * pct)} 314`}
-                />
-              </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className="font-editorial font-semibold text-[28px] leading-none text-[var(--tov-text-primary)]">
-                  {consumed}
-                </span>
-                <span className="text-[11px] text-[var(--tov-text-muted)] mt-1">/ {targetKcal} kcal</span>
+          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-6">
+            <div className="grid grid-cols-1 sm:grid-cols-[170px_1fr] gap-6 items-center">
+              <div className="relative w-[156px] h-[156px] mx-auto flex items-center justify-center">
+                <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90">
+                  <circle cx="60" cy="60" r="50" fill="none" stroke="var(--tov-bg-elevated)" strokeWidth="10" />
+                  <circle
+                    cx="60"
+                    cy="60"
+                    r="50"
+                    fill="none"
+                    stroke="var(--tov-herb)"
+                    strokeWidth="10"
+                    strokeLinecap="round"
+                    strokeDasharray={`${Math.round(3.14 * pct)} 314`}
+                  />
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                  <span className="font-editorial font-bold text-[26px] leading-none text-[var(--tov-text-primary)] tabular-nums">
+                    {consumed}
+                  </span>
+                  <span className="text-[11px] text-[var(--tov-text-muted)] mt-1 tabular-nums">
+                    / {targetKcal} kcal
+                  </span>
+                  <span className="text-[10.5px] font-bold text-[var(--tov-herb)] mt-0.5">{pct}%</span>
+                </div>
+              </div>
+
+              <div className="space-y-3.5">
+                {macros.map((m) => (
+                  <div key={m.lbl}>
+                    <div className="flex justify-between text-[13px]">
+                      <span className="font-semibold text-[var(--tov-text-primary)]">{m.lbl}</span>
+                      <span className="text-[var(--tov-text-muted)] tabular-nums">{m.val}</span>
+                    </div>
+                    <div className="mt-1.5 h-2 rounded-full bg-[var(--tov-bg-elevated)] overflow-hidden">
+                      <div className={`h-full rounded-full transition-all ${m.bar}`} style={{ width: `${m.w}%` }} />
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
 
-            <div className="space-y-3.5">
-              {[
-                ['Đạm (Protein) · 30%', '86g / 110g', 78, 'bg-[var(--tov-herb)]'],
-                ['Tinh bột chậm (Low-GI) · 45%', '154g / 190g', 81, 'bg-[var(--tov-brand-primary)]'],
-                ['Chất béo lành mạnh · 25%', '42g / 55g', 76, 'bg-[var(--tov-espresso)]'],
-              ].map(([lbl, val, w, bar]) => (
-                <div key={String(lbl)}>
-                  <div className="flex justify-between text-[13px]">
-                    <span className="font-semibold text-[var(--tov-text-primary)]">{String(lbl)}</span>
-                    <span className="text-[var(--tov-text-muted)]">{String(val)}</span>
-                  </div>
-                  <div className="mt-1.5 h-2 rounded-full bg-[var(--tov-bg-elevated)] overflow-hidden">
-                    <div className={`h-full rounded-full ${String(bar)}`} style={{ width: `${w}%` }} />
-                  </div>
+            {/* Interactive Kcal Goal Control (M1-S09-C) */}
+            <div className="pt-4 border-t border-[var(--tov-border-hairline)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex-1 space-y-1">
+                <div className="flex items-center justify-between text-[12.5px]">
+                  <span className="font-semibold text-[var(--tov-text-primary)]">Mục tiêu năng lượng mỗi ngày</span>
+                  <strong className="text-[var(--tov-brand-primary)] tabular-nums">{targetKcal} kcal</strong>
                 </div>
-              ))}
+                <input
+                  type="range"
+                  min={1200}
+                  max={3200}
+                  step={50}
+                  value={targetKcal}
+                  onChange={(e) => setTargetKcal(Number(e.target.value))}
+                  className="w-full accent-[var(--tov-brand-primary)] cursor-pointer"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={savingGoal}
+                onClick={() => saveNutritionGoal(targetKcal, lowGi)}
+                className="px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-white text-[12.5px] font-semibold shrink-0 cursor-pointer disabled:opacity-50"
+              >
+                {savingGoal ? 'Đang lưu...' : 'Lưu mục tiêu'}
+              </button>
             </div>
           </div>
 
-          <div className="p-6 rounded-[24px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/20 flex items-center justify-between gap-4">
+          {/* 7-Day Kcal Bar Trend */}
+          <div className="p-5 lg:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="font-editorial text-[19px] text-[var(--tov-text-primary)]">
+                  Biểu đồ năng lượng 7 ngày
+                </h2>
+                <p className="text-[12px] text-[var(--tov-text-muted)]">
+                  So sánh năng lượng nạp thực tế với ngưỡng mục tiêu {targetKcal} kcal/ngày
+                </p>
+              </div>
+              {usingDemoHistory && (
+                <span className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)] text-[11px] font-semibold">
+                  Dữ liệu demo
+                </span>
+              )}
+            </div>
+            <div className="grid grid-cols-7 gap-2 items-end h-[126px] pt-4">
+              {weekBars.map((val, idx) => {
+                const hPct = Math.min(100, Math.max(18, Math.round((val / Math.max(2200, targetKcal * 1.15)) * 100)));
+                const isToday = idx === 6;
+                return (
+                  <div key={WEEK_TREND_LABELS[idx]} className="flex flex-col items-center gap-1.5 h-full justify-end">
+                    <span className="text-[10px] font-semibold text-[var(--tov-text-muted)] tabular-nums">
+                      {val}
+                    </span>
+                    <div
+                      className={`w-full max-w-[36px] rounded-t-[8px] transition-all ${
+                        isToday ? 'bg-[var(--tov-brand-primary)]' : 'bg-[var(--tov-herb)]/75'
+                      }`}
+                      style={{ height: `${hPct}%` }}
+                    />
+                    <span
+                      className={`text-[11.5px] font-semibold ${
+                        isToday ? 'text-[var(--tov-brand-primary)]' : 'text-[var(--tov-text-secondary)]'
+                      }`}
+                    >
+                      {WEEK_TREND_LABELS[idx]}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Low-GI Smart Mode Card */}
+          <div className="p-5 lg:p-6 rounded-[24px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/20 flex items-center justify-between gap-4">
             <div>
-              <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-herb)]">
+              <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--tov-herb)]">
                 CHẾ ĐỘ LOW-GI THÔNG MINH
               </div>
-              <h2 className="font-editorial font-semibold text-[21px] text-[var(--tov-text-primary)] mt-0.5">
+              <h2 className="font-editorial text-[20px] text-[var(--tov-text-primary)] mt-0.5">
                 Ưu tiên gạo lứt, cá đồng, đậu hũ & rau luộc
               </h2>
               <p className="text-[13px] text-[var(--tov-text-secondary)] mt-1">
@@ -133,7 +300,11 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
             </div>
             <button
               type="button"
-              onClick={() => setLowGi((v) => !v)}
+              onClick={() => {
+                const next = !lowGi;
+                setLowGi(next);
+                saveNutritionGoal(targetKcal, next);
+              }}
               className={`px-4 py-2 rounded-full text-[12.5px] font-semibold shrink-0 cursor-pointer ${
                 lowGi ? 'bg-[var(--tov-herb)] text-white' : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)]'
               }`}
@@ -143,42 +314,90 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
           </div>
         </section>
 
-        {/* Right: Eating History & Anti-Repeat Log (M3-S07) */}
-        <section className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
-          <div className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[var(--tov-brand-primary)]">
-            LỊCH SỬ ĂN UỐNG · CHỐNG LẶP MÓN 3 NGÀY
-          </div>
-          <h2 className="font-editorial font-semibold text-[23px] text-[var(--tov-text-primary)] mt-0.5 mb-4">
-            Món bạn đã dùng gần đây
-          </h2>
+        {/* Right: Quick Log Meal + Eating History & Anti-Repeat Log */}
+        <section className="space-y-5">
+          <form
+            onSubmit={logQuickMeal}
+            className="p-5 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3"
+          >
+            <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--tov-brand-primary)]">
+              GHI NHANH BỮA ĂN HÔM NAY
+            </div>
+            <h2 className="font-editorial text-[20px] text-[var(--tov-text-primary)]">
+              Cập nhật món vừa ăn vào chỉ số calo
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <select
+                value={quickDishId}
+                onChange={(e) => setQuickDishId(e.target.value)}
+                className="h-[40px] px-3.5 rounded-[12px] bg-[var(--tov-bg-subtle)] border border-[var(--tov-border-hairline)] text-[13px] text-[var(--tov-text-primary)]"
+              >
+                {catalog.map((d) => {
+                  const id = d.dish_id || d.id;
+                  return (
+                    <option key={id} value={id}>
+                      {d.dish_name || d.name} ({d.calories || 450} kcal)
+                    </option>
+                  );
+                })}
+              </select>
+              <select
+                value={quickSlot}
+                onChange={(e) => setQuickSlot(e.target.value)}
+                className="h-[40px] px-3.5 rounded-[12px] bg-[var(--tov-bg-subtle)] border border-[var(--tov-border-hairline)] text-[13px] text-[var(--tov-text-primary)]"
+              >
+                <option>Bữa sáng hôm nay</option>
+                <option>Bữa trưa hôm nay</option>
+                <option>Bữa tối hôm nay</option>
+                <option>Bữa phụ</option>
+              </select>
+            </div>
+            <button
+              type="submit"
+              className="w-full h-[42px] rounded-[12px] bg-[var(--tov-brand-primary)] hover:bg-[var(--tov-brand-hover)] text-white text-[13.5px] font-semibold cursor-pointer transition-colors"
+            >
+              + Ghi nhận bữa ăn & tính calo
+            </button>
+          </form>
 
-          <div className="divide-y divide-[var(--tov-border-hairline)]">
-            {(history.length
-              ? history.slice(0, 6)
-              : [
-                  { dish_id: 'DISH-101', dish_name: 'Phở Bò Tái Nạm Hà Nội', slot: 'Sáng hôm nay', calories: 480 },
-                  { dish_id: 'DISH-102', dish_name: 'Cơm Tấm Sườn Bì Chả', slot: 'Trưa hôm qua', calories: 620 },
-                  { dish_id: 'DISH-105', dish_name: 'Canh Chua Cá Lóc Miền Tây', slot: 'Tối hôm qua', calories: 340 },
-                ]
-            ).map((h, i) => (
-              <div key={i} className="py-3.5 flex items-center justify-between gap-3">
-                <div>
-                  <button
-                    type="button"
-                    onClick={() => h.dish_id && onNavigate('dish', { dishId: h.dish_id })}
-                    className="text-left font-semibold text-[14.5px] text-[var(--tov-text-primary)] hover:text-[var(--tov-brand-primary)] cursor-pointer"
-                  >
-                    {h.dish_name || h.name}
-                  </button>
-                  <div className="text-[12px] text-[var(--tov-text-muted)]">
-                    {h.slot || (h.eaten_at ? new Date(h.eaten_at).toLocaleDateString('vi-VN') : 'Gần đây')}
-                  </div>
+          <div className="p-5 lg:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--tov-brand-primary)]">
+                  LỊCH SỬ ĂN UỐNG · CHỐNG LẶP MÓN 3 NGÀY
                 </div>
-                <span className="text-[13px] font-semibold text-[var(--tov-herb)] shrink-0">
-                  {h.calories || 420} kcal
-                </span>
+                <h2 className="font-editorial text-[21px] text-[var(--tov-text-primary)] mt-0.5">
+                  Món bạn đã dùng gần đây
+                </h2>
               </div>
-            ))}
+              {usingDemoHistory && (
+                <span className="px-2.5 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)] text-[10.5px] font-semibold shrink-0">
+                  Dữ liệu demo
+                </span>
+              )}
+            </div>
+
+            <div className="divide-y divide-[var(--tov-border-hairline)]">
+              {displayHistory.slice(0, 8).map((h, i) => (
+                <div key={i} className="py-3 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => h.dish_id && onNavigate('dish', { dishId: h.dish_id })}
+                      className="text-left font-semibold text-[14px] text-[var(--tov-text-primary)] hover:text-[var(--tov-brand-primary)] truncate block cursor-pointer"
+                    >
+                      {h.dish_name || h.name}
+                    </button>
+                    <div className="text-[12px] text-[var(--tov-text-muted)]">
+                      {h.slot || (h.eaten_at ? new Date(h.eaten_at).toLocaleDateString('vi-VN') : 'Gần đây')}
+                    </div>
+                  </div>
+                  <span className="text-[13px] font-bold text-[var(--tov-herb)] tabular-nums shrink-0">
+                    {h.calories || 420} kcal
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
         </section>
       </div>

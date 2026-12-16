@@ -24,12 +24,21 @@ type SortMode = 'default' | 'price_asc' | 'price_desc' | 'fast' | 'kcal_asc';
 
 export function ExplorePage({
   onNavigate,
+  initialRegion,
 }: {
   onNavigate: (r: RouteId, extra?: { dishId?: string }) => void;
+  initialRegion?: string;
 }) {
   const { toast } = useAppUi();
   const [dishes, setDishes] = useState<Dish[]>([]);
-  const [region, setRegion] = useState('');
+  const [region, setRegion] = useState(initialRegion || '');
+
+  useEffect(() => {
+    if (typeof initialRegion === 'string') {
+      setRegion(initialRegion);
+      setVisibleCount(20);
+    }
+  }, [initialRegion]);
   const [budget, setBudget] = useState('all');
   const [fastOnly, setFastOnly] = useState(false);
   const [savedOnly, setSavedOnly] = useState(false);

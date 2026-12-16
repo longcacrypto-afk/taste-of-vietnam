@@ -25,6 +25,7 @@ interface NavState {
   route: RouteId;
   dishId?: string;
   prompt?: string;
+  region?: string;
 }
 
 const PATH_TO_ROUTE: Record<string, RouteId> = {
@@ -205,10 +206,10 @@ export function App() {
   }, []);
 
   const handleNavigate = useCallback(
-    (route: RouteId, extra?: { dishId?: string; prompt?: string }) => {
-      const next: NavState = { route, dishId: extra?.dishId, prompt: extra?.prompt };
+    (route: RouteId, extra?: { dishId?: string; prompt?: string; region?: string }) => {
+      const next: NavState = { route, dishId: extra?.dishId, prompt: extra?.prompt, region: extra?.region };
       setNav((cur) => {
-        if (cur.route === next.route && cur.dishId === next.dishId && !next.prompt) {
+        if (cur.route === next.route && cur.dishId === next.dishId && !next.prompt && cur.region === next.region) {
           window.scrollTo({ top: 0, behavior: 'smooth' });
           return cur;
         }
@@ -263,7 +264,7 @@ export function App() {
           onToggleTheme={toggleTheme}
         />
       )}
-      {nav.route === 'explore' && <ExplorePage onNavigate={handleNavigate} />}
+      {nav.route === 'explore' && <ExplorePage onNavigate={handleNavigate} initialRegion={nav.region} />}
       {nav.route === 'dish' && (
         <DishDetailPage
           dishId={nav.dishId || 'DISH-101'}

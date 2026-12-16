@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { apiGet, formatVnd } from '../../lib/api';
+import { apiGet, apiPost, formatVnd } from '../../lib/api';
+import { dishImageUrl } from '../../lib/imageMap';
 
 type AdsView = 'overview' | 'campaigns' | 'wizard' | 'fraud' | 'billing';
 
@@ -23,7 +24,12 @@ export function AdsWorkspace() {
   const [wizWeather, setWizWeather] = useState('Trời mát < 28°C hoặc mưa');
   const [wizRadius, setWizRadius] = useState('2.5 km');
   const [wizBudget, setWizBudget] = useState(100000);
+  const [topupAmount, setTopupAmount] = useState(500000);
   const [topupMsg, setTopupMsg] = useState<string | null>(null);
+  const [invoices, setInvoices] = useState([
+    { id: 'INV-2026-014', date: '15/12/2026', amount: 1000000, status: 'Sandbox (Mô phỏng)' },
+    { id: 'INV-2026-009', date: '08/12/2026', amount: 1000000, status: 'Sandbox (Mô phỏng)' },
+  ]);
   const [liveSynced, setLiveSynced] = useState(false);
 
   useEffect(() => {
@@ -46,8 +52,26 @@ export function AdsWorkspace() {
       .catch(() => setLiveSynced(false));
   }, []);
 
-  const launchCampaign = () => {
-    setCampaigns((p) => [{ id: 'c-' + Date.now(), name: `${wizDish} · ${wizRadius}`, budget: wizBudget, clicks: 0, status: 'running' }, ...p]);
+  const launchCampaign = async () => {
+    const newItem = {
+      id: 'c-' + Date.now(),
+      name: `${wizDish} · ${wizRadius}`,
+      budget: wizBudget,
+      clicks: 0,
+      status: 'running',
+    };
+    setCampaigns((p) => [newItem, ...p]);
+    try {
+      await apiPost('/ads/campaigns', {
+        name: newItem.name,
+        dish_name: wizDish,
+        daily_budget_vnd: wizBudget,
+        radius_label: wizRadius,
+        weather_trigger: wizWeather,
+      });
+    } catch {
+      // optimistic local
+    }
     setWizStep(1);
     setView('campaigns');
   };
@@ -163,12 +187,41 @@ export function AdsWorkspace() {
               </div>
             )}
             {wizStep === 4 && (
-              <div className="space-y-3">
-                <h2 className="font-editorial font-semibold text-[24px]">Bước 4: Xem trước & Tuân thủ Lá Guard</h2>
-                <div className="p-4 rounded-[16px] bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[13.5px] space-y-1">
-                  <div><strong>Món:</strong> {wizDish} (Nhãn: Tài trợ)</div>
-                  <div><strong>Target:</strong> {wizRadius} · {wizWeather} · {formatVnd(wizBudget)}/ngày</div>
-                  <div>✓ Đạt chuẩn Lọc cứng dị ứng Lá Guard & Trần 1/3 Slot</div>
+              <div className="space-y-4">
+                <h2 className="font-editorial font-semibold text-[24px]">Bước 4: Live Card Preview & Tuân thủ Lá Guard</h2>
+                <div className="grid grid-cols-1 md:grid-cols-[260px_1fr] gap-5 items-start">
+                  {/* Live Sponsored Card Preview (matches Mobbin v3 consumer card) */}
+                  <div className="p-3 rounded-[20px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-2.5">
+                    <div className="relative aspect-[4/3] rounded-[14px] overflow-hidden bg-[var(--tov-bg-elevated)]">
+                      <img
+                        src={dishImageUrl(wizDish.includes('Cơm') ? '304' : wizDish.includes('Bún') ? '310' : '298')}
+                        alt={wizDish}
+                        className="w-full h-full object-cover"
+                      />
+                      <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-[8px] bg-black/75 text-white text-[10.5px] font-semibold">
+                        Tài trợ
+                      </span>
+                      <span className="absolute bottom-2.5 left-2.5 px-2 py-0.5 rounded-[7px] bg-white/92 text-[#0F0F12] text-[10.5px] font-bold">
+                        25 phút
+                      </span>
+                    </div>
+                    <div className="px-0.5 space-y-0.5">
+                      <div className="font-semibold text-[14px] text-[var(--tov-text-primary)] truncate">{wizDish}</div>
+                      <div className="text-[11.5px] text-[var(--tov-text-muted)]">
+                        Phở Gia Truyền Phát Tài · {wizRadius}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="p-4 rounded-[18px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/20 text-[var(--tov-herb)] text-[13.5px] space-y-2 font-medium">
+                    <div className="font-bold text-[12px] uppercase tracking-[0.08em]">Checklist tuân thủ bắt buộc</div>
+                    <div>✓ Nhãn “Tài trợ” hiển thị rõ trên góc thẻ món.</div>
+                    <div>✓ Món chính hợp lệ (khóa đồ uống thay thế bữa ăn).</div>
+                    <div>✓ Lọc cứng dị ứng Lá Guard 100% trước khi hiển thị.</div>
+                    <div>✓ Tuân thủ trần tối đa 1/3 slot tài trợ trên mỗi màn hình.</div>
+                    <div className="pt-2 border-t border-[var(--tov-herb)]/20 text-[12.5px]">
+                      <strong>Target:</strong> {wizRadius} · {wizWeather} · {formatVnd(wizBudget)}/ngày
+                    </div>
+                  </div>
                 </div>
               </div>
             )}
@@ -184,28 +237,143 @@ export function AdsWorkspace() {
         )}
 
         {view === 'fraud' && (
-          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
-            <h2 className="font-editorial font-semibold text-[24px]">Bảo vệ Chống Gian lận Click (Click-Fraud)</h2>
-            <p className="text-[13.5px] text-[var(--tov-text-secondary)]">
-              Tổng 512 lượt bấm thô → <strong>484 click hợp lệ</strong> · Đã tự động chặn <strong>28 click trùng IP/bot</strong> và hoàn lại 42.000đ vào ví quảng cáo Sandbox.
-            </p>
+          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-editorial font-semibold text-[24px]">Bảo vệ Chống Gian lận Click (Click-Fraud)</h2>
+              <span className="px-3 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[11.5px] font-semibold text-[var(--tov-text-muted)]">
+                Dữ liệu demo
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              <div className="p-4 rounded-[16px] bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]">
+                <div className="text-[11px] font-bold uppercase">Click hợp lệ</div>
+                <div className="font-editorial font-bold text-[28px] mt-0.5 tabular-nums">484</div>
+                <div className="text-[12px]">94.5% tổng lưu lượng</div>
+              </div>
+              <div className="p-4 rounded-[16px] bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]">
+                <div className="text-[11px] font-bold uppercase">Bot / Trùng IP bị chặn</div>
+                <div className="font-editorial font-bold text-[28px] mt-0.5 tabular-nums">28</div>
+                <div className="text-[12px]">5.5% bị loại tự động</div>
+              </div>
+              <div className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
+                <div className="text-[11px] font-bold uppercase text-[var(--tov-text-muted)]">Đã hoàn vào ví</div>
+                <div className="font-editorial font-bold text-[28px] mt-0.5 tabular-nums">{formatVnd(42000)}</div>
+                <div className="text-[12px] text-[var(--tov-herb)]">Hoàn tự động Sandbox</div>
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <div className="flex justify-between text-[12px] font-semibold">
+                <span className="text-[var(--tov-herb)]">Click hợp lệ: 94.5%</span>
+                <span className="text-[var(--tov-brand-primary)]">Bot bị chặn: 5.5%</span>
+              </div>
+              <div className="h-3 rounded-full overflow-hidden flex bg-[var(--tov-bg-elevated)]">
+                <div className="bg-[var(--tov-herb)] h-full" style={{ width: '94.5%' }} />
+                <div className="bg-[var(--tov-brand-primary)] h-full" style={{ width: '5.5%' }} />
+              </div>
+            </div>
           </div>
         )}
 
         {view === 'billing' && (
-          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-herb)]">
-              VIETQR SANDBOX · KHÔNG TRỪ TIỀN THẬT
+          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--tov-herb)]">
+                  VIETQR SANDBOX · MÔ PHỎNG — KHÔNG TRỪ TIỀN THẬT
+                </div>
+                <h2 className="font-editorial font-semibold text-[24px] mt-0.5">Nạp Ví Quảng cáo & Hóa đơn điện tử</h2>
+              </div>
             </div>
-            <h2 className="font-editorial font-semibold text-[24px]">Nạp Ví Quảng cáo & Hóa đơn điện tử</h2>
-            <button
-              type="button"
-              onClick={() => setTopupMsg('Đã tạo mã VietQR Sandbox nạp 500.000đ (Chế độ mô phỏng — không có giao dịch ngân hàng thật).')}
-              className="px-5 py-3 rounded-full bg-[var(--tov-espresso)] text-white text-[13.5px] font-semibold cursor-pointer"
-            >
-              Tạo mã VietQR nạp 500.000đ (Sandbox)
-            </button>
-            {topupMsg && <p className="text-[13px] font-medium text-[var(--tov-herb)]">{topupMsg}</p>}
+
+            <div className="grid grid-cols-1 md:grid-cols-[200px_1fr] gap-5 items-center p-4 rounded-[20px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
+              {/* Crisp Stylized VietQR Sandbox SVG */}
+              <div className="p-3 rounded-[16px] bg-white border border-[#EBEBED] flex flex-col items-center gap-2 mx-auto">
+                <svg viewBox="0 0 120 120" className="w-[140px] h-[140px]" aria-label="Mã VietQR Sandbox">
+                  <rect width="120" height="120" fill="#FFFFFF" />
+                  <rect x="8" y="8" width="30" height="30" fill="none" stroke="#111114" strokeWidth="5" />
+                  <rect x="16" y="16" width="14" height="14" fill="#111114" />
+                  <rect x="82" y="8" width="30" height="30" fill="none" stroke="#111114" strokeWidth="5" />
+                  <rect x="90" y="16" width="14" height="14" fill="#111114" />
+                  <rect x="8" y="82" width="30" height="30" fill="none" stroke="#111114" strokeWidth="5" />
+                  <rect x="16" y="90" width="14" height="14" fill="#111114" />
+                  <rect x="48" y="12" width="8" height="8" fill="#111114" />
+                  <rect x="62" y="12" width="10" height="10" fill="#E8452C" />
+                  <rect x="48" y="30" width="24" height="8" fill="#111114" />
+                  <rect x="12" y="48" width="18" height="8" fill="#111114" />
+                  <rect x="42" y="46" width="36" height="28" rx="6" fill="#E8452C" />
+                  <text x="60" y="64" textAnchor="middle" fill="#FFFFFF" fontSize="10" fontWeight="700">VietQR</text>
+                  <rect x="86" y="48" width="22" height="10" fill="#111114" />
+                  <rect x="48" y="84" width="12" height="24" fill="#111114" />
+                  <rect x="68" y="84" width="40" height="8" fill="#111114" />
+                  <rect x="68" y="98" width="18" height="12" fill="#111114" />
+                  <rect x="94" y="98" width="14" height="12" fill="#108A4E" />
+                </svg>
+                <span className="text-[10.5px] font-bold text-[#E8452C]">SANDBOX · {formatVnd(topupAmount)}</span>
+              </div>
+
+              <div className="space-y-3">
+                <div className="text-[12.5px] font-semibold text-[var(--tov-text-secondary)]">Chọn mệnh giá nạp mô phỏng</div>
+                <div className="flex flex-wrap gap-2">
+                  {[200000, 500000, 1000000, 2000000].map((amt) => (
+                    <button
+                      key={amt}
+                      type="button"
+                      onClick={() => setTopupAmount(amt)}
+                      className={`px-3.5 py-1.5 rounded-full text-[12.5px] font-semibold border cursor-pointer ${
+                        topupAmount === amt
+                          ? 'bg-[var(--tov-espresso)] text-white border-transparent'
+                          : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)]'
+                      }`}
+                    >
+                      {formatVnd(amt)}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInvoices((prev) => [
+                      {
+                        id: `INV-2026-${String(prev.length + 15).padStart(3, '0')}`,
+                        date: 'Hôm nay',
+                        amount: topupAmount,
+                        status: 'Sandbox (Không trừ tiền thật)',
+                      },
+                      ...prev,
+                    ]);
+                    setTopupMsg(
+                      `Đã ghi nhận lệnh nạp mô phỏng ${formatVnd(topupAmount)} qua VietQR Sandbox (money_moved: false — không có giao dịch ngân hàng thật).`
+                    );
+                  }}
+                  className="px-5 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13px] font-semibold cursor-pointer"
+                >
+                  Xác nhận nạp {formatVnd(topupAmount)} (Sandbox)
+                </button>
+                {topupMsg && <p className="text-[12.5px] font-medium text-[var(--tov-herb)]">{topupMsg}</p>}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-[12px] font-bold uppercase tracking-[0.08em] text-[var(--tov-text-muted)]">
+                Lịch sử hóa đơn Sandbox
+              </div>
+              <div className="divide-y divide-[var(--tov-border-hairline)]">
+                {invoices.map((inv) => (
+                  <div key={inv.id} className="py-2.5 flex items-center justify-between gap-2 text-[13px]">
+                    <div>
+                      <span className="font-semibold text-[var(--tov-text-primary)]">{inv.id}</span>
+                      <span className="text-[var(--tov-text-muted)] ml-2">· {inv.date}</span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="font-bold tabular-nums">{formatVnd(inv.amount)}</span>
+                      <span className="px-2.5 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[11px] font-semibold text-[var(--tov-text-secondary)]">
+                        {inv.status}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         )}
       </div>

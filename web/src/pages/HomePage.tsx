@@ -66,7 +66,7 @@ export function HomePage({
   dark,
   onToggleTheme,
 }: {
-  onNavigate: (r: RouteId, extra?: { dishId?: string; prompt?: string }) => void;
+  onNavigate: (r: RouteId, extra?: { dishId?: string; prompt?: string; region?: string }) => void;
   userName: string;
   dark: boolean;
   onToggleTheme: () => void;
@@ -630,7 +630,7 @@ export function HomePage({
             <button
               key={reg.id}
               type="button"
-              onClick={() => onNavigate('culture')}
+              onClick={() => onNavigate('explore', { region: reg.id })}
               className="relative h-[168px] rounded-[20px] overflow-hidden border border-[var(--tov-border-hairline)] text-left group cursor-pointer"
             >
               <img

@@ -1,5 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { apiGet, formatVnd } from '../../lib/api';
+import { apiGet, apiPost, formatVnd } from '../../lib/api';
+
+const WEEK_DAYS = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật'];
+const ALLERGEN_OPTIONS = [
+  'An toàn chuẩn hóa',
+  'Có tôm / hải sản',
+  'Có mắm ruốc (hải sản)',
+  'Có đậu phộng',
+  'Có cá / nước mắm',
+  'Có trứng / sữa',
+];
 
 type MerchantView =
   | 'claim'
@@ -28,6 +38,16 @@ export function MerchantWorkspace() {
   const [view, setView] = useState<MerchantView>('overview');
   const [isOpen, setIsOpen] = useState(true);
   const [openHours, setOpenHours] = useState('06:00 – 22:00');
+  const [schedule, setSchedule] = useState(
+    WEEK_DAYS.map((day, idx) => ({
+      day,
+      open: true,
+      shift1: '06:00 – 13:30',
+      shift2: idx === 6 ? 'Nghỉ chiều' : '16:30 – 22:00',
+    }))
+  );
+  const [grabLink, setGrabLink] = useState('https://food.grab.com/vn/vi/restaurant/pho-phat-tai-bien-hoa');
+  const [shopeeLink, setShopeeLink] = useState('https://shopeefood.vn/dong-nai/pho-phat-tai');
   const [branches, setBranches] = useState([
     { id: 'br-1', name: 'CN1 · Bửu Long', address: '128 Huỳnh Văn Nghệ, Biên Hòa', open: true },
     { id: 'br-2', name: 'CN2 · Quyết Thắng', address: '45 Võ Thị Sáu, Biên Hòa', open: true },
@@ -41,6 +61,10 @@ export function MerchantWorkspace() {
   ]);
   const [newDishName, setNewDishName] = useState('');
   const [newDishPrice, setNewDishPrice] = useState('45000');
+  const [newDishAllergen, setNewDishAllergen] = useState(ALLERGEN_OPTIONS[0]);
+  const [newStaffName, setNewStaffName] = useState('');
+  const [newStaffPhone, setNewStaffPhone] = useState('');
+  const [newStaffRole, setNewStaffRole] = useState('Quản lý ca (Cập nhật hết món)');
   const [ocrText, setOcrText] = useState('Phở Bò Tái Nạm - 45.000đ\nPhở Gà Ta Xé Phay - 42.000đ\nBún Bò Huế Đặc Biệt - 55.000đ');
   const [ocrRows, setOcrRows] = useState<Array<{ name: string; price: number; allergen: string }>>([]);
   const [promos, setPromos] = useState([
@@ -234,11 +258,17 @@ export function MerchantWorkspace() {
         )}
 
         {view === 'profile' && (
-          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
-            <h2 className="font-editorial font-semibold text-[24px]">Hồ sơ Quán & Khung giờ mở cửa</h2>
+          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-5">
+            <div>
+              <h2 className="font-editorial font-semibold text-[24px]">Hồ sơ Quán & Lịch mở cửa 7 ngày (2 ca/ngày)</h2>
+              <p className="text-[13px] text-[var(--tov-text-muted)] mt-0.5">
+                Đồng bộ tự động trạng thái Đang mở / Tạm nghỉ và đường dẫn đặt giao hàng lên bản đồ người dùng.
+              </p>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <label className="block">
-                <span className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Giờ mở cửa hằng ngày</span>
+                <span className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Khung giờ hiển thị nhanh</span>
                 <input
                   value={openHours}
                   onChange={(e) => setOpenHours(e.target.value)}
@@ -252,13 +282,76 @@ export function MerchantWorkspace() {
                   className="mt-1.5 w-full px-4 py-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[14px]"
                 />
               </label>
+              <label className="block">
+                <span className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Đường dẫn GrabFood</span>
+                <input
+                  value={grabLink}
+                  onChange={(e) => setGrabLink(e.target.value)}
+                  className="mt-1.5 w-full px-4 py-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Đường dẫn ShopeeFood</span>
+                <input
+                  value={shopeeLink}
+                  onChange={(e) => setShopeeLink(e.target.value)}
+                  className="mt-1.5 w-full px-4 py-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                />
+              </label>
             </div>
+
+            {/* 7-Day 2-Shift Schedule Matrix */}
+            <div className="space-y-2 pt-2 border-t border-[var(--tov-border-hairline)]">
+              <div className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-[var(--tov-text-muted)]">
+                Lịch hoạt động chi tiết từng ngày
+              </div>
+              <div className="space-y-2">
+                {schedule.map((row, idx) => (
+                  <div
+                    key={row.day}
+                    className="p-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] grid grid-cols-1 sm:grid-cols-[110px_1fr_1fr_92px] gap-2 items-center"
+                  >
+                    <span className="font-semibold text-[13px] px-1">{row.day}</span>
+                    <input
+                      disabled={!row.open}
+                      value={row.shift1}
+                      onChange={(e) =>
+                        setSchedule((p) => p.map((x, i) => (i === idx ? { ...x, shift1: e.target.value } : x)))
+                      }
+                      className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] disabled:opacity-45"
+                    />
+                    <input
+                      disabled={!row.open}
+                      value={row.shift2}
+                      onChange={(e) =>
+                        setSchedule((p) => p.map((x, i) => (i === idx ? { ...x, shift2: e.target.value } : x)))
+                      }
+                      className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] disabled:opacity-45"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSchedule((p) => p.map((x, i) => (i === idx ? { ...x, open: !x.open } : x)))
+                      }
+                      className={`py-1.5 rounded-full text-[11.5px] font-semibold cursor-pointer ${
+                        row.open
+                          ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]'
+                          : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]'
+                      }`}
+                    >
+                      {row.open ? 'Mở cửa' : 'Nghỉ ngày'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
             <button
               type="button"
-              onClick={() => setMsg(`Đã cập nhật giờ mở cửa ${openHours} đồng bộ lên bản đồ người dùng.`)}
+              onClick={() => setMsg(`Đã cập nhật lịch mở cửa 7 ngày (${openHours}) & liên kết giao hàng lên bản đồ.`)}
               className="px-5 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13px] font-semibold cursor-pointer"
             >
-              Lưu hồ sơ quán
+              Lưu hồ sơ & lịch 7 ngày
             </button>
             {msg && <p className="text-[12.5px] font-medium text-[var(--tov-herb)]">{msg}</p>}
           </div>
@@ -310,26 +403,55 @@ export function MerchantWorkspace() {
 
         {view === 'menu' && (
           <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
-            <h2 className="font-editorial font-semibold text-[24px]">Quản lý Thực đơn Chuẩn hóa ({menu.length} món)</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-editorial font-semibold text-[24px]">Quản lý Thực đơn Chuẩn hóa ({menu.length} món)</h2>
+              <span className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11.5px] font-semibold">
+                Bắt buộc khai báo thẻ dị ứng Lá Guard
+              </span>
+            </div>
             <div className="flex flex-wrap gap-2">
               <input
                 value={newDishName}
                 onChange={(e) => setNewDishName(e.target.value)}
                 placeholder="Tên món mới..."
-                className="flex-1 min-w-[200px] px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                className="flex-1 min-w-[180px] px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
               />
               <input
                 value={newDishPrice}
                 onChange={(e) => setNewDishPrice(e.target.value)}
                 placeholder="Giá (VND)"
-                className="w-[120px] px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                className="w-[115px] px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
               />
+              <select
+                value={newDishAllergen}
+                onChange={(e) => setNewDishAllergen(e.target.value)}
+                className="px-3.5 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px] font-medium"
+              >
+                {ALLERGEN_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
                   if (!newDishName.trim()) return;
-                  setMenu((p) => [{ id: 'm-' + Date.now(), name: newDishName.trim(), price: Number(newDishPrice) || 45000, kcal: 450, available: true, allergen: 'Chờ kiểm thẻ dị ứng' }, ...p]);
+                  const item = {
+                    id: 'm-' + Date.now(),
+                    name: newDishName.trim(),
+                    price: Number(newDishPrice) || 45000,
+                    kcal: 450,
+                    available: true,
+                    allergen: newDishAllergen,
+                  };
+                  setMenu((p) => [item, ...p]);
                   setNewDishName('');
+                  try {
+                    await apiPost('/merchant/menu', { name: item.name, price: item.price, allergen_note: item.allergen });
+                  } catch {
+                    // optimistic local fallback
+                  }
                 }}
                 className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13px] font-semibold cursor-pointer"
               >
@@ -342,18 +464,27 @@ export function MerchantWorkspace() {
                   <div>
                     <div className="font-semibold text-[14.5px]">{m.name}</div>
                     <div className="text-[12px] text-[var(--tov-text-muted)]">
-                      {formatVnd(m.price)} · {m.kcal} kcal · {m.allergen}
+                      {formatVnd(m.price)} · {m.kcal} kcal · <strong className="text-[var(--tov-herb)]">{m.allergen}</strong>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setMenu((p) => p.map((x) => (x.id === m.id ? { ...x, available: !x.available } : x)))}
-                    className={`px-3.5 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer ${
-                      m.available ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]'
-                    }`}
-                  >
-                    {m.available ? 'Còn món' : 'Hết món'}
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setMenu((p) => p.map((x) => (x.id === m.id ? { ...x, available: !x.available } : x)))}
+                      className={`px-3.5 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer ${
+                        m.available ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]'
+                      }`}
+                    >
+                      {m.available ? 'Còn món' : 'Hết món'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMenu((p) => p.filter((x) => x.id !== m.id))}
+                      className="px-2.5 py-1.5 rounded-full text-[12px] font-semibold text-[var(--tov-text-muted)] hover:text-[var(--tov-danger)] cursor-pointer"
+                    >
+                      Xóa
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -362,30 +493,75 @@ export function MerchantWorkspace() {
 
         {view === 'ocr' && (
           <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
-            <h2 className="font-editorial font-semibold text-[24px]">AI Menu OCR Scanner — Bóc tách thực đơn giấy</h2>
-            <textarea
-              rows={4}
-              value={ocrText}
-              onChange={(e) => setOcrText(e.target.value)}
-              className="w-full p-3.5 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]"
-            />
-            <button
-              type="button"
-              onClick={runOcr}
-              className="px-5 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13px] font-semibold cursor-pointer"
-            >
-              Chạy AI OCR & Kiểm tra dị ứng
-            </button>
-            {ocrRows.length > 0 && (
-              <div className="divide-y divide-[var(--tov-border-hairline)]">
-                {ocrRows.map((r, i) => (
-                  <div key={i} className="py-2.5 flex justify-between text-[13.5px]">
-                    <span className="font-medium">{r.name}</span>
-                    <span className="text-[var(--tov-herb)] font-semibold">{formatVnd(r.price)} · {r.allergen}</span>
-                  </div>
-                ))}
+            <div>
+              <h2 className="font-editorial font-semibold text-[24px]">AI Menu OCR Scanner — Bóc tách thực đơn giấy</h2>
+              <p className="text-[13px] text-[var(--tov-text-muted)] mt-0.5">
+                Dán nội dung thực đơn (trái) để đối chiếu bảng tách món & cảnh báo dị ứng (phải), sau đó nhập thẳng vào Thực đơn.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+              <div className="space-y-3">
+                <textarea
+                  rows={6}
+                  value={ocrText}
+                  onChange={(e) => setOcrText(e.target.value)}
+                  className="w-full p-3.5 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]"
+                />
+                <button
+                  type="button"
+                  onClick={runOcr}
+                  className="px-5 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13px] font-semibold cursor-pointer"
+                >
+                  Chạy AI OCR & Kiểm tra dị ứng
+                </button>
               </div>
-            )}
+              <div className="p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-3 min-h-[168px]">
+                <div className="flex items-center justify-between">
+                  <span className="text-[12px] font-bold uppercase tracking-[0.08em] text-[var(--tov-text-muted)]">
+                    Kết quả tách món ({ocrRows.length})
+                  </span>
+                  {ocrRows.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenu((prev) => [
+                          ...ocrRows.map((r, idx) => ({
+                            id: `ocr-${Date.now()}-${idx}`,
+                            name: r.name,
+                            price: r.price,
+                            kcal: 450,
+                            available: true,
+                            allergen: r.allergen,
+                          })),
+                          ...prev,
+                        ]);
+                        setOcrRows([]);
+                        setView('menu');
+                      }}
+                      className="px-3 py-1 rounded-full bg-[var(--tov-herb)] text-white text-[11.5px] font-semibold cursor-pointer"
+                    >
+                      + Nhập tất cả vào Thực đơn
+                    </button>
+                  )}
+                </div>
+                {ocrRows.length === 0 ? (
+                  <p className="text-[13px] text-[var(--tov-text-muted)] py-6 text-center">
+                    Nhấn “Chạy AI OCR” để bóc tách tên món, giá bán và gắn thẻ dị ứng tự động.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-[var(--tov-border-hairline)]">
+                    {ocrRows.map((r, i) => (
+                      <div key={i} className="py-2.5 flex justify-between gap-2 text-[13px]">
+                        <span className="font-semibold text-[var(--tov-text-primary)]">{r.name}</span>
+                        <span className="text-[var(--tov-herb)] font-semibold shrink-0">
+                          {formatVnd(r.price)} · {r.allergen}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         )}
 
@@ -424,8 +600,48 @@ export function MerchantWorkspace() {
         )}
 
         {view === 'staff' && (
-          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
+          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
             <h2 className="font-editorial font-semibold text-[24px]">Nhân sự & Phân quyền quán (RBAC)</h2>
+            <div className="flex flex-wrap gap-2">
+              <input
+                value={newStaffName}
+                onChange={(e) => setNewStaffName(e.target.value)}
+                placeholder="Họ tên nhân sự..."
+                className="flex-1 min-w-[160px] px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+              />
+              <input
+                value={newStaffPhone}
+                onChange={(e) => setNewStaffPhone(e.target.value)}
+                placeholder="SĐT (SMS Sandbox)..."
+                className="w-[160px] px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+              />
+              <select
+                value={newStaffRole}
+                onChange={(e) => setNewStaffRole(e.target.value)}
+                className="px-3.5 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+              >
+                <option>Quản lý ca (Cập nhật hết món)</option>
+                <option>Thu ngân (Xác nhận Voucher/Đặt bàn)</option>
+                <option>Bếp trưởng (Chỉnh công thức & dị ứng)</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!newStaffName.trim()) return;
+                  setStaff((p) => [
+                    ...p,
+                    { id: 'st-' + Date.now(), name: newStaffName.trim(), role: newStaffRole, phone: newStaffPhone.trim() || '090x *** xxx' },
+                  ]);
+                  setNewStaffName('');
+                  setNewStaffPhone('');
+                  setMsg('Đã gửi lời mời phân quyền nhân sự qua SMS Sandbox.');
+                }}
+                className="px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-white text-[13px] font-semibold cursor-pointer"
+              >
+                + Mời nhân sự
+              </button>
+            </div>
+            {msg && <p className="text-[12.5px] font-medium text-[var(--tov-herb)]">{msg}</p>}
             {staff.map((s) => (
               <div key={s.id} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex items-center justify-between">
                 <div>

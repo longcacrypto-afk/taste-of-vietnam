@@ -32,38 +32,65 @@ const DEFAULT_SLICES = [
 
 export function SpinPage({ onNavigate }: SpinPageProps) {
   const [mode, setMode] = useState<'wheel' | 'blindbox'>('wheel');
+  const [spinFilter, setSpinFilter] = useState<'all' | 'budget' | 'fast' | 'bac' | 'trung' | 'nam'>('all');
+  const [allDishes, setAllDishes] = useState<Dish[]>([]);
   const [slices, setSlices] = useState<string[]>(DEFAULT_SLICES);
   const [picked, setPicked] = useState<Dish | null>(null);
+  const [recentPicked, setRecentPicked] = useState<Dish[]>([]);
   const [fortuneLine, setFortuneLine] = useState<string>('Trời Biên Hòa mát dịu, một tô nước dùng nóng hổi sẽ làm ấm lòng bữa nay!');
   const [rotation, setRotation] = useState(0);
   const [spinning, setSpinning] = useState(false);
+
+  const recordPick = (d: Dish | null) => {
+    if (!d) return;
+    setPicked(d);
+    const id = d.id || d.dish_id;
+    setRecentPicked((prev) => [d, ...prev.filter((x) => (x.id || x.dish_id) !== id)].slice(0, 5));
+  };
 
   const openBlindBox = async () => {
     setSpinning(true);
     try {
       const res = await apiGet<{ dish?: Dish; item?: Dish; fortune?: string; message?: string }>('/suggestions/blind-box');
       const d = res.dish || res.item || null;
-      if (d) setPicked(d);
+      if (d) recordPick(d);
       if (res.fortune || res.message) setFortuneLine(res.fortune || res.message || fortuneLine);
     } catch {
       const fallback = await apiGet<{ dish?: Dish; item?: Dish }>('/suggestions/spin').catch(() => ({ dish: undefined, item: undefined }));
-      if (fallback.dish || fallback.item) setPicked(fallback.dish || fallback.item || null);
+      if (fallback.dish || fallback.item) recordPick(fallback.dish || fallback.item || null);
     } finally {
       setSpinning(false);
     }
   };
 
   useEffect(() => {
-    apiGet<{ items?: Dish[]; dishes?: Dish[] }>('/dishes?limit=8')
+    apiGet<{ items?: Dish[]; dishes?: Dish[] }>('/dishes?limit=50')
       .then((res) => {
         const list = res.items || res.dishes || [];
+        setAllDishes(list);
         if (list.length >= 6) {
-          setSlices(list.slice(0, 8).map((d) => d.name.split(' ').slice(0, 3).join(' ')));
+          setSlices(list.slice(0, 8).map((d) => (d.name || d.dish_name || 'Món Việt').split(' ').slice(0, 3).join(' ')));
           setPicked(list[0]);
         }
       })
       .catch(() => {});
   }, []);
+
+  const filteredPool = allDishes.filter((d) => {
+    const price = d.ref_price ?? d.price_vnd ?? 45000;
+    const prep = d.recipe_time_min || d.prep_minutes || 25;
+    if (spinFilter === 'budget') return price <= 40000;
+    if (spinFilter === 'fast') return prep <= 25;
+    if (spinFilter === 'bac' || spinFilter === 'trung' || spinFilter === 'nam') return d.region === spinFilter;
+    return true;
+  });
+
+  useEffect(() => {
+    const src = filteredPool.length >= 4 ? filteredPool : allDishes;
+    if (src.length >= 4) {
+      setSlices(src.slice(0, 8).map((d) => (d.name || d.dish_name || 'Món Việt').split(' ').slice(0, 3).join(' ')));
+    }
+  }, [spinFilter, allDishes]);
 
   const handleSpin = async () => {
     if (spinning) return;
@@ -72,10 +99,18 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
     setRotation((prev) => prev + extraTurns);
 
     try {
+      if (spinFilter !== 'all' && filteredPool.length > 0) {
+        const chosen = filteredPool[Math.floor(Math.random() * filteredPool.length)];
+        setTimeout(() => {
+          recordPick(chosen);
+          setSpinning(false);
+        }, 1700);
+        return;
+      }
       const res = await apiGet<{ dish?: Dish; item?: Dish; items?: Dish[] }>('/suggestions/spin');
       const d = res.dish || res.item || res.items?.[0] || null;
       setTimeout(() => {
-        if (d) setPicked(d);
+        if (d) recordPick(d);
         setSpinning(false);
       }, 1700);
     } catch {
@@ -130,6 +165,33 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
             Hộp mù & Quẻ bói
           </button>
         </div>
+      </div>
+
+      {/* Filter Strip before Spinning */}
+      <div className="mt-5 flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+        {(
+          [
+            ['all', 'Tất cả món'],
+            ['budget', 'Dưới 40k'],
+            ['fast', 'Nhanh ≤ 25p'],
+            ['bac', 'Miền Bắc'],
+            ['trung', 'Miền Trung'],
+            ['nam', 'Miền Nam'],
+          ] as const
+        ).map(([fid, lbl]) => (
+          <button
+            key={fid}
+            type="button"
+            onClick={() => setSpinFilter(fid)}
+            className={`shrink-0 px-3.5 py-1.5 rounded-full text-[12.5px] border transition-colors cursor-pointer ${
+              spinFilter === fid
+                ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] border-[var(--tov-brand-primary)]/35 font-semibold'
+                : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] font-medium'
+            }`}
+          >
+            {lbl}
+          </button>
+        ))}
       </div>
 
       {/* Desktop 2-Col (Left Interactive Wheel + Right Picked Dish Showcase) */}
@@ -266,6 +328,29 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
           ) : (
             <div className="py-12 text-center text-[14px] text-[var(--tov-text-muted)]">
               Nhấn nút Quay để Măm chọn giúp bạn một món ngon!
+            </div>
+          )}
+
+          {recentPicked.length > 1 && (
+            <div className="mt-5 pt-4 border-t border-[var(--tov-border-hairline)] space-y-2">
+              <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--tov-text-muted)]">
+                Vừa quay ra gần đây
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {recentPicked.map((d) => {
+                  const id = d.id || d.dish_id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setPicked(d)}
+                      className="px-3 py-1 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-brand-soft)] hover:text-[var(--tov-brand-primary)] text-[12px] font-medium text-[var(--tov-text-secondary)] cursor-pointer transition-colors"
+                    >
+                      {d.name || d.dish_name}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>

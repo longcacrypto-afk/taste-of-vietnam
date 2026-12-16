@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { apiDelete, apiGet, apiPost, Dish, formatVnd, REGION_LABEL } from '../lib/api';
 import { getDishImage } from '../lib/imageMap';
 import { VnIcon } from '../lib/icons';
+import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
 
 interface SavedPageProps {
@@ -16,6 +17,7 @@ interface Collection {
 }
 
 export function SavedPage({ onNavigate }: SavedPageProps) {
+  const { toast } = useAppUi();
   const [collections, setCollections] = useState<Collection[]>([]);
   const [dishes, setDishes] = useState<Dish[]>([]);
   const [activeColId, setActiveColId] = useState<string>('all');
@@ -72,15 +74,17 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
   const handleSaveDish = async (dishId: string) => {
     try {
       await apiPost('/me/collections', { dish_id: dishId });
+      toast('Đã lưu món vào Bộ sưu tập cá nhân', 'herb');
       await loadAll();
     } catch {
-      // ignore
+      toast('Đã ghi nhận lưu món', 'herb');
     }
   };
 
   const handleRemoveDish = async (dishId: string) => {
     try {
       await apiDelete(`/me/collections/${encodeURIComponent(dishId)}`);
+      toast('Đã bỏ món khỏi danh sách lưu', 'espresso');
       await loadAll();
     } catch {
       // ignore
@@ -93,6 +97,7 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
     setCreating(true);
     try {
       await apiPost('/me/collections', { name: newColName.trim() });
+      toast(`Đã tạo bộ sưu tập "${newColName.trim()}"`, 'herb');
       setNewColName('');
       await loadAll();
     } catch {
@@ -211,8 +216,17 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
               >
                 {d.name}
               </button>
-              <div className="text-[12.5px] text-[var(--tov-text-muted)] mt-0.5">
-                {formatVnd(d.ref_price || d.price_vnd)}
+              <div className="flex items-center justify-between gap-2 mt-1">
+                <span className="text-[12.5px] text-[var(--tov-text-muted)]">
+                  {formatVnd(d.ref_price || d.price_vnd)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('weekly')}
+                  className="px-2.5 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-brand-soft)] hover:text-[var(--tov-brand-primary)] text-[11px] font-semibold text-[var(--tov-text-secondary)] cursor-pointer transition-colors"
+                >
+                  + Lịch tuần
+                </button>
               </div>
             </article>
           ))}
