@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { apiGet, apiPost, Dish, formatVnd, REGION_LABEL } from '../lib/api';
 import { dishImageUrl } from '../lib/imageMap';
 import { MascotAvatar, VnIcon } from '../lib/icons';
@@ -61,6 +61,34 @@ export function DishDetailPage({
   const [askReply, setAskReply] = useState<string | null>(null);
   const [askBusy, setAskBusy] = useState(false);
   const [similarDishes, setSimilarDishes] = useState<Dish[]>([]);
+
+  // Voice narration + 30s lazy-reader summary state
+  const [voicePlaying, setVoicePlaying] = useState(false);
+  const [voiceStatus, setVoiceStatus] = useState<string | null>(null);
+  const [voiceStepIdx, setVoiceStepIdx] = useState<number | null>(null);
+  const [voiceRate, setVoiceRate] = useState<0.9 | 1 | 1.25>(1);
+  const [autoVoiceCook, setAutoVoiceCook] = useState(false);
+  const voiceRunIdRef = useRef(0);
+
+  const stopVoice = useCallback(() => {
+    voiceRunIdRef.current += 1;
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore
+      }
+    }
+    setVoicePlaying(false);
+    setVoiceStatus(null);
+    setVoiceStepIdx(null);
+  }, []);
+
+  useEffect(() => () => stopVoice(), [stopVoice]);
+
+  useEffect(() => {
+    stopVoice();
+  }, [dishId, stopVoice]);
 
   async function askMamCooking(q: string) {
     const clean = q.trim();
@@ -125,6 +153,123 @@ export function DishDetailPage({
 
   const prep = dish?.recipe_time_min || dish?.prep_minutes || 25;
   const kcal = Math.round(((dish?.calories || 480) * servings) / 2);
+
+  const formatIngQty = (ing: { name: string; quantity?: number; unit?: string; note?: string; display?: string; amount?: number }) => {
+    if (ing.display) return ing.display;
+    if (ing.amount != null) return `${ing.amount} ${ing.unit || ''}`.trim();
+    if (ing.quantity) return `${ing.quantity} ${ing.unit || ''}`.trim();
+    return ing.note || 'vừa đủ';
+  };
+
+  const shortenText = (raw: string, maxLen = 96) => {
+    const clean = (raw || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return '';
+    const firstSentence = clean.split(/(?<=[.!?;])\s+/)[0] || clean;
+    if (firstSentence.length <= maxLen) return firstSentence;
+    return firstSentence.slice(0, maxLen - 1).trimEnd() + '…';
+  };
+
+  const speakQueue = useCallback(
+    (segments: Array<{ label: string; text: string; stepIdx?: number | null }>) => {
+      if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+        toast('Trình duyệt này chưa hỗ trợ đọc giọng nói (Web Speech).', 'espresso');
+        return;
+      }
+      if (!segments.length) return;
+      stopVoice();
+      const runId = ++voiceRunIdRef.current;
+      setVoicePlaying(true);
+
+      const voices = window.speechSynthesis.getVoices?.() || [];
+      const viVoice = voices.find((v) => /^vi/i.test(v.lang)) || null;
+
+      const playIdx = (idx: number) => {
+        if (voiceRunIdRef.current !== runId) return;
+        if (idx >= segments.length) {
+          setVoicePlaying(false);
+          setVoiceStatus(null);
+          setVoiceStepIdx(null);
+          return;
+        }
+        const seg = segments[idx];
+        setVoiceStatus(seg.label);
+        setVoiceStepIdx(seg.stepIdx ?? null);
+        const u = new SpeechSynthesisUtterance(seg.text);
+        u.lang = 'vi-VN';
+        if (viVoice) u.voice = viVoice;
+        u.rate = voiceRate;
+        u.onend = () => playIdx(idx + 1);
+        u.onerror = () => {
+          if (voiceRunIdRef.current === runId) {
+            setVoicePlaying(false);
+            setVoiceStatus(null);
+            setVoiceStepIdx(null);
+          }
+        };
+        try {
+          window.speechSynthesis.speak(u);
+        } catch {
+          setVoicePlaying(false);
+          setVoiceStatus(null);
+          setVoiceStepIdx(null);
+        }
+      };
+
+      playIdx(0);
+    },
+    [stopVoice, toast, voiceRate]
+  );
+
+  const speakFullSummary = () => {
+    if (voicePlaying) {
+      stopVoice();
+      return;
+    }
+    const dishName = dish?.name || 'món ăn này';
+    const topIngs = ingredients
+      .slice(0, 6)
+      .map((ing) => `${formatIngQty(ing as { name: string; quantity?: number; unit?: string; note?: string; display?: string; amount?: number })} ${ing.name}`)
+      .join(', ');
+    const segments: Array<{ label: string; text: string; stepIdx?: number | null }> = [
+      {
+        label: 'Đang đọc nguyên liệu chính...',
+        text: `Tóm tắt nhanh món ${dishName} cho ${servings} người, tổng thời gian khoảng ${prep} phút. Nguyên liệu cần chuẩn bị: ${topIngs}.`,
+        stepIdx: -1,
+      },
+      ...steps.map((st, idx) => ({
+        label: `Đang đọc Bước ${idx + 1}/${steps.length}...`,
+        text: `Bước ${idx + 1}: ${st.title}. ${shortenText(st.text, 140)}`,
+        stepIdx: idx,
+      })),
+      {
+        label: 'Hoàn tất tóm tắt',
+        text: `Xong ${steps.length} bước. Chúc bạn nấu món ${dishName} thật ngon miệng!`,
+        stepIdx: null,
+      },
+    ];
+    speakQueue(segments);
+  };
+
+  const speakSingleStep = useCallback(
+    (idx: number) => {
+      const st = steps[idx];
+      if (!st) return;
+      speakQueue([
+        {
+          label: `Đang đọc Bước ${idx + 1}/${steps.length}...`,
+          text: `Bước ${idx + 1}: ${st.title}, khoảng ${st.duration_min || 5} phút. ${st.text}`,
+          stepIdx: idx,
+        },
+      ]);
+    },
+    [speakQueue, steps]
+  );
+
+  useEffect(() => {
+    if (cookingStep !== null && autoVoiceCook) {
+      speakSingleStep(cookingStep);
+    }
+  }, [cookingStep, autoVoiceCook, speakSingleStep]);
 
   if (cookingStep !== null) {
     const cur = steps[cookingStep] || steps[0];
@@ -222,6 +367,50 @@ export function DishDetailPage({
             <p className="text-[15.5px] leading-[26px] text-[var(--tov-text-secondary)]">
               {cur.text}
             </p>
+
+            {/* Hands-free Voice Bar inside Focused Cooking Mode */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-[14px] bg-[var(--tov-bg-subtle)] border border-[var(--tov-border-hairline)]">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => (voicePlaying ? stopVoice() : speakSingleStep(cookingStep))}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[12.5px] font-semibold cursor-pointer transition-colors ${
+                    voicePlaying
+                      ? 'bg-[var(--tov-espresso)] text-white'
+                      : 'bg-[var(--tov-brand-primary)] text-white hover:bg-[var(--tov-brand-hover)]'
+                  }`}
+                >
+                  <span>{voicePlaying ? '⏹ Dừng đọc' : '🔊 Đọc bước này'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAutoVoiceCook((v) => !v)}
+                  className={`px-3 py-1.5 rounded-full text-[12px] font-semibold border cursor-pointer transition-colors ${
+                    autoVoiceCook
+                      ? 'bg-[var(--tov-herb-soft)] border-[var(--tov-herb)] text-[var(--tov-herb)]'
+                      : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'
+                  }`}
+                >
+                  {autoVoiceCook ? '✓ Tự đọc khi chuyển bước' : 'Tự đọc khi chuyển bước: Tắt'}
+                </button>
+              </div>
+              <div className="flex items-center gap-1">
+                {([0.9, 1, 1.25] as const).map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setVoiceRate(r)}
+                    className={`px-2 py-1 rounded-full text-[11px] font-bold cursor-pointer ${
+                      voiceRate === r
+                        ? 'bg-[var(--tov-espresso)] text-white'
+                        : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-muted)]'
+                    }`}
+                  >
+                    {r}×
+                  </button>
+                ))}
+              </div>
+            </div>
 
             {/* Interactive Step Timer Box */}
             <div className="p-4 lg:p-5 rounded-[18px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -574,6 +763,145 @@ export function DishDetailPage({
               <div className="text-[14px] font-semibold text-[var(--tov-brand-primary)] tabular-nums mt-0.5">
                 {formatVnd(dish?.ref_price)}
               </div>
+            </div>
+          </div>
+
+          {/* 30-Second Lazy-Reader Summary + Vietnamese Voice Narration Card */}
+          <div className="p-4 lg:p-5 rounded-[20px] bg-[var(--tov-bg-subtle)] border border-[var(--tov-border-hairline)] space-y-3.5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.1em] text-[var(--tov-brand-primary)]">
+                  <span>⚡ Tóm tắt 30 giây · Cho người lười đọc</span>
+                </div>
+                <div className="text-[12.5px] text-[var(--tov-text-muted)] mt-0.5">
+                  {ingredients.length} nguyên liệu · {steps.length} bước ngắn gọn · Rảnh tay nghe giọng đọc tiếng Việt
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={speakFullSummary}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-[12.5px] font-semibold cursor-pointer transition-colors ${
+                    voicePlaying
+                      ? 'bg-[var(--tov-espresso)] text-white'
+                      : 'bg-[var(--tov-brand-primary)] hover:bg-[var(--tov-brand-hover)] text-white'
+                  }`}
+                >
+                  <span>{voicePlaying ? '⏹ Dừng đọc' : '🔊 Nghe tóm tắt'}</span>
+                </button>
+                <div className="inline-flex items-center p-0.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
+                  {([0.9, 1, 1.25] as const).map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => setVoiceRate(r)}
+                      title={`Tốc độ đọc ${r}x`}
+                      className={`px-2 py-1 rounded-full text-[11px] font-bold cursor-pointer ${
+                        voiceRate === r
+                          ? 'bg-[var(--tov-espresso)] text-white'
+                          : 'text-[var(--tov-text-muted)] hover:text-[var(--tov-text-primary)]'
+                      }`}
+                    >
+                      {r}×
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {voiceStatus && (
+              <div className="px-3 py-2 rounded-[12px] bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold flex items-center justify-between gap-2">
+                <span>● {voiceStatus}</span>
+                <button type="button" onClick={stopVoice} className="underline cursor-pointer">
+                  Tắt
+                </button>
+              </div>
+            )}
+
+            {/* 1-Line Key Ingredients Strip */}
+            <div
+              className={`p-3 rounded-[14px] border transition-colors ${
+                voiceStepIdx === -1
+                  ? 'bg-[var(--tov-herb-soft)] border-[var(--tov-herb)]/40'
+                  : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'
+              }`}
+            >
+              <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--tov-herb)] mb-1.5">
+                Chuẩn bị nhanh ({servings} người)
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {ingredients.slice(0, 6).map((ing, i) => (
+                  <span
+                    key={i}
+                    className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] text-[var(--tov-text-primary)]"
+                  >
+                    <strong className="font-semibold">
+                      {formatIngQty(ing as { name: string; quantity?: number; unit?: string; note?: string; display?: string; amount?: number })}
+                    </strong>{' '}
+                    {ing.name}
+                  </span>
+                ))}
+                {ingredients.length > 6 && (
+                  <span className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold text-[var(--tov-text-muted)]">
+                    +{ingredients.length - 6} món phụ
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Ultra-Short Numbered TL;DR Steps */}
+            <div className="space-y-2">
+              {steps.map((st, idx) => {
+                const speakingThis = voiceStepIdx === idx;
+                return (
+                  <div
+                    key={idx}
+                    className={`p-3 rounded-[14px] border flex items-start justify-between gap-2.5 transition-colors ${
+                      speakingThis
+                        ? 'bg-[var(--tov-brand-soft)] border-[var(--tov-brand-primary)]/45'
+                        : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'
+                    }`}
+                  >
+                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                      <span
+                        className={`w-6 h-6 rounded-full text-[11.5px] font-bold flex items-center justify-center shrink-0 mt-0.5 ${
+                          speakingThis
+                            ? 'bg-[var(--tov-brand-primary)] text-white'
+                            : 'bg-[var(--tov-espresso)] text-white'
+                        }`}
+                      >
+                        {idx + 1}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-[13px] font-semibold text-[var(--tov-text-primary)]">
+                            {st.title}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px] font-semibold text-[var(--tov-text-muted)]">
+                            {st.duration_min || 5}p
+                          </span>
+                        </div>
+                        <p className="text-[12.5px] text-[var(--tov-text-secondary)] leading-snug mt-0.5">
+                          {shortenText(st.text)}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => (speakingThis && voicePlaying ? stopVoice() : speakSingleStep(idx))}
+                      aria-label={`Đọc bước ${idx + 1}`}
+                      title={`Nghe Bước ${idx + 1}`}
+                      className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-[13px] cursor-pointer transition-colors ${
+                        speakingThis
+                          ? 'bg-[var(--tov-brand-primary)] text-white'
+                          : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)]'
+                      }`}
+                    >
+                      {speakingThis && voicePlaying ? '⏹' : '🔊'}
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
