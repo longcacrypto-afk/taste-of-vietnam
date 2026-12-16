@@ -61,6 +61,9 @@ export function DishDetailPage({
   const [askReply, setAskReply] = useState<string | null>(null);
   const [askBusy, setAskBusy] = useState(false);
   const [similarDishes, setSimilarDishes] = useState<Dish[]>([]);
+  const [recipeTimeline, setRecipeTimeline] = useState<
+    Array<{ step?: number; start_min?: number; end_min?: number; type?: string; duration_min?: number }>
+  >([]);
 
   // Voice narration + 30s lazy-reader summary state
   const [voicePlaying, setVoicePlaying] = useState(false);
@@ -119,6 +122,11 @@ export function DishDetailPage({
     apiGet<Dish>(`/dishes/${encodeURIComponent(id)}?servings=${servings}`)
       .then((res) => setDish(res))
       .catch(() => undefined);
+    apiGet<{ steps?: Array<{ step?: number; start_min?: number; end_min?: number; type?: string; duration_min?: number }> }>(
+      `/dishes/${encodeURIComponent(id)}/recipe?servings=${servings}`
+    )
+      .then((rec) => setRecipeTimeline(rec.steps || []))
+      .catch(() => setRecipeTimeline([]));
     apiGet<{ items?: Dish[]; similar?: Dish[] }>(`/dishes/${encodeURIComponent(id)}/similar`)
       .then((r) => setSimilarDishes((r.items || r.similar || []).slice(0, 4)))
       .catch(() => setSimilarDishes([]));
@@ -226,24 +234,53 @@ export function DishDetailPage({
       return;
     }
     const dishName = dish?.name || 'món ăn này';
-    const topIngs = ingredients
+    const ingNames = ingredients
       .slice(0, 6)
-      .map((ing) => `${formatIngQty(ing as { name: string; quantity?: number; unit?: string; note?: string; display?: string; amount?: number })} ${ing.name}`)
+      .map((ing) => ing.name)
       .join(', ');
     const segments: Array<{ label: string; text: string; stepIdx?: number | null }> = [
       {
-        label: 'Đang đọc nguyên liệu chính...',
-        text: `Tóm tắt nhanh món ${dishName} cho ${servings} người, tổng thời gian khoảng ${prep} phút. Nguyên liệu cần chuẩn bị: ${topIngs}.`,
+        label: 'Đang đọc tóm tắt nguyên liệu...',
+        text: `Tóm tắt nhanh món ${dishName}, nấu khoảng ${prep} phút. Cần chuẩn bị ${ingredients.length} nguyên liệu chính: ${ingNames}.`,
         stepIdx: -1,
       },
       ...steps.map((st, idx) => ({
-        label: `Đang đọc Bước ${idx + 1}/${steps.length}...`,
-        text: `Bước ${idx + 1}: ${st.title}. ${shortenText(st.text, 140)}`,
+        label: `Tóm tắt Bước ${idx + 1}/${steps.length}...`,
+        text: `Bước ${idx + 1}: ${st.title}, ${st.duration_min || 5} phút.`,
         stepIdx: idx,
       })),
       {
         label: 'Hoàn tất tóm tắt',
-        text: `Xong ${steps.length} bước. Chúc bạn nấu món ${dishName} thật ngon miệng!`,
+        text: `Tổng ${steps.length} bước trong khoảng ${prep} phút là xong!`,
+        stepIdx: null,
+      },
+    ];
+    speakQueue(segments);
+  };
+
+  const speakDetailedGuide = () => {
+    if (voicePlaying) {
+      stopVoice();
+      return;
+    }
+    const dishName = dish?.name || 'món ăn này';
+    const detailedIngs = ingredients
+      .map((ing) => `${formatIngQty(ing as { name: string; quantity?: number; unit?: string; note?: string; display?: string; amount?: number })} ${ing.name}`)
+      .join(', ');
+    const segments: Array<{ label: string; text: string; stepIdx?: number | null }> = [
+      {
+        label: `Đang đọc chi tiết định lượng (${servings} người)...`,
+        text: `Hướng dẫn chi tiết món ${dishName} cho ${servings} người. Nguyên liệu gồm: ${detailedIngs}.`,
+        stepIdx: -1,
+      },
+      ...steps.map((st, idx) => ({
+        label: `Đang đọc chi tiết Bước ${idx + 1}/${steps.length}...`,
+        text: `Bước ${idx + 1}: ${st.title}, thời gian ${st.duration_min || 5} phút. ${st.text}`,
+        stepIdx: idx,
+      })),
+      {
+        label: 'Hoàn tất hướng dẫn chi tiết',
+        text: `Chúc bạn nấu món ${dishName} thật chuẩn vị!`,
         stepIdx: null,
       },
     ];
@@ -658,29 +695,85 @@ export function DishDetailPage({
             </div>
           </div>
 
-          {/* Steps Preview Panel — Visible on both Mobile & Desktop */}
+          {/* Detailed Step-by-Step Guide Panel (Full Instructions + Timeline + Detailed Voice) */}
           <div className="mx-5 lg:mx-0 p-5 lg:p-6 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="font-editorial font-medium text-[22px] text-[var(--tov-text-primary)]">
-                Các bước thực hiện
-              </h3>
-              <span className="text-[12px] text-[var(--tov-text-muted)]">{steps.length} bước · {prep} phút</span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-[10.5px] font-bold uppercase tracking-[0.1em] text-[var(--tov-herb)]">
+                  HƯỚNG DẪN CHI TIẾT TỪNG BƯỚC · {steps.length} BƯỚC · {prep} PHÚT
+                </div>
+                <h3 className="font-editorial font-medium text-[22px] text-[var(--tov-text-primary)] mt-0.5">
+                  Cách làm chi tiết
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={speakDetailedGuide}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-[12px] font-semibold cursor-pointer transition-colors ${
+                  voicePlaying
+                    ? 'bg-[var(--tov-espresso)] text-white'
+                    : 'bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[var(--tov-text-primary)]'
+                }`}
+              >
+                <span>{voicePlaying ? '⏹ Dừng đọc' : '🔊 Đọc toàn bộ chi tiết'}</span>
+              </button>
             </div>
             <div className="divide-y divide-[var(--tov-border-hairline)]">
-              {steps.map((st, idx) => (
-                <div key={idx} className="py-3.5 flex items-start gap-3.5">
-                  <span className="w-7 h-7 rounded-full bg-[var(--tov-text-primary)] text-[var(--tov-bg-canvas)] text-[12px] font-semibold flex items-center justify-center shrink-0 mt-0.5">
-                    {st.step_no || idx + 1}
-                  </span>
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-[14px] text-[var(--tov-text-primary)]">{st.title}</span>
-                      <span className="text-[11.5px] text-[var(--tov-text-muted)]">{st.duration_min || 5} phút</span>
+              {steps.map((st, idx) => {
+                const tl = recipeTimeline[idx];
+                const speakingThis = voiceStepIdx === idx && voicePlaying;
+                const phaseLabel =
+                  tl?.type === 'prep' ? 'Sơ chế' : tl?.type === 'wait' ? 'Ủ / Ninh' : 'Nấu chính';
+                const rangeLabel =
+                  tl?.start_min != null && tl?.end_min != null
+                    ? `Phút ${tl.start_min}–${tl.end_min}`
+                    : `${st.duration_min || 5} phút`;
+                return (
+                  <div
+                    key={idx}
+                    className={`py-4 flex items-start gap-3.5 transition-colors ${
+                      speakingThis ? 'bg-[var(--tov-brand-soft)]/50 -mx-3 px-3 rounded-[14px]' : ''
+                    }`}
+                  >
+                    <span
+                      className={`w-7 h-7 rounded-full text-[12px] font-semibold flex items-center justify-center shrink-0 mt-0.5 ${
+                        speakingThis
+                          ? 'bg-[var(--tov-brand-primary)] text-white'
+                          : 'bg-[var(--tov-text-primary)] text-[var(--tov-bg-canvas)]'
+                      }`}
+                    >
+                      {st.step_no || idx + 1}
+                    </span>
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-semibold text-[14.5px] text-[var(--tov-text-primary)]">{st.title}</span>
+                          <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10.5px] font-semibold">
+                            {phaseLabel}
+                          </span>
+                          <span className="text-[11.5px] font-medium text-[var(--tov-text-muted)] tabular-nums">
+                            {rangeLabel}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => (speakingThis ? stopVoice() : speakSingleStep(idx))}
+                          aria-label={`Đọc chi tiết bước ${idx + 1}`}
+                          title={`Nghe chi tiết Bước ${idx + 1}`}
+                          className={`w-7 h-7 rounded-full flex items-center justify-center text-[12px] cursor-pointer transition-colors ${
+                            speakingThis
+                              ? 'bg-[var(--tov-brand-primary)] text-white'
+                              : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)]'
+                          }`}
+                        >
+                          {speakingThis ? '⏹' : '🔊'}
+                        </button>
+                      </div>
+                      <p className="text-[13.5px] leading-[22px] text-[var(--tov-text-secondary)]">{st.text}</p>
                     </div>
-                    <p className="text-[13px] leading-[20px] text-[var(--tov-text-secondary)]">{st.text}</p>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 
@@ -766,22 +859,22 @@ export function DishDetailPage({
             </div>
           </div>
 
-          {/* 30-Second Lazy-Reader Summary + Vietnamese Voice Narration Card */}
-          <div className="p-4 lg:p-5 rounded-[20px] bg-[var(--tov-bg-subtle)] border border-[var(--tov-border-hairline)] space-y-3.5">
-            <div className="flex flex-wrap items-start justify-between gap-3">
+          {/* Ultra-Compact 1-Glance TL;DR Summary + Voice Card (Zero duplication with detailed guide) */}
+          <div className="p-4 rounded-[20px] bg-[var(--tov-bg-subtle)] border border-[var(--tov-border-hairline)] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div>
-                <div className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.1em] text-[var(--tov-brand-primary)]">
-                  <span>⚡ Tóm tắt 30 giây · Cho người lười đọc</span>
+                <div className="text-[10.5px] font-bold uppercase tracking-[0.1em] text-[var(--tov-brand-primary)]">
+                  ⚡ Tóm tắt nhanh · Cho người lười đọc
                 </div>
-                <div className="text-[12.5px] text-[var(--tov-text-muted)] mt-0.5">
-                  {ingredients.length} nguyên liệu · {steps.length} bước ngắn gọn · Rảnh tay nghe giọng đọc tiếng Việt
+                <div className="text-[12px] text-[var(--tov-text-muted)] mt-0.5">
+                  Lướt 5 giây là hiểu · Rảnh tay nghe giọng đọc tiếng Việt
                 </div>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={speakFullSummary}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-[12.5px] font-semibold cursor-pointer transition-colors ${
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer transition-colors ${
                     voicePlaying
                       ? 'bg-[var(--tov-espresso)] text-white'
                       : 'bg-[var(--tov-brand-primary)] hover:bg-[var(--tov-brand-hover)] text-white'
@@ -796,7 +889,7 @@ export function DishDetailPage({
                       type="button"
                       onClick={() => setVoiceRate(r)}
                       title={`Tốc độ đọc ${r}x`}
-                      className={`px-2 py-1 rounded-full text-[11px] font-bold cursor-pointer ${
+                      className={`px-2 py-0.5 rounded-full text-[11px] font-bold cursor-pointer ${
                         voiceRate === r
                           ? 'bg-[var(--tov-espresso)] text-white'
                           : 'text-[var(--tov-text-muted)] hover:text-[var(--tov-text-primary)]'
@@ -810,7 +903,7 @@ export function DishDetailPage({
             </div>
 
             {voiceStatus && (
-              <div className="px-3 py-2 rounded-[12px] bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold flex items-center justify-between gap-2">
+              <div className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold flex items-center justify-between gap-2">
                 <span>● {voiceStatus}</span>
                 <button type="button" onClick={stopVoice} className="underline cursor-pointer">
                   Tắt
@@ -818,90 +911,51 @@ export function DishDetailPage({
               </div>
             )}
 
-            {/* 1-Line Key Ingredients Strip */}
+            {/* 1-Line Ingredient Essence (No repeated quantities) */}
             <div
-              className={`p-3 rounded-[14px] border transition-colors ${
-                voiceStepIdx === -1
-                  ? 'bg-[var(--tov-herb-soft)] border-[var(--tov-herb)]/40'
-                  : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'
+              className={`text-[12.5px] leading-relaxed px-3 py-2 rounded-[12px] border transition-colors ${
+                voiceStepIdx === -1 && voicePlaying
+                  ? 'bg-[var(--tov-herb-soft)] border-[var(--tov-herb)]/40 text-[var(--tov-herb)]'
+                  : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'
               }`}
             >
-              <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--tov-herb)] mb-1.5">
-                Chuẩn bị nhanh ({servings} người)
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {ingredients.slice(0, 6).map((ing, i) => (
-                  <span
-                    key={i}
-                    className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] text-[var(--tov-text-primary)]"
-                  >
-                    <strong className="font-semibold">
-                      {formatIngQty(ing as { name: string; quantity?: number; unit?: string; note?: string; display?: string; amount?: number })}
-                    </strong>{' '}
-                    {ing.name}
-                  </span>
-                ))}
-                {ingredients.length > 6 && (
-                  <span className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold text-[var(--tov-text-muted)]">
-                    +{ingredients.length - 6} món phụ
-                  </span>
-                )}
-              </div>
+              <strong className="text-[var(--tov-text-primary)]">🛒 Cần có: </strong>
+              {ingredients.slice(0, 5).map((i) => i.name).join(' · ')}
+              {ingredients.length > 5 ? ` (+${ingredients.length - 5} phụ)` : ''}
             </div>
 
-            {/* Ultra-Short Numbered TL;DR Steps */}
-            <div className="space-y-2">
+            {/* 1-Flow Action Pipeline (Title + Minutes connected by arrows — ZERO repeated paragraphs) */}
+            <div className="flex flex-wrap items-center gap-1.5">
               {steps.map((st, idx) => {
-                const speakingThis = voiceStepIdx === idx;
+                const speakingThis = voiceStepIdx === idx && voicePlaying;
                 return (
-                  <div
-                    key={idx}
-                    className={`p-3 rounded-[14px] border flex items-start justify-between gap-2.5 transition-colors ${
-                      speakingThis
-                        ? 'bg-[var(--tov-brand-soft)] border-[var(--tov-brand-primary)]/45'
-                        : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'
-                    }`}
-                  >
-                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                      <span
-                        className={`w-6 h-6 rounded-full text-[11.5px] font-bold flex items-center justify-center shrink-0 mt-0.5 ${
-                          speakingThis
-                            ? 'bg-[var(--tov-brand-primary)] text-white'
-                            : 'bg-[var(--tov-espresso)] text-white'
-                        }`}
-                      >
-                        {idx + 1}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-[13px] font-semibold text-[var(--tov-text-primary)]">
-                            {st.title}
-                          </span>
-                          <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px] font-semibold text-[var(--tov-text-muted)]">
-                            {st.duration_min || 5}p
-                          </span>
-                        </div>
-                        <p className="text-[12.5px] text-[var(--tov-text-secondary)] leading-snug mt-0.5">
-                          {shortenText(st.text)}
-                        </p>
-                      </div>
-                    </div>
+                  <React.Fragment key={idx}>
                     <button
                       type="button"
-                      onClick={() => (speakingThis && voicePlaying ? stopVoice() : speakSingleStep(idx))}
-                      aria-label={`Đọc bước ${idx + 1}`}
-                      title={`Nghe Bước ${idx + 1}`}
-                      className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-[13px] cursor-pointer transition-colors ${
+                      onClick={() => (speakingThis ? stopVoice() : speakSingleStep(idx))}
+                      title={`Bấm để nghe Bước ${idx + 1}: ${shortenText(st.text)}`}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-semibold border cursor-pointer transition-colors ${
                         speakingThis
-                          ? 'bg-[var(--tov-brand-primary)] text-white'
-                          : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)]'
+                          ? 'bg-[var(--tov-brand-primary)] text-white border-transparent'
+                          : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-[var(--tov-text-primary)]'
                       }`}
                     >
-                      {speakingThis && voicePlaying ? '⏹' : '🔊'}
+                      <span className="opacity-70">{idx + 1}.</span>
+                      <span>{st.title}</span>
+                      <span className={`text-[10.5px] ${speakingThis ? 'text-white/85' : 'text-[var(--tov-text-muted)]'}`}>
+                        ({st.duration_min || 5}p)
+                      </span>
                     </button>
-                  </div>
+                    {idx < steps.length - 1 && (
+                      <span className="text-[12px] font-bold text-[var(--tov-text-muted)]">→</span>
+                    )}
+                  </React.Fragment>
                 );
               })}
+              <span className="text-[12px] font-bold text-[var(--tov-text-muted)]">→</span>
+              <span className="inline-flex items-center px-2.5 py-1.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11.5px] font-bold">
+                ✓ Xong (~{prep}p)
+              </span>
             </div>
           </div>
 
