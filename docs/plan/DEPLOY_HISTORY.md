@@ -1,7 +1,7 @@
 # Lịch sử triển khai lên prod — Taste of Vietnam
 
-Cập nhật: 2026-12-16 19:50 (+07). Prod: https://taste-of-vietnam.onrender.com — Render service `srv-dbur1uom7kps73d88690`, branch `main`, free plan.
-Hiện tại prod chạy **`7cb752b`** (từ 2026-12-16 19:50 +07).
+Cập nhật: 2026-12-16 22:10 (+07). Prod: https://taste-of-vietnam.onrender.com — Render service `srv-dbur1uom7kps73d88690`, branch `main`, free plan.
+Hiện tại prod chạy **`8e33247`** (từ 2026-12-16 22:10 +07).
 
 Nguồn: `git log --first-parent origin/main`, `docs/plan/ROADMAP.md`, `docs/plan/HANDOFF.md`, `docs/plan/APP_NAV_PLAN.md` (mục Trạng thái), `docs/plan/QA_2026-12-02.md`, nhật ký làm việc của Hark.
 Quy ước giờ: mọi giờ là giờ Việt Nam (+07). Giờ ghi rõ = giờ đã ghi lại lúc deploy xong (prod live). Mốc ghi "(theo ngày commit)" = không có giờ deploy chắc chắn, lấy giờ commit của sha đó trên `main` (deploy xảy ra ngay sau đó, ít phút).
@@ -32,6 +32,7 @@ Quy ước giờ: mọi giờ là giờ Việt Nam (+07). Giờ ghi rõ = giờ 
 | 16d | 2026-12-02 09:18 | `26df419` (code `f23426e`) | allergen-fix: DISH-105 thiếu nhãn cá → audit toàn danh mục, guard `effectiveAllergens` mọi đường gợi ý | 019 | Tay qua API, `dep-dc7nuh95efls7395i8a0` | Prod kiểm: người dị ứng cá không còn thấy DISH-105. Sau mốc này mất quyền push GitHub và Render API key đang dùng thuộc workspace khác → **prod đứng ở `26df419` tới 04/12** |
 | 17 | 2026-12-04 10:38 | `b64eb47` | 70 commit (18 commit first-parent) từ `wip/integ-0212`: Hồ sơ đợt 1–3, Khu Quản trị, Cổng Quán, rà soát 02/12 (core/plan/ops), cleanup 03/12, tách ảnh khỏi `/app` (gzip 2,10 MB → ~375–384 KB) | 021, 023, 025 | **Tự deploy** (Render autoDeploy khi push `main` bằng PAT mới), ~11 phút | Migration chạy tự động qua `DB_AUTO_MIGRATE`; `/health` healthy. 03/12 push từng 403 và Render API 404 (key của workspace khác) → đã gửi bundle thay thế |
 | 18 | 2026-12-16 19:50 | `7cb752b` | Giao diện Editorial React 19 + Vite 6 + Tailwind v4 (`web/dist`, `/v2/*` & `UI_MODE=v2` cho `/`), English i18n URL slugs, `Ctrl+K` Quick Search, `VI \| EN` toggle, PWA icons (`icon-192.png`, `icon-512.png`, `/v2/manifest.json`), nối Admin CMS nhập liệu thật (`/api/v1/admin/*`) & `OTP_SANDBOX=true` theo duyệt của chủ dự án | — | **Tự deploy** (Render autoDeploy khi push `main`) | `npm test` 729/729 PASS; `web/dist` commit sẵn tránh OOM 512MB RAM. Nếu Render service cấu hình env tay, cần bật `UI_MODE=v2`, `OTP_SANDBOX=true`, `ADMIN_PHONES=0900000001` trên Render Dashboard |
+| 19 | 2026-12-16 22:10 | `8e33247` | Thiết kế lại toàn bộ UI theo chuẩn app tiêu dùng hiện đại học từ Mobbin (DoorDash, CREME, sweetgreen, Swiggy, Wolt, Grubhub, Gemini, Linear): bỏ serif/nền kem, chuyển `Plus Jakarta Sans`, trắng `#FFFFFF` / than chì `#0B0B0D`, thanh tìm kiếm giữa navbar 64px, Home category strip + công tắc `Đi ăn \| Tự nấu`, Explore 4 cột toàn chiều rộng | — | **Tự deploy** (Render autoDeploy khi push `main`) | `npm test` 729/729 PASS; Chrome QA 1440px & 430px 0 lỗi console / 0 ảnh vỡ |
 
 ## Trước khi Hark tiếp nhận (2026-11-18 → 2026-11-26)
 Prod đã tồn tại trên cùng service từ đội phát triển trước (Flutter + PWA). `docs/DELIVERY_TRACKER.md` ghi "live production" `8b97d99` (2026-11-21) và `78a3d62` (2026-11-22); các PR #1–#23 merge vào `main` 2026-11-25..26. Không có giờ deploy hay deploy id cho giai đoạn này — chỉ tham khảo, chưa kiểm.
