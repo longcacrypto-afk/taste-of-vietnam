@@ -1,6 +1,6 @@
 # Tiến trình dự án — Taste of Vietnam ("Hôm nay ăn gì")
 
-Cập nhật: 2026-12-05 13:30 (+07). Prod `main` = **`b64eb47`** live từ 2026-12-04 10:38 (+07) — https://taste-of-vietnam.onrender.com.
+Cập nhật: 2026-12-16 19:50 (+07). Prod `main` = **`7cb752b`** — https://taste-of-vietnam.onrender.com (Editorial React v2 tại `/` khi `UI_MODE=v2` và luôn sẵn tại `/v2`).
 Tài liệu liên quan: [ROADMAP](ROADMAP.md) (chi tiết từng hạng mục + quyết định chờ) · [DEPLOY_HISTORY](DEPLOY_HISTORY.md) (mỗi lần lên prod) · [HANDOFF](HANDOFF.md) (bàn giao cho agent) · [APP_NAV_PLAN](APP_NAV_PLAN.md) · quy tắc chung: [`AGENTS.md`](../../AGENTS.md).
 
 ## 1. Mục tiêu
@@ -33,6 +33,7 @@ App gợi ý món/quán Việt (Biên Hòa trước) chạy thật trên web/PWA
 - **30/11** — Phần 3 khung web-app desktop; Phần 4 bố cục rộng + crawl 99/99; Tủ lạnh ảnh AI; Backlog-1, Backlog-2 (migration 016); M11 mâm cơm.
 - **02/12 sáng** — Backlog-3 giá chợ có nguồn + 10 món rau/canh (017/018); ui-cook; QA prod + giới hạn body; allergen-fix (019).
 - **02/12 chiều – 04/12** (lên prod cùng `b64eb47`) — Hồ sơ đợt 1–3, Khu Quản trị (021), Cổng Quán; rà soát 3 nhóm core/plan/ops (023, 025); cleanup 03/12; tách ảnh khỏi `/app`.
+- **2026-12-16 (`7cb752b`)** — Hoàn thiện giao diện Editorial React v2 (`web/dist`), 147 màn Figma 1:1, đường dẫn tiếng Anh `/v2/*` & `UI_MODE=v2`, `Ctrl+K`, `VI | EN`, PWA icons/manifest, nối Admin CMS nhập liệu thật (`/partner` → Admin CMS: thêm món/quán, nhập CSV dry-run, duyệt claim/báo cáo, RBAC, xóa demo 2 bước, Audit Log) và `OTP_SANDBOX=true` để test online (`npm test` 729/729 PASS).
 
 ## 4. Việc tiếp theo
 1. **Gzip/nén `/assets/*.js`** — `tailwindcss.min.js` 407 KB không gzip đang chặn FCP (sau tách ảnh, DOMContentLoaded 4G chậm 4,5 s nhưng FCP gần như không đổi). Xem [PERF_IMAGES](PERF_IMAGES.md) "Việc tiếp".
