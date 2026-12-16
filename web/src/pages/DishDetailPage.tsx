@@ -98,204 +98,102 @@ export function DishDetailPage({
 
   if (cookingStep !== null) {
     const cur = steps[cookingStep] || steps[0];
-    const progressPct = Math.round(((cookingStep + 1) / Math.max(1, steps.length)) * 100);
     return (
-      <div className="max-w-[1180px] mx-auto px-4 py-5 lg:px-8 lg:py-8 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="text-[11px] font-bold uppercase tracking-[0.09em] text-[var(--tov-brand-primary)]">
-              CĂN BẾP VIỆT · CHẾ ĐỘ TẬP TRUNG
-            </div>
-            <h1 className="font-editorial text-[26px] lg:text-[30px] text-[var(--tov-text-primary)]">
-              Nấu {dish?.name || 'món Việt'}
-            </h1>
-            <div className="text-[12.5px] text-[var(--tov-text-muted)]">
-              Bước {cookingStep + 1} / {steps.length} · {servings} khẩu phần
+      <div className="max-w-[780px] mx-auto px-5 py-6 lg:py-12 space-y-6">
+        <div className="flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => setCookingStep(null)}
+            className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)] cursor-pointer"
+          >
+            <VnIcon name="arrowLeft" className="w-4 h-4" />
+            <span>Thoát chế độ nấu</span>
+          </button>
+          <span className="text-[12px] font-semibold text-[var(--tov-brand-primary)]">
+            Bước {cookingStep + 1} / {steps.length}
+          </span>
+        </div>
+
+        <div className="flex gap-1.5">
+          {steps.map((_, i) => (
+            <div
+              key={i}
+              className={`h-1.5 flex-1 rounded-full ${
+                i <= cookingStep ? 'bg-[var(--tov-brand-primary)]' : 'bg-[var(--tov-border-hairline)]'
+              }`}
+            />
+          ))}
+        </div>
+
+        <div className="p-6 lg:p-10 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-5">
+          <div className="flex items-center gap-3">
+            <MascotAvatar who="bep" size="w-12 h-12" />
+            <div>
+              <div className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-[var(--tov-brand-primary)]">
+                CHẾ ĐỘ NẤU TỪNG BƯỚC · {cur.duration_min || 5} PHÚT
+              </div>
+              <h2 className="font-editorial font-medium text-[28px] text-[var(--tov-text-primary)]">
+                {cur.title}
+              </h2>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <p className="text-[16px] leading-[28px] text-[var(--tov-text-secondary)]">{cur.text}</p>
+
+          {/* Interactive Live Step Timer (UP-02) */}
+          <div className="p-5 rounded-[18px] bg-[var(--tov-espresso)] text-[#FFFFFF] flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <div className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#6BD095]">
+                BỘ HẸN GIỜ BƯỚC {cookingStep + 1}
+              </div>
+              <div className="font-editorial font-semibold text-[38px] leading-none tabular-nums mt-1">
+                {String(Math.floor(timerSec / 60)).padStart(2, '0')}:{String(timerSec % 60).padStart(2, '0')}
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setTimerRunning((r) => !r)}
+                className="px-5 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13px] font-semibold cursor-pointer"
+              >
+                {timerRunning ? 'Tạm dừng' : 'Bắt đầu đếm'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setTimerSec((s) => s + 60)}
+                className="px-4 py-2.5 rounded-full bg-white/10 text-white text-[13px] font-medium cursor-pointer"
+              >
+                +1 phút
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-3">
+          <button
+            type="button"
+            disabled={cookingStep === 0}
+            onClick={() => setCookingStep((s) => Math.max(0, (s ?? 0) - 1))}
+            className="px-6 py-3 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13.5px] font-semibold disabled:opacity-40 cursor-pointer"
+          >
+            ← Bước trước
+          </button>
+          {cookingStep < steps.length - 1 ? (
             <button
               type="button"
-              onClick={() => { setCookingStep(0); setTimerRunning(false); setTimerSec((steps[0]?.duration_min || 5) * 60); }}
-              className="px-4 py-2 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] font-semibold cursor-pointer"
+              onClick={() => setCookingStep((s) => (s ?? 0) + 1)}
+              className="px-7 py-3 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13.5px] font-semibold cursor-pointer"
             >
-              Nấu lại
+              Bước tiếp theo →
             </button>
+          ) : (
             <button
               type="button"
               onClick={() => setCookingStep(null)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] font-semibold text-[var(--tov-text-primary)] cursor-pointer"
+              className="px-7 py-3 rounded-full bg-[var(--tov-herb)] text-[#FFFFFF] text-[13.5px] font-semibold cursor-pointer"
             >
-              <VnIcon name="arrowLeft" className="w-3.5 h-3.5" />
-              <span>Quay lại chuẩn bị</span>
+              Hoàn thành món ăn ✓
             </button>
-          </div>
-        </div>
-
-        {/* Full-Width Progress Bar */}
-        <div className="flex items-center gap-3">
-          <div className="h-2 flex-1 rounded-full bg-[var(--tov-border-hairline)] overflow-hidden">
-            <div
-              className="h-full rounded-full bg-[var(--tov-brand-primary)] transition-all duration-300"
-              style={{ width: `${progressPct}%` }}
-            />
-          </div>
-          <span className="text-[12px] font-bold text-[var(--tov-text-secondary)] tabular-nums">{progressPct}%</span>
-        </div>
-
-        {/* 2-Column Focused Cooking Layout (matches Figma Make M2-S07) */}
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] gap-5 items-start">
-          <div className="p-5 lg:p-6 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-5" style={{ boxShadow: 'var(--tov-shadow-card)' }}>
-            <div className="relative h-[200px] lg:h-[240px] rounded-[16px] overflow-hidden bg-[var(--tov-bg-elevated)]">
-              <img
-                src={dishImageUrl(dish?.img_key, dish?.id || dishId)}
-                alt={cur.title}
-                className="w-full h-full object-cover"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
-              <div className="absolute inset-x-4 bottom-4 text-white">
-                <div className="text-[11px] font-bold uppercase tracking-[0.09em] text-[#C5F0D6]">
-                  BƯỚC {cookingStep + 1} / {steps.length}
-                </div>
-                <h2 className="font-editorial text-[22px] lg:text-[26px] leading-snug mt-0.5">{cur.title}</h2>
-              </div>
-            </div>
-
-            <p className="text-[15px] leading-[26px] text-[var(--tov-text-secondary)]">{cur.text}</p>
-
-            {/* Botanical Mint Live Step Timer */}
-            <div className="p-5 rounded-[18px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb-border)] flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <div className="text-[11px] font-bold uppercase tracking-[0.09em] text-[var(--tov-brand-primary)]">
-                  ĐỒNG HỒ BƯỚC {cookingStep + 1}
-                </div>
-                <div className="font-editorial text-[38px] leading-none text-[var(--tov-brand-primary)] tabular-nums mt-1">
-                  {String(Math.floor(timerSec / 60)).padStart(2, '0')}:{String(timerSec % 60).padStart(2, '0')}
-                </div>
-                <div className="text-[11.5px] text-[var(--tov-text-muted)] mt-1">
-                  Thời gian gợi ý theo công thức; kiểm tra độ chín thực tế khi nấu.
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setTimerRunning((r) => !r)}
-                  className="px-5 py-2.5 rounded-full bg-[var(--tov-brand-primary)] hover:bg-[var(--tov-brand-hover)] text-white text-[13px] font-semibold cursor-pointer"
-                >
-                  {timerRunning ? 'Tạm dừng' : '▶ Bắt đầu'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setTimerRunning(false); setTimerSec((cur.duration_min || 5) * 60); }}
-                  className="px-4 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[var(--tov-text-primary)] text-[13px] font-semibold cursor-pointer"
-                >
-                  Đặt lại
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTimerSec((s) => s + 60)}
-                  className="px-3.5 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[var(--tov-text-primary)] text-[13px] font-semibold cursor-pointer"
-                >
-                  +1p
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 pt-1">
-              <button
-                type="button"
-                disabled={cookingStep === 0}
-                onClick={() => setCookingStep((s) => Math.max(0, (s ?? 0) - 1))}
-                className="h-[44px] rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13.5px] font-semibold disabled:opacity-40 cursor-pointer"
-              >
-                ← Bước trước
-              </button>
-              {cookingStep < steps.length - 1 ? (
-                <button
-                  type="button"
-                  onClick={() => setCookingStep((s) => (s ?? 0) + 1)}
-                  className="h-[44px] rounded-[12px] bg-[var(--tov-brand-primary)] hover:bg-[var(--tov-brand-hover)] text-white text-[13.5px] font-semibold cursor-pointer"
-                >
-                  ✓ Xong bước
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => { logEatenOrCooked(); setCookingStep(null); }}
-                  className="h-[44px] rounded-[12px] bg-[var(--tov-brand-primary)] hover:bg-[var(--tov-brand-hover)] text-white text-[13.5px] font-semibold cursor-pointer"
-                >
-                  ✓ Hoàn thành món ăn
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Right Panel: Progress Checklist & Ingredients */}
-          <aside className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-5" style={{ boxShadow: 'var(--tov-shadow-card)' }}>
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="font-editorial text-[16px]">Tiến độ</span>
-                <span className="text-[12px] text-[var(--tov-text-muted)]">{servings} khẩu phần</span>
-              </div>
-              <div className="space-y-2">
-                {steps.map((st, idx) => {
-                  const isCurrent = idx === cookingStep;
-                  const isDone = idx < cookingStep;
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => setCookingStep(idx)}
-                      className={`w-full p-3 rounded-[14px] border text-left flex items-center gap-3 cursor-pointer transition-colors ${
-                        isCurrent
-                          ? 'bg-[var(--tov-herb-soft)] border-[var(--tov-herb-border)]'
-                          : 'bg-[var(--tov-bg-subtle)] border-[var(--tov-border-hairline)]'
-                      }`}
-                    >
-                      <span
-                        className={`w-6 h-6 rounded-full text-[11.5px] font-bold flex items-center justify-center shrink-0 ${
-                          isDone || isCurrent
-                            ? 'bg-[var(--tov-brand-primary)] text-white'
-                            : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]'
-                        }`}
-                      >
-                        {isDone ? '✓' : idx + 1}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="text-[12.5px] font-bold text-[var(--tov-text-primary)]">Bước {idx + 1}</div>
-                        <div className="text-[11.5px] text-[var(--tov-text-muted)] truncate">{st.title}</div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="space-y-2 pt-2 border-t border-[var(--tov-border-hairline)]">
-              <div className="font-editorial text-[15.5px]">Nguyên liệu</div>
-              <div className="divide-y divide-[var(--tov-border-hairline)] text-[13px]">
-                {ingredients.map((ing, i) => (
-                  <label key={i} className="py-2 flex items-center justify-between gap-2 cursor-pointer">
-                    <span className="flex items-center gap-2 min-w-0">
-                      <input type="checkbox" className="accent-[var(--tov-brand-primary)]" />
-                      <span className="truncate">{ing.name}</span>
-                    </span>
-                    <span className="font-semibold text-[var(--tov-text-secondary)] tabular-nums shrink-0">
-                      {ing.quantity ? `${ing.quantity} ${ing.unit || ''}` : ing.unit || 'Vừa đủ'}
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => { logEatenOrCooked(); setCookingStep(null); }}
-              className="w-full h-[42px] rounded-[12px] bg-[var(--tov-brand-soft)] hover:bg-[var(--tov-brand-primary)] hover:text-white text-[var(--tov-brand-primary)] text-[13px] font-bold transition-colors cursor-pointer"
-            >
-              ✓ Hoàn thành & lưu nhật ký ({kcal} kcal)
-            </button>
-          </aside>
+          )}
         </div>
       </div>
     );

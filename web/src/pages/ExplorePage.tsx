@@ -104,12 +104,13 @@ export function ExplorePage({
         </div>
       </div>
 
-      {/* Full-Width Search + Filter Pills (Matches Figma Make M2-S01) */}
-      <div className="p-4 rounded-[20px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3" style={{ boxShadow: 'var(--tov-shadow-card)' }}>
-        <div className="relative w-full">
+      {/* Mobbin-Style Horizontal Filter & Search Bar (Full-Width Clean Controls) */}
+      <div className="p-3 rounded-[18px] bg-[var(--tov-bg-subtle)] border border-[var(--tov-border-hairline)] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        {/* Search Input */}
+        <div className="relative flex-1 max-w-full lg:max-w-[340px]">
           <VnIcon
             name="search"
-            className="w-4 h-4 text-[var(--tov-text-muted)] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+            className="w-4 h-4 text-[var(--tov-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
           />
           <input
             type="text"
@@ -118,57 +119,57 @@ export function ExplorePage({
               setQuery(e.target.value);
               setVisibleCount(20);
             }}
-            placeholder="Tìm không dấu: phở bò, cơm tấm, bún bò, canh chua..."
-            className="w-full h-[42px] pl-11 pr-4 rounded-full bg-[var(--tov-bg-subtle)] border border-[var(--tov-border-hairline)] focus:border-[var(--tov-brand-primary)] text-[13.5px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] focus:outline-none"
+            placeholder="Tìm tên món (phở, bún bò, cơm tấm)..."
+            className="w-full h-[38px] pl-10 pr-4 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] focus:border-[var(--tov-brand-primary)] text-[13px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] focus:outline-none"
           />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            {REGIONS.map((r) => {
-              const on = region === r.id;
-              return (
-                <button
-                  key={r.id || 'all'}
-                  type="button"
-                  onClick={() => {
-                    setRegion(r.id);
-                    setVisibleCount(20);
-                  }}
-                  className={`shrink-0 px-3.5 h-[34px] rounded-full text-[12.5px] border transition-colors cursor-pointer ${
-                    on
-                      ? 'bg-[var(--tov-brand-primary)] text-white border-transparent font-semibold'
-                      : 'bg-[var(--tov-bg-subtle)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] font-medium'
-                  }`}
-                >
-                  {r.label} <span className="opacity-75 ml-0.5 tabular-nums">({regionCounts[r.id] || 0})</span>
-                </button>
-              );
-            })}
-          </div>
+        {/* Region Filter Pills */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          {REGIONS.map((r) => {
+            const on = region === r.id;
+            return (
+              <button
+                key={r.id || 'all'}
+                type="button"
+                onClick={() => {
+                  setRegion(r.id);
+                  setVisibleCount(20);
+                }}
+                className={`shrink-0 px-3.5 h-[34px] rounded-full text-[12.5px] border transition-colors cursor-pointer ${
+                  on
+                    ? 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold'
+                    : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-border-strong)] font-medium'
+                }`}
+              >
+                {r.label} <span className="opacity-70 ml-0.5 tabular-nums">({regionCounts[r.id] || 0})</span>
+              </button>
+            );
+          })}
+        </div>
 
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            {BUDGETS.map((b) => {
-              const on = budget === b.id;
-              return (
-                <button
-                  key={b.id}
-                  type="button"
-                  onClick={() => {
-                    setBudget(b.id);
-                    setVisibleCount(20);
-                  }}
-                  className={`shrink-0 px-3 h-[34px] rounded-full text-[12px] border transition-colors cursor-pointer ${
-                    on
-                      ? 'bg-[var(--tov-accent-soft)] text-[var(--tov-accent)] border-[var(--tov-accent)]/30 font-semibold'
-                      : 'bg-[var(--tov-bg-subtle)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] font-medium'
-                  }`}
-                >
-                  {b.label}
-                </button>
-              );
-            })}
-          </div>
+        {/* Budget Filter Pills */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          {BUDGETS.map((b) => {
+            const on = budget === b.id;
+            return (
+              <button
+                key={b.id}
+                type="button"
+                onClick={() => {
+                  setBudget(b.id);
+                  setVisibleCount(20);
+                }}
+                className={`shrink-0 px-3 h-[34px] rounded-full text-[12px] border transition-colors cursor-pointer ${
+                  on
+                    ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] border-[var(--tov-brand-primary)]/30 font-semibold'
+                    : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] font-medium'
+                }`}
+              >
+                {b.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -204,7 +205,7 @@ export function ExplorePage({
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 lg:gap-5">
             {filtered.slice(0, visibleCount).map((d) => {
               const id = d.dish_id || d.id;
               const name = d.dish_name || d.name;
@@ -216,42 +217,35 @@ export function ExplorePage({
                   key={id}
                   type="button"
                   onClick={() => onNavigate('dish', { dishId: id })}
-                  className="group text-left flex flex-col rounded-[20px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)]/50 overflow-hidden transition-all cursor-pointer"
-                  style={{ boxShadow: 'var(--tov-shadow-card)' }}
+                  className="group text-left flex flex-col gap-2.5 cursor-pointer"
                 >
-                  <div className="relative w-full aspect-[4/3] overflow-hidden bg-[var(--tov-bg-elevated)]">
+                  <div className="relative w-full aspect-[4/3] rounded-[16px] overflow-hidden bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)]">
                     <img
-                      src={dishImageUrl(d.img_key, id)}
+                      src={dishImageUrl(d.img_key)}
                       alt={name}
                       loading="lazy"
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />
                     {d.is_demo && (
-                      <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-white/92 text-[#132219] text-[10.5px] font-semibold shadow-xs">
-                        Dữ liệu demo
+                      <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-[7px] bg-black/60 backdrop-blur-md text-white text-[10px] font-semibold">
+                        Demo
                       </span>
                     )}
-                    <span className="absolute bottom-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-white/95 text-[#132219] text-[11px] font-bold tabular-nums shadow-xs">
-                      ⏱ {prep} phút
+                    <span className="absolute bottom-2.5 left-2.5 px-2 py-0.5 rounded-[7px] bg-white/92 text-[#0F0F12] text-[11px] font-bold tabular-nums shadow-xs">
+                      {prep}p
                     </span>
                   </div>
-                  <div className="p-3.5 space-y-2 flex-1 flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span className="font-bold text-[14.5px] text-[var(--tov-text-primary)] truncate group-hover:text-[var(--tov-brand-primary)] transition-colors">
-                          {name}
-                        </span>
-                        <span className="font-bold text-[13px] text-[var(--tov-accent)] tabular-nums shrink-0">
-                          {price}
-                        </span>
-                      </div>
-                      <div className="text-[12px] text-[var(--tov-text-muted)] truncate mt-0.5">
-                        {reg} · {d.calories || 450} kcal
-                      </div>
+                  <div className="space-y-0.5 px-0.5">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="font-semibold text-[14.5px] text-[var(--tov-text-primary)] truncate group-hover:text-[var(--tov-brand-primary)] transition-colors">
+                        {name}
+                      </span>
+                      <span className="font-bold text-[13.5px] text-[var(--tov-text-primary)] tabular-nums shrink-0">
+                        {price}
+                      </span>
                     </div>
-                    <div className="pt-2 border-t border-[var(--tov-border-hairline)] flex items-center justify-between text-[12px] font-semibold text-[var(--tov-brand-primary)]">
-                      <span>Chi tiết →</span>
-                      <span className="px-2 py-0.5 rounded-full bg-[var(--tov-brand-soft)] text-[11px]">Công thức</span>
+                    <div className="text-[12px] text-[var(--tov-text-muted)] truncate">
+                      {reg} · {d.calories || 450} kcal
                     </div>
                   </div>
                 </button>
