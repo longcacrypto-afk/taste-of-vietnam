@@ -260,7 +260,7 @@ function accountServer({ activeAge = 60000 } = {}) {
     ...(i % 2 ? { kind: 'food_request', ai_label: 'Măm AI', ai_source: 'llm', options: [{ dish_id: 'DISH-101', dish_name: 'Phở Bò', img_key: '298' }], quick_replies: [] } : {}) }));
   const convs = [
     { id: 'M3-CONV-AAAAAAAAAAAA', title: 'Tối nay 2 người 200k', updated_at: new Date(now - activeAge).toISOString(), created_at: new Date(now - activeAge - 70000).toISOString(), message_count: 70 },
-    { id: 'M3-CONV-BBBBBBBBBBBB', title: 'Ảnh nguyên liệu', updated_at: new Date(now - 86400000 - 3600000).toISOString(), created_at: new Date(now - 86400000 - 3600000).toISOString(), message_count: 4 },
+    { id: 'M3-CONV-BBBBBBBBBBBB', title: 'Ảnh nguyên liệu', updated_at: new Date(new Date(now).setHours(12, 0, 0, 0) - 86400000).toISOString(), created_at: new Date(new Date(now).setHours(12, 0, 0, 0) - 86400000).toISOString(), message_count: 4 },
     { id: 'M3-CONV-CCCCCCCCCCCC', title: 'Món chay thanh đạm', updated_at: new Date(now - 20 * 86400000).toISOString(), created_at: new Date(now - 20 * 86400000).toISOString(), message_count: 6 }];
   return (url, init) => {
     const [path, qs] = url.split('?'); const p = new URLSearchParams(qs || ''); const method = init.method || 'GET';

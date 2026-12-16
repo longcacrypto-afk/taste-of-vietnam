@@ -170,7 +170,7 @@ export function CommunityPage({ onNavigate }: CommunityPageProps) {
   const sendSandboxTip = async (recipe: CommunityRecipe, amount: number) => {
     setTipDone(null);
     try {
-      await apiPost('/community/tips', { recipe_id: recipe.id, amount_vnd: amount, sandbox: true });
+      await apiPost(`/community/recipes/${encodeURIComponent(recipe.id)}/tip`, { amount_vnd: amount, sandbox: true });
     } catch {
       // sandbox fallback
     }
@@ -432,9 +432,16 @@ export function CommunityPage({ onNavigate }: CommunityPageProps) {
                   <div className="mt-4 pt-3 border-t border-[var(--tov-border-hairline)] flex items-center justify-between gap-2">
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={async () => {
                         const next = !likedRecipes[r.id];
                         setLikedRecipes((p) => ({ ...p, [r.id]: next }));
+                        if (next) {
+                          try {
+                            await apiPost(`/community/recipes/${encodeURIComponent(r.id)}/like`, {});
+                          } catch {
+                            // optimistic local
+                          }
+                        }
                         toast(next ? `Đã yêu thích công thức "${r.title}"` : 'Đã bỏ thích công thức', next ? 'herb' : 'espresso');
                       }}
                       className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer transition-colors ${

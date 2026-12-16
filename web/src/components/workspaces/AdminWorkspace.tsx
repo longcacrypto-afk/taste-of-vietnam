@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ALLERGY_LABEL, apiGet, apiPost, formatVnd, setAuthToken } from '../../lib/api';
+import { ALLERGY_LABEL, apiGet, apiPatch, apiPost, formatVnd, setAuthToken } from '../../lib/api';
 import { useAppUi } from '../../lib/i18n';
 
 type AdminView = 'overview' | 'dishes' | 'scaler' | 'places' | 'ocr' | 'reports' | 'ads' | 'rbac' | 'audit';
@@ -40,6 +40,7 @@ interface AdminDish {
   region?: string;
   ref_price?: number;
   calories?: number;
+  description?: string;
   is_demo?: boolean;
   admin_hidden?: boolean;
   safety_status?: string;
@@ -118,6 +119,13 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
 
   // 2-step demo purge
   const [demoPhrase, setDemoPhrase] = useState('');
+
+  // Inline dish editor (PATCH /admin/dishes/:id)
+  const [editDishId, setEditDishId] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editPrice, setEditPrice] = useState('');
+  const [editCal, setEditCal] = useState('');
+  const [editDesc, setEditDesc] = useState('');
 
   const loadMe = useCallback(async () => {
     setAuthLoading(true);
@@ -344,6 +352,34 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
       await loadAdminData();
     } catch (err) {
       toast((err as Error).message || 'Không thể cập nhật thẻ dị ứng', 'danger');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const startEditDish = (d: AdminDish) => {
+    setEditDishId(d.id);
+    setEditName(d.name || '');
+    setEditPrice(String(d.ref_price || 45000));
+    setEditCal(String(d.calories || 450));
+    setEditDesc(d.description || '');
+  };
+
+  const saveEditDish = async (id: string) => {
+    setBusy(true);
+    try {
+      await apiPatch(`/admin/dishes/${encodeURIComponent(id)}`, {
+        name: editName.trim(),
+        ref_price: Math.max(0, Math.round(Number(editPrice) || 45000)),
+        calories: Math.max(0, Math.round(Number(editCal) || 450)),
+        description: editDesc.trim() || undefined,
+        reason: 'Cập nhật thông tin món từ Admin CMS',
+      });
+      toast(`Đã cập nhật món "${editName.trim()}" & ghi Audit Log`, 'herb');
+      setEditDishId(null);
+      await loadAdminData();
+    } catch (err) {
+      toast((err as Error).message || 'Không thể cập nhật món ăn', 'danger');
     } finally {
       setBusy(false);
     }
@@ -747,6 +783,14 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => (editDishId === d.id ? setEditDishId(null) : startEditDish(d))}
+                        className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[var(--tov-text-primary)] text-[11.5px] font-semibold cursor-pointer"
+                      >
+                        {editDishId === d.id ? 'Đóng' : 'Sửa'}
+                      </button>
                       <select
                         value={extraAllergenByDish[d.id] || ''}
                         onChange={(e) => setExtraAllergenByDish((m) => ({ ...m, [d.id]: e.target.value }))}
@@ -776,6 +820,48 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
                         {d.admin_hidden ? 'Hiện lại' : 'Ẩn món'}
                       </button>
                     </div>
+                    {editDishId === d.id && (
+                      <div className="w-full mt-2 p-3.5 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-brand-primary)]/35 space-y-2.5">
+                        <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                          <input
+                            value={editName}
+                            onChange={(e) => setEditName(e.target.value)}
+                            placeholder="Tên món..."
+                            className="sm:col-span-2 px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px]"
+                          />
+                          <input
+                            type="number"
+                            value={editPrice}
+                            onChange={(e) => setEditPrice(e.target.value)}
+                            placeholder="Giá (VND)"
+                            className="px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px]"
+                          />
+                          <input
+                            type="number"
+                            value={editCal}
+                            onChange={(e) => setEditCal(e.target.value)}
+                            placeholder="Calo (kcal)"
+                            className="px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px]"
+                          />
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <input
+                            value={editDesc}
+                            onChange={(e) => setEditDesc(e.target.value)}
+                            placeholder="Mô tả món..."
+                            className="flex-1 min-w-[200px] px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                          />
+                          <button
+                            type="button"
+                            disabled={busy || !editName.trim()}
+                            onClick={() => saveEditDish(d.id)}
+                            className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12px] font-semibold cursor-pointer disabled:opacity-50"
+                          >
+                            Lưu thay đổi
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

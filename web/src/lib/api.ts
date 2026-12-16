@@ -129,12 +129,25 @@ async function apiRequest<T>(method: string, path: string, body?: unknown, retri
   const headers: Record<string, string> = {};
   if (token) headers['Authorization'] = `Bearer ${token}`;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const res = await fetch('/api/v1' + path, {
-    method,
-    credentials: 'include',
-    headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 15000);
+  let res: Response;
+  try {
+    res = await fetch('/api/v1' + path, {
+      method,
+      credentials: 'include',
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if ((err as Error)?.name === 'AbortError') {
+      throw new Error('Kết nối máy chủ mất quá nhiều thời gian — vui lòng thử lại.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeoutId);
+  }
   if (res.status === 401 && !retried) {
     storeToken(null);
     guestReady = null;
@@ -167,12 +180,12 @@ export function apiDelete<T>(path: string): Promise<T> {
 }
 
 export function formatVnd(amount?: number | null): string {
-  if (!amount || amount <= 0) return '45.000đ';
+  if (!amount || !Number.isFinite(amount) || amount <= 0) return 'Chưa có giá';
   return Math.round(amount).toLocaleString('vi-VN') + 'đ';
 }
 
 export function formatDistance(m?: number | null): string {
-  if (!Number.isFinite(m as number) || (m as number) <= 0) return '390m';
+  if (!Number.isFinite(m as number) || (m as number) <= 0) return 'Gần Biên Hòa';
   return (m as number) >= 1000 ? `${((m as number) / 1000).toFixed(1)}km` : `${Math.round(m as number)}m`;
 }
 

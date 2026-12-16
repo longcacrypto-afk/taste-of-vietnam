@@ -15,6 +15,9 @@ interface PlanDish {
   name: string;
   role?: string;
   role_label?: string;
+  pos?: string;
+  off?: boolean;
+  locked?: boolean;
   img_key?: string;
   calories?: number;
   price_vnd?: number;
@@ -104,9 +107,31 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
   const [lockedSlots, setLockedSlots] = useState<Record<string, boolean>>({});
   const [disabledPos, setDisabledPos] = useState<Record<string, boolean>>({});
   const [swappedDishes, setSwappedDishes] = useState<Record<string, PlanDish>>({});
-  const [pickerTarget, setPickerTarget] = useState<string | null>(null);
+  const [pickerTarget, setPickerTarget] = useState<{ key: string; slotKey: string; pos?: string } | null>(null);
   const [pickerQuery, setPickerQuery] = useState('');
   const [pickerOptions, setPickerOptions] = useState<PlanDish[]>([]);
+
+  const mutateTray = async (
+    slotKey: string,
+    payload: { action: 'set' | 'suggest' | 'lock' | 'unlock' | 'off' | 'on'; pos?: string; dish_id?: string },
+    successMsg?: string
+  ): Promise<boolean> => {
+    const date = activeDay?.date;
+    if (!date || !payload.pos) return false;
+    try {
+      const updated = await apiPost<WeeklyPlanRes>(
+        `/meal-plans/weekly/days/${encodeURIComponent(date)}/meals/${encodeURIComponent(slotKey)}`,
+        payload
+      );
+      if (updated && updated.days) setPlan(updated);
+      const g = await apiGet<{ items?: GroceryItem[] }>('/groceries/consolidated').catch(() => null);
+      if (g?.items) setGroceries(g.items);
+      if (successMsg) toast(successMsg, 'herb');
+      return true;
+    } catch {
+      return false;
+    }
+  };
 
   const ensurePickerOptions = async (): Promise<PlanDish[]> => {
     if (pickerOptions.length > 0) return pickerOptions;
@@ -126,12 +151,23 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
     return list;
   };
 
-  const openDishPicker = async (posKey: string) => {
-    setPickerTarget(posKey);
+  const openDishPicker = async (posKey: string, slotKey: string, pos?: string) => {
+    setPickerTarget({ key: posKey, slotKey, pos });
     await ensurePickerOptions();
   };
 
-  const randomSwapPosition = async (posKey: string, currentId: string) => {
+  const randomSwapPosition = async (posKey: string, slotKey: string, pos: string | undefined, currentId: string) => {
+    if (pos) {
+      const ok = await mutateTray(slotKey, { action: 'suggest', pos }, 'Đã đổi món mới & cập nhật danh sách đi chợ!');
+      if (ok) {
+        setSwappedDishes((prev) => {
+          const next = { ...prev };
+          delete next[posKey];
+          return next;
+        });
+        return;
+      }
+    }
     const opts = await ensurePickerOptions();
     const candidates = opts.filter((o) => (o.dish_id || o.id) !== currentId);
     if (!candidates.length) return;
@@ -221,9 +257,12 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
   if (activeDay?.slots && activeDay.slots.length > 0) {
     activeDay.slots.forEach((slot, idx) => {
       const list = (slot.positions || [])
-        .filter((p) => !p.off && p.meal)
+        .filter((p) => p.meal)
         .map((p) => ({
           ...(p.meal as PlanDish),
+          pos: p.pos,
+          off: Boolean(p.off),
+          locked: Boolean((p.meal as PlanDish)?.locked),
           role: p.role || p.meal?.role,
           role_label: p.role_label || p.meal?.role_label,
         }));
@@ -426,8 +465,8 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                     const posKey = `${dayIdx}-${meal.key}-${idx}`;
                     const d = swappedDishes[posKey] || origDish;
                     const did = d.dish_id || d.id || '';
-                    const isOff = Boolean(disabledPos[posKey]);
-                    const isPinned = Boolean(lockedSlots[posKey]);
+                    const isOff = origDish.off !== undefined ? origDish.off : Boolean(disabledPos[posKey]);
+                    const isPinned = origDish.locked !== undefined ? origDish.locked : Boolean(lockedSlots[posKey]);
                     return (
                       <div key={posKey} className={`flex flex-col ${isOff ? 'opacity-45' : ''}`}>
                         <button
@@ -453,18 +492,18 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                             {d.price_vnd || d.ref_price ? formatVnd(d.price_vnd || d.ref_price) : 'chưa có giá đi chợ'}
                           </div>
                         </button>
-                        {/* 4 Tray Controls: Đổi món | Ngẫu nhiên | Ghim | Bỏ (M11-S01-TRAY) */}
+                        {/* 4 Tray Controls: Đổi món | Ngẫu nhiên | Ghim | Bỏ (Server-persisted via M11) */}
                         <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
                           <button
                             type="button"
-                            onClick={() => openDishPicker(posKey)}
+                            onClick={() => openDishPicker(posKey, meal.key, origDish.pos)}
                             className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] cursor-pointer"
                           >
                             Đổi món
                           </button>
                           <button
                             type="button"
-                            onClick={() => randomSwapPosition(posKey, did)}
+                            onClick={() => randomSwapPosition(posKey, meal.key, origDish.pos, did)}
                             className="px-2 py-1 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-[var(--tov-text-secondary)] cursor-pointer"
                             title="Đổi ngẫu nhiên món an toàn"
                           >
@@ -472,9 +511,15 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                           </button>
                           <button
                             type="button"
-                            onClick={() =>
-                              setLockedSlots((prev) => ({ ...prev, [posKey]: !prev[posKey] }))
-                            }
+                            onClick={async () => {
+                              const nextLock = !isPinned;
+                              const ok = await mutateTray(
+                                meal.key,
+                                { action: nextLock ? 'lock' : 'unlock', pos: origDish.pos },
+                                nextLock ? 'Đã ghim món vào thực đơn' : 'Đã bỏ ghim món'
+                              );
+                              if (!ok) setLockedSlots((prev) => ({ ...prev, [posKey]: nextLock }));
+                            }}
                             className={`px-2 py-1 rounded-full border cursor-pointer ${
                               isPinned ? 'bg-[var(--tov-herb-soft)] border-[var(--tov-herb)] text-[var(--tov-herb)]' : 'border-[var(--tov-border-hairline)] text-[var(--tov-text-muted)]'
                             }`}
@@ -483,9 +528,15 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                           </button>
                           <button
                             type="button"
-                            onClick={() =>
-                              setDisabledPos((prev) => ({ ...prev, [posKey]: !prev[posKey] }))
-                            }
+                            onClick={async () => {
+                              const nextOff = !isOff;
+                              const ok = await mutateTray(
+                                meal.key,
+                                { action: nextOff ? 'off' : 'on', pos: origDish.pos },
+                                nextOff ? 'Đã tắt vị trí món & trừ khỏi danh sách đi chợ' : 'Đã bật lại vị trí món'
+                              );
+                              if (!ok) setDisabledPos((prev) => ({ ...prev, [posKey]: nextOff }));
+                            }}
                             className="px-2 py-1 rounded-full border border-[var(--tov-border-hairline)] text-[var(--tov-text-muted)] cursor-pointer"
                           >
                             {isOff ? 'Bật' : 'Bỏ'}
@@ -497,7 +548,7 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                 </div>
 
                 {/* Inline Dish Picker Sheet for Swapping a Tray Position */}
-                {pickerTarget && pickerTarget.startsWith(`${dayIdx}-${meal.key}-`) && (
+                {pickerTarget && pickerTarget.key.startsWith(`${dayIdx}-${meal.key}-`) && (
                   <div className="mt-4 p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-brand-primary)]/40 space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11.5px] font-semibold uppercase tracking-[0.1em] text-[var(--tov-brand-primary)]">
@@ -525,9 +576,15 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                           <button
                             key={(opt.id || opt.dish_id || '') + oi}
                             type="button"
-                            onClick={() => {
-                              setSwappedDishes((prev) => ({ ...prev, [pickerTarget]: opt }));
+                            onClick={async () => {
+                              const target = pickerTarget;
                               setPickerTarget(null);
+                              const ok = await mutateTray(
+                                target.slotKey,
+                                { action: 'set', pos: target.pos, dish_id: opt.dish_id || opt.id },
+                                `Đã đổi sang "${opt.name}" & cập nhật danh sách đi chợ!`
+                              );
+                              if (!ok) setSwappedDishes((prev) => ({ ...prev, [target.key]: opt }));
                             }}
                             className="p-2.5 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-left text-[13px] cursor-pointer"
                           >

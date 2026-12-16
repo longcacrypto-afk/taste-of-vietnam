@@ -15,18 +15,20 @@ function startTestServer() {
   });
 }
 
-function rawGet(url, method = 'GET') {
+function rawGet(url, method = 'GET', headers = {}) {
   return new Promise((resolve, reject) => {
-    const req = http.request(url, { method }, (res) => {
+    const req = http.request(url, { method, headers }, (res) => {
       const chunks = [];
       res.on('data', (c) => chunks.push(c));
-      res.on('end', () =>
+      res.on('end', () => {
+        const rawBuf = Buffer.concat(chunks);
         resolve({
           status: res.statusCode,
           headers: res.headers,
-          body: Buffer.concat(chunks).toString('utf8'),
-        })
-      );
+          rawLen: rawBuf.length,
+          body: rawBuf.toString('utf8'),
+        });
+      });
     });
     req.on('error', reject);
     req.end();
@@ -82,6 +84,16 @@ test('server.js serves React /v2 SPA routes, immutable assets, and blocks path t
     assert.equal(jsRes.status, 200);
     assert.match(jsRes.headers['content-type'] || '', /javascript/);
     assert.match(jsRes.headers['cache-control'] || '', /immutable/);
+
+    // Verify gzip compression on /v2/assets/*.js (~3.8x smaller transfer) and /favicon.ico 200
+    const gzRes = await rawGet(base + jsMatch[0], 'GET', { 'Accept-Encoding': 'gzip' });
+    assert.equal(gzRes.status, 200);
+    assert.equal(gzRes.headers['content-encoding'], 'gzip');
+    assert.ok(gzRes.rawLen < jsRes.rawLen * 0.45, 'gzipped JS must be under 45% of raw size');
+
+    const favRes = await rawGet(base + '/favicon.ico');
+    assert.equal(favRes.status, 200);
+    assert.match(favRes.headers['content-type'] || '', /image\/png/);
 
     // Verify 405 on POST /v2 and 404 on asset traversal
     const postRes = await rawGet(base + '/v2', 'POST');
@@ -217,6 +229,22 @@ test('OTP_SANDBOX=true allows admin OTP login in production mode and real Admin 
     assert.equal(pubRes.status, 200);
     const published = await pubRes.json();
     assert.equal(published.cms.status, 'published');
+
+    // Verify inline Admin dish update (PATCH /admin/dishes/:id)
+    const patchRes = await fetch(`${base}/api/v1/admin/dishes/${encodeURIComponent(dish.id)}`, {
+      method: 'PATCH',
+      headers: authHeaders,
+      body: JSON.stringify({
+        name: 'Bún Chả Test Admin Đã Sửa',
+        ref_price: 60000,
+        calories: 540,
+        reason: 'Inline edit test',
+      }),
+    });
+    assert.equal(patchRes.status, 200);
+    const patched = await patchRes.json();
+    assert.equal(patched.ref_price, 60000);
+    assert.equal(patched.name, 'Bún Chả Test Admin Đã Sửa');
   } finally {
     for (const [k, v] of Object.entries(prevEnv)) {
       if (v === undefined) delete process.env[k];

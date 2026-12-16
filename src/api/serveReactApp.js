@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_ROOT = path.normalize(path.resolve(__dirname, '..', '..', 'web', 'dist'));
 const ASSETS_ROOT = path.normalize(path.join(DIST_ROOT, 'assets'));
+const FAVICON_PATH = path.normalize(path.resolve(__dirname, '..', '..', 'ui-design', 'assets', 'icon-192.png'));
+const assetGzCache = new Map();
 
 const MIME_MAP = {
   '.js': 'application/javascript; charset=utf-8',
@@ -108,6 +110,22 @@ export function reactAppReady() {
  * /health, /api/* and /assets/* untouched.
  */
 export function serveReactApp(req, res, pathname) {
+  if (pathname === '/favicon.ico') {
+    if (!['GET', 'HEAD'].includes(req.method) || !fs.existsSync(FAVICON_PATH)) return false;
+    const stat = fs.statSync(FAVICON_PATH);
+    res.writeHead(200, {
+      'Content-Type': 'image/png',
+      'Cache-Control': 'public, max-age=604800',
+      'Content-Length': stat.size,
+    });
+    if (req.method === 'HEAD') {
+      res.end();
+      return true;
+    }
+    fs.createReadStream(FAVICON_PATH).pipe(res);
+    return true;
+  }
+
   if (pathname === '/v2/manifest.json') {
     if (!['GET', 'HEAD'].includes(req.method)) {
       res.writeHead(405, { Allow: 'GET, HEAD', 'Cache-Control': 'no-store' });
@@ -138,6 +156,30 @@ export function serveReactApp(req, res, pathname) {
     }
     const ext = path.extname(full).toLowerCase();
     const stat = fs.statSync(full);
+    const compressible = ext === '.js' || ext === '.css' || ext === '.json' || ext === '.svg';
+    const wantsGz = compressible && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+    if (wantsGz) {
+      let cached = assetGzCache.get(full);
+      if (!cached || cached.mtimeMs !== stat.mtimeMs) {
+        const raw = fs.readFileSync(full);
+        cached = { mtimeMs: stat.mtimeMs, gz: zlib.gzipSync(raw, { level: 6 }) };
+        if (assetGzCache.size > 64) assetGzCache.clear();
+        assetGzCache.set(full, cached);
+      }
+      res.writeHead(200, {
+        'Content-Type': MIME_MAP[ext] || 'application/octet-stream',
+        'Content-Encoding': 'gzip',
+        Vary: 'Accept-Encoding',
+        'Cache-Control': 'public, max-age=31536000, immutable',
+        'Content-Length': cached.gz.length,
+      });
+      if (req.method === 'HEAD') {
+        res.end();
+        return true;
+      }
+      res.end(cached.gz);
+      return true;
+    }
     res.writeHead(200, {
       'Content-Type': MIME_MAP[ext] || 'application/octet-stream',
       'Cache-Control': 'public, max-age=31536000, immutable',
