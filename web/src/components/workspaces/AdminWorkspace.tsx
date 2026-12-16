@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ALLERGY_LABEL, apiGet, apiPatch, apiPost, formatVnd, setAuthToken } from '../../lib/api';
+import { ALLERGY_LABEL, apiDelete, apiGet, apiPatch, apiPost, formatVnd, setAuthToken } from '../../lib/api';
 import { useAppUi } from '../../lib/i18n';
 
 type AdminView = 'overview' | 'dishes' | 'scaler' | 'places' | 'ocr' | 'reports' | 'ads' | 'rbac' | 'audit';
@@ -42,8 +42,10 @@ interface AdminDish {
   calories?: number;
   description?: string;
   is_demo?: boolean;
+  hidden?: boolean;
   admin_hidden?: boolean;
   safety_status?: string;
+  cms_status?: string | null;
   allergen_tags?: string[];
   cms?: { status?: string; version?: number; verified_at?: string | null };
 }
@@ -53,8 +55,13 @@ interface AdminPlace {
   name: string;
   address?: string;
   phone?: string;
+  status?: string;
+  paused?: boolean;
+  report_count?: number;
+  menu_count?: number;
   is_verified?: boolean;
   is_open_override?: boolean;
+  hidden?: boolean;
   admin_hidden?: boolean;
   cms?: { status?: string; version?: number };
 }
@@ -120,12 +127,35 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
   // 2-step demo purge
   const [demoPhrase, setDemoPhrase] = useState('');
 
-  // Inline dish editor (PATCH /admin/dishes/:id)
+  // Inline dish editor (PATCH /admin/dishes/:id) + Version history + Allergen Lock + 409 Conflict
   const [editDishId, setEditDishId] = useState<string | null>(null);
+  const [editDishVersion, setEditDishVersion] = useState<number | undefined>(undefined);
   const [editName, setEditName] = useState('');
   const [editPrice, setEditPrice] = useState('');
   const [editCal, setEditCal] = useState('');
   const [editDesc, setEditDesc] = useState('');
+  const [editConflict, setEditConflict] = useState<string | null>(null);
+  const [allergenViewByDish, setAllergenViewByDish] = useState<Record<string, { locked: string[]; because: Record<string, string[]>; allergen_tags: string[] }>>({});
+  const [versionsDishId, setVersionsDishId] = useState<string | null>(null);
+  const [dishVersions, setDishVersions] = useState<Array<{ version: number; created_at?: string; snapshot?: { name?: string; ref_price?: number } }>>([]);
+
+  // Inline place editor (PATCH /admin/places/:id)
+  const [editPlaceId, setEditPlaceId] = useState<string | null>(null);
+  const [editPlaceVersion, setEditPlaceVersion] = useState<number | undefined>(undefined);
+  const [editPlaceName, setEditPlaceName] = useState('');
+  const [editPlaceAddress, setEditPlaceAddress] = useState('');
+  const [editPlacePhone, setEditPlacePhone] = useState('');
+
+  // Report filter + custom reason
+  const [reportFilter, setReportFilter] = useState<string>('all');
+  const [reportReason, setReportReason] = useState('');
+
+  // Audit pagination + System Cache
+  const [auditLimit, setAuditLimit] = useState(25);
+  const [auditTotal, setAuditTotal] = useState(0);
+  const [auditActionFilter, setAuditActionFilter] = useState('');
+  const [cacheStats, setCacheStats] = useState<any>(null);
+
   const [ocrQueue, setOcrQueue] = useState<Array<{ id: string; place_id?: string; place_name?: string; items?: unknown[]; status?: string; created_at?: string }>>([]);
 
   const loadMe = useCallback(async () => {
@@ -143,17 +173,20 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
   const loadAdminData = useCallback(async () => {
     if (!isAdmin) return;
     try {
-      const [st, dl, pl, cl, rp, ad, us, au, dm, oc] = await Promise.all([
+      const auditQs = `limit=${auditLimit}${auditActionFilter ? `&action=${encodeURIComponent(auditActionFilter)}` : ''}`;
+      const reportQs = `limit=40${reportFilter !== 'all' ? `&status=${encodeURIComponent(reportFilter)}` : ''}`;
+      const [st, dl, pl, cl, rp, ad, us, au, dm, oc, ca] = await Promise.all([
         apiGet<any>('/admin/stats').catch(() => null),
         apiGet<{ items?: AdminDish[] }>(`/admin/catalog/dishes?limit=40&q=${encodeURIComponent(dishSearch)}`).catch(() => ({ items: [] })),
         apiGet<{ items?: AdminPlace[] }>(`/admin/catalog/places?limit=40&q=${encodeURIComponent(placeSearch)}`).catch(() => ({ items: [] })),
         apiGet<{ items?: any[]; claims?: any[] }>('/admin/claims?status=all&limit=20').catch((): { items?: any[]; claims?: any[] } => ({ items: [] })),
-        apiGet<{ items?: any[]; reports?: any[] }>('/admin/reports?limit=20').catch((): { items?: any[]; reports?: any[] } => ({ items: [] })),
+        apiGet<{ items?: any[]; reports?: any[] }>(`/admin/reports?${reportQs}`).catch((): { items?: any[]; reports?: any[] } => ({ items: [] })),
         apiGet<{ items?: any[]; campaigns?: any[] }>('/admin/ads?limit=20').catch((): { items?: any[]; campaigns?: any[] } => ({ items: [] })),
         apiGet<{ users?: any[] }>('/admin/users?guests=include&limit=30').catch((): { users?: any[] } => ({ users: [] })),
-        apiGet<{ logs?: any[]; items?: any[] }>('/admin/audit-logs?limit=25').catch((): { logs?: any[]; items?: any[] } => ({ logs: [] })),
+        apiGet<{ logs?: any[]; items?: any[]; total?: number }>(`/admin/audit-logs?${auditQs}`).catch((): { logs?: any[]; items?: any[]; total?: number } => ({ logs: [], total: 0 })),
         apiGet<any>('/admin/demo-data').catch(() => null),
         apiGet<{ items?: any[]; queue?: any[] }>('/admin/ocr-review').catch((): { items?: any[]; queue?: any[] } => ({ items: [] })),
+        apiGet<any>('/system/cache').catch(() => null),
       ]);
       if (st) setStats(st);
       setDishes(dl.items || []);
@@ -163,12 +196,14 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
       setAds(ad.campaigns || ad.items || []);
       setUsers(us.users || []);
       setAuditLogs(au.logs || au.items || []);
+      setAuditTotal(au.total || (au.logs || au.items || []).length);
       setDemoInfo(dm);
       setOcrQueue(oc.items || oc.queue || []);
+      if (ca) setCacheStats(ca);
     } catch {
       // handled per-request
     }
-  }, [isAdmin, dishSearch, placeSearch]);
+  }, [isAdmin, dishSearch, placeSearch, reportFilter, auditLimit, auditActionFilter]);
 
   useEffect(() => {
     loadMe();
@@ -326,13 +361,14 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
   };
 
   const handleToggleDishVisibility = async (d: AdminDish) => {
+    const isHidden = Boolean(d.hidden ?? d.admin_hidden);
     setBusy(true);
     try {
       await apiPost(`/admin/dishes/${encodeURIComponent(d.id)}/visibility`, {
-        hidden: !d.admin_hidden,
-        reason: !d.admin_hidden ? 'Ẩn món từ Admin CMS' : 'Hiện lại món từ Admin CMS',
+        hidden: !isHidden,
+        reason: !isHidden ? 'Ẩn món từ Admin CMS' : 'Hiện lại món từ Admin CMS',
       });
-      toast(!d.admin_hidden ? `Đã ẩn món ${d.name}` : `Đã hiện lại món ${d.name}`, 'herb');
+      toast(!isHidden ? `Đã ẩn món ${d.name}` : `Đã hiện lại món ${d.name}`, 'herb');
       await loadAdminData();
     } catch (err) {
       toast((err as Error).message || 'Lỗi cập nhật hiển thị', 'danger');
@@ -360,18 +396,32 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
     }
   };
 
-  const startEditDish = (d: AdminDish) => {
+  const startEditDish = async (d: AdminDish) => {
     setEditDishId(d.id);
+    setEditConflict(null);
     setEditName(d.name || '');
     setEditPrice(String(d.ref_price || 45000));
     setEditCal(String(d.calories || 450));
     setEditDesc(d.description || '');
+    const [full, alg] = await Promise.all([
+      apiGet<AdminDish>(`/admin/dishes/${encodeURIComponent(d.id)}`).catch(() => null),
+      apiGet<{ dish?: { locked: string[]; because: Record<string, string[]>; allergen_tags: string[] } }>(`/admin/dishes/${encodeURIComponent(d.id)}/allergens`).catch(() => null),
+    ]);
+    if (full) {
+      setEditDishVersion(full.cms?.version);
+      if (full.description) setEditDesc(full.description);
+    }
+    if (alg?.dish) {
+      setAllergenViewByDish((m) => ({ ...m, [d.id]: alg.dish! }));
+    }
   };
 
   const saveEditDish = async (id: string) => {
     setBusy(true);
+    setEditConflict(null);
     try {
       await apiPatch(`/admin/dishes/${encodeURIComponent(id)}`, {
+        version: editDishVersion,
         name: editName.trim(),
         ref_price: Math.max(0, Math.round(Number(editPrice) || 45000)),
         calories: Math.max(0, Math.round(Number(editCal) || 450)),
@@ -382,7 +432,94 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
       setEditDishId(null);
       await loadAdminData();
     } catch (err) {
-      toast((err as Error).message || 'Không thể cập nhật món ăn', 'danger');
+      const m = (err as Error).message || 'Không thể cập nhật món ăn';
+      if (m.includes('409') || /phiên bản|xung đột|version/i.test(m)) {
+        setEditConflict(`Xung đột phiên bản (409): ${m}. Nội dung bạn nhập vẫn được giữ nguyên — hãy tải phiên bản mới nhất rồi lưu lại.`);
+      } else {
+        toast(m, 'danger');
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openDishVersions = async (id: string) => {
+    if (versionsDishId === id) {
+      setVersionsDishId(null);
+      return;
+    }
+    setVersionsDishId(id);
+    const res = await apiGet<{ items?: Array<{ version: number; created_at?: string; snapshot?: { name?: string; ref_price?: number } }> }>(
+      `/admin/dishes/${encodeURIComponent(id)}/versions`
+    ).catch(() => ({ items: [] }));
+    setDishVersions(res.items || []);
+  };
+
+  const handleRestoreDishVersion = async (dishId: string, restoreVersion: number) => {
+    setBusy(true);
+    try {
+      const full = await apiGet<AdminDish>(`/admin/dishes/${encodeURIComponent(dishId)}`);
+      await apiPost(`/admin/dishes/${encodeURIComponent(dishId)}/restore`, {
+        version: full.cms?.version,
+        restore_version: restoreVersion,
+        reason: `Khôi phục phiên bản v${restoreVersion} từ Admin CMS`,
+      });
+      toast(`Đã khôi phục phiên bản v${restoreVersion} thành bản nháp (cần xác minh lại trước khi xuất bản)`, 'herb');
+      await loadAdminData();
+      const res = await apiGet<{ items?: any[] }>(`/admin/dishes/${encodeURIComponent(dishId)}/versions`).catch(() => ({ items: [] }));
+      setDishVersions(res.items || []);
+    } catch (err) {
+      toast((err as Error).message || 'Không thể khôi phục phiên bản', 'danger');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const startEditPlace = async (p: AdminPlace) => {
+    setEditPlaceId(p.id);
+    setEditPlaceName(p.name || '');
+    setEditPlaceAddress(p.address || '');
+    setEditPlacePhone(p.phone || '');
+    const full = await apiGet<AdminPlace>(`/admin/places/${encodeURIComponent(p.id)}`).catch(() => null);
+    if (full) {
+      setEditPlaceVersion(full.cms?.version);
+      setEditPlacePhone(full.phone || '');
+    }
+  };
+
+  const saveEditPlace = async (id: string) => {
+    setBusy(true);
+    try {
+      await apiPatch(`/admin/places/${encodeURIComponent(id)}`, {
+        version: editPlaceVersion,
+        name: editPlaceName.trim(),
+        address: editPlaceAddress.trim(),
+        phone: editPlacePhone.trim(),
+        reason: 'Cập nhật thông tin quán từ Admin CMS',
+      });
+      toast(`Đã cập nhật thông tin quán "${editPlaceName.trim()}"`, 'herb');
+      setEditPlaceId(null);
+      await loadAdminData();
+    } catch (err) {
+      toast((err as Error).message || 'Không thể cập nhật quán', 'danger');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleApprovePlace = async (p: AdminPlace) => {
+    setBusy(true);
+    try {
+      const full = await apiGet<AdminPlace>(`/admin/places/${encodeURIComponent(p.id)}`).catch(() => p);
+      await apiPost(`/admin/places/${encodeURIComponent(p.id)}/approve`, {
+        version: full.cms?.version,
+        evidence: 'Xác minh địa chỉ & thực đơn từ Admin CMS',
+        reason: 'Duyệt xác minh quán từ Admin CMS',
+      });
+      toast(`Đã duyệt xác minh quán "${p.name}"`, 'herb');
+      await loadAdminData();
+    } catch (err) {
+      toast((err as Error).message || 'Không thể duyệt quán', 'danger');
     } finally {
       setBusy(false);
     }
@@ -481,12 +618,37 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
     try {
       await apiPost(`/admin/reports/${encodeURIComponent(id)}`, {
         status,
-        reason: status === 'resolved' ? 'Đã kiểm tra & xử lý báo cáo' : 'Không đủ cơ sở xử lý',
+        reason: reportReason.trim() || (status === 'resolved' ? 'Đã kiểm tra & xử lý báo cáo' : 'Không đủ cơ sở xử lý'),
       });
       toast('Đã cập nhật trạng thái báo cáo', 'herb');
+      setReportReason('');
       await loadAdminData();
     } catch (err) {
       toast((err as Error).message || 'Lỗi xử lý báo cáo', 'danger');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleQuickAdminLogin = async () => {
+    setBusy(true);
+    try {
+      const r = await apiPost<{ dev_code?: string }>('/auth/otp/request', { phone: '0900000001' });
+      if (!r.dev_code) {
+        setLoginPhone('0900000001');
+        setOtpSent(true);
+        setOtpHint('Nhập mã OTP gửi tới 0900000001');
+        return;
+      }
+      const v = await apiPost<{ access_token?: string; role?: string }>('/auth/otp/verify', {
+        phone: '0900000001',
+        code: r.dev_code,
+      });
+      if (v.access_token) setAuthToken(v.access_token);
+      await loadMe();
+      toast(`Đã đăng nhập nhanh Admin (${v.role || 'super_admin'})`, 'herb');
+    } catch (err) {
+      toast((err as Error).message || 'Không thể đăng nhập nhanh Admin', 'danger');
     } finally {
       setBusy(false);
     }
@@ -567,7 +729,16 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
           </p>
         </div>
 
-        <div className="space-y-3">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={handleQuickAdminLogin}
+          className="w-full py-3 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13.5px] font-semibold cursor-pointer disabled:opacity-50"
+        >
+          ⚡ Đăng nhập nhanh Super Admin Sandbox (0900000001)
+        </button>
+
+        <div className="space-y-3 pt-2 border-t border-[var(--tov-border-hairline)]">
           <div>
             <label className="block text-[12px] font-semibold text-[var(--tov-text-muted)] mb-1">Số điện thoại Quản trị viên</label>
             <div className="flex gap-2">
@@ -620,7 +791,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
     );
   }
 
-  const draftDishes = dishes.filter((d) => d.cms?.status === 'draft' || d.safety_status !== 'approved');
+  const draftDishes = dishes.filter((d) => (d.cms_status || d.cms?.status) === 'draft' || d.safety_status === 'pending');
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[256px_1fr] gap-6 items-start">
@@ -771,15 +942,19 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
                 />
               </div>
               <div className="divide-y divide-[var(--tov-border-hairline)]">
-                {dishes.slice(0, 20).map((d) => (
+                {dishes.slice(0, 25).map((d) => {
+                  const isHidden = Boolean(d.hidden ?? d.admin_hidden);
+                  const cmsStatus = d.cms_status || d.cms?.status;
+                  const algInfo = allergenViewByDish[d.id];
+                  return (
                   <div key={d.id} className="py-3 flex flex-wrap items-center justify-between gap-3 text-[13px]">
                     <div className="min-w-0">
                       <div className="font-semibold flex flex-wrap items-center gap-2">
                         <span>{d.name}</span>
                         <span className="text-[11px] text-[var(--tov-text-muted)] font-normal">{d.id}</span>
                         {d.is_demo && <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px]">Dữ liệu demo</span>}
-                        {d.admin_hidden && <span className="px-2 py-0.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[10.5px] font-semibold">Đang ẩn</span>}
-                        {d.cms?.status === 'draft' && <span className="px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] text-[10.5px] font-semibold">Nháp</span>}
+                        {isHidden && <span className="px-2 py-0.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[10.5px] font-semibold">Đang ẩn</span>}
+                        {cmsStatus === 'draft' && <span className="px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] text-[10.5px] font-semibold">Nháp</span>}
                       </div>
                       <div className="text-[12px] text-[var(--tov-text-muted)] mt-0.5">
                         {d.region || 'Việt Nam'} · {formatVnd(d.ref_price)} · {d.calories || 0} kcal · Dị ứng: {(d.allergen_tags || []).map((a) => ALLERGY_LABEL[a] || a).join(', ') || 'Không'}
@@ -793,6 +968,14 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
                         className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[var(--tov-text-primary)] text-[11.5px] font-semibold cursor-pointer"
                       >
                         {editDishId === d.id ? 'Đóng' : 'Sửa'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => openDishVersions(d.id)}
+                        className="px-2.5 py-1 rounded-full border border-[var(--tov-border-hairline)] text-[11.5px] font-semibold cursor-pointer"
+                      >
+                        {versionsDishId === d.id ? 'Ẩn lịch sử' : 'Lịch sử'}
                       </button>
                       <select
                         value={extraAllergenByDish[d.id] || ''}
@@ -809,64 +992,91 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
                           Gắn cờ
                         </button>
                       )}
-                      {d.safety_status !== 'approved' && d.cms && (
+                      {d.safety_status === 'pending' && (
                         <button type="button" disabled={busy} onClick={() => handleVerifyDish(d)} className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11.5px] font-semibold cursor-pointer">
                           Xác minh
                         </button>
                       )}
-                      {d.cms?.status === 'draft' && d.safety_status === 'approved' && (
+                      {cmsStatus === 'draft' && d.safety_status === 'approved' && (
                         <button type="button" disabled={busy} onClick={() => handlePublishDish(d)} className="px-3 py-1 rounded-full bg-[var(--tov-brand-primary)] text-white text-[11.5px] font-semibold cursor-pointer">
                           Xuất bản
                         </button>
                       )}
                       <button type="button" disabled={busy} onClick={() => handleToggleDishVisibility(d)} className="px-3 py-1 rounded-full border border-[var(--tov-border-hairline)] text-[11.5px] font-semibold cursor-pointer">
-                        {d.admin_hidden ? 'Hiện lại' : 'Ẩn món'}
+                        {isHidden ? 'Hiện lại' : 'Ẩn món'}
                       </button>
                     </div>
                     {editDishId === d.id && (
                       <div className="w-full mt-2 p-3.5 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-brand-primary)]/35 space-y-2.5">
+                        {editConflict && (
+                          <div className="p-3 rounded-[12px] bg-[#FEF3C7] text-[#92400E] text-[12px] flex flex-wrap items-center justify-between gap-2">
+                            <span>{editConflict}</span>
+                            <button type="button" onClick={() => startEditDish(d)} className="px-3 py-1 rounded-full bg-[#92400E] text-white text-[11px] font-semibold cursor-pointer">
+                              Tải phiên bản mới nhất
+                            </button>
+                          </div>
+                        )}
                         <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                          <input
-                            value={editName}
-                            onChange={(e) => setEditName(e.target.value)}
-                            placeholder="Tên món..."
-                            className="sm:col-span-2 px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px]"
-                          />
-                          <input
-                            type="number"
-                            value={editPrice}
-                            onChange={(e) => setEditPrice(e.target.value)}
-                            placeholder="Giá (VND)"
-                            className="px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px]"
-                          />
-                          <input
-                            type="number"
-                            value={editCal}
-                            onChange={(e) => setEditCal(e.target.value)}
-                            placeholder="Calo (kcal)"
-                            className="px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px]"
-                          />
+                          <input value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="Tên món..." className="sm:col-span-2 px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px]" />
+                          <input type="number" value={editPrice} onChange={(e) => setEditPrice(e.target.value)} placeholder="Giá (VND)" className="px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px]" />
+                          <input type="number" value={editCal} onChange={(e) => setEditCal(e.target.value)} placeholder="Calo (kcal)" className="px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px]" />
                         </div>
+                        {algInfo && (
+                          <div className="p-2.5 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[11.5px] space-y-1">
+                            <div className="font-semibold text-[var(--tov-herb)]">Lá Guard · Nhãn dị ứng khóa cứng theo tên/nguyên liệu:</div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {algInfo.allergen_tags.length === 0 ? (
+                                <span className="text-[var(--tov-text-muted)]">Không có nhãn dị ứng</span>
+                              ) : (
+                                algInfo.allergen_tags.map((tag) => {
+                                  const locked = algInfo.locked.includes(tag);
+                                  return (
+                                    <span key={tag} className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${locked ? 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]' : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)]'}`}>
+                                      {locked ? '🔒 ' : ''}{ALLERGY_LABEL[tag] || tag}
+                                      {locked && algInfo.because[tag]?.[0] ? ` (${algInfo.because[tag][0]})` : ''}
+                                    </span>
+                                  );
+                                })
+                              )}
+                            </div>
+                          </div>
+                        )}
                         <div className="flex flex-wrap gap-2">
-                          <input
-                            value={editDesc}
-                            onChange={(e) => setEditDesc(e.target.value)}
-                            placeholder="Mô tả món..."
-                            className="flex-1 min-w-[200px] px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
-                          />
-                          <button
-                            type="button"
-                            disabled={busy || !editName.trim()}
-                            onClick={() => saveEditDish(d.id)}
-                            className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12px] font-semibold cursor-pointer disabled:opacity-50"
-                          >
-                            Lưu thay đổi
+                          <input value={editDesc} onChange={(e) => setEditDesc(e.target.value)} placeholder="Mô tả món..." className="flex-1 min-w-[200px] px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]" />
+                          <button type="button" disabled={busy || !editName.trim()} onClick={() => saveEditDish(d.id)} className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12px] font-semibold cursor-pointer disabled:opacity-50">
+                            Lưu thay đổi {editDishVersion ? `(v${editDishVersion})` : ''}
                           </button>
                         </div>
                       </div>
                     )}
+                    {versionsDishId === d.id && (
+                      <div className="w-full mt-2 p-3.5 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-2 text-[12px]">
+                        <div className="font-semibold text-[var(--tov-text-primary)]">Lịch sử phiên bản món ({dishVersions.length})</div>
+                        {dishVersions.length === 0 ? (
+                          <div className="text-[var(--tov-text-muted)]">Chưa có bản lưu phiên bản nào (tạo/sửa món để ghi nhận phiên bản mới).</div>
+                        ) : (
+                          dishVersions.map((v) => (
+                            <div key={v.version} className="flex flex-wrap items-center justify-between gap-2 py-1.5 border-t border-[var(--tov-border-hairline)]">
+                              <div>
+                                <strong>v{v.version}</strong> · {v.snapshot?.name || d.name} · {formatVnd(v.snapshot?.ref_price)}
+                                {v.created_at && <span className="text-[var(--tov-text-muted)]"> · {new Date(v.created_at).toLocaleString('vi-VN')}</span>}
+                              </div>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handleRestoreDishVersion(d.id, v.version)}
+                                className="px-3 py-1 rounded-full bg-[var(--tov-espresso)] text-white text-[11px] font-semibold cursor-pointer"
+                              >
+                                Khôi phục v{v.version}
+                              </button>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -971,42 +1181,99 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
                 <input value={placeSearch} onChange={(e) => setPlaceSearch(e.target.value)} placeholder="Tìm tên quán..." className="px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px] w-[220px]" />
               </div>
               <div className="divide-y divide-[var(--tov-border-hairline)]">
-                {places.slice(0, 15).map((p) => (
+                {places.slice(0, 20).map((p) => {
+                  const isHidden = Boolean(p.hidden ?? p.admin_hidden);
+                  return (
                   <div key={p.id} className="py-3 flex flex-wrap items-center justify-between gap-2 text-[13px]">
-                    <div>
-                      <div className="font-semibold">
-                        {p.name} <span className="text-[11px] font-normal text-[var(--tov-text-muted)]">({p.id})</span>
+                    <div className="min-w-0">
+                      <div className="font-semibold flex flex-wrap items-center gap-1.5">
+                        <span>{p.name}</span>
+                        <span className="text-[11px] font-normal text-[var(--tov-text-muted)]">({p.id})</span>
+                        {isHidden && <span className="px-2 py-0.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[10px] font-semibold">Đang ẩn</span>}
+                        {p.paused && <span className="px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] text-[10px] font-semibold">Tạm dừng</span>}
                       </div>
-                      <div className="text-[12px] text-[var(--tov-text-muted)]">{p.address}</div>
+                      <div className="text-[12px] text-[var(--tov-text-muted)]">
+                        {p.address} · {p.menu_count ?? 0} món {p.report_count ? `· ${p.report_count} báo cáo` : ''}
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${p.is_verified ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[#FEF3C7] text-[#92400E]'}`}>
                         {p.is_verified ? 'Đã xác minh' : 'Chờ duyệt'}
                       </span>
+                      {!p.is_verified && (
+                        <button type="button" disabled={busy} onClick={() => handleApprovePlace(p)} className="px-3 py-1 rounded-full bg-[var(--tov-herb)] text-white text-[11.5px] font-semibold cursor-pointer">
+                          Duyệt xác minh
+                        </button>
+                      )}
+                      {p.paused && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={async () => {
+                            setBusy(true);
+                            try {
+                              await apiPost(`/admin/places/${encodeURIComponent(p.id)}/unpause`, { reason: 'Xác minh quán hoạt động bình thường' });
+                              toast(`Đã mở lại quán ${p.name}`, 'herb');
+                              await loadAdminData();
+                            } catch (e) {
+                              toast((e as Error).message, 'danger');
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                          className="px-3 py-1 rounded-full bg-[var(--tov-espresso)] text-white text-[11.5px] font-semibold cursor-pointer"
+                        >
+                          Mở lại
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => (editPlaceId === p.id ? setEditPlaceId(null) : startEditPlace(p))}
+                        className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[11.5px] font-semibold cursor-pointer"
+                      >
+                        {editPlaceId === p.id ? 'Đóng' : 'Sửa'}
+                      </button>
                       <button
                         type="button"
                         disabled={busy}
                         onClick={async () => {
-                          await apiPost(`/admin/places/${encodeURIComponent(p.id)}/visibility`, { hidden: !p.admin_hidden, reason: 'Cập nhật hiển thị quán từ Admin CMS' });
-                          toast(p.admin_hidden ? 'Đã hiện lại quán' : 'Đã ẩn quán khỏi tìm kiếm', 'herb');
+                          await apiPost(`/admin/places/${encodeURIComponent(p.id)}/visibility`, { hidden: !isHidden, reason: 'Cập nhật hiển thị quán từ Admin CMS' });
+                          toast(isHidden ? 'Đã hiện lại quán' : 'Đã ẩn quán khỏi tìm kiếm', 'herb');
                           loadAdminData();
                         }}
                         className="px-3 py-1 rounded-full border border-[var(--tov-border-hairline)] text-[11.5px] font-semibold cursor-pointer"
                       >
-                        {p.admin_hidden ? 'Hiện quán' : 'Ẩn quán'}
+                        {isHidden ? 'Hiện quán' : 'Ẩn quán'}
                       </button>
                     </div>
+                    {editPlaceId === p.id && (
+                      <div className="w-full mt-2 p-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-brand-primary)]/35 grid grid-cols-1 sm:grid-cols-4 gap-2">
+                        <input value={editPlaceName} onChange={(e) => setEditPlaceName(e.target.value)} placeholder="Tên quán" className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]" />
+                        <input value={editPlaceAddress} onChange={(e) => setEditPlaceAddress(e.target.value)} placeholder="Địa chỉ" className="sm:col-span-2 px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]" />
+                        <div className="flex gap-1.5">
+                          <input value={editPlacePhone} onChange={(e) => setEditPlacePhone(e.target.value)} placeholder="SĐT" className="w-full px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]" />
+                          <button type="button" disabled={busy} onClick={() => saveEditPlace(p.id)} className="px-3.5 py-1.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12px] font-semibold shrink-0 cursor-pointer">
+                            Lưu
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
               {claims.length > 0 && (
                 <div className="pt-3 space-y-2">
                   <div className="text-[11.5px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-text-muted)]">HỒ SƠ NHẬN QUÁN CHỦ QUÁN (CLAIMS)</div>
                   {claims.map((c) => (
                     <div key={c.id} className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-2 text-[13px]">
-                      <div>
+                      <div className="min-w-0">
                         <div className="font-semibold">{c.place_name || c.place_id} · {c.status}</div>
-                        <div className="text-[12px] text-[var(--tov-text-muted)]">{c.claimant?.name || c.owner_id}</div>
+                        <div className="text-[12px] text-[var(--tov-text-muted)]">
+                          {c.claimant?.name || c.owner_id} {c.claimant?.phone_masked ? `(${c.claimant.phone_masked})` : ''}
+                        </div>
+                        {c.note && <div className="text-[11.5px] text-[var(--tov-text-secondary)] mt-0.5">{c.note}</div>}
                       </div>
                       {c.status === 'pending_review' && (
                         <div className="flex gap-2">
@@ -1074,10 +1341,38 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
         )}
 
         {view === 'reports' && (
-          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
-            <h2 className="font-editorial font-semibold text-[24px]">Kiểm duyệt Báo cáo Người dùng ({reports.length})</h2>
+          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-editorial font-semibold text-[24px]">Kiểm duyệt Báo cáo Người dùng ({reports.length})</h2>
+              <div className="flex flex-wrap gap-1.5">
+                {([
+                  ['all', 'Tất cả'],
+                  ['pending_review', 'Chờ duyệt'],
+                  ['auto_paused', 'Tự tạm dừng'],
+                  ['resolved', 'Đã xử lý'],
+                  ['rejected', 'Từ chối'],
+                ] as const).map(([st, lbl]) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setReportFilter(st)}
+                    className={`px-3 py-1 rounded-full text-[11.5px] font-semibold cursor-pointer ${
+                      reportFilter === st ? 'bg-[var(--tov-espresso)] text-white' : 'bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <input
+              value={reportReason}
+              onChange={(e) => setReportReason(e.target.value)}
+              placeholder="Ghi chú lý do xử lý chung (lưu vào Audit Log khi bấm Đã xử lý / Từ chối)..."
+              className="w-full px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+            />
             {reports.length === 0 ? (
-              <p className="text-[13.5px] text-[var(--tov-text-muted)]">Chưa có báo cáo sai giá / đóng cửa nào từ người dùng.</p>
+              <p className="text-[13.5px] text-[var(--tov-text-muted)]">Không có báo cáo nào thuộc bộ lọc này.</p>
             ) : (
               reports.map((r) => (
                 <div key={r.id} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-3 text-[13px]">
@@ -1097,7 +1392,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
                         type="button"
                         disabled={busy}
                         onClick={async () => {
-                          await apiPost(`/admin/places/${encodeURIComponent(r.place_id)}/unpause`, { reason: 'Đã xác minh quán hoạt động trở lại' });
+                          await apiPost(`/admin/places/${encodeURIComponent(r.place_id)}/unpause`, { reason: reportReason.trim() || 'Đã xác minh quán hoạt động trở lại' });
                           toast(`Đã mở lại quán ${r.place_id}`, 'herb');
                           loadAdminData();
                         }}
@@ -1229,29 +1524,90 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
         )}
 
         {view === 'audit' && (
-          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="font-editorial font-semibold text-[24px]">Nhật ký Audit thật ({auditLogs.length})</h2>
-              <button type="button" onClick={loadAdminData} className="px-3.5 py-1.5 rounded-full border border-[var(--tov-border-hairline)] text-[12px] font-semibold cursor-pointer">
-                Làm mới
+          <div className="space-y-5">
+            {/* System Cache Health Card */}
+            <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-herb)]">
+                  BỘ ĐỆM GỢI Ý HỆ THỐNG (GET/DELETE /api/v1/system/cache)
+                </div>
+                <h3 className="font-editorial font-semibold text-[20px] mt-0.5">
+                  {cacheStats ? `${cacheStats.size ?? cacheStats.entries ?? 0} mục đang lưu · Hit: ${cacheStats.hits ?? 0} · Miss: ${cacheStats.misses ?? 0}` : 'Sẵn sàng kiểm tra bộ đệm'}
+                </h3>
+                <p className="text-[12.5px] text-[var(--tov-text-muted)]">
+                  Xóa bộ đệm ngay sau khi cập nhật lớn về thực đơn, giờ mở cửa hoặc món ăn để phản ánh tức thì.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    await apiDelete('/system/cache');
+                    toast('Đã xóa sạch bộ đệm gợi ý hệ thống!', 'herb');
+                    await loadAdminData();
+                  } catch (e) {
+                    toast((e as Error).message, 'danger');
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-white text-[12.5px] font-semibold cursor-pointer"
+              >
+                Xóa bộ đệm Cache
               </button>
             </div>
-            {auditLogs.length === 0 ? (
-              <p className="text-[13.5px] text-[var(--tov-text-muted)]">Chưa có thao tác ghi nhận. Thử thêm 1 món mới hoặc ẩn/hiện món để xem dòng Audit xuất hiện ngay lập tức.</p>
-            ) : (
-              <div className="divide-y divide-[var(--tov-border-hairline)] text-[12.5px]">
-                {auditLogs.map((log, idx) => (
-                  <div key={log.requestId || idx} className="py-2.5 flex flex-wrap justify-between gap-2">
-                    <div>
-                      <span className="font-semibold text-[var(--tov-brand-primary)]">[{log.action}]</span>{' '}
-                      <span className="font-medium">{log.target}</span>{' '}
-                      <span className="text-[var(--tov-text-muted)]">— {log.reason}</span>
-                    </div>
-                    <span className="text-[var(--tov-text-muted)]">{log.role} · {log.timestamp ? new Date(log.timestamp).toLocaleString('vi-VN') : ''}</span>
-                  </div>
-                ))}
+
+            <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-editorial font-semibold text-[24px]">Nhật ký Audit thật ({auditLogs.length}/{auditTotal})</h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={auditActionFilter}
+                    onChange={(e) => setAuditActionFilter(e.target.value)}
+                    className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12px]"
+                  >
+                    <option value="">Tất cả hành động</option>
+                    <option value="CREATE_DISH">CREATE_DISH</option>
+                    <option value="UPDATE_DISH">UPDATE_DISH</option>
+                    <option value="RESTORE_DISH">RESTORE_DISH</option>
+                    <option value="CREATE_PLACE">CREATE_PLACE</option>
+                    <option value="APPROVE_PLACE">APPROVE_PLACE</option>
+                    <option value="MODERATE_AD">MODERATE_AD</option>
+                    <option value="ASSIGN_ROLE">ASSIGN_ROLE</option>
+                  </select>
+                  <button type="button" onClick={loadAdminData} className="px-3.5 py-1.5 rounded-full border border-[var(--tov-border-hairline)] text-[12px] font-semibold cursor-pointer">
+                    Làm mới
+                  </button>
+                </div>
               </div>
-            )}
+              {auditLogs.length === 0 ? (
+                <p className="text-[13.5px] text-[var(--tov-text-muted)]">Chưa có thao tác ghi nhận. Thử thêm 1 món mới hoặc ẩn/hiện món để xem dòng Audit xuất hiện ngay lập tức.</p>
+              ) : (
+                <div className="divide-y divide-[var(--tov-border-hairline)] text-[12.5px]">
+                  {auditLogs.map((log, idx) => (
+                    <div key={log.requestId || idx} className="py-2.5 flex flex-wrap justify-between gap-2">
+                      <div>
+                        <span className="font-semibold text-[var(--tov-brand-primary)]">[{log.action}]</span>{' '}
+                        <span className="font-medium">{log.target}</span>{' '}
+                        <span className="text-[var(--tov-text-muted)]">— {log.reason}</span>
+                      </div>
+                      <span className="text-[var(--tov-text-muted)]">{log.role} · {log.timestamp ? new Date(log.timestamp).toLocaleString('vi-VN') : ''}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {auditTotal > auditLogs.length && (
+                <button
+                  type="button"
+                  onClick={() => setAuditLimit((n) => n + 25)}
+                  className="px-4 py-2 rounded-full border border-[var(--tov-border-hairline)] text-[12.5px] font-semibold cursor-pointer"
+                >
+                  Xem thêm nhật ký ({auditTotal - auditLogs.length} còn lại)
+                </button>
+              )}
+            </div>
           </div>
         )}
       </div>

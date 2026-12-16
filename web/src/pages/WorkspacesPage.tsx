@@ -23,6 +23,9 @@ export function WorkspacesPage() {
     apiGet<{ role?: string; guest?: boolean }>('/auth/me')
       .then((me) => setAuthRole(me.guest ? 'guest' : me.role || 'user'))
       .catch(() => setAuthRole('guest'));
+  }, [space]);
+
+  useEffect(() => {
     apiGet<{ total?: number; items?: unknown[] }>('/dishes?limit=5')
       .then((d) => setDishCount(d.total || d.items?.length || 80))
       .catch(() => {});

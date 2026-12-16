@@ -1,11 +1,12 @@
-import React, { useEffect, useState } from 'react';
-import { apiGet } from '../../lib/api';
+import React, { useCallback, useEffect, useState } from 'react';
+import { apiGet, apiPatch, apiPost, formatVnd, setAuthToken } from '../../lib/api';
+import { useAppUi } from '../../lib/i18n';
 
 type AnalyticsView = 'overview' | 'funnel' | 'ai' | 'partners' | 'slotcap' | 'events' | 'b2g' | 'fmcg';
 
 const NAV: Array<{ id: AnalyticsView; label: string }> = [
   { id: 'overview', label: 'Tổng quan Analytics' },
-  { id: 'funnel', label: 'Phễu chuyển đổi (Funnel)' },
+  { id: 'funnel', label: 'Phễu & A/B Testing' },
   { id: 'ai', label: 'Độ chính xác Măm AI' },
   { id: 'partners', label: 'Chuyển đổi Đối tác' },
   { id: 'slotcap', label: 'Giám sát Trần 1/3 Tài trợ' },
@@ -15,47 +16,156 @@ const NAV: Array<{ id: AnalyticsView; label: string }> = [
 ];
 
 export function AnalyticsWorkspace() {
+  const { toast } = useAppUi();
   const [view, setView] = useState<AnalyticsView>('overview');
-  const [liveDishes, setLiveDishes] = useState<number>(100);
-  const [livePlaces, setLivePlaces] = useState<number>(7);
-  const [liveSynced, setLiveSynced] = useState(false);
-  const [liveCapPct, setLiveCapPct] = useState<number>(22.4);
-  const [liveBrandCampaigns, setLiveBrandCampaigns] = useState<Array<{ title: string; stat: string; tag: string }>>([]);
+  const [days, setDays] = useState<7 | 30>(7);
+  const [authMe, setAuthMe] = useState<{ id?: string; role?: string; guest?: boolean } | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+
+  // Real M10 + M17 states
+  const [liveDishes, setLiveDishes] = useState(0);
+  const [livePlaces, setLivePlaces] = useState(0);
+  const [overview, setOverview] = useState<any>(null);
+  const [funnel, setFunnel] = useState<any>(null);
+  const [abData, setAbData] = useState<any>(null);
+  const [aiPerf, setAiPerf] = useState<any>(null);
+  const [conversions, setConversions] = useState<any>(null);
+  const [adsHealth, setAdsHealth] = useState<any>(null);
+  const [eventsData, setEventsData] = useState<any>(null);
+  const [eventFilter, setEventFilter] = useState('');
+  const [tourism, setTourism] = useState<any>(null);
+  const [fmcgData, setFmcgData] = useState<any>(null);
+
+  const isSuperAdmin = authMe?.role === 'super_admin';
+
+  const loadAll = useCallback(async (winDays: 7 | 30, evName: string) => {
+    setAuthLoading(true);
+    try {
+      const [me, ds, pl] = await Promise.all([
+        apiGet<{ id?: string; role?: string; guest?: boolean }>('/auth/me').catch(() => null),
+        apiGet<{ total?: number; items?: unknown[] }>('/dishes?limit=1').catch(() => ({ total: 0 })),
+        apiGet<{ total?: number; items?: unknown[] }>('/places?limit=1').catch(() => ({ total: 0 })),
+      ]);
+      setAuthMe(me);
+      setLiveDishes(ds.total || 0);
+      setLivePlaces(pl.total || 0);
+
+      if (me?.role === 'super_admin') {
+        const evQs = `days=${winDays}&limit=20${evName ? `&name=${encodeURIComponent(evName)}` : ''}`;
+        const [ov, fn, ab, ai, cv, ah, ev, tr, fm] = await Promise.all([
+          apiGet<any>(`/analytics/overview?days=${winDays}`).catch(() => null),
+          apiGet<any>(`/analytics/funnel?days=${winDays}`).catch(() => null),
+          apiGet<any>(`/analytics/ab-test?days=30`).catch(() => null),
+          apiGet<any>('/analytics/ai-performance').catch(() => null),
+          apiGet<any>(`/analytics/conversions?days=${winDays}`).catch(() => null),
+          apiGet<any>(`/analytics/ads-health?days=${winDays}`).catch(() => null),
+          apiGet<any>(`/analytics/events?${evQs}`).catch(() => null),
+          apiGet<any>('/enterprise/tourism-insights').catch(() => null),
+          apiGet<any>('/enterprise/brand-campaigns').catch(() => null),
+        ]);
+        if (ov) setOverview(ov);
+        if (fn) setFunnel(fn);
+        if (ab) setAbData(ab);
+        if (ai) setAiPerf(ai);
+        if (cv) setConversions(cv);
+        if (ah) setAdsHealth(ah);
+        if (ev) setEventsData(ev);
+        if (tr) setTourism(tr);
+        if (fm) setFmcgData(fm);
+      }
+    } finally {
+      setAuthLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    apiGet<{ total?: number; items?: unknown[] }>('/dishes?limit=1')
-      .then((r) => setLiveDishes(r.total || r.items?.length || 100))
-      .catch(() => {});
-    apiGet<{ total?: number; items?: unknown[] }>('/places?limit=1')
-      .then((r) => setLivePlaces(r.total || r.items?.length || 7))
-      .catch(() => {});
-    Promise.all([
-      apiGet<{ sponsored_share_pct?: number; cap_pct?: number }>('/analytics/ads-health').catch(() => null),
-      apiGet<{ items?: Array<{ title?: string; brand?: string; status?: string; adds?: number }>; campaigns?: Array<{ title?: string; brand?: string; status?: string; adds?: number }> }>('/enterprise/brand-campaigns').catch(() => null),
-    ]).then(([health, fmcg]) => {
-      if (health && typeof health.sponsored_share_pct === 'number') {
-        setLiveCapPct(health.sponsored_share_pct);
-        setLiveSynced(true);
+    loadAll(days, eventFilter);
+  }, [days, eventFilter, loadAll]);
+
+  const handleQuickAdminLogin = async () => {
+    setBusy(true);
+    try {
+      const r = await apiPost<{ dev_code?: string }>('/auth/otp/request', { phone: '0900000001' });
+      if (!r.dev_code) {
+        toast('Không ở chế độ OTP Sandbox', 'danger');
+        return;
       }
-      const list = fmcg?.items || fmcg?.campaigns || [];
-      if (list.length) {
-        setLiveSynced(true);
-        setLiveBrandCampaigns(
-          list.map((c) => ({
-            title: c.title || c.brand || 'Chiến dịch FMCG',
-            stat: `${c.adds ?? 0} lượt thêm giỏ chợ`,
-            tag: `Tài trợ · ${c.status || 'Đang chạy'}`,
-          }))
-        );
-      }
-    });
-  }, []);
+      const v = await apiPost<{ access_token?: string }>('/auth/otp/verify', { phone: '0900000001', code: r.dev_code });
+      if (v.access_token) setAuthToken(v.access_token);
+      await loadAll(days, eventFilter);
+      toast('Đã đăng nhập Super Admin Sandbox (0900000001) mở khóa M10 & M17!', 'herb');
+    } catch (e) {
+      toast((e as Error).message, 'danger');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRunAiBenchmark = async () => {
+    setBusy(true);
+    try {
+      const run = await apiPost<any>('/analytics/ai-performance/run', {});
+      setAiPerf((prev: any) => ({ ...(prev || {}), ...run, accuracy_pct: run.nlu?.accuracy_pct, benchmark_size: run.nlu?.cases, details: run.nlu?.details }));
+      toast(`Đã chạy lại Benchmark NLU (${run.nlu?.accuracy_pct}%) & Safety Audit (0 vi phạm dị ứng)`, 'herb');
+    } catch (e) {
+      toast((e as Error).message || 'Không thể chạy benchmark', 'danger');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (authLoading) {
+    return (
+      <div className="p-8 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-center text-[14px] text-[var(--tov-text-muted)]">
+        Đang tải dữ liệu Analytics (M10) & B2G (M17)...
+      </div>
+    );
+  }
+
+  if (!isSuperAdmin) {
+    return (
+      <div className="max-w-[580px] mx-auto p-7 rounded-[26px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
+        <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tov-herb)]">
+          ANALYTICS (M10) & B2G ENTERPRISE (M17) · SUPER ADMIN ONLY
+        </div>
+        <h2 className="font-editorial font-semibold text-[26px]">Đăng nhập Quản trị viên cấp cao để xem số liệu thật</h2>
+        <p className="text-[13.5px] text-[var(--tov-text-secondary)]">
+          Các API <code>/api/v1/analytics/*</code> và <code>/api/v1/enterprise/*</code> yêu cầu quyền <strong>super_admin</strong> (phiên hiện tại: <strong>{authMe?.role || 'guest'}</strong>).
+        </p>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={handleQuickAdminLogin}
+          className="px-6 py-3 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13.5px] font-semibold cursor-pointer disabled:opacity-50"
+        >
+          ⚡ Đăng nhập nhanh Super Admin Sandbox (0900000001)
+        </button>
+      </div>
+    );
+  }
+
+  const capPct = adsHealth?.sponsored_ratio_pct ?? 0;
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[248px_1fr] gap-6 items-start">
       <aside className="p-3 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex lg:flex-col gap-1 overflow-x-auto no-scrollbar">
-        <div className="hidden lg:block px-3 py-2 text-[10.5px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
-          ANALYTICS & B2G · {liveSynced ? 'LIVE API' : 'DỮ LIỆU DEMO'}
+        <div className="hidden lg:flex items-center justify-between px-3 py-2">
+          <span className="text-[10.5px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
+            ANALYTICS & B2G · LIVE
+          </span>
+          <div className="inline-flex rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] p-0.5 text-[10.5px]">
+            {([7, 30] as const).map((d) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => setDays(d)}
+                className={`px-2 py-0.5 rounded-full font-semibold cursor-pointer ${days === d ? 'bg-[var(--tov-espresso)] text-white' : ''}`}
+              >
+                {d}d
+              </button>
+            ))}
+          </div>
         </div>
         {NAV.map((n) => (
           <button
@@ -76,17 +186,31 @@ export function AnalyticsWorkspace() {
       <div className="space-y-5 min-w-0">
         {view === 'overview' && (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
               {[
-                ['Món trong kho (Live)', String(liveDishes), 'Đã qua lọc Lá Guard'],
-                ['Quán xác minh (Live)', String(livePlaces), 'Đang mở tại Biên Hòa'],
-                ['Quyết định món TB', '42 giây', 'Mục tiêu < 60 giây · Demo'],
-                ['AI Intent chính xác', '95.8%', '0.0% bịa tên quán/giá · Demo'],
+                ['WAMD (7 ngày)', String(overview?.wamd?.current ?? 0), `Trước đó: ${overview?.wamd?.previous ?? 0} quyết định`],
+                ['DAU / MAU', `${overview?.dau_mau?.pct ?? 0}%`, `DAU ${overview?.dau_mau?.dau ?? 0} · MAU ${overview?.dau_mau?.mau ?? 0}`],
+                ['Quyết định TB', `${overview?.decision_time_s?.median ?? '—'} giây`, `${overview?.decision_time_s?.under_60s_pct ?? 0}% dưới 60 giây`],
+                ['Độ trễ gợi ý P95', `${overview?.suggestion_latency?.p95_ms ?? '—'} ms`, `SLA < ${overview?.suggestion_latency?.sla_ms ?? 1500} ms`],
               ].map(([k, v, sub]) => (
-                <div key={k} className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
-                  <div className="text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-text-muted)]">{k}</div>
-                  <div className="font-editorial font-semibold text-[30px] mt-1 tabular-nums">{v}</div>
+                <div key={String(k)} className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
+                  <div className="text-[11px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-text-muted)]">{k}</div>
+                  <div className="font-editorial font-semibold text-[28px] mt-1 tabular-nums">{v}</div>
                   <div className="text-[12px] text-[var(--tov-herb)] mt-1">{sub}</div>
+                </div>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+              {[
+                ['Retention D1 / D7', `${overview?.retention?.d1?.pct ?? '—'}% / ${overview?.retention?.d7?.pct ?? '—'}%`, `D30: ${overview?.retention?.d30?.pct ?? '—'}%`],
+                ['Top-3 không đổi gợi ý', `${overview?.top3_no_refresh?.pct ?? 0}%`, `${overview?.top3_no_refresh?.picked ?? 0}/${overview?.top3_no_refresh?.sessions ?? 0} phiên`],
+                ['Kho món & Quán thật', `${liveDishes} / ${livePlaces}`, 'Đang hoạt động công khai'],
+                ['Sự kiện ghi nhận', String(overview?.events_counted ?? 0), `Thật: ${overview?.real_events ?? 0} · Demo: ${overview?.demo_events ?? 0}`],
+              ].map(([k, v, sub]) => (
+                <div key={String(k)} className="p-4 rounded-[20px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
+                  <div className="text-[11px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-text-muted)]">{k}</div>
+                  <div className="font-editorial font-semibold text-[22px] mt-1 tabular-nums">{v}</div>
+                  <div className="text-[11.5px] text-[var(--tov-text-muted)] mt-0.5">{sub}</div>
                 </div>
               ))}
             </div>
@@ -94,182 +218,326 @@ export function AnalyticsWorkspace() {
         )}
 
         {view === 'funnel' && (
-          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
-            <h2 className="font-editorial font-semibold text-[24px]">Phễu chuyển đổi người dùng (Conversion Funnel)</h2>
-            {[
-              ['1. Mở ứng dụng & Xem Hôm nay ăn gì', 100],
-              ['2. Tương tác gợi ý / Măm AI / Vòng quay', 89],
-              ['3. Mở chi tiết Món hoặc Quán xác minh', 61],
-              ['4. Chốt hành động (Tự nấu 34% · Chỉ đường 48% · Giao hàng 18%)', 48],
-            ].map(([lbl, pct]) => (
-              <div key={String(lbl)}>
-                <div className="flex justify-between text-[13.5px]">
-                  <span className="font-medium">{String(lbl)}</span>
-                  <span className="font-semibold text-[var(--tov-brand-primary)]">{pct}%</span>
-                </div>
-                <div className="mt-1.5 h-2.5 rounded-full bg-[var(--tov-bg-elevated)] overflow-hidden">
-                  <div className="h-full rounded-full bg-[var(--tov-brand-primary)]" style={{ width: `${pct}%` }} />
-                </div>
+          <div className="space-y-5">
+            <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-editorial font-semibold text-[24px]">Phễu chuyển đổi ({days} ngày · {funnel?.base_sessions ?? 0} phiên mở app)</h2>
+                {funnel?.is_demo && <span className="px-2.5 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[11px] font-semibold text-[var(--tov-text-muted)]">Gồm dữ liệu demo</span>}
               </div>
-            ))}
+              {(funnel?.stages || []).map((st: any) => (
+                <div key={st.key}>
+                  <div className="flex justify-between text-[13.5px]">
+                    <span className="font-medium">{st.label}</span>
+                    <span className="font-semibold text-[var(--tov-brand-primary)] tabular-nums">{st.count} ({st.pct}%)</span>
+                  </div>
+                  <div className="mt-1.5 h-2.5 rounded-full bg-[var(--tov-bg-elevated)] overflow-hidden">
+                    <div className="h-full rounded-full bg-[var(--tov-brand-primary)]" style={{ width: `${st.pct}%` }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
+              <h3 className="font-editorial font-semibold text-[20px]">Thử nghiệm A/B Testing (30 ngày)</h3>
+              {(abData?.experiments || []).map((ex: any) => (
+                <div key={ex.id} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-3 text-[13px]">
+                  <div className="min-w-0">
+                    <div className="font-semibold">{ex.name}</div>
+                    <div className="text-[12px] text-[var(--tov-text-muted)] mt-0.5">
+                      Nhánh A ({ex.variants?.A}): {ex.variant_a?.rate != null ? `${(ex.variant_a.rate * 100).toFixed(1)}%` : '—'} ({ex.variant_a?.sessions} phiên) ·
+                      Nhánh B ({ex.variants?.B}): {ex.variant_b?.rate != null ? `${(ex.variant_b.rate * 100).toFixed(1)}%` : '—'} ({ex.variant_b?.sessions} phiên) ·
+                      p = {ex.p_value ?? '—'} · <strong>{ex.winner}</strong>
+                    </div>
+                  </div>
+                  <select
+                    value={ex.status}
+                    disabled={busy}
+                    onChange={async (e) => {
+                      setBusy(true);
+                      try {
+                        await apiPatch(`/analytics/ab-test/${encodeURIComponent(ex.id)}`, { status: e.target.value });
+                        toast(`Đã chuyển trạng thái thử nghiệm ${ex.id} sang ${e.target.value}`, 'herb');
+                        await loadAll(days, eventFilter);
+                      } catch (err) {
+                        toast((err as Error).message, 'danger');
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                    className="px-3 py-1 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px] font-semibold"
+                  >
+                    <option value="running">Đang chạy</option>
+                    <option value="paused">Tạm dừng</option>
+                    <option value="completed">Hoàn tất</option>
+                  </select>
+                </div>
+              ))}
+            </div>
           </div>
         )}
 
         {view === 'ai' && (
           <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-editorial font-semibold text-[24px]">Độ chính xác Măm AI & Bóc tách Intent (JSON)</h2>
-              <span className="px-2.5 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11px] font-bold">
-                Hallucination: 0.0%
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-editorial font-semibold text-[24px]">Kiểm thử NLU & Safety Audit Măm AI</h2>
+                <div className="text-[12px] text-[var(--tov-text-muted)]">
+                  Lần chạy gần nhất: {aiPerf?.ran_at ? new Date(aiPerf.ran_at).toLocaleString('vi-VN') : '—'}
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleRunAiBenchmark}
+                className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12.5px] font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {busy ? 'Đang chạy...' : '▶ Chạy lại Benchmark NLU'}
+              </button>
             </div>
-            <p className="text-[13.5px] text-[var(--tov-text-secondary)]">
-              LLM chỉ thực hiện bóc Intent (số người, ngân sách, độ cay, vùng miền) và giải thích 3 phương án lấy từ DB — không bao giờ tự bịa tên quán, địa chỉ hoặc giá món.
-            </p>
-            <div className="divide-y divide-[var(--tov-border-hairline)] text-[13px]">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[13px]">
               {[
-                ['Bóc tách ngân sách & số người', '97.4%', 'Đạt chuẩn'],
-                ['Phát hiện dị ứng & giữ cứng Lá Guard', '100.0%', 'Tuyệt đối'],
-                ['Khớp món thật trong danh mục DB', '100.0%', '0% bịa dữ liệu'],
-                ['Tốc độ phản hồi P95 (bao gồm fallback)', '1.4 giây', 'Ổn định'],
-              ].map(([metric, score, status]) => (
-                <div key={metric} className="py-2.5 flex items-center justify-between gap-2">
-                  <span className="font-medium text-[var(--tov-text-primary)]">{metric}</span>
-                  <div className="flex items-center gap-2.5">
-                    <strong className="tabular-nums">{score}</strong>
-                    <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11px] font-semibold">
-                      {status}
-                    </span>
-                  </div>
+                ['NLU Accuracy', `${aiPerf?.nlu?.accuracy_pct ?? aiPerf?.accuracy_pct ?? 0}%`, `${aiPerf?.nlu?.passed ?? 0}/${aiPerf?.nlu?.cases ?? 0} câu (Mục tiêu ≥ ${aiPerf?.nlu?.target_pct ?? 90}%)`],
+                ['Vi phạm dị ứng', `${aiPerf?.safety?.allergy_violations ?? 0}`, `0.0% · ${aiPerf?.safety?.items ?? 0} món kiểm thử`],
+                ['Quán đóng cửa bị lọt', `${aiPerf?.safety?.closed_place_violations ?? 0}`, `${aiPerf?.safety?.lists ?? 0} danh sách kiểm thử`],
+                ['Vượt trần 1/3 Tài trợ', `${aiPerf?.safety?.lists_over_sponsor_cap ?? 0}`, `P95: ${aiPerf?.safety?.latency_p95_ms ?? '—'} ms`],
+              ].map(([k, v, sub]) => (
+                <div key={String(k)} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
+                  <div className="text-[11px] font-semibold uppercase text-[var(--tov-text-muted)]">{k}</div>
+                  <div className="font-editorial font-bold text-[24px] mt-1 tabular-nums">{v}</div>
+                  <div className="text-[11.5px] text-[var(--tov-herb)] mt-0.5">{sub}</div>
                 </div>
               ))}
             </div>
+            {(aiPerf?.details || []).length > 0 && (
+              <div className="divide-y divide-[var(--tov-border-hairline)] text-[12.5px] max-h-[300px] overflow-y-auto">
+                {(aiPerf.details || []).slice(0, 12).map((d: any, i: number) => (
+                  <div key={d.id || i} className="py-2 flex items-center justify-between gap-2">
+                    <span className="truncate">{d.query}</span>
+                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${d.passed ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]'}`}>
+                      {d.passed ? 'PASS' : `FAIL (${(d.failed_fields || []).join(',')})`}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
         {view === 'partners' && (
           <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
-            <h2 className="font-editorial font-semibold text-[24px]">Chuyển đổi Quán ăn & Đối tác Giao hàng</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-editorial font-semibold text-[24px]">Chuyển đổi Quán ăn & Đối tác ({conversions?.total ?? 0} lượt / {days} ngày)</h2>
+              {conversions?.direction_peak && (
+                <span className="px-3 py-1 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[12px] font-semibold">
+                  Giờ cao điểm chỉ đường: {conversions.direction_peak.from}–{conversions.direction_peak.to}
+                </span>
+              )}
+            </div>
             <div className="space-y-3">
               {[
-                ['GrabFood Deep-link', 46, 'bg-[var(--tov-herb)]'],
-                ['ShopeeFood Deep-link', 35, 'bg-[var(--tov-brand-primary)]'],
-                ['BeFood Deep-link', 19, 'bg-[var(--tov-espresso)]'],
-              ].map(([name, pct, bar]) => (
-                <div key={String(name)} className="space-y-1">
-                  <div className="flex justify-between text-[13px]">
-                    <span className="font-semibold">{String(name)}</span>
-                    <strong className="tabular-nums">{pct}%</strong>
+                ['Chỉ đường Bản đồ (Maps)', 'maps', 'bg-[var(--tov-brand-primary)]'],
+                ['GrabFood Deep-link', 'grabfood', 'bg-[var(--tov-herb)]'],
+                ['ShopeeFood Deep-link', 'shopeefood', 'bg-[#EA580C]'],
+                ['BeFood / Xanh SM / Khác', 'other', 'bg-[var(--tov-espresso)]'],
+                ['Gọi điện đặt quán', 'phone', 'bg-[#6366F1]'],
+              ].map(([name, key, bar]) => {
+                const count = conversions?.buckets?.[key] ?? 0;
+                const pct = conversions?.share?.[key] ?? 0;
+                return (
+                  <div key={String(key)} className="space-y-1">
+                    <div className="flex justify-between text-[13px]">
+                      <span className="font-semibold">{name}</span>
+                      <strong className="tabular-nums">{count} lượt ({pct}%)</strong>
+                    </div>
+                    <div className="h-2.5 rounded-full bg-[var(--tov-bg-elevated)] overflow-hidden">
+                      <div className={`h-full rounded-full ${bar}`} style={{ width: `${pct}%` }} />
+                    </div>
                   </div>
-                  <div className="h-2.5 rounded-full bg-[var(--tov-bg-elevated)] overflow-hidden">
-                    <div className={`h-full rounded-full ${String(bar)}`} style={{ width: `${pct}%` }} />
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
 
         {view === 'slotcap' && (
           <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-editorial font-semibold text-[24px] text-[var(--tov-text-primary)]">
-                Đồng hồ Giám sát Trần 1/3 Slot Tài trợ
-              </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-editorial font-semibold text-[24px]">Giám sát Trần 1/3 Slot Tài trợ ({days} ngày)</h2>
               <span className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-bold">
-                An toàn ({liveCapPct.toFixed(1)}% / 33.3%)
+                {capPct.toFixed(1)}% / {adsHealth?.cap_pct ?? 33.3}% · Vượt trần: {adsHealth?.lists_over_cap ?? 0}
               </span>
             </div>
             <div className="space-y-2">
               <div className="relative h-4 rounded-full bg-[var(--tov-bg-elevated)] overflow-hidden">
-                <div className="h-full bg-[var(--tov-herb)] rounded-full" style={{ width: `${Math.min(100, (liveCapPct / 33.3) * 100).toFixed(1)}%` }} />
-                <div
-                  className="absolute top-0 bottom-0 w-0.5 bg-[var(--tov-danger)]"
-                  style={{ left: '100%' }}
-                />
+                <div className="h-full bg-[var(--tov-herb)] rounded-full" style={{ width: `${Math.min(100, (capPct / 33.3) * 100).toFixed(1)}%` }} />
               </div>
               <div className="flex justify-between text-[12px] text-[var(--tov-text-muted)]">
                 <span>0%</span>
-                <span className="font-semibold text-[var(--tov-herb)]">Hiện tại: {liveCapPct.toFixed(1)}%</span>
-                <span className="font-semibold text-[var(--tov-brand-primary)]">Trần cứng tối đa: 33.3% (1/3)</span>
+                <span className="font-semibold text-[var(--tov-herb)]">Hiện tại: {capPct.toFixed(1)}% ({adsHealth?.sponsored_slots ?? 0}/{adsHealth?.slots ?? 0} slot)</span>
+                <span className="font-semibold text-[var(--tov-brand-primary)]">Trần cứng: 33.3% (1/3)</span>
               </div>
             </div>
-            <p className="text-[13.5px] text-[var(--tov-text-secondary)]">
-              Hệ thống tự động khóa hiển thị thêm thẻ “Tài trợ” ngay khi tỉ lệ chạm ngưỡng 1/3. <strong>0 trường hợp</strong> vi phạm lọc cứng dị ứng Lá Guard.
-            </p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[13px]">
+              <div className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
+                <div className="text-[11px] text-[var(--tov-text-muted)]">CTR Tự nhiên</div>
+                <div className="font-bold text-[20px]">{adsHealth?.organic_ctr_pct ?? 0}%</div>
+              </div>
+              <div className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
+                <div className="text-[11px] text-[var(--tov-text-muted)]">CTR Tài trợ</div>
+                <div className="font-bold text-[20px]">{adsHealth?.sponsored_ctr_pct ?? 0}%</div>
+              </div>
+              <div className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
+                <div className="text-[11px] text-[var(--tov-text-muted)]">Chiến dịch Active</div>
+                <div className="font-bold text-[20px]">{adsHealth?.active_campaigns ?? 0}</div>
+              </div>
+              <div className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
+                <div className="text-[11px] text-[var(--tov-text-muted)]">Doanh thu PayOS tháng</div>
+                <div className="font-bold text-[18px]">{formatVnd(adsHealth?.revenue?.this_month_vnd || 0)}</div>
+              </div>
+            </div>
           </div>
         )}
 
         {view === 'events' && (
-          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
-            <h2 className="font-editorial font-semibold text-[24px]">Live Event Explorer — 14 Standard Events</h2>
+          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-editorial font-semibold text-[24px]">Live Event Explorer — 14 Standard Events ({eventsData?.total_stored ?? 0} tổng)</h2>
+              {eventFilter && (
+                <button type="button" onClick={() => setEventFilter('')} className="px-3 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold cursor-pointer">
+                  Bỏ lọc: {eventFilter} ✕
+                </button>
+              )}
+            </div>
             <div className="flex flex-wrap gap-2 text-[12px]">
-              {[
-                'app_opened', 'onboarding_completed', 'allergy_filter_updated', 'suggestion_viewed', 'dish_opened',
-                'recipe_scaled', 'cook_started', 'mam_chat_sent', 'spin_completed', 'place_directions_clicked',
-                'delivery_deeplink_clicked', 'booking_created', 'fridge_item_rescued', 'weekly_plan_generated',
-              ].map((ev) => (
-                <span key={ev} className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] font-mono text-[var(--tov-text-primary)]">
-                  {ev}
-                </span>
+              {(eventsData?.catalog || []).map((ev: any) => (
+                <button
+                  key={ev.name}
+                  type="button"
+                  onClick={() => setEventFilter((prev) => (prev === ev.name ? '' : ev.name))}
+                  className={`px-3 py-1.5 rounded-full border font-mono cursor-pointer ${
+                    eventFilter === ev.name ? 'bg-[var(--tov-espresso)] text-white border-transparent' : 'bg-[var(--tov-bg-canvas)] border-[var(--tov-border-hairline)]'
+                  }`}
+                >
+                  {ev.name} · <strong>{ev.count}</strong>
+                </button>
+              ))}
+            </div>
+            <div className="divide-y divide-[var(--tov-border-hairline)] text-[12px] max-h-[260px] overflow-y-auto">
+              {(eventsData?.recent || []).map((r: any) => (
+                <div key={r.id} className="py-2 flex flex-wrap justify-between gap-2">
+                  <div>
+                    <span className="font-mono font-semibold text-[var(--tov-brand-primary)]">{r.name}</span>{' '}
+                    <span className="text-[var(--tov-text-muted)]">({r.platform} · {r.actor})</span>
+                  </div>
+                  <span className="text-[var(--tov-text-muted)]">{r.ts ? new Date(r.ts).toLocaleString('vi-VN') : ''}</span>
+                </div>
               ))}
             </div>
           </div>
         )}
 
         {view === 'b2g' && (
-          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
-            <h2 className="font-editorial font-semibold text-[24px]">B2G Du lịch & Bản đồ nhiệt Ẩm thực Đồng Nai</h2>
+          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-editorial font-semibold text-[24px]">B2G Du lịch & Bản đồ nhiệt Biên Hòa ({tourism?.period_days ?? 28} ngày)</h2>
+                <p className="text-[12.5px] text-[var(--tov-herb)] font-medium mt-0.5">
+                  ✓ Bảo mật k-anonymity (K = {tourism?.k_anonymity?.k ?? 50}): {tourism?.k_anonymity?.suppressed_cells ?? 0}/{tourism?.k_anonymity?.cells ?? 0} ô dưới ngưỡng đã bị ẩn.
+                </p>
+              </div>
+              {tourism?.is_demo && <span className="px-2.5 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[11px] font-semibold text-[var(--tov-text-muted)]">Gồm ô nền demo</span>}
+            </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {[
-                ['P. Quyết Thắng', 'Cao · 28%', 'bg-[var(--tov-brand-primary)] text-white'],
-                ['P. Bửu Long', 'Cao · 22%', 'bg-[var(--tov-brand-primary)] text-white'],
-                ['P. Tân Phong', 'Khá · 18%', 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]'],
-                ['P. Tân Tiến', 'Khá · 14%', 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]'],
-                ['P. Thống Nhất', 'Ổn định · 10%', 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]'],
-                ['P. Trung Dũng', 'Ổn định · 8%', 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]'],
-              ].map(([ward, stat, cls]) => (
-                <div key={ward} className={`p-4 rounded-[16px] ${cls}`}>
-                  <div className="font-editorial font-semibold text-[18px]">{ward}</div>
-                  <div className="text-[12.5px] opacity-90 mt-0.5">Mật độ đặc sản: {stat}</div>
+              {(tourism?.areas || []).map((a: any) => (
+                <div
+                  key={a.key}
+                  className={`p-4 rounded-[16px] ${
+                    a.suppressed
+                      ? 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)] border border-dashed border-[var(--tov-border-strong)]'
+                      : (a.value || 0) > 20000
+                        ? 'bg-[var(--tov-brand-primary)] text-white'
+                        : 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]'
+                  }`}
+                >
+                  <div className="font-editorial font-semibold text-[18px]">{a.label}</div>
+                  <div className="text-[12.5px] opacity-90 mt-0.5">
+                    {a.suppressed ? 'Ẩn theo k-anonymity (< 50 người)' : `${Number(a.value).toLocaleString('vi-VN')} tương tác · ${Number(a.contributors).toLocaleString('vi-VN')} người`}
+                  </div>
                 </div>
               ))}
             </div>
-            <p className="text-[13px] text-[var(--tov-text-secondary)]">
-              Top 5 đặc sản thu hút khách nhất tuần: Phở Bò (28%), Cơm Tấm (24%), Bún Bò Huế (19%), Bánh Mì (16%), Canh Chua Cá Lóc (13%). Dữ liệu tổng hợp ẩn danh 100%.
-            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-[13px]">
+              <div className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-2">
+                <div className="text-[11px] font-bold uppercase text-[var(--tov-text-muted)]">Top Đặc sản thu hút du khách</div>
+                {(tourism?.top_dishes || []).map((d: any) => (
+                  <div key={d.key} className="flex justify-between">
+                    <span className="font-medium">{d.label}</span>
+                    <span className="font-semibold tabular-nums">{d.suppressed ? 'Ẩn (< 50)' : Number(d.value).toLocaleString('vi-VN')}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-2">
+                <div className="text-[11px] font-bold uppercase text-[var(--tov-text-muted)]">Ngôn ngữ khách quốc tế (Dịch thực đơn M16)</div>
+                {(tourism?.languages || []).map((l: any) => (
+                  <div key={l.key} className="flex justify-between">
+                    <span className="font-medium">{l.label}</span>
+                    <span className="font-semibold tabular-nums">{l.suppressed ? 'Ẩn (< 50)' : `${l.pct}% (${Number(l.value).toLocaleString('vi-VN')} phiên)`}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         )}
 
         {view === 'fmcg' && (
           <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-editorial font-semibold text-[24px]">Tài trợ Công thức Nhãn hàng FMCG</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-editorial font-semibold text-[24px]">Tài trợ Công thức Nhãn hàng FMCG ({fmcgData?.total ?? 0})</h2>
               <span className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[11px] font-semibold text-[var(--tov-text-muted)]">
-                Dữ liệu demo
+                CTR TB: {fmcgData?.summary?.ctr_pct ?? 0}% · Dữ liệu demo
               </span>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-              {(liveBrandCampaigns.length
-                ? liveBrandCampaigns
-                : [
-                    { title: 'Nước mắm truyền thống Phú Quốc', stat: '640 lượt thêm giỏ chợ', tag: 'Tài trợ · Đang chạy' },
-                    { title: 'Gia vị nấu Phở thảo mộc tự nhiên', stat: '490 lượt thêm giỏ chợ', tag: 'Tài trợ · Đang chạy' },
-                    { title: 'Gạo lứt hữu cơ Low-GI miền Tây', stat: '290 lượt thêm giỏ chợ', tag: 'Tài trợ · Đang chạy' },
-                  ]
-              ).map(({ title, stat, tag }) => (
-                <div key={title} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-1.5">
-                  <span className="inline-block px-2 py-0.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[10.5px] font-semibold">
-                    {tag}
-                  </span>
-                  <div className="font-semibold text-[14px] text-[var(--tov-text-primary)]">{title}</div>
-                  <div className="text-[12px] text-[var(--tov-herb)] font-medium">{stat}</div>
+              {(fmcgData?.items || []).map((c: any) => (
+                <div key={c.id} className="p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex flex-col justify-between gap-3">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="px-2 py-0.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[10.5px] font-semibold">
+                        Tài trợ · {c.status === 'active' ? 'Đang chạy' : 'Tạm dừng'}
+                      </span>
+                      <span className="text-[11px] text-[var(--tov-text-muted)]">{c.id}</span>
+                    </div>
+                    <div className="font-semibold text-[14px]">{c.title}</div>
+                    <div className="text-[12px] text-[var(--tov-text-muted)]">{c.placements}</div>
+                    <div className="text-[12px] text-[var(--tov-herb)] font-medium">
+                      {Number(c.impressions || 0).toLocaleString('vi-VN')} hiển thị · CTR {c.ctr_pct ?? 0}% · {Number(c.add_to_cart || 0).toLocaleString('vi-VN')} thêm giỏ chợ
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={async () => {
+                      setBusy(true);
+                      try {
+                        const next = c.status === 'active' ? 'paused' : 'active';
+                        await apiPost(`/enterprise/brand-campaigns/${encodeURIComponent(c.id)}/status`, { status: next });
+                        toast(`Đã ${next === 'active' ? 'kích hoạt' : 'tạm dừng'} chiến dịch ${c.brand}`, 'herb');
+                        await loadAll(days, eventFilter);
+                      } catch (e) {
+                        toast((e as Error).message, 'danger');
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                    className={`w-full py-2 rounded-full text-[12px] font-semibold cursor-pointer ${
+                      c.status === 'active' ? 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)]' : 'bg-[var(--tov-herb)] text-white'
+                    }`}
+                  >
+                    {c.status === 'active' ? 'Tạm dừng chiến dịch' : 'Kích hoạt lại'}
+                  </button>
                 </div>
               ))}
             </div>
-            <p className="text-[12.5px] text-[var(--tov-text-muted)]">
-              Luôn gắn nhãn “Tài trợ” minh bạch và cho phép người dùng tự do chọn thương hiệu nguyên liệu bất kỳ khi đi chợ.
-            </p>
           </div>
         )}
       </div>

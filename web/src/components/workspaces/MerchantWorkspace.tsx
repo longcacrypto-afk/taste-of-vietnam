@@ -1,19 +1,10 @@
-import React, { useEffect, useState } from 'react';
-import { apiDelete, apiGet, apiPatch, apiPost, formatVnd } from '../../lib/api';
-
-const WEEK_DAYS = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật'];
-const ALLERGEN_OPTIONS: Array<{ label: string; tags: string[] }> = [
-  { label: 'An toàn chuẩn hóa', tags: [] },
-  { label: 'Có tôm / hải sản', tags: ['shrimp', 'shellfish'] },
-  { label: 'Có mắm ruốc (hải sản)', tags: ['shrimp_paste'] },
-  { label: 'Có đậu phộng', tags: ['peanut'] },
-  { label: 'Có cá / nước mắm', tags: ['fish'] },
-  { label: 'Có trứng / sữa', tags: ['egg', 'dairy'] },
-];
+import React, { useCallback, useEffect, useState } from 'react';
+import { ALLERGY_LABEL, apiDelete, apiGet, apiPatch, apiPost, apiPut, formatVnd, setAuthToken } from '../../lib/api';
+import { useAppUi } from '../../lib/i18n';
 
 type MerchantView =
-  | 'claim'
   | 'overview'
+  | 'claim'
   | 'profile'
   | 'branches'
   | 'menu'
@@ -34,375 +25,1146 @@ const NAV: Array<{ id: MerchantView; label: string }> = [
   { id: 'staff', label: 'Nhân sự & Phân quyền' },
 ];
 
+const WEEK_DAYS: Array<{ key: number; label: string }> = [
+  { key: 1, label: 'Thứ 2' },
+  { key: 2, label: 'Thứ 3' },
+  { key: 3, label: 'Thứ 4' },
+  { key: 4, label: 'Thứ 5' },
+  { key: 5, label: 'Thứ 6' },
+  { key: 6, label: 'Thứ 7' },
+  { key: 0, label: 'Chủ nhật' },
+];
+
+const ALLERGEN_CODES = Object.keys(ALLERGY_LABEL);
+
+function isoPlusDays(days: number) {
+  const d = new Date(Date.now() + days * 86400000 + 7 * 3600000);
+  return d.toISOString().slice(0, 10);
+}
+
+function parseShiftStr(s: string): [string, string] | null {
+  const m = String(s || '').match(/(\d{1,2})[:h](\d{2})\s*[–—-]\s*(\d{1,2})[:h](\d{2})/);
+  if (!m) return null;
+  const a = `${String(m[1]).padStart(2, '0')}:${m[2]}`;
+  const b = `${String(m[3]).padStart(2, '0')}:${m[4]}`;
+  return [a, b];
+}
+
 export function MerchantWorkspace() {
+  const { toast } = useAppUi();
   const [view, setView] = useState<MerchantView>('overview');
-  const [isOpen, setIsOpen] = useState(true);
-  const [openHours, setOpenHours] = useState('06:00 – 22:00');
+
+  // Auth & Merchant identity
+  const [authMe, setAuthMe] = useState<{ id?: string; role?: string; phone?: string; guest?: boolean } | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [loginPhone, setLoginPhone] = useState('0900000002');
+  const [loginCode, setLoginCode] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpHint, setOtpHint] = useState<string | null>(null);
+
+  // Merchant context
+  const [merchantMe, setMerchantMe] = useState<any>(null);
+  const [selectedPlaceId, setSelectedPlaceId] = useState<string>('');
+  const [overview, setOverview] = useState<any>(null);
+  const [placeDetail, setPlaceDetail] = useState<any>(null);
+  const [photos, setPhotos] = useState<any[]>([]);
+  const [branches, setBranches] = useState<any[]>([]);
+  const [menu, setMenu] = useState<any[]>([]);
+  const [catalogueDishes, setCatalogueDishes] = useState<any[]>([]);
+  const [bookings, setBookings] = useState<any[]>([]);
+  const [reviews, setReviews] = useState<any[]>([]);
+  const [ocrData, setOcrData] = useState<any>(null);
+  const [promoData, setPromoData] = useState<any>(null);
+  const [analyticsDays, setAnalyticsDays] = useState<7 | 30>(7);
+  const [analyticsData, setAnalyticsData] = useState<any>(null);
+  const [realStats, setRealStats] = useState<any>(null);
+  const [staffData, setStaffData] = useState<any>(null);
+  const [claimable, setClaimable] = useState<any[]>([]);
+  const [claimSearch, setClaimSearch] = useState('');
+  const [claims, setClaims] = useState<any[]>([]);
+  const [busy, setBusy] = useState(false);
+
+  // Profile editor state
+  const [profName, setProfName] = useState('');
+  const [profAddress, setProfAddress] = useState('');
+  const [grabLink, setGrabLink] = useState('');
+  const [shopeeLink, setShopeeLink] = useState('');
+  const [xanhsmLink, setXanhsmLink] = useState('');
+  const [hasAc, setHasAc] = useState(false);
+  const [hasKidsSeat, setHasKidsSeat] = useState(false);
+  const [hasParking, setHasParking] = useState(false);
   const [schedule, setSchedule] = useState(
-    WEEK_DAYS.map((day, idx) => ({
-      day,
-      open: true,
-      shift1: '06:00 – 13:30',
-      shift2: idx === 6 ? 'Nghỉ chiều' : '16:30 – 22:00',
-    }))
+    WEEK_DAYS.map((d) => ({ key: d.key, day: d.label, open: true, shift1: '06:30 – 21:30', shift2: '' }))
   );
-  const [grabLink, setGrabLink] = useState('https://food.grab.com/vn/vi/restaurant/pho-phat-tai-bien-hoa');
-  const [shopeeLink, setShopeeLink] = useState('https://shopeefood.vn/dong-nai/pho-phat-tai');
-  const [branches, setBranches] = useState([
-    { id: 'br-1', name: 'CN1 · Bửu Long', address: '128 Huỳnh Văn Nghệ, Biên Hòa', open: true },
-    { id: 'br-2', name: 'CN2 · Quyết Thắng', address: '45 Võ Thị Sáu, Biên Hòa', open: true },
-  ]);
-  const [newBranch, setNewBranch] = useState('');
-  const [menu, setMenu] = useState([
-    { id: 'm1', name: 'Phở Bò Tái Nạm Hà Nội', price: 45000, kcal: 480, available: true, allergen: 'Không tôm/đậu phộng' },
-    { id: 'm2', name: 'Phở Gà Ta Xé Phay', price: 42000, kcal: 410, available: true, allergen: 'An toàn chuẩn hóa' },
-    { id: 'm3', name: 'Phở Sườn Bò Hầm Đặc Biệt', price: 65000, kcal: 610, available: true, allergen: 'An toàn chuẩn hóa' },
-    { id: 'm4', name: 'Bún Bò Huế O Xuân', price: 50000, kcal: 520, available: false, allergen: 'Có mắm ruốc' },
-  ]);
+
+  // Claim form state
+  const [claimPlaceId, setClaimPlaceId] = useState('');
+  const [claimContact, setClaimContact] = useState('');
+  const [claimRole, setClaimRole] = useState<'owner' | 'manager' | 'family'>('owner');
+  const [claimPhone, setClaimPhone] = useState('');
+  const [claimLicense, setClaimLicense] = useState('');
+  const [claimLink, setClaimLink] = useState('');
+  const [claimNote, setClaimNote] = useState('');
+
+  // Menu form state
+  const [addMode, setAddMode] = useState<'catalogue' | 'new'>('catalogue');
+  const [catDishId, setCatDishId] = useState('');
   const [newDishName, setNewDishName] = useState('');
   const [newDishPrice, setNewDishPrice] = useState('45000');
-  const [newDishAllergen, setNewDishAllergen] = useState(ALLERGEN_OPTIONS[0].label);
+  const [newDishCategory, setNewDishCategory] = useState('Món nước');
+  const [newDishAllergens, setNewDishAllergens] = useState<string[]>([]);
+  const [newDishNoAllergens, setNewDishNoAllergens] = useState(true);
+  const [newDishIngredients, setNewDishIngredients] = useState('');
+
+  // OCR state
+  const [ocrText, setOcrText] = useState('1. Phở bò tái nạm 45k\n2. Phở gà ta lá chanh 42.000đ\n3. Bún bò Huế đặc biệt 55k');
+
+  // Promo form state
+  const [promoType, setPromoType] = useState<'promotion' | 'daily_special'>('promotion');
+  const [promoMenuItemId, setPromoMenuItemId] = useState('');
+  const [promoTitle, setPromoTitle] = useState('');
+  const [promoDetail, setPromoDetail] = useState('');
+  const [promoDiscount, setPromoDiscount] = useState('15');
+  const [promoFrom, setPromoFrom] = useState(() => isoPlusDays(0));
+  const [promoUntil, setPromoUntil] = useState(() => isoPlusDays(14));
+
+  // Staff form state
   const [newStaffName, setNewStaffName] = useState('');
   const [newStaffPhone, setNewStaffPhone] = useState('');
-  const [newStaffRole, setNewStaffRole] = useState('Quản lý ca (Cập nhật hết món)');
-  const [ocrText, setOcrText] = useState('Phở Bò Tái Nạm - 45.000đ\nPhở Gà Ta Xé Phay - 42.000đ\nBún Bò Huế Đặc Biệt - 55.000đ');
-  const [ocrRows, setOcrRows] = useState<Array<{ name: string; price: number; allergen: string }>>([]);
-  const [promos, setPromos] = useState([
-    { id: 'pr-1', title: 'Món đặc biệt hôm nay: Phở Sườn Bò Hầm', price: '65.000đ · Còn 14 tô', active: true },
-    { id: 'pr-2', title: 'Voucher khung trưa 11h–13h: Miễn phí trà đá', price: 'Đã đổi 18/45 mã', active: true },
-  ]);
-  const [staff, setStaff] = useState([
-    { id: 'st-1', name: 'Nguyễn Văn Phát', role: 'Chủ quán (Toàn quyền)', phone: '0908 *** 222' },
-    { id: 'st-2', name: 'Trần Thị Mai', role: 'Quản lý ca (Cập nhật hết món)', phone: '0913 *** 411' },
-    { id: 'st-3', name: 'Lê Hoàng', role: 'Thu ngân (Xác nhận Voucher/Đặt bàn)', phone: '0937 *** 890' },
-  ]);
-  const [bookings, setBookings] = useState([
-    { id: 'bk1', guest: 'Nguyễn Minh Quân · 4 khách · 12:15', note: 'Ghế trẻ em · Dị ứng tôm (Lá Guard)', status: 'pending' as 'pending' | 'confirmed' | 'rejected' },
-    { id: 'bk2', guest: 'Trần Thu Hà · 2 khách · 18:30', note: 'Bàn gần cửa sổ · 2 tô phở tái nạm', status: 'pending' as 'pending' | 'confirmed' | 'rejected' },
-  ]);
-  const [reviews, setReviews] = useState([
-    { id: 'rv1', guest: 'Minh Quân · 5 ★ · Check-in GPS', text: 'Nước dùng trong thanh, bò tái mềm, quán sạch sẽ.', reply: '' },
-  ]);
-  const [claimStatus, setClaimStatus] = useState<'pending' | 'withdrawn'>('pending');
-  const [liveSynced, setLiveSynced] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [newStaffRole, setNewStaffRole] = useState<'manager' | 'staff'>('staff');
+  const [newStaffTitle, setNewStaffTitle] = useState('');
 
-  useEffect(() => {
-    Promise.all([
-      apiGet<{ items?: Array<{ id?: string; dish_id?: string; name?: string; price_vnd?: number; price?: number; available?: boolean; allergen_tags?: string[] }> }>('/merchant/menu').catch(() => null),
-      apiGet<{ items?: Array<{ id: string; code?: string; place_name?: string; party_size?: number; time?: string; note?: string; place_status?: string; status?: string }> }>('/merchant/bookings').catch(() => null),
-      apiGet<{ items?: Array<{ id: string; author_name?: string; rating?: number; text?: string; reply?: { text?: string } | null }> }>('/merchant/reviews').catch(() => null),
-      apiGet<{ items?: Array<{ id: string; name?: string; role?: string; phone_masked?: string; phone?: string }> }>('/merchant/staff').catch(() => null),
-    ]).then(([menuRes, bkRes, rvRes, stRes]) => {
-      if (menuRes?.items?.length) {
-        setLiveSynced(true);
-        setMenu(
-          menuRes.items.map((x, idx) => ({
-            id: x.id || x.dish_id || `live-${idx}`,
-            name: x.name || 'Món quán',
-            price: x.price_vnd ?? x.price ?? 45000,
-            kcal: 450,
-            available: x.available !== false,
-            allergen: x.allergen_tags?.length ? `Có ${x.allergen_tags.join(', ')}` : 'An toàn chuẩn hóa',
-          }))
-        );
+  // Reply drafts & reject drafts
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [rejectDrafts, setRejectDrafts] = useState<Record<string, string>>({});
+
+  const isSignedIn = Boolean(authMe && !authMe.guest);
+  const hasPlaceAccess = Boolean(merchantMe?.places?.length > 0);
+
+  const loadIdentity = useCallback(async () => {
+    setAuthLoading(true);
+    try {
+      const me = await apiGet<{ id?: string; role?: string; phone?: string; guest?: boolean }>('/auth/me');
+      setAuthMe(me);
+      if (me && !me.guest) {
+        const m = await apiGet<any>('/merchant/me').catch(() => null);
+        setMerchantMe(m);
+        if (m?.places?.length) {
+          setSelectedPlaceId((prev) => (prev && m.places.some((p: any) => p.id === prev) ? prev : m.places[0].id));
+        }
+        if (m?.claims) setClaims(m.claims);
+        if (m?.claimable) {
+          setClaimable(m.claimable);
+          if (m.claimable[0]?.id) setClaimPlaceId((prev) => prev || m.claimable[0].id);
+        }
+      } else {
+        setMerchantMe(null);
       }
-      if (bkRes?.items?.length) {
-        setLiveSynced(true);
-        setBookings(
-          bkRes.items.map((b) => ({
-            id: b.id,
-            guest: `${b.code || 'BK'} · ${b.party_size || 2} khách · ${b.time || '12:00'}`,
-            note: b.note || b.place_name || 'Đặt bàn xác minh',
-            status: (b.place_status === 'confirmed' || b.place_status === 'rejected' ? b.place_status : 'pending') as 'pending' | 'confirmed' | 'rejected',
-          }))
-        );
-      }
-      if (rvRes?.items?.length) {
-        setLiveSynced(true);
-        setReviews(
-          rvRes.items.map((r) => ({
-            id: r.id,
-            guest: `${r.author_name || 'Khách'} · ${r.rating || 5} ★ · Check-in GPS`,
-            text: r.text || '',
-            reply: r.reply?.text || '',
-          }))
-        );
-      }
-      if (stRes?.items?.length) {
-        setStaff(
-          stRes.items.map((s) => ({
-            id: s.id,
-            name: s.name || 'Nhân sự quán',
-            role: s.role || 'Quản lý ca',
-            phone: s.phone_masked || s.phone || '',
-          }))
-        );
-      }
-    });
+    } catch {
+      setAuthMe(null);
+      setMerchantMe(null);
+    } finally {
+      setAuthLoading(false);
+    }
   }, []);
 
-  const runOcr = () => {
-    const parsed = ocrText
-      .split('\n')
-      .map((l) => l.trim())
-      .filter(Boolean)
-      .map((line) => {
-        const [n, p] = line.split('-');
-        const price = Number((p || '').replace(/[^\d]/g, '')) || 45000;
-        const low = (n || '').toLowerCase();
-        return { name: (n || line).trim(), price, allergen: low.includes('bún bò') ? 'Có mắm ruốc' : 'An toàn chuẩn hóa' };
-      });
-    setOcrRows(parsed);
+  const loadPlaceData = useCallback(async (pid: string, days: 7 | 30) => {
+    if (!pid) return;
+    const qp = `?place_id=${encodeURIComponent(pid)}`;
+    const [ov, pl, ph, br, mn, cat, bk, rv, oc, pr, an, st, sf] = await Promise.all([
+      apiGet<any>(`/merchant/overview${qp}`).catch(() => null),
+      apiGet<any>(`/merchant/places/${encodeURIComponent(pid)}`).catch(() => null),
+      apiGet<any>(`/merchant/places/${encodeURIComponent(pid)}/photos`).catch(() => null),
+      apiGet<any>('/merchant/branches').catch(() => null),
+      apiGet<any>(`/merchant/menu${qp}`).catch(() => null),
+      apiGet<any>('/merchant/dishes').catch(() => null),
+      apiGet<any>(`/merchant/bookings${qp}&when=all`).catch(() => null),
+      apiGet<any>(`/merchant/reviews${qp}`).catch(() => null),
+      apiGet<any>(`/merchant/menu/ocr${qp}`).catch(() => null),
+      apiGet<any>(`/merchant/promotions${qp}`).catch(() => null),
+      apiGet<any>(`/merchant/analytics${qp}&days=${days}`).catch(() => null),
+      apiGet<any>(`/merchant/stats${qp}&days=${days}`).catch(() => null),
+      apiGet<any>(`/merchant/staff${qp}`).catch(() => null),
+    ]);
+    if (ov) setOverview(ov);
+    if (pl) {
+      setPlaceDetail(pl);
+      setProfName(pl.name || '');
+      setProfAddress(pl.address || '');
+      setGrabLink(pl.links?.grabfood || '');
+      setShopeeLink(pl.links?.shopeefood || '');
+      setXanhsmLink(pl.links?.xanhsm || '');
+      setHasAc(Boolean(pl.amenities?.has_ac));
+      setHasKidsSeat(Boolean(pl.amenities?.has_kids_seat));
+      setHasParking(Boolean(pl.amenities?.has_parking));
+      if (pl.hours_weekly) {
+        setSchedule(
+          WEEK_DAYS.map((d) => {
+            const pairs = pl.hours_weekly[d.key] || pl.hours_weekly[String(d.key)] || [];
+            return {
+              key: d.key,
+              day: d.label,
+              open: Array.isArray(pairs) && pairs.length > 0,
+              shift1: pairs?.[0] ? `${pairs[0][0]} – ${pairs[0][1]}` : '06:30 – 21:30',
+              shift2: pairs?.[1] ? `${pairs[1][0]} – ${pairs[1][1]}` : '',
+            };
+          })
+        );
+      }
+    }
+    setPhotos(ph?.items || []);
+    setBranches(br?.branches || []);
+    setMenu(mn?.items || []);
+    if (mn?.items?.[0]?.id) setPromoMenuItemId((prev) => prev || mn.items[0].id);
+    setCatalogueDishes(cat?.items || []);
+    if (cat?.items?.[0]?.id) setCatDishId((prev) => prev || cat.items[0].id);
+    setBookings(bk?.items || []);
+    setReviews(rv?.items || []);
+    if (oc) setOcrData(oc);
+    if (pr) setPromoData(pr);
+    if (an) setAnalyticsData(an);
+    if (st) setRealStats(st);
+    if (sf) setStaffData(sf);
+  }, []);
+
+  useEffect(() => {
+    loadIdentity();
+  }, [loadIdentity]);
+
+  useEffect(() => {
+    if (isSignedIn && selectedPlaceId) {
+      loadPlaceData(selectedPlaceId, analyticsDays);
+    }
+  }, [isSignedIn, selectedPlaceId, analyticsDays, loadPlaceData]);
+
+  useEffect(() => {
+    if (!isSignedIn || view !== 'claim') return;
+    Promise.all([
+      apiGet<{ items?: any[] }>(`/merchant/claimable?q=${encodeURIComponent(claimSearch)}`).catch(() => ({ items: [] })),
+      apiGet<{ items?: any[] }>('/merchant/claims').catch(() => ({ items: [] })),
+    ]).then(([cbl, clm]) => {
+      setClaimable(cbl.items || []);
+      setClaims(clm.items || []);
+      if (cbl.items?.[0]?.id) setClaimPlaceId((prev) => prev || cbl.items![0].id);
+    });
+  }, [isSignedIn, view, claimSearch]);
+
+  // Quick OTP Login for Merchant
+  const handleRequestOtp = async (phoneOverride?: string) => {
+    const phone = (phoneOverride || loginPhone).replace(/\s+/g, '');
+    setLoginPhone(phone);
+    setBusy(true);
+    try {
+      const r = await apiPost<{ dev_code?: string; channel?: string }>('/auth/otp/request', { phone });
+      setOtpSent(true);
+      if (r.dev_code) {
+        setLoginCode(r.dev_code);
+        setOtpHint(`Mã OTP Sandbox (${r.channel || 'sandbox'}): ${r.dev_code}`);
+      } else {
+        setOtpHint('Đã gửi mã OTP qua SMS.');
+      }
+      toast('Đã tạo mã OTP đăng nhập Chủ quán', 'herb');
+    } catch (e) {
+      toast((e as Error).message || 'Không gửi được OTP', 'danger');
+    } finally {
+      setBusy(false);
+    }
   };
 
-  return (
-    <div className="grid grid-cols-1 lg:grid-cols-[248px_1fr] gap-6 items-start">
-      {/* Left 9-View Merchant Sidebar */}
-      <aside className="p-3 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex lg:flex-col gap-1 overflow-x-auto no-scrollbar">
-        <div className="hidden lg:block px-3 py-2 text-[10.5px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
-          CỔNG CHỦ QUÁN · {liveSynced ? 'LIVE API' : 'DỮ LIỆU DEMO'}
+  const handleVerifyOtp = async () => {
+    setBusy(true);
+    try {
+      const r = await apiPost<{ access_token?: string; role?: string }>('/auth/otp/verify', {
+        phone: loginPhone.replace(/\s+/g, ''),
+        code: loginCode.trim(),
+      });
+      if (r.access_token) setAuthToken(r.access_token);
+      await loadIdentity();
+      toast(`Đăng nhập Cổng Quán thành công (${r.role || 'merchant'})`, 'herb');
+    } catch (e) {
+      toast((e as Error).message || 'Xác thực OTP thất bại', 'danger');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleQuickDemoMerchant = async () => {
+    setBusy(true);
+    try {
+      const req = await apiPost<{ dev_code?: string }>('/auth/otp/request', { phone: '0900000002' });
+      if (!req.dev_code) {
+        setLoginPhone('0900000002');
+        setOtpSent(true);
+        setOtpHint('Nhập mã OTP đã gửi về SĐT 0900000002');
+        return;
+      }
+      const ver = await apiPost<{ access_token?: string }>('/auth/otp/verify', {
+        phone: '0900000002',
+        code: req.dev_code,
+      });
+      if (ver.access_token) setAuthToken(ver.access_token);
+      await loadIdentity();
+      toast('Đã đăng nhập Chủ quán Demo (Nguyễn Văn Tài · 0900000002)', 'herb');
+    } catch (e) {
+      toast((e as Error).message || 'Không thể đăng nhập nhanh', 'danger');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Actions
+  const handleTogglePause = async (placeId: string, currentlyOpen: boolean) => {
+    setBusy(true);
+    try {
+      await apiPut(`/merchant/places/${encodeURIComponent(placeId)}`, { paused: currentlyOpen });
+      toast(currentlyOpen ? 'Đã bật Tạm ngưng nhận khách trên bản đồ' : 'Đã mở lại quán trên ứng dụng', 'herb');
+      await loadPlaceData(selectedPlaceId, analyticsDays);
+    } catch (e) {
+      toast((e as Error).message || 'Không thể đổi trạng thái quán', 'danger');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveProfile = async () => {
+    if (!selectedPlaceId) return;
+    setBusy(true);
+    try {
+      const weekly: Record<string, Array<[string, string]>> = {};
+      for (const row of schedule) {
+        if (!row.open) {
+          weekly[String(row.key)] = [];
+          continue;
+        }
+        const pairs: Array<[string, string]> = [];
+        const p1 = parseShiftStr(row.shift1);
+        if (p1) pairs.push(p1);
+        const p2 = parseShiftStr(row.shift2);
+        if (p2) pairs.push(p2);
+        weekly[String(row.key)] = pairs.length ? pairs : [['06:30', '21:30']];
+      }
+      const res = await apiPut<any>(`/merchant/places/${encodeURIComponent(selectedPlaceId)}`, {
+        name: profName.trim(),
+        address: profAddress.trim(),
+        hours: { weekly },
+        amenities: { has_ac: hasAc, has_kids_seat: hasKidsSeat, has_parking: hasParking },
+        links: {
+          grabfood: grabLink.trim(),
+          shopeefood: shopeeLink.trim(),
+          xanhsm: xanhsmLink.trim(),
+        },
+      });
+      const pendingNote = res.pending_fields?.length
+        ? ` (${res.pending_fields.join(', ')} chờ M9 xác minh)`
+        : '';
+      toast(`Đã lưu hồ sơ & lịch 7 ngày thật trên DB!${pendingNote}`, 'herb');
+      await loadPlaceData(selectedPlaceId, analyticsDays);
+    } catch (e) {
+      toast((e as Error).message || 'Lỗi lưu hồ sơ quán', 'danger');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handlePhotoUpload = async (file: File) => {
+    if (!selectedPlaceId) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!dataUrl) return;
+      setBusy(true);
+      try {
+        await apiPost(`/merchant/places/${encodeURIComponent(selectedPlaceId)}/photos`, {
+          data_url: dataUrl,
+          caption: file.name.replace(/\.[^.]+$/, '').slice(0, 80),
+          rights_confirmed: true,
+        });
+        toast('Đã tải ảnh quán lên (chờ duyệt quyền sử dụng)', 'herb');
+        await loadPlaceData(selectedPlaceId, analyticsDays);
+      } catch (e) {
+        toast((e as Error).message || 'Ảnh quá lớn hoặc sai định dạng (JPEG/PNG/WebP ≤ 500KB)', 'danger');
+      } finally {
+        setBusy(false);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSubmitClaim = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!claimPlaceId || !claimContact.trim()) {
+      toast('Vui lòng chọn quán và nhập họ tên người liên hệ', 'danger');
+      return;
+    }
+    setBusy(true);
+    try {
+      await apiPost('/merchant/claim', {
+        place_id: claimPlaceId,
+        note: claimNote.trim(),
+        evidence: {
+          contact_name: claimContact.trim(),
+          role_at_place: claimRole,
+          place_phone: claimPhone.trim() || undefined,
+          license_no: claimLicense.trim() || undefined,
+          links: claimLink.trim() ? [claimLink.trim()] : [],
+        },
+      });
+      toast('Đã gửi yêu cầu nhận quán! Hồ sơ đã chuyển sang Admin CMS duyệt.', 'herb');
+      setClaimNote('');
+      const clm = await apiGet<{ items?: any[] }>('/merchant/claims').catch(() => ({ items: [] }));
+      setClaims(clm.items || []);
+    } catch (err) {
+      toast((err as Error).message || 'Không thể gửi hồ sơ nhận quán', 'danger');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleWithdrawClaim = async (claimId: string) => {
+    setBusy(true);
+    try {
+      await apiDelete(`/merchant/claims/${encodeURIComponent(claimId)}`);
+      toast('Đã rút yêu cầu nhận quán', 'espresso');
+      const clm = await apiGet<{ items?: any[] }>('/merchant/claims').catch(() => ({ items: [] }));
+      setClaims(clm.items || []);
+    } catch (err) {
+      toast((err as Error).message || 'Không thể rút yêu cầu', 'danger');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleAddMenu = async () => {
+    if (!selectedPlaceId) return;
+    setBusy(true);
+    try {
+      const price = Math.max(0, Math.round(Number(newDishPrice) || 45000));
+      if (addMode === 'catalogue') {
+        const picked = catalogueDishes.find((d) => d.id === catDishId);
+        const res = await apiPost<any>('/merchant/menu', {
+          place_id: selectedPlaceId,
+          dish_id: catDishId,
+          name: newDishName.trim() || picked?.name || 'Món quán',
+          price_vnd: price,
+          category: newDishCategory,
+        });
+        toast(res.note || 'Đã thêm món từ Thư viện chuẩn hóa!', 'herb');
+      } else {
+        if (!newDishName.trim()) {
+          toast('Nhập tên món mới', 'danger');
+          return;
+        }
+        const payload: Record<string, unknown> = {
+          place_id: selectedPlaceId,
+          name: newDishName.trim(),
+          price_vnd: price,
+          category: newDishCategory,
+          ingredients: newDishIngredients.split(',').map((s) => s.trim()).filter(Boolean),
+        };
+        if (newDishNoAllergens) payload.no_allergens = true;
+        else payload.allergen_tags = newDishAllergens;
+        const res = await apiPost<any>('/merchant/menu', payload);
+        toast(res.review || 'Đã gửi món mới sang hàng đợi duyệt an toàn M9!', 'herb');
+      }
+      setNewDishName('');
+      setNewDishIngredients('');
+      await loadPlaceData(selectedPlaceId, analyticsDays);
+    } catch (err) {
+      toast((err as Error).message || 'Không thể thêm món', 'danger');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRunOcr = async (imageName?: string) => {
+    if (!selectedPlaceId) return;
+    setBusy(true);
+    try {
+      await apiPost('/merchant/menu/ocr', {
+        place_id: selectedPlaceId,
+        raw_text: imageName ? '' : ocrText,
+        image_name: imageName || undefined,
+      });
+      toast(imageName ? 'Đã chạy OCR ảnh Sandbox mẫu' : 'Đã phân tích bảng giá bằng AI Menu OCR', 'herb');
+      await loadPlaceData(selectedPlaceId, analyticsDays);
+    } catch (err) {
+      toast((err as Error).message || 'Lỗi quét OCR', 'danger');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handlePublishOcr = async (scanId: string) => {
+    setBusy(true);
+    try {
+      const res = await apiPost<any>(`/merchant/menu/ocr/${encodeURIComponent(scanId)}/publish`, {});
+      toast(`Đã xuất bản ${res.published || 0} món vào Thực đơn Quán (${res.pending_review || 0} chờ duyệt)`, 'herb');
+      await loadPlaceData(selectedPlaceId, analyticsDays);
+    } catch (err) {
+      toast((err as Error).message || 'Không thể xuất bản lượt quét', 'danger');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCreatePromo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedPlaceId) return;
+    setBusy(true);
+    try {
+      if (promoType === 'daily_special') {
+        await apiPost('/merchant/daily-special', {
+          place_id: selectedPlaceId,
+          menu_item_id: promoMenuItemId,
+          title: promoTitle.trim() || undefined,
+          detail: promoDetail.trim() || 'Món đặc biệt hôm nay',
+          start_time: '10:30',
+          end_time: '21:00',
+        });
+        toast('Đã gắn nhãn Món đặc biệt hôm nay!', 'herb');
+      } else {
+        await apiPost('/merchant/promotions', {
+          place_id: selectedPlaceId,
+          type: 'promotion',
+          menu_item_id: promoMenuItemId || undefined,
+          title: promoTitle.trim(),
+          detail: promoDetail.trim(),
+          discount_pct: Number(promoDiscount) || 0,
+          valid_from: promoFrom,
+          valid_until: promoUntil,
+        });
+        toast('Đã tạo khuyến mãi có thời hạn!', 'herb');
+      }
+      setPromoTitle('');
+      setPromoDetail('');
+      await loadPlaceData(selectedPlaceId, analyticsDays);
+    } catch (err) {
+      toast((err as Error).message || 'Lỗi tạo khuyến mãi', 'danger');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleInviteStaff = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedPlaceId || !newStaffName.trim() || !newStaffPhone.trim()) {
+      toast('Nhập đủ họ tên & số điện thoại nhân sự', 'danger');
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await apiPost<any>('/merchant/staff', {
+        place_id: selectedPlaceId,
+        name: newStaffName.trim(),
+        phone: newStaffPhone.trim(),
+        role: newStaffRole,
+        title: newStaffTitle.trim() || undefined,
+      });
+      toast(res.invite?.note || 'Đã thêm nhân sự mới (SMS mời Sandbox)', 'herb');
+      setNewStaffName('');
+      setNewStaffPhone('');
+      setNewStaffTitle('');
+      await loadPlaceData(selectedPlaceId, analyticsDays);
+    } catch (err) {
+      toast((err as Error).message || 'Không thể mời nhân sự', 'danger');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (authLoading) {
+    return (
+      <div className="p-8 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-center text-[14px] text-[var(--tov-text-muted)]">
+        Đang kiểm tra phiên đăng nhập Cổng Chủ quán...
+      </div>
+    );
+  }
+
+  // Gate when Guest (M6 rejects anonymous/guest sessions with 403)
+  if (!isSignedIn) {
+    return (
+      <div className="max-w-[600px] mx-auto p-7 rounded-[26px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-5">
+        <div>
+          <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tov-brand-primary)]">
+            CỔNG CHỦ QUÁN · XÁC THỰC CHỦ SỞ HỮU (M6 LIVE API)
+          </div>
+          <h2 className="font-editorial font-semibold text-[28px] mt-1">Đăng nhập Chủ quán để quản lý thực đơn & đặt bàn</h2>
+          <p className="text-[13.5px] text-[var(--tov-text-secondary)] mt-1">
+            Chế độ khách không thể thao tác trên dữ liệu quán. Đăng nhập bằng SĐT chủ quán mẫu <strong>0900000002</strong> (Nguyễn Văn Tài · 2 cơ sở Biên Hòa) hoặc số điện thoại cá nhân để gửi hồ sơ nhận quán.
+          </p>
         </div>
-        {NAV.map((n) => (
-          <button
-            key={n.id}
-            type="button"
-            onClick={() => { setView(n.id); setMsg(null); }}
-            className={`px-3.5 py-2.5 rounded-[13px] text-[13px] text-left shrink-0 cursor-pointer transition-colors ${
-              view === n.id
-                ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] font-semibold'
-                : 'text-[var(--tov-text-secondary)] hover:bg-[var(--tov-bg-canvas)]'
-            }`}
-          >
-            {n.label}
-          </button>
-        ))}
+
+        <button
+          type="button"
+          disabled={busy}
+          onClick={handleQuickDemoMerchant}
+          className="w-full py-3 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13.5px] font-semibold cursor-pointer disabled:opacity-50"
+        >
+          ⚡ Đăng nhập nhanh Chủ quán Sandbox (0900000002 · 2 cơ sở)
+        </button>
+
+        <div className="pt-3 border-t border-[var(--tov-border-hairline)] space-y-3">
+          <div className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Hoặc nhập SĐT bất kỳ (OTP Sandbox)</div>
+          <div className="flex gap-2">
+            <input
+              value={loginPhone}
+              onChange={(e) => setLoginPhone(e.target.value)}
+              placeholder="0900000002"
+              className="flex-1 px-4 py-2.5 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[14px]"
+            />
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => handleRequestOtp()}
+              className="px-5 py-2.5 rounded-full bg-[var(--tov-espresso)] text-white text-[13px] font-semibold cursor-pointer"
+            >
+              Lấy mã OTP
+            </button>
+          </div>
+          {otpHint && (
+            <div className="px-4 py-2.5 rounded-[14px] bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[13px] font-medium">
+              {otpHint}
+            </div>
+          )}
+          {otpSent && (
+            <div className="flex gap-2">
+              <input
+                value={loginCode}
+                onChange={(e) => setLoginCode(e.target.value)}
+                placeholder="Nhập mã OTP 6 số..."
+                className="flex-1 px-4 py-2.5 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[14px] tracking-[0.2em] font-semibold"
+              />
+              <button
+                type="button"
+                disabled={busy || loginCode.trim().length < 6}
+                onClick={handleVerifyOtp}
+                className="px-5 py-2.5 rounded-full bg-[var(--tov-herb)] text-white text-[13px] font-semibold cursor-pointer disabled:opacity-50"
+              >
+                Xác thực
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const activePlace = placeDetail || overview?.place || merchantMe?.places?.find((p: any) => p.id === selectedPlaceId);
+  const effectiveView: MerchantView = !hasPlaceAccess ? 'claim' : view;
+  const latestScan = ocrData?.latest || ocrData?.scans?.[0] || null;
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-[256px_1fr] gap-6 items-start">
+      {/* Left 9-View Merchant Sidebar */}
+      <aside className="p-3 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex lg:flex-col gap-1.5 overflow-x-auto no-scrollbar">
+        <div className="hidden lg:block px-3 py-2 space-y-2 border-b border-[var(--tov-border-hairline)] mb-1">
+          <div className="flex items-center justify-between">
+            <span className="text-[10.5px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
+              CỔNG CHỦ QUÁN · LIVE API
+            </span>
+            {overview?.is_demo && (
+              <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10px] font-semibold text-[var(--tov-text-muted)]">
+                Có số demo
+              </span>
+            )}
+          </div>
+          {merchantMe?.places?.length > 0 && (
+            <select
+              value={selectedPlaceId}
+              onChange={(e) => setSelectedPlaceId(e.target.value)}
+              className="w-full px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12px] font-semibold"
+            >
+              {merchantMe.places.map((p: any) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} ({p.role_label})
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+        {NAV.map((n) => {
+          const disabled = !hasPlaceAccess && n.id !== 'claim';
+          return (
+            <button
+              key={n.id}
+              type="button"
+              disabled={disabled}
+              onClick={() => setView(n.id)}
+              className={`px-3.5 py-2.5 rounded-[13px] text-[13px] text-left shrink-0 cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                effectiveView === n.id
+                  ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] font-semibold'
+                  : 'text-[var(--tov-text-secondary)] hover:bg-[var(--tov-bg-canvas)]'
+              }`}
+            >
+              {n.label}
+            </button>
+          );
+        })}
       </aside>
 
       {/* Main Content */}
       <div className="space-y-5 min-w-0">
-        {view === 'overview' && (
+        {!hasPlaceAccess && (
+          <div className="p-4 rounded-[18px] bg-[#FEF3C7] text-[#92400E] text-[13px] flex flex-wrap items-center justify-between gap-2">
+            <span>Tài khoản hiện tại chưa được gán quán nào. Hãy gửi yêu cầu nhận quán bên dưới hoặc chuyển sang tài khoản chủ quán mẫu (0900000002).</span>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleQuickDemoMerchant}
+              className="px-3.5 py-1.5 rounded-full bg-[#92400E] text-white text-[12px] font-semibold cursor-pointer"
+            >
+              Dùng Chủ quán mẫu (0900000002)
+            </button>
+          </div>
+        )}
+
+        {/* M6-S02: OVERVIEW */}
+        {effectiveView === 'overview' && (
           <>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              {[
-                ['Hiển thị gợi ý Măm AI', '1.840', '+22% tuần này'],
-                ['Lượt Chỉ đường & Gọi quán', '312', 'CTR 16.9%'],
-                ['Đánh giá xác thực GPS', '4.8 ★', '98 lượt đánh giá'],
-              ].map(([k, v, sub]) => (
-                <div key={k} className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
-                  <div className="text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-text-muted)]">{k}</div>
-                  <div className="font-editorial font-semibold text-[32px] text-[var(--tov-text-primary)] mt-1">{v}</div>
-                  <div className="text-[12.5px] text-[var(--tov-herb)] mt-1">{sub}</div>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+              {(overview?.cards || []).map((c: any) => (
+                <div key={c.key} className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
+                  <div className="flex items-center justify-between gap-1">
+                    <div className="text-[11px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-text-muted)] truncate">{c.label}</div>
+                    {c.demo > 0 && <span className="px-1.5 py-0.5 rounded bg-[var(--tov-bg-elevated)] text-[9.5px] text-[var(--tov-text-muted)] shrink-0">Demo+Thật</span>}
+                  </div>
+                  <div className="font-editorial font-semibold text-[30px] text-[var(--tov-text-primary)] mt-1 tabular-nums">
+                    {Number(c.value || 0).toLocaleString('vi-VN')}
+                  </div>
+                  <div className="text-[12px] text-[var(--tov-herb)] mt-1">
+                    {c.delta_pct != null ? `${c.delta_pct >= 0 ? '+' : ''}${c.delta_pct}% so với 7 ngày trước` : `Thật: ${c.real || 0}`}
+                  </div>
                 </div>
               ))}
             </div>
-            <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-herb)]">
-                  PHỞ GIA TRUYỀN PHÁT TÀI · ĐÃ XÁC MINH
-                </div>
-                <h2 className="font-editorial font-semibold text-[24px] text-[var(--tov-text-primary)] mt-0.5">
-                  Trạng thái hiển thị trên app: {isOpen ? 'Đang mở cửa' : 'Đang tạm nghỉ'}
-                </h2>
-                <p className="text-[13.5px] text-[var(--tov-text-secondary)] mt-1">
-                  Khi bật Tạm nghỉ đột xuất, quán được ẩn ngay khỏi mọi gợi ý để khách không đi nhầm.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsOpen((v) => !v)}
-                className={`px-5 py-3 rounded-full text-[13px] font-semibold shrink-0 cursor-pointer ${
-                  isOpen ? 'bg-[var(--tov-herb)] text-white' : 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]'
-                }`}
-              >
-                {isOpen ? 'Đang mở · Nhấn để tạm nghỉ' : 'Đang tạm nghỉ · Mở lại ngay'}
-              </button>
-            </div>
 
-            {/* Booking Approval Box + GPS Review Reply Box directly inside M6-S02 (PARTNER_AUDIT.md) */}
+            {activePlace && (
+              <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-herb)]">
+                    <span>{activePlace.name}</span>
+                    <span>·</span>
+                    <span>{activePlace.is_verified ? 'ĐÃ XÁC MINH' : 'CHỜ XÁC MINH'}</span>
+                    <span>·</span>
+                    <span>{activePlace.role_label || 'Chủ quán'}</span>
+                  </div>
+                  <h2 className="font-editorial font-semibold text-[22px] text-[var(--tov-text-primary)] mt-0.5">
+                    {activePlace.open_status?.label || (activePlace.is_open ? 'Đang mở cửa' : 'Đang tạm nghỉ')} · {activePlace.hours_text || 'Chưa cài giờ'}
+                  </h2>
+                  <p className="text-[13px] text-[var(--tov-text-secondary)] mt-1">
+                    {activePlace.address} · Đang bán {activePlace.menu_available ?? menu.filter((m) => m.available).length}/{activePlace.menu_count ?? menu.length} món.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleTogglePause(activePlace.id, activePlace.is_open !== false)}
+                  className={`px-5 py-3 rounded-full text-[13px] font-semibold shrink-0 cursor-pointer disabled:opacity-50 ${
+                    activePlace.is_open !== false
+                      ? 'bg-[var(--tov-herb)] text-white'
+                      : 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]'
+                  }`}
+                >
+                  {activePlace.is_open !== false ? 'Đang mở · Nhấn để tạm nghỉ' : 'Đang tạm nghỉ · Mở lại ngay'}
+                </button>
+              </div>
+            )}
+
+            {/* Channel breakdown & top dishes */}
+            {overview?.channels?.items && (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <div className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-text-muted)]">KÊNH CHUYỂN ĐỔI 7 NGÀY ({overview.channels.total})</div>
+                    <span className="text-[11px] font-semibold text-[var(--tov-herb)]">CTR {overview.kpis?.ctr_pct ?? 0}%</span>
+                  </div>
+                  {overview.channels.items.map((ch: any) => (
+                    <div key={ch.key} className="space-y-1">
+                      <div className="flex justify-between text-[12.5px]">
+                        <span className="font-medium">{ch.label}</span>
+                        <span className="font-semibold tabular-nums">{ch.count} ({ch.pct}%)</span>
+                      </div>
+                      <div className="h-2 rounded-full bg-[var(--tov-bg-elevated)] overflow-hidden">
+                        <div className="h-full rounded-full bg-[var(--tov-brand-primary)]" style={{ width: `${ch.pct}%` }} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
+                  <div className="text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-text-muted)]">TOP MÓN HÚT KHÁCH NHẤT (7 NGÀY)</div>
+                  {(overview.top_dishes || []).map((d: any) => (
+                    <div key={d.id} className="p-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex items-center justify-between gap-2 text-[13px]">
+                      <div className="min-w-0">
+                        <div className="font-semibold truncate">{d.name}</div>
+                        <div className="text-[12px] text-[var(--tov-text-muted)]">
+                          {d.impressions} hiển thị · {d.directions} chỉ đường · {d.orders} đặt món
+                        </div>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11.5px] font-bold shrink-0">
+                        CVR {d.cvr_pct ?? 0}%
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Bookings + GPS Reviews */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
               <div className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
                 <div className="text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
-                  YÊU CẦU ĐẶT BÀN CẦN XÁC NHẬN (SMS SANDBOX)
+                  LƯỢT ĐẶT BÀN THẬT ({bookings.length} · SMS SANDBOX)
                 </div>
-                {bookings.map((b) => (
-                  <div key={b.id} className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-2">
-                    <div className="font-semibold text-[13.5px]">{b.guest}</div>
-                    <div className="text-[12px] text-[var(--tov-text-muted)]">{b.note}</div>
-                    {b.status === 'pending' ? (
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            setBookings((p) => p.map((x) => (x.id === b.id ? { ...x, status: 'confirmed' } : x)));
-                            await apiPost(`/merchant/bookings/${encodeURIComponent(b.id)}/confirm`, {}).catch(() => {});
-                          }}
-                          className="px-3 py-1.5 rounded-full bg-[var(--tov-herb)] text-white text-[12px] font-semibold cursor-pointer"
-                        >
-                          Xác nhận giữ bàn
-                        </button>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            setBookings((p) => p.map((x) => (x.id === b.id ? { ...x, status: 'rejected' } : x)));
-                            await apiPost(`/merchant/bookings/${encodeURIComponent(b.id)}/reject`, { reason: 'Hết bàn khung giờ này' }).catch(() => {});
-                          }}
-                          className="px-3 py-1.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer"
-                        >
-                          Từ chối
-                        </button>
+                {bookings.length === 0 ? (
+                  <p className="text-[13px] text-[var(--tov-text-muted)]">Chưa có yêu cầu đặt bàn nào tại cơ sở này.</p>
+                ) : (
+                  bookings.slice(0, 6).map((b: any) => (
+                    <div key={b.id} className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="font-semibold text-[13.5px]">
+                          {b.customer?.name || b.code} · {b.party_size} khách · {b.date} {b.time}
+                        </div>
+                        <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[11px] font-semibold">{b.status_label}</span>
                       </div>
-                    ) : (
-                      <div className="text-[12px] font-semibold text-[var(--tov-herb)]">
-                        {b.status === 'confirmed' ? '✓ Đã xác nhận giữ bàn (SMS Sandbox)' : 'Đã từ chối có lý do'}
+                      <div className="text-[12px] text-[var(--tov-text-muted)]">
+                        {b.has_baby_chair ? 'Có ghế bé · ' : ''}{b.ac_room ? 'Phòng máy lạnh · ' : ''}{b.note || 'Không có ghi chú thêm'}
                       </div>
-                    )}
-                  </div>
-                ))}
+                      {b.is_upcoming && b.place_status === 'pending' && (
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={async () => {
+                                setBusy(true);
+                                try {
+                                  await apiPost(`/merchant/bookings/${encodeURIComponent(b.id)}/confirm`, {});
+                                  toast('Đã xác nhận giữ bàn (SMS Sandbox)', 'herb');
+                                  await loadPlaceData(selectedPlaceId, analyticsDays);
+                                } catch (e) {
+                                  toast((e as Error).message, 'danger');
+                                } finally {
+                                  setBusy(false);
+                                }
+                              }}
+                              className="px-3 py-1.5 rounded-full bg-[var(--tov-herb)] text-white text-[12px] font-semibold cursor-pointer"
+                            >
+                              Xác nhận giữ bàn
+                            </button>
+                            <input
+                              value={rejectDrafts[b.id] || ''}
+                              onChange={(e) => setRejectDrafts((p) => ({ ...p, [b.id]: e.target.value }))}
+                              placeholder="Lý do từ chối..."
+                              className="flex-1 min-w-[120px] px-3 py-1 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px]"
+                            />
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={async () => {
+                                setBusy(true);
+                                try {
+                                  await apiPost(`/merchant/bookings/${encodeURIComponent(b.id)}/reject`, {
+                                    reason: (rejectDrafts[b.id] || 'Hết bàn khung giờ này').trim(),
+                                  });
+                                  toast('Đã từ chối đặt bàn & nhả khung giờ', 'espresso');
+                                  await loadPlaceData(selectedPlaceId, analyticsDays);
+                                } catch (e) {
+                                  toast((e as Error).message, 'danger');
+                                } finally {
+                                  setBusy(false);
+                                }
+                              }}
+                              className="px-3 py-1.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer"
+                            >
+                              Từ chối
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ))
+                )}
               </div>
 
               <div className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
                 <div className="text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-herb)]">
-                  PHẢN HỒI ĐÁNH GIÁ KHÁCH CHECK-IN GPS
+                  ĐÁNH GIÁ CHECK-IN GPS ({reviews.length})
                 </div>
-                {reviews.map((rv) => (
-                  <div key={rv.id} className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-2">
-                    <div className="text-[12px] font-semibold text-[var(--tov-herb)]">{rv.guest}</div>
-                    <div className="text-[13px]">{rv.text}</div>
-                    <div className="flex gap-2">
-                      <input
-                        value={rv.reply}
-                        onChange={(e) => setReviews((p) => p.map((x) => (x.id === rv.id ? { ...x, reply: e.target.value } : x)))}
-                        placeholder="Nhập lời cảm ơn hoặc phản hồi tới khách..."
-                        className="flex-1 px-3 py-2 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
-                      />
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          if (!rv.reply.trim()) return;
-                          await apiPost(`/merchant/reviews/${encodeURIComponent(rv.id)}/reply`, { text: rv.reply.trim() }).catch(() => {});
-                          setMsg('Đã gửi phản hồi đánh giá tới khách hàng.');
-                        }}
-                        className="px-3 py-1.5 rounded-full bg-[var(--tov-espresso)] text-white text-[12px] font-semibold shrink-0 cursor-pointer"
-                      >
-                        Gửi
-                      </button>
+                {reviews.length === 0 ? (
+                  <p className="text-[13px] text-[var(--tov-text-muted)]">Chưa có đánh giá GPS nào cho quán này.</p>
+                ) : (
+                  reviews.slice(0, 6).map((rv: any) => (
+                    <div key={rv.id} className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-2">
+                      <div className="flex items-center justify-between text-[12px]">
+                        <span className="font-semibold text-[var(--tov-herb)]">
+                          {rv.author_name} · {rv.rating} ★ {rv.verified ? '· GPS' : ''}
+                        </span>
+                        {rv.reply && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={async () => {
+                              setBusy(true);
+                              try {
+                                await apiDelete(`/merchant/reviews/${encodeURIComponent(rv.id)}/reply`);
+                                toast('Đã xóa phản hồi', 'espresso');
+                                await loadPlaceData(selectedPlaceId, analyticsDays);
+                              } catch (e) {
+                                toast((e as Error).message, 'danger');
+                              } finally {
+                                setBusy(false);
+                              }
+                            }}
+                            className="text-[11px] text-[var(--tov-danger)] cursor-pointer"
+                          >
+                            Xóa phản hồi
+                          </button>
+                        )}
+                      </div>
+                      <div className="text-[13px]">{rv.text}</div>
+                      {rv.reply?.text && (
+                        <div className="px-3 py-2 rounded-[10px] bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px]">
+                          <strong>Quán đã phản hồi:</strong> {rv.reply.text}
+                        </div>
+                      )}
+                      <div className="flex gap-2">
+                        <input
+                          value={replyDrafts[rv.id] ?? rv.reply?.text ?? ''}
+                          onChange={(e) => setReplyDrafts((p) => ({ ...p, [rv.id]: e.target.value }))}
+                          placeholder="Nhập lời cảm ơn hoặc phản hồi tới khách..."
+                          className="flex-1 px-3 py-1.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                        />
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={async () => {
+                            const text = (replyDrafts[rv.id] ?? rv.reply?.text ?? '').trim();
+                            if (text.length < 3) {
+                              toast('Phản hồi cần ít nhất 3 ký tự', 'danger');
+                              return;
+                            }
+                            setBusy(true);
+                            try {
+                              await apiPost(`/merchant/reviews/${encodeURIComponent(rv.id)}/reply`, { text });
+                              toast('Đã gửi phản hồi thật lên trang quán!', 'herb');
+                              await loadPlaceData(selectedPlaceId, analyticsDays);
+                            } catch (e) {
+                              toast((e as Error).message, 'danger');
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                          className="px-3.5 py-1.5 rounded-full bg-[var(--tov-espresso)] text-white text-[12px] font-semibold shrink-0 cursor-pointer"
+                        >
+                          Gửi
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
             </div>
           </>
         )}
 
-        {view === 'claim' && (
-          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-brand-primary)]">
-              XÁC MINH CHỦ SỞ HỮU QUÁN ĂN (MỞ CHO TÀI KHOẢN THƯỜNG · BẮT BUỘC BẰNG CHỨNG)
-            </div>
-            <h2 className="font-editorial font-semibold text-[26px]">Hồ sơ nhận quán Phở Gia Truyền Phát Tài</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-[13px]">
-              <div className="p-4 rounded-[16px] bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] font-medium">✓ SĐT quán: 0251 3888 222</div>
-              <div className="p-4 rounded-[16px] bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] font-medium">✓ GPKD/ATTP: 3600482910</div>
-              <div className="p-4 rounded-[16px] bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] font-medium">✓ Link ảnh mặt tiền hợp lệ</div>
-            </div>
-            <div className="flex items-center gap-3">
-              <span className="text-[13px] font-semibold text-[var(--tov-brand-primary)]">
-                Trạng thái: {claimStatus === 'pending' ? 'Đang chờ Admin xác minh' : 'Đã rút yêu cầu'}
-              </span>
-              {claimStatus === 'pending' && (
-                <button
-                  type="button"
-                  onClick={() => setClaimStatus('withdrawn')}
-                  className="px-4 py-2 rounded-full border border-[var(--tov-danger)] text-[var(--tov-danger)] text-[12.5px] font-semibold cursor-pointer"
+        {/* M6-S01: CLAIM */}
+        {effectiveView === 'claim' && (
+          <div className="space-y-5">
+            <form onSubmit={handleSubmitClaim} className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
+              <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-brand-primary)]">
+                XÁC MINH CHỦ SỞ HỮU QUÁN ĂN (MỞ CHO TÀI KHOẢN THƯỜNG · BẮT BUỘC BẰNG CHỨNG)
+              </div>
+              <h2 className="font-editorial font-semibold text-[24px]">Gửi hồ sơ nhận quán (POST /merchant/claim)</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11.5px] font-semibold text-[var(--tov-text-muted)] mb-1">Tìm quán chưa nhận</label>
+                  <input
+                    value={claimSearch}
+                    onChange={(e) => setClaimSearch(e.target.value)}
+                    placeholder="Gõ tên quán hoặc địa chỉ tại Biên Hòa..."
+                    className="w-full px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11.5px] font-semibold text-[var(--tov-text-muted)] mb-1">Chọn quán trong danh mục ({claimable.length})</label>
+                  <select
+                    value={claimPlaceId}
+                    onChange={(e) => setClaimPlaceId(e.target.value)}
+                    className="w-full px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                  >
+                    {claimable.length === 0 && <option value="">Không có quán khả dụng (Admin đã quản lý tất cả)</option>}
+                    {claimable.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} — {p.address} {p.has_owner ? '(Đã có chủ)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <input
+                  required
+                  value={claimContact}
+                  onChange={(e) => setClaimContact(e.target.value)}
+                  placeholder="Họ tên người liên hệ *"
+                  className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                />
+                <select
+                  value={claimRole}
+                  onChange={(e) => setClaimRole(e.target.value as 'owner' | 'manager' | 'family')}
+                  className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
                 >
-                  Rút yêu cầu đang chờ
-                </button>
+                  <option value="owner">Chủ quán</option>
+                  <option value="manager">Quản lý quán</option>
+                  <option value="family">Người nhà chủ quán</option>
+                </select>
+                <input
+                  value={claimPhone}
+                  onChange={(e) => setClaimPhone(e.target.value)}
+                  placeholder="SĐT của quán (bằng chứng 1)"
+                  className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input
+                  value={claimLicense}
+                  onChange={(e) => setClaimLicense(e.target.value)}
+                  placeholder="Số GPKD / ATTP (bằng chứng 2)"
+                  className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                />
+                <input
+                  value={claimLink}
+                  onChange={(e) => setClaimLink(e.target.value)}
+                  placeholder="Link https ảnh mặt tiền / giấy tờ (bằng chứng 3)"
+                  className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                />
+              </div>
+              <input
+                value={claimNote}
+                onChange={(e) => setClaimNote(e.target.value)}
+                placeholder="Ghi chú thêm cho đội vận hành xác minh..."
+                className="w-full px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+              />
+              <button
+                type="submit"
+                disabled={busy || !claimPlaceId}
+                className="px-6 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13px] font-semibold cursor-pointer disabled:opacity-40"
+              >
+                Gửi hồ sơ nhận quán lên Admin CMS
+              </button>
+            </form>
+
+            <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
+              <h3 className="font-editorial font-semibold text-[20px]">Yêu cầu nhận quán của bạn ({claims.length})</h3>
+              {claims.length === 0 ? (
+                <p className="text-[13px] text-[var(--tov-text-muted)]">Bạn chưa gửi yêu cầu nhận quán nào.</p>
+              ) : (
+                claims.map((c) => (
+                  <div key={c.id} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-3 text-[13px]">
+                    <div>
+                      <div className="font-semibold">{c.place_name} <span className="text-[11px] text-[var(--tov-text-muted)]">({c.place_id})</span></div>
+                      <div className="text-[12px] text-[var(--tov-text-muted)] mt-0.5">{c.status_label} · {c.verification}</div>
+                    </div>
+                    {c.status === 'pending_review' && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleWithdrawClaim(c.id)}
+                        className="px-3.5 py-1.5 rounded-full border border-[var(--tov-danger)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer"
+                      >
+                        Rút yêu cầu
+                      </button>
+                    )}
+                  </div>
+                ))
               )}
             </div>
           </div>
         )}
 
-        {view === 'profile' && (
-          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-5">
-            <div>
-              <h2 className="font-editorial font-semibold text-[24px]">Hồ sơ Quán & Lịch mở cửa 7 ngày (2 ca/ngày)</h2>
-              <p className="text-[13px] text-[var(--tov-text-muted)] mt-0.5">
-                Đồng bộ tự động trạng thái Đang mở / Tạm nghỉ và đường dẫn đặt giao hàng lên bản đồ người dùng.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <label className="block">
-                <span className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Khung giờ hiển thị nhanh</span>
-                <input
-                  value={openHours}
-                  onChange={(e) => setOpenHours(e.target.value)}
-                  className="mt-1.5 w-full px-4 py-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[14px]"
-                />
-              </label>
-              <label className="block">
-                <span className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Số điện thoại xác nhận món</span>
-                <input
-                  defaultValue="0251 3888 222"
-                  className="mt-1.5 w-full px-4 py-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[14px]"
-                />
-              </label>
-              <label className="block">
-                <span className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Đường dẫn GrabFood</span>
-                <input
-                  value={grabLink}
-                  onChange={(e) => setGrabLink(e.target.value)}
-                  className="mt-1.5 w-full px-4 py-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
-                />
-              </label>
-              <label className="block">
-                <span className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Đường dẫn ShopeeFood</span>
-                <input
-                  value={shopeeLink}
-                  onChange={(e) => setShopeeLink(e.target.value)}
-                  className="mt-1.5 w-full px-4 py-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
-                />
-              </label>
-            </div>
-
-            {/* 7-Day 2-Shift Schedule Matrix */}
-            <div className="space-y-2 pt-2 border-t border-[var(--tov-border-hairline)]">
-              <div className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-[var(--tov-text-muted)]">
-                Lịch hoạt động chi tiết từng ngày
+        {/* M6-S03: PROFILE & 7-DAY HOURS + PHOTOS */}
+        {effectiveView === 'profile' && (
+          <div className="space-y-5">
+            <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-5">
+              <div>
+                <h2 className="font-editorial font-semibold text-[24px]">Hồ sơ Quán & Lịch mở cửa 7 ngày</h2>
+                <p className="text-[13px] text-[var(--tov-text-muted)] mt-0.5">
+                  Lịch mở cửa quán đã xác minh có hiệu lực ngay lập tức. Thay đổi tên/địa chỉ được gửi hàng đợi M9 xác minh.
+                </p>
               </div>
-              <div className="space-y-2">
+              {placeDetail?.pending_change && (
+                <div className="p-3.5 rounded-[14px] bg-[#FEF3C7] text-[#92400E] text-[12.5px]">
+                  <strong>Đang chờ M9 xác minh thay đổi:</strong> {placeDetail.pending_change.note}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <label className="block">
+                  <span className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Tên quán</span>
+                  <input value={profName} onChange={(e) => setProfName(e.target.value)} className="mt-1 w-full px-3.5 py-2.5 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]" />
+                </label>
+                <label className="block">
+                  <span className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Địa chỉ</span>
+                  <input value={profAddress} onChange={(e) => setProfAddress(e.target.value)} className="mt-1 w-full px-3.5 py-2.5 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]" />
+                </label>
+                <label className="block">
+                  <span className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Link GrabFood (https://food.grab.com/...)</span>
+                  <input value={grabLink} onChange={(e) => setGrabLink(e.target.value)} className="mt-1 w-full px-3.5 py-2.5 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]" />
+                </label>
+                <label className="block">
+                  <span className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Link ShopeeFood (https://shopeefood.vn/...)</span>
+                  <input value={shopeeLink} onChange={(e) => setShopeeLink(e.target.value)} className="mt-1 w-full px-3.5 py-2.5 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]" />
+                </label>
+                <label className="block sm:col-span-2">
+                  <span className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Link Xanh SM Ngon (https://xanhsm.com/...)</span>
+                  <input value={xanhsmLink} onChange={(e) => setXanhsmLink(e.target.value)} className="mt-1 w-full px-3.5 py-2.5 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]" />
+                </label>
+              </div>
+
+              <div className="flex flex-wrap gap-4 text-[13px]">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" checked={hasAc} onChange={(e) => setHasAc(e.target.checked)} />
+                  <span>Có máy lạnh</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" checked={hasKidsSeat} onChange={(e) => setHasKidsSeat(e.target.checked)} />
+                  <span>Có ghế trẻ em</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" checked={hasParking} onChange={(e) => setHasParking(e.target.checked)} />
+                  <span>Có chỗ đậu xe</span>
+                </label>
+              </div>
+
+              <div className="space-y-2 pt-2 border-t border-[var(--tov-border-hairline)]">
+                <div className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-[var(--tov-text-muted)]">
+                  Lịch hoạt động 7 ngày (Ca 1 & Ca 2 tùy chọn, định dạng HH:MM – HH:MM)
+                </div>
                 {schedule.map((row, idx) => (
-                  <div
-                    key={row.day}
-                    className="p-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] grid grid-cols-1 sm:grid-cols-[110px_1fr_1fr_92px] gap-2 items-center"
-                  >
+                  <div key={row.key} className="p-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] grid grid-cols-1 sm:grid-cols-[100px_1fr_1fr_92px] gap-2 items-center">
                     <span className="font-semibold text-[13px] px-1">{row.day}</span>
                     <input
                       disabled={!row.open}
                       value={row.shift1}
-                      onChange={(e) =>
-                        setSchedule((p) => p.map((x, i) => (i === idx ? { ...x, shift1: e.target.value } : x)))
-                      }
+                      onChange={(e) => setSchedule((p) => p.map((x, i) => (i === idx ? { ...x, shift1: e.target.value } : x)))}
+                      placeholder="06:30 – 13:30"
                       className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] disabled:opacity-45"
                     />
                     <input
                       disabled={!row.open}
                       value={row.shift2}
-                      onChange={(e) =>
-                        setSchedule((p) => p.map((x, i) => (i === idx ? { ...x, shift2: e.target.value } : x)))
-                      }
+                      onChange={(e) => setSchedule((p) => p.map((x, i) => (i === idx ? { ...x, shift2: e.target.value } : x)))}
+                      placeholder="Ca 2 (để trống nếu bán xuyên)"
                       className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] disabled:opacity-45"
                     />
                     <button
                       type="button"
-                      onClick={() =>
-                        setSchedule((p) => p.map((x, i) => (i === idx ? { ...x, open: !x.open } : x)))
-                      }
+                      onClick={() => setSchedule((p) => p.map((x, i) => (i === idx ? { ...x, open: !x.open } : x)))}
                       className={`py-1.5 rounded-full text-[11.5px] font-semibold cursor-pointer ${
-                        row.open
-                          ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]'
-                          : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]'
+                        row.open ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]'
                       }`}
                     >
                       {row.open ? 'Mở cửa' : 'Nghỉ ngày'}
@@ -410,160 +1172,302 @@ export function MerchantWorkspace() {
                   </div>
                 ))}
               </div>
+
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleSaveProfile}
+                className="px-6 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13px] font-semibold cursor-pointer disabled:opacity-50"
+              >
+                Lưu hồ sơ & lịch 7 ngày lên máy chủ
+              </button>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setMsg(`Đã cập nhật lịch mở cửa 7 ngày (${openHours}) & liên kết giao hàng lên bản đồ.`)}
-              className="px-5 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13px] font-semibold cursor-pointer"
-            >
-              Lưu hồ sơ & lịch 7 ngày
-            </button>
-            {msg && <p className="text-[12.5px] font-medium text-[var(--tov-herb)]">{msg}</p>}
+            {/* Place Photos */}
+            <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-editorial font-semibold text-[20px]">Thư viện ảnh quán ({photos.length}/6)</h3>
+                  <p className="text-[12.5px] text-[var(--tov-text-muted)]">Ảnh do quán chụp sẽ chờ duyệt quyền sử dụng trước khi hiển thị công khai.</p>
+                </div>
+                <label className="px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-white text-[12.5px] font-semibold cursor-pointer">
+                  + Tải ảnh (≤ 500KB)
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) handlePhotoUpload(f);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+              </div>
+              {photos.length > 0 && (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  {photos.map((ph) => (
+                    <div key={ph.id} className="rounded-[14px] overflow-hidden border border-[var(--tov-border-hairline)] bg-[var(--tov-bg-canvas)]">
+                      <img src={ph.data_url} alt={ph.caption || 'Ảnh quán'} className="w-full h-28 object-cover" />
+                      <div className="p-2 flex items-center justify-between text-[11px]">
+                        <span className="truncate font-medium">{ph.status_label}</span>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await apiDelete(`/merchant/photos/${encodeURIComponent(ph.id)}`).catch(() => {});
+                            await loadPlaceData(selectedPlaceId, analyticsDays);
+                          }}
+                          className="text-[var(--tov-danger)] font-semibold cursor-pointer"
+                        >
+                          Xóa
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
 
-        {view === 'branches' && (
+        {/* M6-S04: BRANCHES */}
+        {effectiveView === 'branches' && (
           <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
-            <h2 className="font-editorial font-semibold text-[24px]">Hệ thống Chi nhánh ({branches.length})</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-editorial font-semibold text-[24px]">Hệ thống Chi nhánh đang quản lý ({branches.length})</h2>
+              <button
+                type="button"
+                onClick={() => setView('claim')}
+                className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12.5px] font-semibold cursor-pointer"
+              >
+                + Nhận thêm chi nhánh
+              </button>
+            </div>
             <div className="space-y-2.5">
               {branches.map((b) => (
-                <div key={b.id} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex items-center justify-between gap-3">
+                <div key={b.id} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <div className="font-semibold text-[14.5px]">{b.name}</div>
-                    <div className="text-[12.5px] text-[var(--tov-text-muted)]">{b.address}</div>
+                    <div className="font-semibold text-[14.5px] flex flex-wrap items-center gap-2">
+                      <span>{b.name}</span>
+                      <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[11px]">{b.role_label}</span>
+                      {b.id === selectedPlaceId && <span className="px-2 py-0.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11px]">Đang chọn</span>}
+                    </div>
+                    <div className="text-[12.5px] text-[var(--tov-text-muted)]">
+                      {b.address} · {b.hours_text || 'Chưa cài giờ'} · {b.menu_available}/{b.menu_count} món đang bán
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setBranches((prev) => prev.map((x) => (x.id === b.id ? { ...x, open: !x.open } : x)))}
-                    className={`px-3.5 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer ${
-                      b.open ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]'
-                    }`}
-                  >
-                    {b.open ? 'Đang mở' : 'Tạm đóng'}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {b.id !== selectedPlaceId && (
+                      <button
+                        type="button"
+                        onClick={() => { setSelectedPlaceId(b.id); toast(`Đã chuyển sang quản lý ${b.name}`, 'herb'); }}
+                        className="px-3 py-1.5 rounded-full border border-[var(--tov-border-hairline)] text-[12px] font-semibold cursor-pointer"
+                      >
+                        Quản lý
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleTogglePause(b.id, b.is_open !== false)}
+                      className={`px-3.5 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer ${
+                        b.is_open !== false ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]'
+                      }`}
+                    >
+                      {b.is_open !== false ? 'Đang mở' : 'Tạm đóng'}
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
-            <div className="flex gap-2">
-              <input
-                value={newBranch}
-                onChange={(e) => setNewBranch(e.target.value)}
-                placeholder="Địa chỉ chi nhánh mới tại Biên Hòa..."
-                className="flex-1 px-4 py-2.5 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  if (!newBranch.trim()) return;
-                  setBranches((p) => [...p, { id: 'br-' + Date.now(), name: `CN${p.length + 1}`, address: newBranch.trim(), open: true }]);
-                  setNewBranch('');
-                }}
-                className="px-4 py-2.5 rounded-full bg-[var(--tov-espresso)] text-white text-[13px] font-semibold cursor-pointer"
-              >
-                + Thêm chi nhánh
-              </button>
-            </div>
           </div>
         )}
 
-        {view === 'menu' && (
-          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
+        {/* M6-S05: MENU */}
+        {effectiveView === 'menu' && (
+          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-editorial font-semibold text-[24px]">Quản lý Thực đơn Chuẩn hóa ({menu.length} món)</h2>
-              <span className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11.5px] font-semibold">
-                Bắt buộc khai báo thẻ dị ứng Lá Guard
-              </span>
+              <h2 className="font-editorial font-semibold text-[24px]">Thực đơn Chuẩn hóa ({menu.length} món)</h2>
+              <div className="inline-flex p-1 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12px]">
+                <button
+                  type="button"
+                  onClick={() => setAddMode('catalogue')}
+                  className={`px-3 py-1 rounded-full font-semibold cursor-pointer ${addMode === 'catalogue' ? 'bg-[var(--tov-espresso)] text-white' : 'text-[var(--tov-text-secondary)]'}`}
+                >
+                  Chọn từ Thư viện món
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAddMode('new')}
+                  className={`px-3 py-1 rounded-full font-semibold cursor-pointer ${addMode === 'new' ? 'bg-[var(--tov-espresso)] text-white' : 'text-[var(--tov-text-secondary)]'}`}
+                >
+                  Khai báo món riêng mới
+                </button>
+              </div>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <input
-                value={newDishName}
-                onChange={(e) => setNewDishName(e.target.value)}
-                placeholder="Tên món mới..."
-                className="flex-1 min-w-[180px] px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
-              />
-              <input
-                value={newDishPrice}
-                onChange={(e) => setNewDishPrice(e.target.value)}
-                placeholder="Giá (VND)"
-                className="w-[115px] px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
-              />
-              <select
-                value={newDishAllergen}
-                onChange={(e) => setNewDishAllergen(e.target.value)}
-                className="px-3.5 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px] font-medium"
-              >
-                {ALLERGEN_OPTIONS.map((opt) => (
-                  <option key={opt.label} value={opt.label}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                onClick={async () => {
-                  if (!newDishName.trim()) return;
-                  const opt = ALLERGEN_OPTIONS.find((x) => x.label === newDishAllergen) || ALLERGEN_OPTIONS[0];
-                  const item = {
-                    id: 'm-' + Date.now(),
-                    name: newDishName.trim(),
-                    price: Number(newDishPrice) || 45000,
-                    kcal: 450,
-                    available: true,
-                    allergen: opt.label,
-                  };
-                  setMenu((p) => [item, ...p]);
-                  setNewDishName('');
-                  try {
-                    const saved = await apiPost<{ id?: string }>('/merchant/menu', {
-                      name: item.name,
-                      price_vnd: item.price,
-                      allergen_tags: opt.tags,
-                      no_allergens: opt.tags.length === 0,
-                    });
-                    if (saved?.id) {
-                      setMenu((p) => p.map((x) => (x.id === item.id ? { ...x, id: saved.id! } : x)));
-                    }
-                    setMsg(`Đã thêm "${item.name}" vào thực đơn quán.`);
-                  } catch {
-                    // optimistic local fallback for demo viewer
-                  }
-                }}
-                className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13px] font-semibold cursor-pointer"
-              >
-                + Thêm món
-              </button>
-            </div>
-            <div className="divide-y divide-[var(--tov-border-hairline)]">
-              {menu.map((m) => (
-                <div key={m.id} className="py-3.5 flex items-center justify-between gap-3">
-                  <div>
-                    <div className="font-semibold text-[14.5px]">{m.name}</div>
-                    <div className="text-[12px] text-[var(--tov-text-muted)]">
-                      {formatVnd(m.price)} · {m.kcal} kcal · <strong className="text-[var(--tov-herb)]">{m.allergen}</strong>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
+
+            <div className="p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-3">
+              {addMode === 'catalogue' ? (
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-2.5">
+                  <select
+                    value={catDishId}
+                    onChange={(e) => setCatDishId(e.target.value)}
+                    className="md:col-span-2 px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px]"
+                  >
+                    {catalogueDishes.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name} ({formatVnd(d.ref_price)})
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    value={newDishName}
+                    onChange={(e) => setNewDishName(e.target.value)}
+                    placeholder="Tên hiển thị tại quán (tùy chọn)"
+                    className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px]"
+                  />
+                  <div className="flex gap-2">
+                    <input
+                      type="number"
+                      value={newDishPrice}
+                      onChange={(e) => setNewDishPrice(e.target.value)}
+                      placeholder="Giá bán"
+                      className="w-full px-3 py-2 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px]"
+                    />
                     <button
                       type="button"
+                      disabled={busy || !catDishId}
+                      onClick={handleAddMenu}
+                      className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12.5px] font-semibold shrink-0 cursor-pointer"
+                    >
+                      + Thêm
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <input
+                      value={newDishName}
+                      onChange={(e) => setNewDishName(e.target.value)}
+                      placeholder="Tên món riêng của quán *"
+                      className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px]"
+                    />
+                    <input
+                      type="number"
+                      value={newDishPrice}
+                      onChange={(e) => setNewDishPrice(e.target.value)}
+                      placeholder="Giá bán (đ)"
+                      className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px]"
+                    />
+                    <input
+                      value={newDishCategory}
+                      onChange={(e) => setNewDishCategory(e.target.value)}
+                      placeholder="Nhóm món (Món nước, Cơm...)"
+                      className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px]"
+                    />
+                  </div>
+                  <input
+                    value={newDishIngredients}
+                    onChange={(e) => setNewDishIngredients(e.target.value)}
+                    placeholder="Nguyên liệu chính cách nhau bằng dấu phẩy (vd: tôm tươi, bún, nước mắm — Lá Guard tự kiểm tra)"
+                    className="w-full px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                  />
+                  <div className="space-y-1.5">
+                    <label className="flex items-center gap-2 text-[12.5px] font-semibold text-[var(--tov-herb)] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={newDishNoAllergens}
+                        onChange={(e) => {
+                          setNewDishNoAllergens(e.target.checked);
+                          if (e.target.checked) setNewDishAllergens([]);
+                        }}
+                      />
+                      <span>Xác nhận không chứa chất gây dị ứng nào trong danh sách (hoặc bỏ tick để chọn bên dưới)</span>
+                    </label>
+                    {!newDishNoAllergens && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {ALLERGEN_CODES.map((code) => {
+                          const on = newDishAllergens.includes(code);
+                          return (
+                            <button
+                              key={code}
+                              type="button"
+                              onClick={() => setNewDishAllergens((p) => (p.includes(code) ? p.filter((x) => x !== code) : [...p, code]))}
+                              className={`px-2.5 py-1 rounded-full text-[11.5px] border cursor-pointer ${
+                                on ? 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] border-[var(--tov-danger)] font-semibold' : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'
+                              }`}
+                            >
+                              {ALLERGY_LABEL[code]}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy || !newDishName.trim()}
+                    onClick={handleAddMenu}
+                    className="px-5 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12.5px] font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    Gửi món mới duyệt an toàn M9
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2.5">
+              {menu.map((m) => (
+                <div key={m.id} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="font-semibold text-[14.5px] flex flex-wrap items-center gap-2">
+                      <span>{m.name}</span>
+                      <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px]">{m.status_label}</span>
+                      {m.on_recommendations && <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10.5px] font-semibold">Lên gợi ý M3</span>}
+                    </div>
+                    <div className="text-[12.5px] text-[var(--tov-text-muted)]">
+                      {formatVnd(m.price_vnd)} · {m.category} · Dị ứng:{' '}
+                      {(m.allergen_tags || []).length ? m.allergen_tags.map((a: string) => ALLERGY_LABEL[a] || a).join(', ') : m.allergen_note || 'An toàn chuẩn hóa'}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busy || m.status === 'pending_review'}
                       onClick={async () => {
-                        const next = !m.available;
-                        setMenu((p) => p.map((x) => (x.id === m.id ? { ...x, available: next } : x)));
-                        await apiPatch(`/merchant/menu/${encodeURIComponent(m.id)}`, { available: next }).catch(() => {});
+                        setBusy(true);
+                        try {
+                          await apiPatch(`/merchant/menu/${encodeURIComponent(m.id)}`, { available: !m.available });
+                          await loadPlaceData(selectedPlaceId, analyticsDays);
+                        } catch (e) {
+                          toast((e as Error).message, 'danger');
+                        } finally {
+                          setBusy(false);
+                        }
                       }}
-                      className={`px-3.5 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer ${
-                        m.available ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]'
+                      className={`px-3.5 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer disabled:opacity-40 ${
+                        m.available ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]'
                       }`}
                     >
-                      {m.available ? 'Còn món' : 'Hết món'}
+                      {m.available ? 'Còn món' : 'Tạm hết'}
                     </button>
                     <button
                       type="button"
+                      disabled={busy}
                       onClick={async () => {
-                        setMenu((p) => p.filter((x) => x.id !== m.id));
-                        await apiDelete(`/merchant/menu/${encodeURIComponent(m.id)}`).catch(() => {});
+                        setBusy(true);
+                        try {
+                          await apiDelete(`/merchant/menu/${encodeURIComponent(m.id)}`);
+                          toast('Đã xóa món khỏi Cổng Quán', 'espresso');
+                          await loadPlaceData(selectedPlaceId, analyticsDays);
+                        } catch (e) {
+                          toast((e as Error).message, 'danger');
+                        } finally {
+                          setBusy(false);
+                        }
                       }}
-                      className="px-2.5 py-1.5 rounded-full text-[12px] font-semibold text-[var(--tov-text-muted)] hover:text-[var(--tov-danger)] cursor-pointer"
+                      className="px-3 py-1.5 rounded-full border border-[var(--tov-border-hairline)] text-[12px] text-[var(--tov-text-muted)] cursor-pointer"
                     >
                       Xóa
                     </button>
@@ -574,172 +1478,310 @@ export function MerchantWorkspace() {
           </div>
         )}
 
-        {view === 'ocr' && (
+        {/* M6-S06: AI MENU OCR */}
+        {effectiveView === 'ocr' && (
           <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
-            <div>
-              <h2 className="font-editorial font-semibold text-[24px]">AI Menu OCR Scanner — Bóc tách thực đơn giấy</h2>
-              <p className="text-[13px] text-[var(--tov-text-muted)] mt-0.5">
-                Dán nội dung thực đơn (trái) để đối chiếu bảng tách món & cảnh báo dị ứng (phải), sau đó nhập thẳng vào Thực đơn.
-              </p>
-            </div>
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-              <div className="space-y-3">
-                <textarea
-                  rows={6}
-                  value={ocrText}
-                  onChange={(e) => setOcrText(e.target.value)}
-                  className="w-full p-3.5 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]"
-                />
-                <button
-                  type="button"
-                  onClick={runOcr}
-                  className="px-5 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13px] font-semibold cursor-pointer"
-                >
-                  Chạy AI OCR & Kiểm tra dị ứng
-                </button>
-              </div>
-              <div className="p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-3 min-h-[168px]">
-                <div className="flex items-center justify-between">
-                  <span className="text-[12px] font-bold uppercase tracking-[0.08em] text-[var(--tov-text-muted)]">
-                    Kết quả tách món ({ocrRows.length})
-                  </span>
-                  {ocrRows.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMenu((prev) => [
-                          ...ocrRows.map((r, idx) => ({
-                            id: `ocr-${Date.now()}-${idx}`,
-                            name: r.name,
-                            price: r.price,
-                            kcal: 450,
-                            available: true,
-                            allergen: r.allergen,
-                          })),
-                          ...prev,
-                        ]);
-                        setOcrRows([]);
-                        setView('menu');
-                      }}
-                      className="px-3 py-1 rounded-full bg-[var(--tov-herb)] text-white text-[11.5px] font-semibold cursor-pointer"
-                    >
-                      + Nhập tất cả vào Thực đơn
-                    </button>
-                  )}
-                </div>
-                {ocrRows.length === 0 ? (
-                  <p className="text-[13px] text-[var(--tov-text-muted)] py-6 text-center">
-                    Nhấn “Chạy AI OCR” để bóc tách tên món, giá bán và gắn thẻ dị ứng tự động.
-                  </p>
-                ) : (
-                  <div className="divide-y divide-[var(--tov-border-hairline)]">
-                    {ocrRows.map((r, i) => (
-                      <div key={i} className="py-2.5 flex justify-between gap-2 text-[13px]">
-                        <span className="font-semibold text-[var(--tov-text-primary)]">{r.name}</span>
-                        <span className="text-[var(--tov-herb)] font-semibold shrink-0">
-                          {formatVnd(r.price)} · {r.allergen}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {view === 'promos' && (
-          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
-            <h2 className="font-editorial font-semibold text-[24px]">Món đặc biệt trong ngày & Khuyến mãi</h2>
-            {promos.map((pr) => (
-              <div key={pr.id} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex items-center justify-between gap-3">
-                <div>
-                  <div className="font-semibold text-[14.5px]">{pr.title}</div>
-                  <div className="text-[12.5px] text-[var(--tov-text-muted)]">{pr.price}</div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setPromos((p) => p.map((x) => (x.id === pr.id ? { ...x, active: !x.active } : x)))}
-                  className={`px-3.5 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer ${
-                    pr.active ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]'
-                  }`}
-                >
-                  {pr.active ? 'Đang chạy' : 'Tạm tắt'}
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {view === 'analytics' && (
-          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
-            <h2 className="font-editorial font-semibold text-[24px]">Phân tích hiệu quả quán · 30 ngày</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-[13.5px]">
-              <div className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)]"><strong>Khung giờ vàng:</strong> 07:00–09:00 & 11:30–13:00</div>
-              <div className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)]"><strong>Nguồn khách:</strong> Măm AI (54%) · Khám phá (31%) · Bản đồ (15%)</div>
-              <div className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)]"><strong>Khách quay lại:</strong> 38% đặt bàn/chỉ đường từ 2 lần trở lên</div>
-            </div>
-          </div>
-        )}
-
-        {view === 'staff' && (
-          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
-            <h2 className="font-editorial font-semibold text-[24px]">Nhân sự & Phân quyền quán (RBAC)</h2>
+            <h2 className="font-editorial font-semibold text-[24px]">AI Menu OCR Scanner (Real Engine)</h2>
+            <p className="text-[13px] text-[var(--tov-text-secondary)]">
+              Dán văn bản bảng giá để bộ phân tích <code>ocrEngine.js</code> tách món, khớp mã món chuẩn & thẻ dị ứng, hoặc chạy thử ảnh mẫu Sandbox.
+            </p>
+            <textarea
+              rows={4}
+              value={ocrText}
+              onChange={(e) => setOcrText(e.target.value)}
+              className="w-full p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]"
+            />
             <div className="flex flex-wrap gap-2">
-              <input
-                value={newStaffName}
-                onChange={(e) => setNewStaffName(e.target.value)}
-                placeholder="Họ tên nhân sự..."
-                className="flex-1 min-w-[160px] px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
-              />
-              <input
-                value={newStaffPhone}
-                onChange={(e) => setNewStaffPhone(e.target.value)}
-                placeholder="SĐT (SMS Sandbox)..."
-                className="w-[160px] px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
-              />
-              <select
-                value={newStaffRole}
-                onChange={(e) => setNewStaffRole(e.target.value)}
-                className="px-3.5 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px]"
-              >
-                <option>Quản lý ca (Cập nhật hết món)</option>
-                <option>Thu ngân (Xác nhận Voucher/Đặt bàn)</option>
-                <option>Bếp trưởng (Chỉnh công thức & dị ứng)</option>
-              </select>
               <button
                 type="button"
-                onClick={() => {
-                  if (!newStaffName.trim()) return;
-                  setStaff((p) => [
-                    ...p,
-                    { id: 'st-' + Date.now(), name: newStaffName.trim(), role: newStaffRole, phone: newStaffPhone.trim() || '090x *** xxx' },
-                  ]);
-                  setNewStaffName('');
-                  setNewStaffPhone('');
-                  setMsg('Đã gửi lời mời phân quyền nhân sự qua SMS Sandbox.');
-                }}
-                className="px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-white text-[13px] font-semibold cursor-pointer"
+                disabled={busy}
+                onClick={() => handleRunOcr()}
+                className="px-5 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13px] font-semibold cursor-pointer"
               >
-                + Mời nhân sự
+                Phân tích văn bản bảng giá
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleRunOcr('bang-gia-chup-dien-thoai.jpg')}
+                className="px-5 py-2.5 rounded-full border border-[var(--tov-border-hairline)] text-[13px] font-semibold cursor-pointer"
+              >
+                Chạy mẫu OCR ảnh (Sandbox)
               </button>
             </div>
-            {msg && <p className="text-[12.5px] font-medium text-[var(--tov-herb)]">{msg}</p>}
-            {staff.map((s) => (
-              <div key={s.id} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex items-center justify-between">
-                <div>
-                  <div className="font-semibold text-[14.5px]">{s.name}</div>
-                  <div className="text-[12.5px] text-[var(--tov-text-muted)]">{s.role} · {s.phone}</div>
+
+            {latestScan && (
+              <div className="pt-3 border-t border-[var(--tov-border-hairline)] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="font-semibold text-[14.5px]">
+                      Lượt quét gần nhất ({latestScan.id}) · {latestScan.auto_approved_count} sẵn sàng · {latestScan.queued_for_admin_count} chờ duyệt
+                    </div>
+                    {latestScan.sandbox && <div className="text-[12px] text-[#92400E]">{latestScan.sandbox_note}</div>}
+                  </div>
+                  {latestScan.status === 'draft' ? (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handlePublishOcr(latestScan.id)}
+                      className="px-4 py-2 rounded-full bg-[var(--tov-herb)] text-white text-[12.5px] font-semibold cursor-pointer"
+                    >
+                      Xuất bản vào Thực đơn Quán
+                    </button>
+                  ) : (
+                    <span className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold">Đã xuất bản</span>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setStaff((p) => p.filter((x) => x.id !== s.id))}
-                  className="text-[12px] font-semibold text-[var(--tov-danger)] cursor-pointer"
-                >
-                  Thu hồi quyền
-                </button>
+                {(latestScan.items || []).map((row: any, i: number) => (
+                  <div key={row.id || i} className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-2 text-[13px]">
+                    <div>
+                      <div className="font-semibold">{row.name}</div>
+                      <div className="text-[12px] text-[var(--tov-text-muted)]">
+                        Khớp: {row.dish_name || 'Chưa khớp'} · Tin cậy {Math.round((row.confidence || 0) * 100)}%
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold">{row.price_vnd ? formatVnd(row.price_vnd) : 'Chưa rõ giá'}</span>
+                      <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${row.status === 'ready' ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[#FEF3C7] text-[#92400E]'}`}>
+                        {row.status === 'ready' ? 'Sẵn sàng' : 'Chờ duyệt'}
+                      </span>
+                    </div>
+                  </div>
+                ))}
               </div>
-            ))}
+            )}
+          </div>
+        )}
+
+        {/* M6-S07: PROMOTIONS & DAILY SPECIAL */}
+        {effectiveView === 'promos' && (
+          <div className="space-y-5">
+            <form onSubmit={handleCreatePromo} className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-editorial font-semibold text-[24px]">Tạo Món đặc biệt & Khuyến mãi có hạn</h2>
+                <div className="inline-flex p-1 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12px]">
+                  <button type="button" onClick={() => setPromoType('promotion')} className={`px-3 py-1 rounded-full font-semibold cursor-pointer ${promoType === 'promotion' ? 'bg-[var(--tov-espresso)] text-white' : ''}`}>Khuyến mãi có hạn</button>
+                  <button type="button" onClick={() => setPromoType('daily_special')} className={`px-3 py-1 rounded-full font-semibold cursor-pointer ${promoType === 'daily_special' ? 'bg-[var(--tov-espresso)] text-white' : ''}`}>Món đặc biệt hôm nay</button>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <select value={promoMenuItemId} onChange={(e) => setPromoMenuItemId(e.target.value)} className="px-3.5 py-2.5 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]">
+                  {menu.map((m) => <option key={m.id} value={m.id}>{m.name} ({formatVnd(m.price_vnd)})</option>)}
+                </select>
+                <input required={promoType === 'promotion'} value={promoTitle} onChange={(e) => setPromoTitle(e.target.value)} placeholder="Tiêu đề ưu đãi (vd: Giảm 15% khung trưa)..." className="px-3.5 py-2.5 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]" />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <input value={promoDetail} onChange={(e) => setPromoDetail(e.target.value)} placeholder="Chi tiết / Điều kiện áp dụng..." className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]" />
+                {promoType === 'promotion' && (
+                  <>
+                    <input type="date" value={promoFrom} onChange={(e) => setPromoFrom(e.target.value)} className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]" />
+                    <div className="flex gap-2">
+                      <input type="date" value={promoUntil} onChange={(e) => setPromoUntil(e.target.value)} className="flex-1 px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]" />
+                      <input type="number" min={0} max={90} value={promoDiscount} onChange={(e) => setPromoDiscount(e.target.value)} placeholder="% giảm" className="w-20 px-2.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]" />
+                    </div>
+                  </>
+                )}
+              </div>
+              <button type="submit" disabled={busy} className="px-5 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13px] font-semibold cursor-pointer">
+                {promoType === 'daily_special' ? 'Gắn Món đặc biệt hôm nay' : 'Tạo khuyến mãi'}
+              </button>
+            </form>
+
+            <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
+              <h3 className="font-editorial font-semibold text-[20px]">Danh sách đang lưu ({(promoData?.promotions?.length || 0) + (promoData?.specials?.length || 0)})</h3>
+              {[...(promoData?.specials || []), ...(promoData?.promotions || [])].map((pr: any) => (
+                <div key={pr.id} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="font-semibold text-[14px] flex flex-wrap items-center gap-2">
+                      <span>{pr.title}</span>
+                      <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px]">{pr.state_label}</span>
+                      {pr.discount_pct > 0 && <span className="px-2 py-0.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[10.5px] font-semibold">-{pr.discount_pct}%</span>}
+                    </div>
+                    <div className="text-[12.5px] text-[var(--tov-text-muted)]">{pr.detail || 'Ưu đãi tại quán'} · {pr.period_label}</div>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={async () => {
+                        setBusy(true);
+                        try {
+                          await apiPatch(`/merchant/promotions/${encodeURIComponent(pr.id)}`, { active: !pr.active });
+                          await loadPlaceData(selectedPlaceId, analyticsDays);
+                        } catch (e) {
+                          toast((e as Error).message, 'danger');
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                      className={`px-3 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer ${pr.active ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]'}`}
+                    >
+                      {pr.active ? 'Đang chạy' : 'Tạm dừng'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={async () => {
+                        setBusy(true);
+                        try {
+                          await apiDelete(`/merchant/promotions/${encodeURIComponent(pr.id)}`);
+                          await loadPlaceData(selectedPlaceId, analyticsDays);
+                        } catch (e) {
+                          toast((e as Error).message, 'danger');
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-full border border-[var(--tov-border-hairline)] text-[12px] cursor-pointer"
+                    >
+                      Xóa
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* M6-S08: ANALYTICS + REAL STATS */}
+        {effectiveView === 'analytics' && (
+          <div className="space-y-5">
+            <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-editorial font-semibold text-[24px]">Thống kê Thực tế Quán ({analyticsDays} ngày)</h2>
+                  <p className="text-[12.5px] text-[var(--tov-text-muted)]">Số liệu thật 100% (không chứa dữ liệu demo): lượt xem quán, gợi ý, lưu món, đặt bàn, chỉ đường.</p>
+                </div>
+                <div className="inline-flex p-1 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12px]">
+                  {([7, 30] as const).map((d) => (
+                    <button key={d} type="button" onClick={() => setAnalyticsDays(d)} className={`px-3.5 py-1 rounded-full font-semibold cursor-pointer ${analyticsDays === d ? 'bg-[var(--tov-espresso)] text-white' : ''}`}>
+                      {d} ngày
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[13px]">
+                {[
+                  ['Lượt mở trang quán', realStats?.totals?.views ?? 0],
+                  ['Hiện trong gợi ý', realStats?.totals?.impressions ?? 0],
+                  ['Lượt đặt bàn', realStats?.totals?.bookings ?? 0],
+                  ['Chỉ đường & Đặt món', (realStats?.totals?.directions ?? 0) + (realStats?.totals?.orders ?? 0)],
+                ].map(([lbl, val]) => (
+                  <div key={String(lbl)} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
+                    <div className="text-[11px] font-semibold uppercase text-[var(--tov-text-muted)]">{lbl}</div>
+                    <div className="font-editorial font-semibold text-[26px] mt-1 tabular-nums">{val}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-editorial font-semibold text-[20px]">Hiệu suất từng món ({analyticsDays} ngày)</h3>
+                {analyticsData?.is_demo && <span className="px-2.5 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[11px] font-semibold text-[var(--tov-text-muted)]">Gồm bộ đếm demo</span>}
+              </div>
+              <div className="divide-y divide-[var(--tov-border-hairline)] text-[13px]">
+                {(analyticsData?.rows || []).map((r: any) => (
+                  <div key={r.id} className="py-3 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="font-semibold">{r.name}</div>
+                      <div className="text-[12px] text-[var(--tov-text-muted)]">
+                        {r.impressions} hiển thị · {r.directions} chỉ đường · {r.orders} đặt món · {r.calls} gọi quán
+                      </div>
+                    </div>
+                    <span className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-bold">
+                      CVR {r.cvr_pct ?? 0}%
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* M6-S09: STAFF RBAC */}
+        {effectiveView === 'staff' && (
+          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-editorial font-semibold text-[24px]">Nhân sự & Phân quyền Quán ({staffData?.staff?.length || 0})</h2>
+              <span className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11.5px] font-semibold">
+                Vai trò của bạn: {staffData?.my_role || 'owner'}
+              </span>
+            </div>
+
+            {staffData?.can_manage && (
+              <form onSubmit={handleInviteStaff} className="p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-2.5">
+                <div className="text-[12px] font-semibold text-[var(--tov-text-secondary)]">Mời nhân sự mới (SMS Sandbox)</div>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                  <input required value={newStaffName} onChange={(e) => setNewStaffName(e.target.value)} placeholder="Họ tên nhân viên *" className="px-3.5 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px]" />
+                  <input required value={newStaffPhone} onChange={(e) => setNewStaffPhone(e.target.value)} placeholder="Số điện thoại *" className="px-3.5 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px]" />
+                  <select value={newStaffRole} onChange={(e) => setNewStaffRole(e.target.value as 'manager' | 'staff')} className="px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px]">
+                    <option value="staff">Nhân viên (Bật/tắt hết món)</option>
+                    <option value="manager">Quản lý (Thực đơn, OCR, Thống kê)</option>
+                  </select>
+                  <button type="submit" disabled={busy} className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12.5px] font-semibold cursor-pointer">
+                    + Mời nhân sự
+                  </button>
+                </div>
+              </form>
+            )}
+
+            <div className="space-y-2.5">
+              {(staffData?.staff || []).map((s: any) => (
+                <div key={s.id} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="font-semibold text-[14px]">
+                      {s.name} <span className="text-[12px] font-normal text-[var(--tov-text-muted)]">· {s.phone_masked}</span>
+                    </div>
+                    <div className="text-[12px] text-[var(--tov-text-muted)]">
+                      {s.role_label} ({s.title}) — {s.rights}
+                    </div>
+                  </div>
+                  {staffData?.can_manage && s.role !== 'owner' && (
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={s.role}
+                        onChange={async (e) => {
+                          setBusy(true);
+                          try {
+                            await apiPatch(`/merchant/staff/${encodeURIComponent(s.id)}`, { role: e.target.value });
+                            toast('Đã cập nhật phân quyền nhân sự', 'herb');
+                            await loadPlaceData(selectedPlaceId, analyticsDays);
+                          } catch (err) {
+                            toast((err as Error).message, 'danger');
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                        className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px]"
+                      >
+                        <option value="staff">Nhân viên</option>
+                        <option value="manager">Quản lý</option>
+                      </select>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          setBusy(true);
+                          try {
+                            await apiDelete(`/merchant/staff/${encodeURIComponent(s.id)}`);
+                            toast('Đã thu hồi quyền nhân sự', 'espresso');
+                            await loadPlaceData(selectedPlaceId, analyticsDays);
+                          } catch (err) {
+                            toast((err as Error).message, 'danger');
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                        className="px-3 py-1 rounded-full border border-[var(--tov-danger)] text-[var(--tov-danger)] text-[11.5px] font-semibold cursor-pointer"
+                      >
+                        Thu hồi
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </div>
