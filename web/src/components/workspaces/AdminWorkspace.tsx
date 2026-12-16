@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ALLERGY_LABEL, apiDelete, apiGet, apiPatch, apiPost, formatVnd, setAuthToken } from '../../lib/api';
+import { dishImageUrl } from '../../lib/imageMap';
 import { useAppUi } from '../../lib/i18n';
 import { AuthConfig, AuthPanel } from '../AuthModal';
 
@@ -111,6 +112,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
   const [dIng, setDIng] = useState('Thịt heo: 200 g\nBún tươi: 250 g\nRau sống: 100 g');
   const [dSteps, setDSteps] = useState('Sơ chế nguyên liệu và ướp gia vị | 10\nNấu chín và trình bày ra tô | 15');
   const [dAllergens, setDAllergens] = useState<string[]>([]);
+  const [dImgKey, setDImgKey] = useState('');
   const [dSourceAuthor, setDSourceAuthor] = useState('Admin Taste of Vietnam');
   const [dAutoPublish, setDAutoPublish] = useState(true);
 
@@ -123,9 +125,17 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
   const [pPhone, setPPhone] = useState('0909123456');
   const [pLat, setPLat] = useState('10.9574');
   const [pLng, setPLng] = useState('106.8426');
+  const [pImgKey, setPImgKey] = useState('');
   const [pMenuDishId, setPMenuDishId] = useState('DISH-101');
   const [pMenuPrice, setPMenuPrice] = useState('50000');
   const [pAutoApprove, setPAutoApprove] = useState(true);
+
+  // Create RBAC user form state
+  const [newUserName, setNewUserName] = useState('');
+  const [newUserEmail, setNewUserEmail] = useState('');
+  const [newUserPhone, setNewUserPhone] = useState('');
+  const [newUserRole, setNewUserRole] = useState<'user' | 'owner' | 'content_moderator' | 'ops_admin' | 'admin'>('owner');
+  const [newUserPw, setNewUserPw] = useState('');
 
   // CSV import state
   const [csvText, setCsvText] = useState(SAMPLE_CSV);
@@ -141,6 +151,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
   const [editPrice, setEditPrice] = useState('');
   const [editCal, setEditCal] = useState('');
   const [editDesc, setEditDesc] = useState('');
+  const [editImgKey, setEditImgKey] = useState('');
   const [editConflict, setEditConflict] = useState<string | null>(null);
   const [allergenViewByDish, setAllergenViewByDish] = useState<Record<string, { locked: string[]; because: Record<string, string[]>; allergen_tags: string[] }>>({});
   const [versionsDishId, setVersionsDishId] = useState<string | null>(null);
@@ -609,6 +620,36 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
     }
   };
 
+  const uploadPhotoFile = async (file: File | undefined, onUploaded: (url: string) => void) => {
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      toast('Ảnh vượt quá giới hạn 2 MB', 'danger');
+      return;
+    }
+    setBusy(true);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Không đọc được file ảnh'));
+        reader.readAsDataURL(file);
+      });
+      const res = await apiPost<{ url: string; id: string }>('/admin/media/upload', {
+        data_url: dataUrl,
+        filename: file.name,
+        reason: `Tải ảnh ${file.name} lên CSDL từ Admin CMS`,
+      });
+      if (res.url) {
+        onUploaded(res.url);
+        toast(`Đã tải ảnh lên CSDL (${res.id})!`, 'herb');
+      }
+    } catch (err) {
+      toast((err as Error).message || 'Không tải được ảnh lên máy chủ', 'danger');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   // Create real dish (+ optional verify & publish in 1 click)
   const handleCreateDish = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -648,6 +689,16 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
         meal_slots: ['lunch', 'dinner'],
         description: dDesc.trim() || `${dName.trim()} chuẩn vị ${dRegion}.`,
         allergen_tags: dAllergens,
+        ...(dImgKey.trim()
+          ? {
+              img_key: dImgKey.trim(),
+              image_source: {
+                author: dSourceAuthor.trim() || 'Admin CMS',
+                url: dImgKey.trim().startsWith('http') ? dImgKey.trim() : '',
+                license: 'Ảnh tải lên nội bộ Taste of Vietnam',
+              },
+            }
+          : {}),
         ingredients: ingredients.length ? ingredients : [{ name: 'Nguyên liệu chính', amount: 200, unit: 'g' }],
         steps: steps.length ? steps : [{ title: 'Chế biến món ăn', text: 'Nấu chín và thưởng thức nóng', duration_min: 15 }],
         source: { author: dSourceAuthor.trim() || 'Admin CMS', url: '', license: 'Nội bộ Taste of Vietnam' },
@@ -672,6 +723,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
       }
       setDName('');
       setDDesc('');
+      setDImgKey('');
       setDAllergens([]);
       await loadAdminData();
     } catch (err) {
@@ -759,13 +811,15 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
     setEditPrice(String(d.ref_price || 45000));
     setEditCal(String(d.calories || 450));
     setEditDesc(d.description || '');
+    setEditImgKey((d as AdminDish & { img_key?: string }).img_key || '');
     const [full, alg] = await Promise.all([
-      apiGet<AdminDish>(`/admin/dishes/${encodeURIComponent(d.id)}`).catch(() => null),
+      apiGet<AdminDish & { img_key?: string }>(`/admin/dishes/${encodeURIComponent(d.id)}`).catch(() => null),
       apiGet<{ dish?: { locked: string[]; because: Record<string, string[]>; allergen_tags: string[] } }>(`/admin/dishes/${encodeURIComponent(d.id)}/allergens`).catch(() => null),
     ]);
     if (full) {
       setEditDishVersion(full.cms?.version);
       if (full.description) setEditDesc(full.description);
+      if (full.img_key) setEditImgKey(full.img_key);
     }
     if (alg?.dish) {
       setAllergenViewByDish((m) => ({ ...m, [d.id]: alg.dish! }));
@@ -782,6 +836,16 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
         ref_price: Math.max(0, Math.round(Number(editPrice) || 45000)),
         calories: Math.max(0, Math.round(Number(editCal) || 450)),
         description: editDesc.trim() || undefined,
+        ...(editImgKey.trim()
+          ? {
+              img_key: editImgKey.trim(),
+              image_source: {
+                author: 'Admin CMS',
+                url: editImgKey.trim().startsWith('http') ? editImgKey.trim() : '',
+                license: 'Ảnh tải lên nội bộ Taste of Vietnam',
+              },
+            }
+          : {}),
         reason: 'Cập nhật thông tin món từ Admin CMS',
       });
       toast(`Đã cập nhật món "${editName.trim()}" & ghi Audit Log`, 'herb');
@@ -897,6 +961,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
         phone: pPhone.trim(),
         lat: Number(pLat) || 10.9574,
         lng: Number(pLng) || 106.8426,
+        ...(pImgKey.trim() ? { img_key: pImgKey.trim() } : {}),
         opening_hours: DEFAULT_HOURS,
         menu: [
           {
@@ -922,6 +987,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
       }
       setPName('');
       setPAddress('');
+      setPImgKey('');
       await loadAdminData();
     } catch (err) {
       toast((err as Error).message || 'Không thể thêm quán', 'danger');
@@ -1667,6 +1733,40 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                 </div>
               </div>
               <input value={dDesc} onChange={(e) => setDDesc(e.target.value)} placeholder="Mô tả ngắn hấp dẫn về hương vị món ăn..." className="w-full px-4 py-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]" />
+              <div className="flex flex-wrap items-center gap-3 p-3 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
+                {dImgKey ? (
+                  <img src={dishImageUrl(dImgKey)} alt="Xem trước ảnh món" className="w-14 h-14 rounded-[12px] object-cover border border-[var(--tov-border-hairline)] shrink-0" />
+                ) : (
+                  <div className="w-14 h-14 rounded-[12px] bg-[var(--tov-bg-elevated)] flex items-center justify-center text-[11px] text-[var(--tov-text-muted)] shrink-0">Ảnh</div>
+                )}
+                <div className="flex-1 min-w-[200px] space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="px-3.5 py-1.5 rounded-full bg-[var(--tov-espresso)] text-white text-[12px] font-semibold cursor-pointer">
+                      📷 Tải ảnh món (JPG/PNG/WebP ≤ 2MB)
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="hidden"
+                        onChange={(e) => {
+                          uploadPhotoFile(e.target.files?.[0], (url) => setDImgKey(url));
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                    {dImgKey && (
+                      <button type="button" onClick={() => setDImgKey('')} className="text-[11.5px] font-semibold text-[var(--tov-danger)] cursor-pointer">
+                        Gỡ ảnh
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    value={dImgKey}
+                    onChange={(e) => setDImgKey(e.target.value)}
+                    placeholder="Hoặc dán URL ảnh https://... (lưu bền vững trong CSDL)"
+                    className="w-full px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px]"
+                  />
+                </div>
+              </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-semibold text-[var(--tov-text-muted)] mb-1">Nguyên liệu (mỗi dòng: Tên: số lượng đơn vị)</label>
@@ -1925,6 +2025,24 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                             </div>
                           </div>
                         )}
+                        <div className="flex flex-wrap items-center gap-2">
+                          {editImgKey && (
+                            <img src={dishImageUrl(editImgKey)} alt="" className="w-10 h-10 rounded-[10px] object-cover border border-[var(--tov-border-hairline)] shrink-0" />
+                          )}
+                          <label className="px-3 py-1.5 rounded-full bg-[var(--tov-espresso)] text-white text-[11.5px] font-semibold cursor-pointer shrink-0">
+                            📷 Đổi ảnh
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp"
+                              className="hidden"
+                              onChange={(e) => {
+                                uploadPhotoFile(e.target.files?.[0], (url) => setEditImgKey(url));
+                                e.target.value = '';
+                              }}
+                            />
+                          </label>
+                          <input value={editImgKey} onChange={(e) => setEditImgKey(e.target.value)} placeholder="URL ảnh / mã ảnh món..." className="flex-1 min-w-[160px] px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px]" />
+                        </div>
                         <div className="flex flex-wrap gap-2">
                           <input value={editDesc} onChange={(e) => setEditDesc(e.target.value)} placeholder="Mô tả món..." className="flex-1 min-w-[200px] px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]" />
                           <button type="button" disabled={busy || !editName.trim()} onClick={() => saveEditDish(d.id)} className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12px] font-semibold cursor-pointer disabled:opacity-50">
@@ -2022,6 +2140,31 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                   ))}
                 </select>
                 <input type="number" value={pMenuPrice} onChange={(e) => setPMenuPrice(e.target.value)} placeholder="Giá món (đ)" className="px-3.5 py-2 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]" />
+              </div>
+              <div className="flex flex-wrap items-center gap-3 p-3 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
+                {pImgKey ? (
+                  <img src={dishImageUrl(pImgKey)} alt="Xem trước ảnh quán" className="w-12 h-12 rounded-[10px] object-cover border border-[var(--tov-border-hairline)] shrink-0" />
+                ) : (
+                  <div className="w-12 h-12 rounded-[10px] bg-[var(--tov-bg-elevated)] flex items-center justify-center text-[11px] text-[var(--tov-text-muted)] shrink-0">Ảnh</div>
+                )}
+                <label className="px-3.5 py-1.5 rounded-full bg-[var(--tov-espresso)] text-white text-[12px] font-semibold cursor-pointer shrink-0">
+                  📷 Tải ảnh quán
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={(e) => {
+                      uploadPhotoFile(e.target.files?.[0], (url) => setPImgKey(url));
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+                <input
+                  value={pImgKey}
+                  onChange={(e) => setPImgKey(e.target.value)}
+                  placeholder="Hoặc dán URL ảnh quán https://..."
+                  className="flex-1 min-w-[180px] px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px]"
+                />
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <label className="flex items-center gap-2 text-[13px] cursor-pointer">
@@ -2572,6 +2715,95 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
 
         {view === 'rbac' && (
           <div className="space-y-5">
+            {/* Admin Provision New Real Account */}
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (newUserName.trim().length < 2 || (!newUserEmail.trim() && !newUserPhone.trim())) {
+                  toast('Cần nhập họ tên và ít nhất Email hoặc Số điện thoại', 'danger');
+                  return;
+                }
+                setBusy(true);
+                try {
+                  const res = await apiPost<{ temporary_password?: string; user?: { name?: string; email?: string } }>('/admin/users', {
+                    name: newUserName.trim(),
+                    email: newUserEmail.trim() || undefined,
+                    phone: newUserPhone.trim() || undefined,
+                    role: newUserRole,
+                    password: newUserPw.trim() || undefined,
+                    reason: `Cấp tài khoản ${newUserRole} từ Admin RBAC`,
+                  });
+                  if (res.temporary_password) {
+                    setResetPwNotice({ userName: newUserName.trim(), tempPassword: res.temporary_password });
+                  }
+                  setNewUserName('');
+                  setNewUserEmail('');
+                  setNewUserPhone('');
+                  setNewUserPw('');
+                  toast(`Đã cấp tài khoản mới (${newUserRole}) và lưu vào CSDL!`, 'herb');
+                  await loadAdminData();
+                } catch (err) {
+                  toast((err as Error).message || 'Không thể cấp tài khoản mới', 'danger');
+                } finally {
+                  setBusy(false);
+                }
+              }}
+              className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3.5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-editorial font-semibold text-[22px]">+ Cấp tài khoản mới (Chủ quán / Biên tập viên / Admin)</h2>
+                <span className="text-[11.5px] font-semibold text-[var(--tov-herb)]">POST /api/v1/admin/users</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                <input
+                  required
+                  value={newUserName}
+                  onChange={(e) => setNewUserName(e.target.value)}
+                  placeholder="Họ và tên *"
+                  className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                />
+                <input
+                  type="email"
+                  value={newUserEmail}
+                  onChange={(e) => setNewUserEmail(e.target.value)}
+                  placeholder="Email đăng nhập"
+                  className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                />
+                <input
+                  type="tel"
+                  value={newUserPhone}
+                  onChange={(e) => setNewUserPhone(e.target.value)}
+                  placeholder="Số điện thoại VN"
+                  className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                />
+                <select
+                  value={newUserRole}
+                  onChange={(e) => setNewUserRole(e.target.value as any)}
+                  className="px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                >
+                  <option value="owner">Chủ quán (Merchant)</option>
+                  <option value="content_moderator">Kiểm duyệt nội dung</option>
+                  <option value="ops_admin">Vận hành (Ops Admin)</option>
+                  <option value="admin">Quản trị viên (Super Admin)</option>
+                  <option value="user">Người dùng thực khách</option>
+                </select>
+                <input
+                  type="text"
+                  value={newUserPw}
+                  onChange={(e) => setNewUserPw(e.target.value)}
+                  placeholder="Mật khẩu (để trống tự sinh)"
+                  className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={busy}
+                className="px-5 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13px] font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {busy ? 'Đang tạo...' : 'Tạo tài khoản & Ghi Audit Log'}
+              </button>
+            </form>
+
             <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
               <h2 className="font-editorial font-semibold text-[24px]">Quản lý Tài khoản & Phân quyền RBAC ({users.length})</h2>
               {resetPwNotice && (
@@ -2736,7 +2968,9 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                     <option value="APPROVE_PLACE">APPROVE_PLACE</option>
                     <option value="MODERATE_AD">MODERATE_AD</option>
                     <option value="ASSIGN_ROLE">ASSIGN_ROLE</option>
+                    <option value="CREATE_USER">CREATE_USER</option>
                     <option value="RESET_USER_PASSWORD">RESET_USER_PASSWORD</option>
+                    <option value="UPLOAD_MEDIA">UPLOAD_MEDIA</option>
                   </select>
                   <button type="button" onClick={loadAdminData} className="px-3.5 py-1.5 rounded-full border border-[var(--tov-border-hairline)] text-[12px] font-semibold cursor-pointer">
                     Làm mới

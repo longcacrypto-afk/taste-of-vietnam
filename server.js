@@ -17,6 +17,7 @@ import { initRepository, getRepository } from './src/db/repository.js';
 import { startDeletionJob } from './src/services/accountSessions.js';
 import { getJwtSecret } from './src/services/authService.js';
 import { llmHealth } from './src/services/llmClient.js';
+import { readMediaBinary } from './src/services/mediaStore.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Auto-load .env when present (Node 20.12+ / 22 native support)
@@ -31,7 +32,7 @@ export const store = createInitialStore();
 // ~8 MB of base64 plus JSON — 10 MB covers it. Anything bigger is refused with 413 before parsing.
 export const BODY_LIMIT_BYTES = 1024 * 1024;
 export const IMAGE_BODY_LIMIT_BYTES = 10 * 1024 * 1024;
-const IMAGE_BODY_ROUTES = new Set(['/api/v1/chat', '/api/v1/chat/ingredients', '/api/v1/fridge/photo']);
+const IMAGE_BODY_ROUTES = new Set(['/api/v1/chat', '/api/v1/chat/ingredients', '/api/v1/fridge/photo', '/api/v1/admin/media/upload']);
 export const bodyLimitFor = pathname => (IMAGE_BODY_ROUTES.has(pathname) ? IMAGE_BODY_LIMIT_BYTES : BODY_LIMIT_BYTES);
 const fmtMb = n => (n / (1024 * 1024)).toLocaleString('vi-VN', { maximumFractionDigits: 1 });
 export const tooLargeMessage = limit => `Dữ liệu gửi lên quá lớn (tối đa ${fmtMb(limit)} MB)`;
@@ -105,6 +106,22 @@ export function createAppServer() {
     if (pathname === '/api/v1/ws/test-payload' && req.method === 'GET') {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       return res.end(JSON.stringify(getWsTestPayload(store), null, 2));
+    }
+
+    // 1b. Persistent Media Binary Serving (GET /api/v1/media/MED-XXXXXXXXXX)
+    const mediaMatch = pathname.match(/^\/api\/v1\/media\/(MED-[A-F0-9]{10})$/);
+    if (mediaMatch && (req.method === 'GET' || req.method === 'HEAD')) {
+      const media = await readMediaBinary(getRepository(store), mediaMatch[1]);
+      if (!media) {
+        res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ error: 'Không tìm thấy ảnh' }));
+      }
+      res.writeHead(200, {
+        'Content-Type': media.mime_type,
+        'Content-Length': media.buffer.length,
+        'Cache-Control': 'public, max-age=31536000, immutable'
+      });
+      return req.method === 'HEAD' ? res.end() : res.end(media.buffer);
     }
 
     // 2. REST API Gateway (/api/v1/*)

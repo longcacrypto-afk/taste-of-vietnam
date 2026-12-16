@@ -83,6 +83,10 @@ export function ProfilePage({
   const [editProfileOpen, setEditProfileOpen] = useState(false);
   const [editDisplayName, setEditDisplayName] = useState('');
   const [editAreaName, setEditAreaName] = useState('');
+  const [contactOpen, setContactOpen] = useState(false);
+  const [editEmail, setEditEmail] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [contactMsg, setContactMsg] = useState<string | null>(null);
   const isRealAccount = Boolean(authMe && !authMe.guest);
   const [stats, setStats] = useState<StatsRes | null>(null);
   const [sessions, setSessions] = useState<SessionItem[]>([]);
@@ -491,7 +495,20 @@ export function ProfilePage({
               )}
             </div>
           </div>
-          {!isRealAccount && (
+          {isRealAccount ? (
+            <button
+              type="button"
+              onClick={() => {
+                setEditEmail(authMe?.email || '');
+                setEditPhone(authMe?.phone || '');
+                setContactMsg(null);
+                setContactOpen((v) => !v);
+              }}
+              className="px-3.5 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[12px] font-semibold cursor-pointer shrink-0"
+            >
+              {contactOpen ? 'Đóng' : 'Cập nhật Email / SĐT'}
+            </button>
+          ) : (
             <button
               type="button"
               onClick={() => onOpenAuth?.('register')}
@@ -501,6 +518,48 @@ export function ProfilePage({
             </button>
           )}
         </div>
+
+        {isRealAccount && contactOpen && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setContactMsg(null);
+              try {
+                await apiPatch('/auth/me', {
+                  email: editEmail.trim(),
+                  phone: editPhone.trim(),
+                });
+                setContactMsg('Đã cập nhật Email / Số điện thoại trên CSDL!');
+                window.dispatchEvent(new Event('tov-auth-changed'));
+              } catch (err) {
+                setContactMsg((err as Error).message || 'Không thể cập nhật thông tin liên hệ');
+              }
+            }}
+            className="pt-3 border-t border-[var(--tov-border-hairline)] grid grid-cols-1 sm:grid-cols-3 gap-2.5"
+          >
+            <input
+              type="email"
+              value={editEmail}
+              onChange={(e) => setEditEmail(e.target.value)}
+              placeholder="Email đăng nhập (vd: ten@domain.vn)"
+              className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+            />
+            <input
+              type="tel"
+              value={editPhone}
+              onChange={(e) => setEditPhone(e.target.value)}
+              placeholder="Số điện thoại VN (vd: 0912345678)"
+              className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+            />
+            <button
+              type="submit"
+              className="px-4 py-2 rounded-full bg-[var(--tov-herb)] text-white text-[13px] font-semibold cursor-pointer"
+            >
+              Lưu Email / SĐT
+            </button>
+            {contactMsg && <div className="sm:col-span-3 text-[12.5px] font-medium text-[var(--tov-brand-primary)]">{contactMsg}</div>}
+          </form>
+        )}
 
         {isRealAccount && pwOpen && (
           <form

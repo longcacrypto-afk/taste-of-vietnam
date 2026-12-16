@@ -47,12 +47,16 @@ function hashPick(seed?: string): string {
 
 export function dishImageUrl(key?: string | null, seed?: string): string {
   if (!key) return hashPick(seed);
-  const clean = String(key).replace(/^uid_/, '');
+  const raw = String(key).trim();
+  if (raw.startsWith('/api/v1/media/') || raw.startsWith('/') || /^https?:\/\//i.test(raw)) {
+    return raw;
+  }
+  const clean = raw.replace(/^uid_/, '');
   if (clean && IMAGE_MAP[clean] && (FOOD_FALLBACK_KEYS as readonly string[]).includes(clean)) {
     return IMAGE_MAP[clean];
   }
   if (clean === '477' && IMAGE_MAP['477']) return IMAGE_MAP['477'];
-  return String(key).startsWith('/') ? String(key) : hashPick(seed || clean);
+  return hashPick(seed || clean);
 }
 export function getDishImage(key?: string | null, dishId?: string): string {
   return dishImageUrl(key, dishId);

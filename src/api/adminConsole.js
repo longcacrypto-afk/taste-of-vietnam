@@ -18,7 +18,9 @@
 // =============================================================================
 import crypto from 'node:crypto';
 import { PolicyError, ROLES } from '../services/adminPolicy.js';
-import { hashPassword } from '../services/authService.js';
+import { hashPassword, normalizeEmail, normalizePhone } from '../services/authService.js';
+import { defaultProfile } from '../services/profileService.js';
+import { uploadAdminMedia } from '../services/mediaStore.js';
 import { cleanText } from './router.js';
 import { moduleStore } from '../modules/moduleStore.js';
 import { DEMO_PURGED_ID } from '../modules/index.js';
@@ -37,8 +39,8 @@ import {
 } from '../services/adminAiCopilot.js';
 
 const ok = data => ({ status: 200, data });
-const changed = (data, action, target, before, after, reason) =>
-  ({ status: 200, data, audit: { action, target, before: structuredClone(before ?? null), after: structuredClone(after ?? null), reason } });
+const changed = (data, action, target, before, after, reason, status = 200) =>
+  ({ status, data, audit: { action, target, before: structuredClone(before ?? null), after: structuredClone(after ?? null), reason } });
 
 export const ALLERGEN_VOCAB = ['shrimp', 'shellfish', 'shrimp_paste', 'fish', 'egg', 'soy', 'peanut', 'gluten', 'dairy'];
 export const ALLERGEN_VI = { shrimp: 'Tôm', shellfish: 'Hải sản có vỏ', shrimp_paste: 'Mắm tôm/ruốc', fish: 'Cá', egg: 'Trứng',
@@ -132,6 +134,48 @@ async function listUsers(repo, q) {
 
 async function lastActiveSuperAdmins(repo, exceptId) {
   return (await repo.listUsersForAdmin()).filter(u => u.role === 'super_admin' && !u.locked_at && u.id !== exceptId).length;
+}
+
+async function createAdminUser(repo, actor, body) {
+  const reason = reasonOf(body, 3);
+  const name = cleanText(body.name || '', 80);
+  if (name.length < 2) throw new PolicyError(400, 'Vui lòng nhập họ tên (tối thiểu 2 ký tự)');
+  const email = body.email ? normalizeEmail(body.email) : null;
+  if (body.email && !email) throw new PolicyError(400, 'Địa chỉ email không hợp lệ');
+  const phone = body.phone ? normalizePhone(body.phone) : null;
+  if (body.phone && !phone) throw new PolicyError(400, 'Số điện thoại Việt Nam không hợp lệ');
+  if (!email && !phone) throw new PolicyError(400, 'Cần nhập ít nhất Email hoặc Số điện thoại');
+  if (email && await repo.findUserByEmail(email)) throw new PolicyError(409, 'Email này đã tồn tại trong hệ thống');
+  if (phone && await repo.findUserByPhone(phone)) throw new PolicyError(409, 'Số điện thoại này đã tồn tại trong hệ thống');
+
+  const rawRole = SIMPLE_ROLES[body.role] || body.role || 'user';
+  if (!ROLES.some(r => r.id === rawRole)) throw new PolicyError(400, 'Vai trò không hợp lệ');
+
+  const rawPw = typeof body.password === 'string' && body.password.trim()
+    ? body.password.trim()
+    : `ToV@${crypto.randomBytes(4).toString('hex')}9`;
+  if (rawPw.length < 8 || rawPw.length > 128) throw new PolicyError(400, 'Mật khẩu phải từ 8 đến 128 ký tự');
+
+  const id = `usr-${crypto.randomBytes(8).toString('hex')}`;
+  const created = await repo.registerPasswordUser({
+    id,
+    role: rawRole,
+    email,
+    phone,
+    password_hash: hashPassword(rawPw),
+    profile: defaultProfile(id, name, phone),
+    savedCollections: [{ id: 'col-1', name: 'Món yêu thích', dish_ids: [] }],
+    guestId: null
+  });
+  return changed(
+    { created: true, user: publicUser({ ...created, name }), temporary_password: rawPw },
+    'CREATE_USER',
+    id,
+    null,
+    { id, role: rawRole, email, phone, name },
+    reason,
+    201
+  );
 }
 
 async function userAction(repo, actor, id, action, body) {
@@ -391,6 +435,8 @@ export async function handleAdminConsole(repo, actor, method, path, q, body, sto
   const p = path.slice('/api/v1/admin'.length);
   if (p === '/stats' && method === 'GET') return ok(await stats(repo));
   if (p === '/users' && method === 'GET') return ok(await listUsers(repo, q));
+  if (p === '/users' && method === 'POST') return createAdminUser(repo, actor, body);
+  if (p === '/media/upload' && method === 'POST') return uploadAdminMedia(repo, actor, body);
   let m = p.match(/^\/users\/([^/]+)\/(role|lock|unlock|reset-password)$/);
   if (m && method === 'POST') return userAction(repo, actor, decodeURIComponent(m[1]), m[2], body);
   if (p === '/catalog/dishes' && method === 'GET') return ok(await listDishes(repo, q));

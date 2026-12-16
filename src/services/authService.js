@@ -379,6 +379,41 @@ export async function registerWithPassword(repo, body = {}, currentUser = null) 
   };
 }
 
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX_FAILS = 10;
+const loginFailures = new Map(); // key -> { count, resetAt }
+
+export function resetLoginRateLimiter() {
+  loginFailures.clear();
+}
+
+function checkLoginRateLimit(key) {
+  const now = Date.now();
+  const rec = loginFailures.get(key);
+  if (!rec) return null;
+  if (rec.resetAt <= now) {
+    loginFailures.delete(key);
+    return null;
+  }
+  if (rec.count >= LOGIN_MAX_FAILS) {
+    return Math.max(1, Math.ceil((rec.resetAt - now) / 1000));
+  }
+  return null;
+}
+
+function recordLoginFailure(key) {
+  const now = Date.now();
+  const rec = loginFailures.get(key);
+  if (!rec || rec.resetAt <= now) {
+    loginFailures.set(key, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
+  } else {
+    rec.count += 1;
+  }
+  if (loginFailures.size > 5000) {
+    for (const [k, v] of loginFailures) if (v.resetAt <= now) loginFailures.delete(k);
+  }
+}
+
 /** POST /auth/login/password (and /auth/login when password is sent). */
 export async function loginWithPassword(repo, body = {}) {
   const rawIdent = String(body.identifier || body.email || body.phone || '').trim();
@@ -388,20 +423,37 @@ export async function loginWithPassword(repo, body = {}) {
   }
 
   let user = null;
+  let rateKey = rawIdent.toLowerCase();
   if (rawIdent.includes('@')) {
     const email = normalizeEmail(rawIdent);
-    if (email) user = await repo.findUserByEmail(email);
+    if (email) {
+      rateKey = `email:${email}`;
+      const retryAfter = checkLoginRateLimit(rateKey);
+      if (retryAfter) {
+        return { status: 429, data: { authenticated: false, error: 'Nhập sai mật khẩu quá nhiều lần. Vui lòng thử lại sau ít phút.', retry_after_s: retryAfter } };
+      }
+      user = await repo.findUserByEmail(email);
+    }
   } else {
     const phone = normalizePhone(rawIdent);
-    if (phone) user = await repo.findUserByPhone(phone);
+    if (phone) {
+      rateKey = `phone:${phone}`;
+      const retryAfter = checkLoginRateLimit(rateKey);
+      if (retryAfter) {
+        return { status: 429, data: { authenticated: false, error: 'Nhập sai mật khẩu quá nhiều lần. Vui lòng thử lại sau ít phút.', retry_after_s: retryAfter } };
+      }
+      user = await repo.findUserByPhone(phone);
+    }
   }
 
   if (!user || !user.password_hash || !verifyPassword(password, user.password_hash)) {
+    recordLoginFailure(rateKey);
     return { status: 401, data: { authenticated: false, error: 'Email/Số điện thoại hoặc mật khẩu không đúng' } };
   }
   if (user.locked_at) {
     return { status: 403, data: { authenticated: false, error: 'Tài khoản của bạn đang bị khóa', reason: user.locked_reason || null } };
   }
+  loginFailures.delete(rateKey);
 
   return {
     status: 200,
@@ -414,6 +466,69 @@ export async function loginWithPassword(repo, body = {}) {
       email: user.email,
       phone: user.phone,
       user: user.profile
+    }
+  };
+}
+
+/** PATCH /auth/me — authenticated non-guest links or updates Email / VN Phone. */
+export async function updateMyAccount(repo, user, body = {}) {
+  if (!user || user.guest) {
+    return { status: 400, data: { error: 'Tài khoản khách chưa thể liên kết — vui lòng đăng ký tài khoản thật' } };
+  }
+  const hasEmail = Object.hasOwn(body, 'email');
+  const hasPhone = Object.hasOwn(body, 'phone');
+  if (!hasEmail && !hasPhone) {
+    return { status: 400, data: { error: 'Cần cung cấp email hoặc số điện thoại cần cập nhật' } };
+  }
+  let nextEmail = user.email || null;
+  let nextPhone = user.phone || null;
+
+  if (hasEmail) {
+    const rawE = String(body.email || '').trim();
+    if (!rawE) {
+      nextEmail = null;
+    } else {
+      const normalized = normalizeEmail(rawE);
+      if (!normalized) return { status: 400, data: { error: 'Địa chỉ email không hợp lệ' } };
+      const existing = await repo.findUserByEmail(normalized);
+      if (existing && existing.id !== user.id) {
+        return { status: 409, data: { error: 'Email này đã được sử dụng bởi tài khoản khác' } };
+      }
+      nextEmail = normalized;
+    }
+  }
+
+  if (hasPhone) {
+    const rawP = String(body.phone || '').trim();
+    if (!rawP) {
+      nextPhone = null;
+    } else {
+      const normalized = normalizePhone(rawP);
+      if (!normalized) return { status: 400, data: { error: 'Số điện thoại Việt Nam không hợp lệ' } };
+      const existing = await repo.findUserByPhone(normalized);
+      if (existing && existing.id !== user.id) {
+        return { status: 409, data: { error: 'Số điện thoại này đã được sử dụng bởi tài khoản khác' } };
+      }
+      nextPhone = normalized;
+    }
+  }
+
+  if (!nextEmail && !nextPhone) {
+    return { status: 400, data: { error: 'Tài khoản phải giữ lại ít nhất Email hoặc Số điện thoại để đăng nhập' } };
+  }
+
+  const updated = await repo.updateUserContact(user.id, { email: nextEmail, phone: nextPhone });
+  if (hasPhone && user.profile) {
+    await repo.saveProfile(user.id, { ...user.profile, phone: nextPhone });
+  }
+  return {
+    status: 200,
+    data: {
+      updated: true,
+      id: updated.id,
+      email: updated.email,
+      phone: updated.phone,
+      role: updated.role
     }
   };
 }

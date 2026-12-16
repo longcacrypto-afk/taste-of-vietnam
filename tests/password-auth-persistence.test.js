@@ -7,6 +7,9 @@ import { createInitialStore } from '../src/data/seed.js';
 import { handleApiRequest } from '../src/api/router.js';
 import { attachLocalFilePersistence } from '../src/db/localFileStore.js';
 import { MemoryRepository } from '../src/db/memoryRepository.js';
+import { resetLoginRateLimiter } from '../src/services/authService.js';
+import { readMediaBinary } from '../src/services/mediaStore.js';
+import { getRepository } from '../src/db/repository.js';
 
 function req(store, method, urlPath, body = {}, token = null) {
   const url = new URL('http://localhost' + urlPath);
@@ -251,4 +254,116 @@ test('admin RBAC: reset-password issues temporary password, revokes old tokens &
   const audit = await req(store, 'GET', '/api/v1/admin/audit-logs?action=RESET_USER_PASSWORD', {}, admin.data.access_token);
   assert.equal(audit.status, 200);
   assert.ok(audit.data.items.some(a => a.target === userId));
+});
+
+test('real auth: login brute-force rate limiter returns 429 after 10 failures', async () => {
+  resetLoginRateLimiter();
+  const store = createInitialStore();
+  await req(store, 'POST', '/api/v1/auth/register', {
+    name: 'Rate Limit User',
+    email: 'rl@tasteofvn.vn',
+    password: 'RealPassword#2026'
+  });
+
+  for (let i = 0; i < 10; i++) {
+    const r = await req(store, 'POST', '/api/v1/auth/login/password', {
+      identifier: 'rl@tasteofvn.vn',
+      password: 'WrongPassword!'
+    });
+    assert.equal(r.status, 401);
+  }
+  const blocked = await req(store, 'POST', '/api/v1/auth/login/password', {
+    identifier: 'rl@tasteofvn.vn',
+    password: 'RealPassword#2026'
+  });
+  assert.equal(blocked.status, 429);
+  assert.ok(blocked.data.retry_after_s > 0);
+  resetLoginRateLimiter();
+});
+
+test('real auth: PATCH /auth/me links VN phone, enforces uniqueness (409) & allows login via linked phone', async () => {
+  const store = createInitialStore();
+  const u1 = await req(store, 'POST', '/api/v1/auth/register', {
+    name: 'Email Only User',
+    email: 'emailonly@tasteofvn.vn',
+    password: 'Password#2026'
+  });
+  assert.equal(u1.status, 201);
+
+  const u2 = await req(store, 'POST', '/api/v1/auth/register', {
+    name: 'Phone Taken User',
+    phone: '0988777666',
+    password: 'Password#2026'
+  });
+  assert.equal(u2.status, 201);
+
+  // Duplicate phone -> 409
+  const dup = await req(store, 'PATCH', '/api/v1/auth/me', { phone: '0988777666' }, u1.data.access_token);
+  assert.equal(dup.status, 409);
+
+  // Removing both email & phone -> 400
+  const empty = await req(store, 'PATCH', '/api/v1/auth/me', { email: '', phone: '' }, u1.data.access_token);
+  assert.equal(empty.status, 400);
+
+  // Valid phone link -> 200 & can log in using new phone
+  const linked = await req(store, 'PATCH', '/api/v1/auth/me', { phone: '0911222333' }, u1.data.access_token);
+  assert.equal(linked.status, 200);
+  assert.equal(linked.data.phone, '+84911222333');
+
+  const phoneLogin = await req(store, 'POST', '/api/v1/auth/login/password', {
+    identifier: '0911222333',
+    password: 'Password#2026'
+  });
+  assert.equal(phoneLogin.status, 200);
+});
+
+test('admin media upload & create-user: validates real PNG magic bytes, serves binary & provisions staff account', async () => {
+  const store = createInitialStore();
+  const admin = await req(store, 'POST', '/api/v1/auth/register', {
+    name: 'Super Admin',
+    email: 'super@tasteofvn.vn',
+    password: 'SuperPassword#2026',
+    account_type: 'admin'
+  });
+  const tok = admin.data.access_token;
+
+  // Rejects SVG/XSS payload masquerading as image
+  const svgB64 = Buffer.from('<svg onload=alert(1)></svg>').toString('base64');
+  const badMedia = await req(store, 'POST', '/api/v1/admin/media/upload', {
+    data_url: `data:image/png;base64,${svgB64}`,
+    filename: 'evil.svg'
+  }, tok);
+  assert.equal(badMedia.status, 400);
+
+  // Accepts real 1x1 PNG magic bytes
+  const png1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  const okMedia = await req(store, 'POST', '/api/v1/admin/media/upload', {
+    data_url: `data:image/png;base64,${png1x1.toString('base64')}`,
+    filename: 'pho-bo.png'
+  }, tok);
+  assert.equal(okMedia.status, 201);
+  assert.match(okMedia.data.url, /^\/api\/v1\/media\/MED-[A-F0-9]{10}$/);
+
+  const served = await readMediaBinary(getRepository(store), okMedia.data.id);
+  assert.ok(served);
+  assert.equal(served.mime_type, 'image/png');
+  assert.equal(Buffer.compare(served.buffer, png1x1), 0);
+
+  // Provision real content_moderator user via POST /api/v1/admin/users
+  const staff = await req(store, 'POST', '/api/v1/admin/users', {
+    name: 'Biên tập viên Mai',
+    email: 'mai@tasteofvn.vn',
+    role: 'content_moderator',
+    reason: 'Cấp tài khoản biên tập món ăn'
+  }, tok);
+  assert.equal(staff.status, 201);
+  assert.equal(staff.data.user.role, 'content_moderator');
+  assert.ok(staff.data.temporary_password.length >= 8);
+
+  const staffLogin = await req(store, 'POST', '/api/v1/auth/login/password', {
+    identifier: 'mai@tasteofvn.vn',
+    password: staff.data.temporary_password
+  });
+  assert.equal(staffLogin.status, 200);
+  assert.equal(staffLogin.data.role, 'content_moderator');
 });

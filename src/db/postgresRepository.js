@@ -313,6 +313,15 @@ export class PostgresRepository {
     return userFromRow(r.rows[0]);
   }
 
+  async updateUserContact(id, { email, phone }) {
+    const sets = ['updated_at = NOW()'];
+    const params = [id];
+    if (email !== undefined) { params.push(email ? email.toLowerCase() : null); sets.push(`email = $${params.length}`); }
+    if (phone !== undefined) { params.push(phone || null); sets.push(`phone = $${params.length}`); }
+    const r = await this.q(`UPDATE users SET ${sets.join(', ')} WHERE id = $1 RETURNING *`, params);
+    return userFromRow(r.rows[0]);
+  }
+
   async registerPasswordUser({ id, role, email = null, phone = null, password_hash, profile, savedCollections = [], guestId = null }) {
     return this.tx(async c => {
       await c.query("SELECT pg_advisory_xact_lock_shared(hashtext('m2-collections-catalogue'))");

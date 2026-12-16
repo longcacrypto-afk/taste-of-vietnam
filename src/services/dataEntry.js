@@ -70,7 +70,7 @@ export function dishInput(body,before=null) {
     calories:450,ref_price:50000,spice_level:1,allergen_tags:[],diet_flags:[],weather_fit:['any'],tags:[],
     description:'',ingredients:[],steps:[],base_servings:2,market_cost_base:0,img_key:'',macros:{},prep_minutes:25,difficulty:'easy'
   };
-  for(const k of ['name','region','description','difficulty','img_key']) if(own(body,k)) d[k]=text(body[k],k==='description'?4000:120);
+  for(const k of ['name','region','description','difficulty','img_key']) if(own(body,k)) d[k]=text(body[k],k==='description'?4000:k==='img_key'?512:120);
   if(!d.name) fail('Cần tên món');
   if(!['Miền Bắc','Miền Trung','Miền Nam','bac','trung','nam','Toàn quốc'].includes(d.region)) fail('Vùng không hợp lệ');
   for(const [k,max] of [['calories',10000],['ref_price',1e8],['spice_level',3],['prep_minutes',1440],['market_cost_base',1e8],['base_servings',10]]) {
@@ -127,7 +127,7 @@ export async function placeInput(repo,body,before=null) {
     menu:[],opening_hours:null,is_verified:false,is_open_override:true,closed_report_count:0,
     rating:0,review_count:0,has_ac:false,has_kids_seat:false,phone:'',links:{}
   };
-  for(const k of ['name','address','phone','img_key']) if(own(body,k)) p[k]=text(body[k],k==='address'?1000:200);
+  for(const k of ['name','address','phone','img_key']) if(own(body,k)) p[k]=text(body[k],k==='address'?1000:k==='img_key'?512:200);
   if(!p.name||!p.address) fail('Cần tên và địa chỉ quán');
   for(const [k,max] of [['lat',90],['lng',180]]) if(own(body,k)) p[k]=number(body[k],-max,max);
   for(const k of ['has_ac','has_kids_seat']) if(own(body,k)) p[k]=boolean(body[k]);

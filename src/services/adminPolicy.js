@@ -40,7 +40,9 @@ export const ADMIN_ROUTES = [
   // Khu Quản trị console (src/api/adminConsole.js, docs/plan/ADMIN_AUDIT.md)
   ['GET', /^\/api\/v1\/admin\/stats$/, 'dashboard'],
   ['GET', /^\/api\/v1\/admin\/users$/, 'rbac'],
+  ['POST', /^\/api\/v1\/admin\/users$/, 'rbac'],
   ['POST', /^\/api\/v1\/admin\/users\/[^/]+\/(role|lock|unlock|reset-password)$/, 'rbac'],
+  ['POST', /^\/api\/v1\/admin\/media\/upload$/, 'dishes'],
   ['GET', /^\/api\/v1\/admin\/catalog\/dishes$/, 'dishes'],
   ['GET', /^\/api\/v1\/admin\/dishes\/[^/]+\/allergens$/, 'dishes'],
   ['POST', /^\/api\/v1\/admin\/dishes\/[^/]+\/(visibility|allergens)$/, 'dishes'],

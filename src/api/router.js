@@ -29,7 +29,7 @@ import { generateVietQrInvoice, verifyPaymentWebhookSignature } from '../service
 import { searchDishesSemantically } from '../services/semanticSearch.js';
 import { suggestionCache } from '../services/cacheService.js';
 import { checkAccess } from './accessPolicy.js';
-import { requestOtp, verifyOtp, createGuest, authenticate, authenticateWithClaims, deleteUser, scopeStoreToUser, revokeOtherSessions, signToken, verifyToken, registerWithPassword, loginWithPassword, changeUserPassword, getAuthConfig } from '../services/authService.js';
+import { requestOtp, verifyOtp, createGuest, authenticate, authenticateWithClaims, deleteUser, scopeStoreToUser, revokeOtherSessions, signToken, verifyToken, registerWithPassword, loginWithPassword, changeUserPassword, getAuthConfig, updateMyAccount } from '../services/authService.js';
 import { startSession, checkSession, listSessions, removeSession, removeOtherSessions, pendingDeletion, scheduleDeletion, cancelDeletion, DELETION_GRACE_DAYS } from '../services/accountSessions.js';
 import { getRepository } from '../db/repository.js';
 import { handleFrozenRoute } from './frozenRoutes.js';
@@ -219,6 +219,11 @@ async function routeApiRequest(store, method, pathname, searchParams, body = {},
 
   if (pathname === '/api/v1/auth/guest' && method === 'POST') {
     return createGuest(repo, store.userProfile);
+  }
+
+  if (pathname === '/api/v1/auth/me' && method === 'PATCH') {
+    if (!authUser) return UNAUTHORIZED;
+    return updateMyAccount(repo, authUser, body);
   }
 
   if (pathname === '/api/v1/auth/me' && method === 'GET') {

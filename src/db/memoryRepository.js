@@ -93,6 +93,14 @@ export class MemoryRepository {
     return u;
   }
 
+  async updateUserContact(id, { email, phone }) {
+    const u = await this.getUser(id);
+    if (!u) return null;
+    if (email !== undefined) u.email = email ? email.toLowerCase() : null;
+    if (phone !== undefined) u.phone = phone || null;
+    return u;
+  }
+
   async registerPasswordUser({ id, role, email = null, phone = null, password_hash, profile, savedCollections = [], guestId = null }) {
     const users = this.store.users ||= {};
     const guest = guestId && users[guestId]?.guest ? users[guestId] : null;
