@@ -29,15 +29,22 @@ interface SessionItem {
 interface HouseholdMember {
   id: string;
   name: string;
-  age_group: 'adult' | 'child' | 'elder';
+  age_group: 'infant' | 'child' | 'teen' | 'adult' | 'senior';
   allergies: string[];
-  eating_together: boolean;
-  consent_confirmed: boolean;
+  eats_with: boolean;
+  allergy_consent: boolean;
 }
 
 const ALLERGY_KEYS = Object.keys(ALLERGY_LABEL);
 const REGION_KEYS = ['bac', 'trung', 'nam'] as const;
-const KITCHEN_TOOLS = ['Bếp gas / từ', 'Nồi chiên không dầu', 'Nồi hấp', 'Nồi áp suất', 'Lò nướng', 'Máy xay sinh tố'];
+const KITCHEN_TOOLS: Array<{ id: string; label: string }> = [
+  { id: 'air_fryer', label: 'Nồi chiên không dầu' },
+  { id: 'steamer', label: 'Nồi hấp' },
+  { id: 'pressure_cooker', label: 'Nồi áp suất' },
+  { id: 'oven', label: 'Lò nướng' },
+  { id: 'microwave', label: 'Lò vi sóng' },
+  { id: 'blender', label: 'Máy xay sinh tố' },
+];
 const DISLIKE_SUGGESTIONS = ['Rau mùi', 'Ngò gai', 'Hành lá', 'Nội tạng', 'Mắm tôm', 'Ớt cay'];
 
 const UTILITY_SHORTCUTS: Array<{ id: RouteId; label: string; icon: IconName }> = [
@@ -68,20 +75,18 @@ export function ProfilePage({
   const [avatar, setAvatar] = useState<'mam' | 'miu' | 'la' | 'bep'>('mam');
   const [avatarModal, setAvatarModal] = useState(false);
 
-  // P0: Household (<=10 members, eating_together, sensitive health consent Law 91/2025)
-  const [household, setHousehold] = useState<HouseholdMember[]>([
-    { id: 'h-1', name: 'Bé Bông', age_group: 'child', allergies: ['shrimp'], eating_together: true, consent_confirmed: true },
-  ]);
+  // P0: Household (<=10 members, eats_with, allergy_consent Law 91/2025)
+  const [household, setHousehold] = useState<HouseholdMember[]>([]);
   const [newMemName, setNewMemName] = useState('');
   const [newMemAllergy, setNewMemAllergy] = useState('peanut');
   const [newMemConsent, setNewMemConsent] = useState(false);
 
-  // P0: Disliked ingredients & P1: My Kitchen
-  const [dislikes, setDislikes] = useState<string[]>(['Rau mùi']);
-  const [dislikeMode, setDislikeMode] = useState<'demote' | 'hide'>('demote');
+  // P0: Disliked ingredients & P1: My Kitchen (strict profileService.js enums)
+  const [dislikes, setDislikes] = useState<string[]>([]);
+  const [dislikeMode, setDislikeMode] = useState<'soft' | 'hard'>('soft');
   const [cookMaxMin, setCookMaxMin] = useState(30);
-  const [cookSkill, setCookSkill] = useState<'beginner' | 'daily' | 'pro'>('daily');
-  const [tools, setTools] = useState<string[]>(['Bếp gas / từ', 'Nồi chiên không dầu', 'Nồi hấp']);
+  const [cookSkill, setCookSkill] = useState<'beginner' | 'home' | 'confident'>('home');
+  const [tools, setTools] = useState<string[]>(['air_fryer', 'steamer']);
 
   // P2: Kcal goal, Saved places + GPS explicit consent, 14-day Deletion pending
   const [kcalGoal, setKcalGoal] = useState<number>(1800);
@@ -97,9 +102,37 @@ export function ProfilePage({
   const [pdpdMsg, setPdpdMsg] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!profile) return;
+    const p = profile as Profile & {
+      household?: HouseholdMember[];
+      disliked_ingredients?: string[];
+      dislike_mode?: 'soft' | 'hard';
+      cook_max_minutes?: number;
+      cook_skill?: 'beginner' | 'home' | 'confident';
+      kcal_goal?: number;
+      gps_consent?: boolean;
+      pdpd_consent?: boolean;
+    };
+    if (Array.isArray(p.household)) setHousehold(p.household);
+    if (Array.isArray(p.disliked_ingredients)) setDislikes(p.disliked_ingredients);
+    if (p.dislike_mode === 'soft' || p.dislike_mode === 'hard') setDislikeMode(p.dislike_mode);
+    if (typeof p.cook_max_minutes === 'number') setCookMaxMin(p.cook_max_minutes);
+    if (p.cook_skill === 'beginner' || p.cook_skill === 'home' || p.cook_skill === 'confident') setCookSkill(p.cook_skill);
+    if (Array.isArray(p.kitchen_tools)) setTools(p.kitchen_tools);
+    if (typeof p.kcal_goal === 'number') setKcalGoal(p.kcal_goal);
+    if (typeof p.gps_consent === 'boolean') setGpsConsent(p.gps_consent);
+    if (typeof p.pdpd_consent === 'boolean') setAiConsent(p.pdpd_consent);
+  }, [profile]);
+
+  useEffect(() => {
     apiGet<StatsRes>('/me/stats').then(setStats).catch(() => {});
     apiGet<{ sessions?: SessionItem[]; items?: SessionItem[] }>('/me/sessions')
       .then((r) => setSessions(r.sessions || r.items || []))
+      .catch(() => {});
+    apiGet<{ pending?: boolean; status?: string }>('/me/deletion')
+      .then((d) => {
+        if (d?.pending || d?.status === 'pending') setDeletionPending(true);
+      })
       .catch(() => {});
     apiGet<{ score?: number; percent?: number }>('/me/completeness')
       .then((r) => {
@@ -113,7 +146,7 @@ export function ProfilePage({
   const sharedAllergies = Array.from(
     new Set([
       ...selfAllergies,
-      ...household.filter((h) => h.eating_together).flatMap((h) => h.allergies),
+      ...household.filter((h) => h.eats_with).flatMap((h) => h.allergies),
     ])
   );
   const regions = profile?.regions || [];
@@ -134,35 +167,41 @@ export function ProfilePage({
     }
   };
 
+  const persistHousehold = async (nextList: HouseholdMember[], msg: string) => {
+    setHousehold(nextList);
+    try {
+      const updated = await apiPatch<Profile>('/me/profile', { household: nextList });
+      onProfileChange({ ...(profile || {}), ...updated });
+      setNotice(msg);
+    } catch (err) {
+      setNotice((err as Error).message || 'Không lưu được thay đổi Hộ ăn.');
+    }
+  };
+
   const addHouseholdMember = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newMemName.trim() || !newMemConsent || household.length >= 10) return;
+    const suffix = Math.random().toString(36).slice(2, 10).replace(/[^a-z0-9]/g, 'a');
     const nextList: HouseholdMember[] = [
       ...household,
       {
-        id: 'h-' + Date.now(),
+        id: `hh-${suffix}`,
         name: newMemName.trim(),
         age_group: 'adult',
         allergies: newMemAllergy ? [newMemAllergy] : [],
-        eating_together: true,
-        consent_confirmed: true,
+        eats_with: true,
+        allergy_consent: true,
       },
     ];
-    setHousehold(nextList);
     setNewMemName('');
     setNewMemConsent(false);
-    try {
-      await apiPatch('/me/profile', { household: nextList });
-    } catch {
-      // optimistic local
-    }
-    setNotice('Đã thêm thành viên Hộ ăn và tự động gộp dị ứng ăn chung vào Lá Guard.');
+    await persistHousehold(nextList, 'Đã thêm thành viên Hộ ăn và tự động gộp dị ứng ăn chung vào Lá Guard.');
   };
 
   const saveKitchenAndDislikes = async () => {
     setSaving(true);
     try {
-      await apiPatch('/me/profile', {
+      const updated = await apiPatch<Profile>('/me/profile', {
         disliked_ingredients: dislikes,
         dislike_mode: dislikeMode,
         cook_max_minutes: cookMaxMin,
@@ -170,9 +209,10 @@ export function ProfilePage({
         kitchen_tools: tools,
         kcal_goal: kcalGoal,
       });
+      onProfileChange({ ...(profile || {}), ...updated });
       setNotice('Đã lưu Nguyên liệu không thích, Bếp của tôi và Mục tiêu năng lượng.');
-    } catch {
-      setNotice('Đã cập nhật cấu hình Bếp của tôi & Khẩu vị.');
+    } catch (err) {
+      setNotice((err as Error).message || 'Không thể lưu cấu hình Bếp của tôi lúc này.');
     } finally {
       setSaving(false);
     }
@@ -284,7 +324,7 @@ export function ProfilePage({
               {profile?.name || 'Khách trải nghiệm'}
             </h1>
             <p className="text-[13.5px] text-[var(--tov-text-muted)]">
-              {savedPlace === 'home' ? 'Nhà riêng · Biên Hòa' : 'Công ty · KCN Amata'} · {household.filter((h) => h.eating_together).length + 1} người ăn chung
+              {savedPlace === 'home' ? 'Nhà riêng · Biên Hòa' : 'Công ty · KCN Amata'} · {household.filter((h) => h.eats_with).length + 1} người ăn chung
             </p>
           </div>
         </div>
@@ -386,36 +426,57 @@ export function ProfilePage({
                 <h2 className="font-editorial font-semibold text-[22px] mt-0.5">Thành viên ăn chung</h2>
               </div>
               <span className="text-[12px] font-semibold text-[var(--tov-herb)]">
-                Số người ăn: {household.filter((h) => h.eating_together).length + 1}
+                Số người ăn: {household.filter((h) => h.eats_with).length + 1}
               </span>
             </div>
 
             <div className="space-y-2.5">
-              {household.map((m) => (
-                <div key={m.id} className="p-3.5 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex items-center justify-between gap-3">
-                  <div>
-                    <div className="font-semibold text-[14px]">{m.name}</div>
-                    <div className="text-[12px] text-[var(--tov-text-muted)]">
-                      Dị ứng: {m.allergies.map((a) => ALLERGY_LABEL[a] || a).join(', ') || 'Không'}
+              {household.length === 0 ? (
+                <p className="text-[12.5px] text-[var(--tov-text-muted)]">
+                  Chưa có thành viên Hộ ăn nào. Thêm người ăn chung bên dưới để tự động gộp dị ứng vào Lá Guard.
+                </p>
+              ) : (
+                household.map((m) => (
+                  <div key={m.id} className="p-3.5 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex items-center justify-between gap-3">
+                    <div>
+                      <div className="font-semibold text-[14px]">{m.name}</div>
+                      <div className="text-[12px] text-[var(--tov-text-muted)]">
+                        Dị ứng: {m.allergies.map((a) => ALLERGY_LABEL[a] || a).join(', ') || 'Không'}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          persistHousehold(
+                            household.map((x) => (x.id === m.id ? { ...x, eats_with: !x.eats_with } : x)),
+                            `Đã cập nhật trạng thái ăn chung cho ${m.name}.`
+                          )
+                        }
+                        className={`px-3.5 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer ${
+                          m.eats_with
+                            ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]'
+                            : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]'
+                        }`}
+                      >
+                        {m.eats_with ? 'Đang ăn chung' : 'Tạm tắt'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          persistHousehold(
+                            household.filter((x) => x.id !== m.id),
+                            `Đã xóa ${m.name} khỏi Hộ ăn.`
+                          )
+                        }
+                        className="px-2.5 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[11.5px] text-[var(--tov-text-muted)] hover:text-[var(--tov-brand-primary)] cursor-pointer"
+                      >
+                        Xóa
+                      </button>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setHousehold((prev) =>
-                        prev.map((x) => (x.id === m.id ? { ...x, eating_together: !x.eating_together } : x))
-                      )
-                    }
-                    className={`px-3.5 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer ${
-                      m.eating_together
-                        ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]'
-                        : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]'
-                    }`}
-                  >
-                    {m.eating_together ? 'Đang ăn chung' : 'Tạm tắt'}
-                  </button>
-                </div>
-              ))}
+                ))
+              )}
             </div>
 
             <form onSubmit={addHouseholdMember} className="pt-3 border-t border-[var(--tov-border-hairline)] space-y-2.5">
@@ -488,15 +549,15 @@ export function ProfilePage({
               <div className="mt-3 flex gap-2 text-[12px]">
                 <button
                   type="button"
-                  onClick={() => setDislikeMode('demote')}
-                  className={`px-3.5 py-1.5 rounded-full border cursor-pointer ${dislikeMode === 'demote' ? 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold' : 'border-[var(--tov-border-hairline)]'}`}
+                  onClick={() => setDislikeMode('soft')}
+                  className={`px-3.5 py-1.5 rounded-full border cursor-pointer ${dislikeMode === 'soft' ? 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold' : 'border-[var(--tov-border-hairline)]'}`}
                 >
                   Xếp sau (−25đ)
                 </button>
                 <button
                   type="button"
-                  onClick={() => setDislikeMode('hide')}
-                  className={`px-3.5 py-1.5 rounded-full border cursor-pointer ${dislikeMode === 'hide' ? 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold' : 'border-[var(--tov-border-hairline)]'}`}
+                  onClick={() => setDislikeMode('hard')}
+                  className={`px-3.5 py-1.5 rounded-full border cursor-pointer ${dislikeMode === 'hard' ? 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold' : 'border-[var(--tov-border-hairline)]'}`}
                 >
                   Ẩn hẳn món
                 </button>
@@ -518,23 +579,23 @@ export function ProfilePage({
                   </select>
                   <select
                     value={cookSkill}
-                    onChange={(e) => setCookSkill(e.target.value as 'beginner' | 'daily' | 'pro')}
+                    onChange={(e) => setCookSkill(e.target.value as 'beginner' | 'home' | 'confident')}
                     className="px-3 py-1 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12px]"
                   >
                     <option value="beginner">Mới tập nấu</option>
-                    <option value="daily">Thường ngày</option>
-                    <option value="pro">Thành thạo</option>
+                    <option value="home">Thường ngày</option>
+                    <option value="confident">Thành thạo</option>
                   </select>
                 </div>
               </div>
               <div className="flex flex-wrap gap-2">
                 {KITCHEN_TOOLS.map((t) => {
-                  const on = tools.includes(t);
+                  const on = tools.includes(t.id);
                   return (
                     <button
-                      key={t}
+                      key={t.id}
                       type="button"
-                      onClick={() => setTools((p) => (on ? p.filter((x) => x !== t) : [...p, t]))}
+                      onClick={() => setTools((p) => (on ? p.filter((x) => x !== t.id) : [...p, t.id]))}
                       className={`px-3 py-1.5 rounded-full text-[12px] border cursor-pointer ${
                         on
                           ? 'bg-[var(--tov-herb-soft)] border-[var(--tov-herb)] text-[var(--tov-herb)] font-semibold'
@@ -542,7 +603,7 @@ export function ProfilePage({
                       }`}
                     >
                       {on ? '✓ ' : '+ '}
-                      {t}
+                      {t.label}
                     </button>
                   );
                 })}
@@ -582,7 +643,12 @@ export function ProfilePage({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[13px]">
               <button
                 type="button"
-                onClick={() => { setAiConsent((v) => !v); setPdpdMsg('Đã ghi nhật ký đồng ý Cá nhân hóa AI (consent_log).'); }}
+                onClick={async () => {
+                  const next = !aiConsent;
+                  setAiConsent(next);
+                  await apiPatch('/me/profile', { pdpd_consent: next }).catch(() => {});
+                  setPdpdMsg(next ? 'Đã bật và ghi nhật ký đồng ý Cá nhân hóa AI (consent_log).' : 'Đã tắt đồng ý Cá nhân hóa AI.');
+                }}
                 className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex items-center justify-between cursor-pointer"
               >
                 <span>Cá nhân hóa & Trí nhớ Măm AI</span>
@@ -592,7 +658,12 @@ export function ProfilePage({
               </button>
               <button
                 type="button"
-                onClick={() => { setGpsConsent((v) => !v); setPdpdMsg(!gpsConsent ? 'Đã đồng ý dùng tọa độ GPS tìm quán gần.' : 'Đã tắt GPS và xóa tọa độ GPS đã lưu.'); }}
+                onClick={async () => {
+                  const next = !gpsConsent;
+                  setGpsConsent(next);
+                  await apiPatch('/me/profile', { gps_consent: next }).catch(() => {});
+                  setPdpdMsg(next ? 'Đã đồng ý dùng tọa độ GPS tìm quán gần.' : 'Đã tắt GPS và xóa tọa độ GPS đã lưu.');
+                }}
                 className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex items-center justify-between cursor-pointer"
               >
                 <span>Đồng ý Vị trí GPS (riêng)</span>
@@ -602,15 +673,40 @@ export function ProfilePage({
               </button>
             </div>
 
-            {/* Active Devices List */}
+            {/* Active Devices List (real GET /me/sessions + per-session DELETE) */}
             <div className="space-y-1.5 text-[12.5px]">
               <div className="font-semibold text-[var(--tov-text-muted)]">
                 Thiết bị đang đăng nhập ({Math.max(1, sessions.length)} · Không lưu IP thô):
               </div>
-              <div className="p-3 rounded-[12px] bg-[var(--tov-bg-canvas)] flex justify-between">
-                <span>Chrome · Windows (Phiên hiện tại)</span>
-                <span className="text-[var(--tov-herb)] font-semibold">Đang dùng</span>
-              </div>
+              {sessions.length > 0 ? (
+                sessions.map((s) => (
+                  <div key={s.id} className="p-3 rounded-[12px] bg-[var(--tov-bg-canvas)] flex items-center justify-between gap-2">
+                    <span className="truncate">
+                      {s.label || s.device || 'Thiết bị đăng nhập'} {s.last_used_label ? `· ${s.last_used_label}` : ''}
+                    </span>
+                    {s.current ? (
+                      <span className="text-[var(--tov-herb)] font-semibold shrink-0">Đang dùng</span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await apiDelete(`/me/sessions/${encodeURIComponent(s.id)}`).catch(() => {});
+                          setSessions((prev) => prev.filter((x) => x.id !== s.id));
+                          setPdpdMsg('Đã đăng xuất phiên thiết bị vừa chọn.');
+                        }}
+                        className="text-[var(--tov-brand-primary)] font-semibold hover:underline shrink-0 cursor-pointer"
+                      >
+                        Đăng xuất
+                      </button>
+                    )}
+                  </div>
+                ))
+              ) : (
+                <div className="p-3 rounded-[12px] bg-[var(--tov-bg-canvas)] flex justify-between">
+                  <span>Trình duyệt hiện tại</span>
+                  <span className="text-[var(--tov-herb)] font-semibold">Đang dùng</span>
+                </div>
+              )}
             </div>
 
             <div className="flex flex-wrap gap-2">

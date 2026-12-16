@@ -126,6 +126,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
   const [editPrice, setEditPrice] = useState('');
   const [editCal, setEditCal] = useState('');
   const [editDesc, setEditDesc] = useState('');
+  const [ocrQueue, setOcrQueue] = useState<Array<{ id: string; place_id?: string; place_name?: string; items?: unknown[]; status?: string; created_at?: string }>>([]);
 
   const loadMe = useCallback(async () => {
     setAuthLoading(true);
@@ -142,7 +143,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
   const loadAdminData = useCallback(async () => {
     if (!isAdmin) return;
     try {
-      const [st, dl, pl, cl, rp, ad, us, au, dm] = await Promise.all([
+      const [st, dl, pl, cl, rp, ad, us, au, dm, oc] = await Promise.all([
         apiGet<any>('/admin/stats').catch(() => null),
         apiGet<{ items?: AdminDish[] }>(`/admin/catalog/dishes?limit=40&q=${encodeURIComponent(dishSearch)}`).catch(() => ({ items: [] })),
         apiGet<{ items?: AdminPlace[] }>(`/admin/catalog/places?limit=40&q=${encodeURIComponent(placeSearch)}`).catch(() => ({ items: [] })),
@@ -152,6 +153,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
         apiGet<{ users?: any[] }>('/admin/users?guests=include&limit=30').catch((): { users?: any[] } => ({ users: [] })),
         apiGet<{ logs?: any[]; items?: any[] }>('/admin/audit-logs?limit=25').catch((): { logs?: any[]; items?: any[] } => ({ logs: [] })),
         apiGet<any>('/admin/demo-data').catch(() => null),
+        apiGet<{ items?: any[]; queue?: any[] }>('/admin/ocr-review').catch((): { items?: any[]; queue?: any[] } => ({ items: [] })),
       ]);
       if (st) setStats(st);
       setDishes(dl.items || []);
@@ -162,6 +164,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
       setUsers(us.users || []);
       setAuditLogs(au.logs || au.items || []);
       setDemoInfo(dm);
+      setOcrQueue(oc.items || oc.queue || []);
     } catch {
       // handled per-request
     }
@@ -1020,11 +1023,53 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
         )}
 
         {view === 'ocr' && (
-          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
-            <h2 className="font-editorial font-semibold text-[24px]">Hàng đợi Duyệt AI Menu OCR ({stats?.ocr?.pending_review ?? 0} chờ duyệt)</h2>
+          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
+            <h2 className="font-editorial font-semibold text-[24px]">Hàng đợi Duyệt AI Menu OCR ({ocrQueue.length || stats?.ocr?.pending_review || 0} chờ duyệt)</h2>
             <p className="text-[13.5px] text-[var(--tov-text-secondary)]">
               Các thực đơn chủ quán tải ảnh lên sẽ tự tách món và gắn thẻ dị ứng sơ bộ, sau đó hiện tại đây để Admin đối chiếu trước khi xuất bản.
             </p>
+            {ocrQueue.length === 0 ? (
+              <p className="text-[13px] text-[var(--tov-text-muted)]">Hiện chưa có bản quét OCR nào chờ kiểm duyệt.</p>
+            ) : (
+              <div className="space-y-2.5">
+                {ocrQueue.map((item) => (
+                  <div key={item.id} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-3 text-[13px]">
+                    <div>
+                      <div className="font-semibold">{item.place_name || item.place_id || item.id}</div>
+                      <div className="text-[12px] text-[var(--tov-text-muted)]">
+                        Trạng thái: {item.status || 'pending_review'} · {item.items?.length || 0} món tách được
+                      </div>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          await apiPost('/admin/ocr-review', { id: item.id, action: 'approve' });
+                          toast('Đã duyệt bản quét OCR thực đơn', 'herb');
+                          loadAdminData();
+                        }}
+                        className="px-3.5 py-1.5 rounded-full bg-[var(--tov-herb)] text-white text-[12px] font-semibold cursor-pointer"
+                      >
+                        Duyệt
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          await apiPost('/admin/ocr-review', { id: item.id, action: 'reject' });
+                          toast('Đã từ chối bản quét OCR', 'espresso');
+                          loadAdminData();
+                        }}
+                        className="px-3.5 py-1.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer"
+                      >
+                        Từ chối
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -1040,12 +1085,28 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
                     <div className="font-semibold">{r.place_id} · {r.reason}</div>
                     <div className="text-[12px] text-[var(--tov-text-muted)]">Trạng thái: {r.status} {r.note ? `· ${r.note}` : ''}</div>
                   </div>
-                  {['pending_review', 'auto_paused'].includes(r.status) && (
-                    <div className="flex gap-2">
-                      <button type="button" disabled={busy} onClick={() => handleReportResolve(r.id, 'resolved')} className="px-3.5 py-1.5 rounded-full bg-[var(--tov-herb)] text-white text-[12px] font-semibold cursor-pointer">Đã xử lý</button>
-                      <button type="button" disabled={busy} onClick={() => handleReportResolve(r.id, 'rejected')} className="px-3.5 py-1.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer">Từ chối</button>
-                    </div>
-                  )}
+                  <div className="flex flex-wrap gap-2">
+                    {['pending_review', 'auto_paused'].includes(r.status) && (
+                      <>
+                        <button type="button" disabled={busy} onClick={() => handleReportResolve(r.id, 'resolved')} className="px-3.5 py-1.5 rounded-full bg-[var(--tov-herb)] text-white text-[12px] font-semibold cursor-pointer">Đã xử lý</button>
+                        <button type="button" disabled={busy} onClick={() => handleReportResolve(r.id, 'rejected')} className="px-3.5 py-1.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer">Từ chối</button>
+                      </>
+                    )}
+                    {r.status === 'auto_paused' && r.place_id && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          await apiPost(`/admin/places/${encodeURIComponent(r.place_id)}/unpause`, { reason: 'Đã xác minh quán hoạt động trở lại' });
+                          toast(`Đã mở lại quán ${r.place_id}`, 'herb');
+                          loadAdminData();
+                        }}
+                        className="px-3.5 py-1.5 rounded-full bg-[var(--tov-espresso)] text-white text-[12px] font-semibold cursor-pointer"
+                      >
+                        Mở lại quán
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))
             )}
@@ -1062,22 +1123,50 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
                   <div className="font-semibold">{c.name || c.title || c.id} · {c.status}</div>
                   <div className="text-[12px] text-[var(--tov-text-muted)]">Ngân sách: {formatVnd(c.budget_vnd || c.daily_budget || 0)}</div>
                 </div>
-                {c.status === 'pending_review' && (
-                  <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                  {c.status !== 'active' && (
                     <button
                       type="button"
                       disabled={busy}
                       onClick={async () => {
-                        await apiPost(`/admin/ads/${encodeURIComponent(c.id)}/moderate`, { decision: 'approve', reason: 'Đạt chuẩn nhãn Tài trợ & Lá Guard' });
-                        toast('Đã duyệt chiến dịch quảng cáo', 'herb');
+                        await apiPost(`/admin/ads/${encodeURIComponent(c.id)}/moderate`, { decision: 'active', reason: 'Đạt chuẩn nhãn Tài trợ & Lá Guard' });
+                        toast('Đã kích hoạt chiến dịch quảng cáo', 'herb');
                         loadAdminData();
                       }}
                       className="px-3.5 py-1.5 rounded-full bg-[var(--tov-herb)] text-white text-[12px] font-semibold cursor-pointer"
                     >
                       Duyệt hiển thị
                     </button>
-                  </div>
-                )}
+                  )}
+                  {c.status === 'active' && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={async () => {
+                        await apiPost(`/admin/ads/${encodeURIComponent(c.id)}/moderate`, { decision: 'paused', reason: 'Tạm dừng rà soát chất lượng' });
+                        toast('Đã tạm dừng chiến dịch', 'espresso');
+                        loadAdminData();
+                      }}
+                      className="px-3.5 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] text-[12px] font-semibold cursor-pointer"
+                    >
+                      Tạm dừng
+                    </button>
+                  )}
+                  {c.status === 'pending_review' && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={async () => {
+                        await apiPost(`/admin/ads/${encodeURIComponent(c.id)}/moderate`, { decision: 'rejected', reason: 'Chưa đạt quy định hiển thị' });
+                        toast('Đã từ chối chiến dịch quảng cáo', 'espresso');
+                        loadAdminData();
+                      }}
+                      className="px-3.5 py-1.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer"
+                    >
+                      Từ chối
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
           </div>

@@ -82,16 +82,18 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
     if (initialTab) setTab(initialTab);
   }, [initialTab]);
 
-  // --- TAB 1: GROUP POLL STATE ---
+  // --- TAB 1: GROUP POLL STATE (M12 REAL API) ---
+  const [activePollId, setActivePollId] = useState<string | null>(null);
   const [pollTitle, setPollTitle] = useState('Trưa nay team Biên Hòa ăn gì?');
-  const [pollCode, setPollCode] = useState('BH-204');
+  const [pollCode, setPollCode] = useState('BH2611');
+  const [pollClosed, setPollClosed] = useState(false);
   const [newPollDish, setNewPollDish] = useState('');
   const [joinCode, setJoinCode] = useState('');
   const [pollNotice, setPollNotice] = useState<string | null>(null);
   const [options, setOptions] = useState<PollOption[]>([
-    { dish_id: 'DISH-103', name: 'Bún Bò Huế O Xuân', votes: 4, img_key: '310' },
-    { dish_id: 'DISH-102', name: 'Cơm Tấm Sườn Bì Chả', votes: 3, img_key: '304' },
-    { dish_id: 'DISH-101', name: 'Phở Bò Tái Nạm Hà Nội', votes: 2, img_key: '298' },
+    { dish_id: 'DISH-103', name: 'Bún Bò Huế O Xuân', votes: 0, img_key: '310' },
+    { dish_id: 'DISH-102', name: 'Cơm Tấm Sườn Bì Chả', votes: 0, img_key: '304' },
+    { dish_id: 'DISH-101', name: 'Phở Bò Tái Nạm Hà Nội', votes: 0, img_key: '298' },
   ]);
 
   // --- TAB 2: CONTRIBUTE RECIPE / CREATIVE KITCHEN STATE (M20) ---
@@ -256,23 +258,100 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
     [places, selectedPlaceId]
   );
 
-  // --- POLL HANDLERS ---
+  const hydratePoll = useCallback(
+    (p: {
+      id?: string;
+      code?: string;
+      title?: string;
+      status?: string;
+      options?: Array<{ id?: string; dish_id?: string; dish_name?: string; name?: string; votes?: number; img_key?: string }>;
+    }) => {
+      if (!p) return;
+      if (p.id) setActivePollId(p.id);
+      if (p.code) setPollCode(p.code);
+      if (p.title) setPollTitle(p.title);
+      setPollClosed(p.status === 'closed');
+      if (Array.isArray(p.options) && p.options.length) {
+        setOptions(
+          p.options.map((o) => ({
+            dish_id: o.dish_id || o.id || '',
+            name: o.dish_name || o.name || 'Món Việt',
+            votes: Number(o.votes || 0),
+            img_key: o.img_key,
+          }))
+        );
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    apiGet<{ items?: Array<{ id?: string; code?: string; title?: string; status?: string; options?: Array<{ id?: string; dish_id?: string; dish_name?: string; name?: string; votes?: number; img_key?: string }> }> }>('/polls')
+      .then((r) => {
+        if (r.items?.[0]) hydratePoll(r.items[0]);
+      })
+      .catch(() => {});
+  }, [hydratePoll]);
+
+  // --- POLL HANDLERS (M12 REAL API) ---
   const totalVotes = options.reduce((s, o) => s + o.votes, 0) || 1;
-  const voteFor = (dishId: string) => {
+  const voteFor = async (dishId: string) => {
+    if (pollClosed) {
+      setPollNotice('Phòng bình chọn này đã chốt món.');
+      return;
+    }
+    if (activePollId) {
+      try {
+        const updated = await apiPost<{
+          id?: string;
+          code?: string;
+          title?: string;
+          status?: string;
+          options?: Array<{ id?: string; dish_id?: string; dish_name?: string; name?: string; votes?: number; img_key?: string }>;
+        }>(`/polls/${encodeURIComponent(activePollId)}/vote`, { dish_id: dishId });
+        hydratePoll(updated);
+        toast('Đã ghi nhận phiếu bình chọn thật vào phòng nhóm!', 'herb');
+        return;
+      } catch (err) {
+        setPollNotice((err as Error).message || 'Hãy tham gia hoặc tạo phòng mới trước khi bình chọn.');
+      }
+    }
     setOptions((prev) => prev.map((o) => (o.dish_id === dishId ? { ...o, votes: o.votes + 1 } : o)));
   };
 
   const createRealPoll = async () => {
     try {
-      const r = await apiPost<{ code?: string; id?: string }>('/polls', {
+      const validIds = options.map((o) => o.dish_id).filter((id) => /^DISH-/.test(id));
+      const r = await apiPost<{
+        id?: string;
+        code?: string;
+        title?: string;
+        status?: string;
+        options?: Array<{ id?: string; dish_id?: string; dish_name?: string; name?: string; votes?: number; img_key?: string }>;
+      }>('/polls', {
         title: pollTitle,
-        dish_ids: options.map((o) => o.dish_id),
+        dish_ids: validIds.length >= 2 ? validIds : ['DISH-101', 'DISH-102', 'DISH-103'],
       });
-      const code = r.code || r.id || 'BH-204';
-      setPollCode(code);
-      setPollNotice(`Đã tạo phòng bình chọn nhóm mã #${code} — chia sẻ cho đồng nghiệp cùng chọn món.`);
-    } catch {
-      setPollNotice(`Đã lưu phòng #${pollCode} (chế độ xem trước).`);
+      hydratePoll(r);
+      setPollNotice(`Đã tạo phòng bình chọn nhóm thật mã #${r.code || r.id} — chia sẻ cho đồng nghiệp cùng chọn món.`);
+      toast(`Đã tạo phòng #${r.code || r.id}`, 'herb');
+    } catch (err) {
+      setPollNotice((err as Error).message || `Không thể tạo phòng lúc này.`);
+    }
+  };
+
+  const closeRealPoll = async () => {
+    if (!activePollId) return;
+    try {
+      const r = await apiPost<{ id?: string; code?: string; title?: string; status?: string; options?: Array<{ id?: string; dish_id?: string; dish_name?: string; name?: string; votes?: number; img_key?: string }> }>(
+        `/polls/${encodeURIComponent(activePollId)}/close`,
+        {}
+      );
+      hydratePoll(r);
+      setPollNotice('Đã chốt kết quả phòng bình chọn! Bạn có thể đặt bàn ngay cho món dẫn đầu.');
+      toast('Đã chốt món dẫn đầu cho cả nhóm!', 'herb');
+    } catch (err) {
+      setPollNotice((err as Error).message || 'Chỉ người tạo phòng mới có quyền chốt.');
     }
   };
 
@@ -281,9 +360,9 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
     if (!newPollDish.trim()) return;
     setOptions((prev) => [
       ...prev,
-      { dish_id: 'custom-' + Date.now(), name: newPollDish.trim(), votes: 1, img_key: '298' },
+      { dish_id: 'custom-' + Date.now(), name: newPollDish.trim(), votes: 0, img_key: '298' },
     ]);
-    toast(`Đã thêm "${newPollDish.trim()}" vào danh sách bình chọn`, 'herb');
+    toast(`Đã thêm "${newPollDish.trim()}" vào danh sách xem trước`, 'herb');
     setNewPollDish('');
   };
 
@@ -296,8 +375,16 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
     e.preventDefault();
     if (!joinCode.trim()) return;
     try {
-      await apiPost('/polls/join', { code: joinCode.trim() });
-      setPollNotice(`Đã tham gia phòng #${joinCode.trim()} và đồng bộ Lá Guard dị ứng của bạn.`);
+      const joined = await apiPost<{
+        id?: string;
+        code?: string;
+        title?: string;
+        status?: string;
+        options?: Array<{ id?: string; dish_id?: string; dish_name?: string; name?: string; votes?: number; img_key?: string }>;
+      }>('/polls/join', { code: joinCode.trim() });
+      hydratePoll(joined);
+      setPollNotice(`Đã tham gia phòng #${joined.code || joinCode.trim()} và tự động gộp Lá Guard dị ứng của bạn.`);
+      toast(`Đã vào phòng #${joined.code || joinCode.trim()}`, 'herb');
     } catch (err) {
       setPollNotice((err as Error).message || `Không tìm thấy mã phòng #${joinCode.trim()}.`);
     }
@@ -395,10 +482,13 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
   const sendSandboxTip = async (recipe: CommunityRecipe, amount: number) => {
     setTipDone(null);
     try {
-      await apiPost(`/community/recipes/${encodeURIComponent(recipe.id)}/tip`, {
-        amount_vnd: amount,
-        sandbox: true,
-      });
+      const intent = await apiPost<{ tip_id?: string; sandbox?: boolean; note?: string }>(
+        `/community/recipes/${encodeURIComponent(recipe.id)}/tip-intent`,
+        { amount_vnd: amount }
+      );
+      if (intent.tip_id && !intent.sandbox) {
+        await apiPost(`/community/tips/${encodeURIComponent(intent.tip_id)}/confirm`, {});
+      }
       setRecipes((prev) =>
         prev.map((item) =>
           item.id === recipe.id
@@ -407,9 +497,10 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
         )
       );
       setTipDone(
-        `Đã mô phỏng tặng ${formatVnd(amount)} qua VietQR Sandbox cho ${recipe.author || 'Tác giả'} (không trừ tiền thật).`
+        intent.note ||
+          `Đã mô phỏng tặng ${formatVnd(amount)} qua VietQR Sandbox cho ${recipe.author || 'Tác giả'} (không trừ tiền thật).`
       );
-      toast(`Đã gửi quà ủng hộ Sandbox ${formatVnd(amount)}`, 'herb');
+      toast(`Đã ghi nhận ủng hộ VietQR Sandbox ${formatVnd(amount)}`, 'herb');
     } catch (err) {
       setTipDone((err as Error).message || 'Không thể mô phỏng tip lúc này.');
     }
@@ -1225,12 +1316,21 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
               >
                 Tạo phòng mới & Lấy mã mời
               </button>
+              {activePollId && !pollClosed && (
+                <button
+                  type="button"
+                  onClick={closeRealPoll}
+                  className="px-4 py-3 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[13px] font-semibold cursor-pointer"
+                >
+                  Chốt kết quả phòng
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => onNavigate('booking')}
                 className="px-5 py-3 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13.5px] font-semibold cursor-pointer"
               >
-                Chốt món dẫn đầu & Đặt bàn
+                Đặt bàn cho món dẫn đầu
               </button>
             </div>
 

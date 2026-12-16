@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { apiGet, apiPatch, apiPost, Dish } from '../lib/api';
+import { apiGet, apiPatch, apiPost, apiPut, Dish } from '../lib/api';
 import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
 
@@ -111,10 +111,13 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
   const saveNutritionGoal = async (nextKcal = targetKcal, nextLowGi = lowGi) => {
     setSavingGoal(true);
     try {
-      await apiPatch('/me/profile', { kcal_goal: nextKcal, low_gi: nextLowGi });
+      await Promise.all([
+        apiPatch('/me/profile', { kcal_goal: nextKcal }),
+        apiPut('/health/profile', { low_gi: nextLowGi, target_calories_daily: nextKcal }),
+      ]);
       toast(`Đã lưu mục tiêu ${nextKcal} kcal/ngày (${nextLowGi ? 'Bật Low-GI' : 'Chuẩn'})`, 'herb');
-    } catch {
-      toast(`Đã cập nhật mục tiêu ${nextKcal} kcal/ngày trên thiết bị`, 'herb');
+    } catch (err) {
+      toast((err as Error).message || `Không lưu được mục tiêu dinh dưỡng lúc này`, 'espresso');
     } finally {
       setSavingGoal(false);
     }

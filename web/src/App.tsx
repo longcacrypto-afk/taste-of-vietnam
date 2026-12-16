@@ -267,12 +267,12 @@ export function App() {
         onBack={handleBack}
         dark={dark}
         onToggleTheme={toggleTheme}
-        userName={profile?.name || 'An Lâm'}
+        userName={profile?.name || ''}
       >
       {nav.route === 'home' && (
         <HomePage
           onNavigate={handleNavigate}
-          userName={profile?.name || 'An Lâm'}
+          userName={profile?.name || ''}
           dark={dark}
           onToggleTheme={toggleTheme}
         />

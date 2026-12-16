@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { apiGet, apiPost, Dish, formatVnd, REGION_LABEL } from '../lib/api';
+import { apiDelete, apiGet, apiPost, Dish, formatVnd, REGION_LABEL } from '../lib/api';
 import { dishImageUrl } from '../lib/imageMap';
 import { MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
@@ -55,8 +55,8 @@ export function ExplorePage({
   useEffect(() => {
     setLoading(true);
     Promise.all([
-      apiGet<{ items?: Dish[] }>('/dishes?limit=100&offset=0').catch(() => ({ items: [] })),
-      apiGet<{ items?: Dish[] }>('/dishes?limit=100&offset=100').catch(() => ({ items: [] })),
+      apiGet<{ items?: Dish[]; total?: number }>('/dishes?limit=100&page=1').catch(() => ({ items: [] })),
+      apiGet<{ items?: Dish[]; total?: number }>('/dishes?limit=100&page=2').catch(() => ({ items: [] })),
     ])
       .then(([p1, p2]) => {
         const seen = new Set<string>();

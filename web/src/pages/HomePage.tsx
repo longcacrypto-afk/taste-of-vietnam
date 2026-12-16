@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { apiGet, apiPost, Dish, formatVnd, REGION_LABEL } from '../lib/api';
+import { apiDelete, apiGet, apiPost, Dish, formatVnd, REGION_LABEL } from '../lib/api';
 import { dishImageUrl } from '../lib/imageMap';
 import { IconName, MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
@@ -58,6 +58,13 @@ const REGIONAL_DISCOVERY: Array<{
     imgKey: '310',
     tag: 'Sài Gòn · Biên Hòa · Miền Tây',
   },
+  {
+    id: 'toan_quoc',
+    title: 'Món Ngon Toàn Quốc',
+    sub: 'Cơm nhà, bánh mì, gỏi cuốn & món ăn quen thuộc khắp 3 miền',
+    imgKey: '470',
+    tag: 'Phổ biến · Cả nước',
+  },
 ];
 
 export function HomePage({
@@ -82,7 +89,7 @@ export function HomePage({
   const [savedIds, setSavedIds] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
 
-  async function loadSuggestions() {
+  async function loadSuggestions(targetMode: 'eat_out' | 'cook' = mode) {
     setLoading(true);
     try {
       const [todayRes, catRes] = await Promise.all([
@@ -90,8 +97,8 @@ export function HomePage({
           items?: Dish[];
           weather?: { temp_c?: number; temperature_c?: number; label?: string; summary?: string };
           live_weather?: { temp_c?: number; temperature_c?: number; label?: string };
-        }>('/suggestions/today'),
-        apiGet<{ items?: Dish[]; total?: number }>('/dishes?limit=24'),
+        }>(`/suggestions/today?mode=${targetMode}`),
+        apiGet<{ items?: Dish[]; total?: number }>('/dishes?limit=24&page=1'),
       ]);
       setTodayList(todayRes.items || []);
       const w = todayRes.live_weather || todayRes.weather;
@@ -100,7 +107,7 @@ export function HomePage({
         setWeatherLabel(`Biên Hòa · ${Math.round(temp)}°C${w?.label ? ` · ${w.label}` : ''}`);
       }
       setCatalog(catRes.items || []);
-      setTotalDishes(catRes.total || catRes.items?.length || 158);
+      setTotalDishes(catRes.total || catRes.items?.length || 0);
     } catch {
       // keep existing state
     } finally {
@@ -109,8 +116,8 @@ export function HomePage({
   }
 
   useEffect(() => {
-    loadSuggestions();
-  }, []);
+    loadSuggestions(mode);
+  }, [mode]);
 
   const pool = useMemo(() => {
     const seen = new Set<string>();
@@ -145,19 +152,25 @@ export function HomePage({
     heroDish;
   const trendingDishes = (catalog.length >= 6 ? catalog.slice(3, 6) : pool.slice(1, 4)).slice(0, 3);
 
-  const heroName = heroDish?.dish_name || heroDish?.name || 'Phở Bò Tái Nạm Hà Nội';
-  const heroId = heroDish?.dish_id || heroDish?.id || 'DISH-101';
+  const heroName = heroDish?.dish_name || heroDish?.name || '';
+  const heroId = heroDish?.dish_id || heroDish?.id || '';
   const heroPrice = formatVnd(heroDish?.ref_price ?? heroDish?.price_vnd);
-  const heroKcal = heroDish?.calories || 480;
+  const heroKcal = heroDish?.calories || 0;
   const heroPrep = heroDish?.recipe_time_min || heroDish?.prep_minutes || 25;
   const heroRegion = heroDish?.region ? REGION_LABEL[heroDish.region] || 'Ẩm thực Việt' : 'Ẩm thực Việt';
 
   async function toggleQuickSave(e: React.MouseEvent, id: string) {
     e.stopPropagation();
-    setSavedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+    const nextSaved = !savedIds[id];
+    setSavedIds((prev) => ({ ...prev, [id]: nextSaved }));
     try {
-      await apiPost('/me/collections', { dish_id: id });
-      toast('Đã lưu vào Bộ sưu tập cá nhân', 'herb');
+      if (nextSaved) {
+        await apiPost('/me/collections', { dish_id: id });
+        toast('Đã lưu vào Bộ sưu tập cá nhân', 'herb');
+      } else {
+        await apiDelete(`/me/collections/${encodeURIComponent(id)}`);
+        toast('Đã bỏ lưu món khỏi Bộ sưu tập', 'espresso');
+      }
     } catch {
       // ignore if demo
     }
@@ -307,6 +320,34 @@ export function HomePage({
       {/* Modern Crisp Hero Card (Zero Serif Wall-of-Text — Appetizing Photo + Clear CTA) */}
       {loading && !heroDish ? (
         <div className="h-[340px] lg:h-[380px] rounded-[24px] bg-[var(--tov-bg-elevated)] animate-pulse" />
+      ) : !heroDish ? (
+        <section className="p-8 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-center space-y-3">
+          <div className="inline-flex px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold">
+            Lá Guard đang lọc cứng dị ứng
+          </div>
+          <h2 className="font-editorial text-[22px] text-[var(--tov-text-primary)]">
+            Không có món khớp bộ lọc hiện tại
+          </h2>
+          <p className="text-[13.5px] text-[var(--tov-text-muted)] max-w-[460px] mx-auto">
+            Hãy chuyển sang "Gợi ý hôm nay" hoặc hỏi Măm AI để tìm phương án an toàn phù hợp khẩu vị và dị ứng của bạn.
+          </p>
+          <div className="flex justify-center gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={() => setCategory('all')}
+              className="px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-white text-[13px] font-semibold cursor-pointer"
+            >
+              Xem tất cả món an toàn
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('mam')}
+              className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13px] font-semibold cursor-pointer"
+            >
+              Hỏi Măm AI
+            </button>
+          </div>
+        </section>
       ) : (
         <section
           className="rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] overflow-hidden lg:grid lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]"
@@ -437,7 +478,7 @@ export function HomePage({
           <div className="flex items-center gap-3 text-[13px]">
             <button
               type="button"
-              onClick={loadSuggestions}
+              onClick={() => loadSuggestions(mode)}
               className="px-3 py-1.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] font-semibold hover:opacity-85 cursor-pointer"
             >
               Đổi gợi ý
@@ -635,7 +676,7 @@ export function HomePage({
             Câu chuyện di sản →
           </button>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {REGIONAL_DISCOVERY.map((reg) => (
             <button
               key={reg.id}

@@ -33,23 +33,36 @@ export function AdsWorkspace() {
   const [liveSynced, setLiveSynced] = useState(false);
 
   useEffect(() => {
-    apiGet<{ items?: Array<{ id: string; name?: string; title?: string; daily_budget_vnd?: number; clicks?: number; status?: string }>; campaigns?: Array<{ id: string; name?: string; title?: string; daily_budget_vnd?: number; clicks?: number; status?: string }> }>('/ads/campaigns')
-      .then((res) => {
-        const list = res.items || res.campaigns || [];
-        if (list.length) {
-          setLiveSynced(true);
-          setCampaigns(
-            list.map((c) => ({
-              id: c.id,
-              name: c.name || c.title || 'Chiến dịch quảng bá',
-              budget: c.daily_budget_vnd || 100000,
-              clicks: c.clicks || 0,
-              status: c.status === 'active' || c.status === 'running' ? 'running' : 'paused',
-            }))
-          );
-        }
-      })
-      .catch(() => setLiveSynced(false));
+    Promise.all([
+      apiGet<{ items?: Array<{ id: string; name?: string; title?: string; daily_budget_vnd?: number; clicks?: number; status?: string }>; campaigns?: Array<{ id: string; name?: string; title?: string; daily_budget_vnd?: number; clicks?: number; status?: string }> }>('/ads/campaigns').catch(() => null),
+      apiGet<{ items?: Array<{ id: string; created_at?: string; amount_vnd?: number; status?: string }>; invoices?: Array<{ id: string; created_at?: string; amount_vnd?: number; status?: string }> }>('/ads/payments/invoices').catch(() => null),
+    ]).then(([campRes, invRes]) => {
+      const list = campRes?.items || campRes?.campaigns || [];
+      if (list.length) {
+        setLiveSynced(true);
+        setCampaigns(
+          list.map((c) => ({
+            id: c.id,
+            name: c.name || c.title || 'Chiến dịch quảng bá',
+            budget: c.daily_budget_vnd || 100000,
+            clicks: c.clicks || 0,
+            status: c.status === 'active' || c.status === 'running' ? 'running' : 'paused',
+          }))
+        );
+      }
+      const invs = invRes?.items || invRes?.invoices || [];
+      if (invs.length) {
+        setLiveSynced(true);
+        setInvoices(
+          invs.map((inv) => ({
+            id: inv.id,
+            date: inv.created_at ? new Date(inv.created_at).toLocaleDateString('vi-VN') : 'Hôm nay',
+            amount: inv.amount_vnd || 500000,
+            status: inv.status || 'Sandbox (Mô phỏng)',
+          }))
+        );
+      }
+    });
   }, []);
 
   const launchCampaign = async () => {
@@ -60,17 +73,23 @@ export function AdsWorkspace() {
       clicks: 0,
       status: 'running',
     };
+    const radiusNum = Math.round((parseFloat(wizRadius) || 2.5) * 1000);
     setCampaigns((p) => [newItem, ...p]);
     try {
-      await apiPost('/ads/campaigns', {
-        name: newItem.name,
-        dish_name: wizDish,
+      const created = await apiPost<{ id?: string }>('/ads/campaigns', {
+        title: newItem.name,
+        dish_id: 'DISH-101',
+        place_id: 'PLACE-401',
         daily_budget_vnd: wizBudget,
-        radius_label: wizRadius,
-        weather_trigger: wizWeather,
+        radius_m: radiusNum,
+        meal_slots: ['lunch', 'dinner'],
+        weather: wizWeather.includes('mưa') ? 'rain' : 'any',
       });
+      if (created?.id) {
+        setCampaigns((p) => p.map((x) => (x.id === newItem.id ? { ...x, id: created.id! } : x)));
+      }
     } catch {
-      // optimistic local
+      // optimistic local for demo viewer
     }
     setWizStep(1);
     setView('campaigns');

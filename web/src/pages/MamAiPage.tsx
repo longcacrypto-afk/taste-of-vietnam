@@ -126,16 +126,16 @@ export function MamAiPage({
     }
   }
 
-  async function forgetMemory(id: string) {
-    setMemories((prev) => prev.filter((m) => m.id !== id));
+  async function forgetMemory(id?: string) {
+    setMemories((prev) => (id ? prev.filter((m) => m.id !== id) : []));
     try {
-      await apiDelete(`/chat/memory/${encodeURIComponent(id)}`);
+      await apiDelete('/chat/memory');
     } catch {
       // ignore
     }
   }
 
-  async function send(text: string) {
+  async function send(text: string, extraPayload?: { intent?: string }) {
     const clean = text.trim();
     if (!clean || busy) return;
     setInput('');
@@ -150,8 +150,9 @@ export function MamAiPage({
         quick_replies?: string[];
         conversation_id?: string;
       }>('/chat', {
-        message: clean,
+        query: clean,
         conversation_id: activeConvId || undefined,
+        ...(extraPayload || {}),
       });
       if (res.conversation_id) setActiveConvId(res.conversation_id);
       const reply = res.assistant_message || res.reply || 'Dưới đây là 3 phương án thực tế phù hợp nhu cầu của bạn:';
@@ -191,30 +192,48 @@ export function MamAiPage({
         { id: 'u-img-' + Date.now(), role: 'user', text: `Đã chọn ảnh món ăn (${file.name}) để Măm nhận diện.` },
       ]);
       try {
-        const res = await apiPost<{ reply?: string; options?: ChatOption[]; recognized_dishes?: Array<{ name: string; dish_id?: string; confidence?: number }> }>(
-          '/chat',
-          { message: 'Nhận diện món ăn trong ảnh này giúp mình', image_base64: dataUrl }
-        );
+        const res = await apiPost<{
+          assistant_message?: string;
+          reply?: string;
+          options?: ChatOption[];
+          recognized_dishes?: Array<{ name: string; dish_id?: string; confidence?: number }>;
+          vision?: { items?: Array<{ name: string; dish_id?: string; confidence?: number }>; ingredients?: string[] };
+          conversation_id?: string;
+        }>('/chat', {
+          query: 'Nhận diện món ăn và nguyên liệu trong ảnh này giúp mình',
+          images: [dataUrl],
+          conversation_id: activeConvId || undefined,
+        });
+        if (res.conversation_id) setActiveConvId(res.conversation_id);
+        const candidates = res.recognized_dishes?.length
+          ? res.recognized_dishes
+          : res.vision?.items?.length
+            ? res.vision.items
+            : [];
         setMsgs((prev) => [
           ...prev,
           {
             id: 'm-img-' + Date.now(),
             role: 'mam',
-            text: res.reply || 'Măm nhận diện món gần nhất từ ảnh — bạn vui lòng xác nhận trước khi lưu vào lịch sử nhé (ảnh không lưu trên máy chủ):',
+            text:
+              res.assistant_message ||
+              res.reply ||
+              (candidates.length
+                ? 'Măm đã nhận diện ảnh tạm thời (không lưu ảnh lên máy chủ). Vui lòng xác nhận món trước khi lưu vào lịch sử:'
+                : 'Chưa nhận diện chắc chắn món ăn từ ảnh này (ảnh không lưu lên máy chủ). Bạn có thể gõ tên món hoặc nguyên liệu để Măm gợi ý ngay.'),
             options: res.options || [],
-            visionCandidates: res.recognized_dishes?.length
-              ? res.recognized_dishes
-              : [{ name: 'Phở Bò Tái Nạm Hà Nội', dish_id: 'DISH-101', confidence: 0.91 }],
+            visionCandidates: candidates.length ? candidates : undefined,
           },
         ]);
-      } catch {
+      } catch (err) {
         setMsgs((prev) => [
           ...prev,
           {
             id: 'm-img-' + Date.now(),
             role: 'mam',
-            text: 'Chế độ nhận diện ảnh đang chờ cấu hình khóa Vision AI. Bạn có thể xác nhận món gần đúng hoặc gõ tên nguyên liệu để Măm gợi ý ngay.',
-            visionCandidates: [{ name: 'Phở Bò Tái Nạm Hà Nội', dish_id: 'DISH-101' }],
+            text:
+              (err as Error).message ||
+              'Dịch vụ nhận diện ảnh tạm thời chưa sẵn sàng (ảnh không lưu lên máy chủ). Bạn có thể gõ tên món hoặc nguyên liệu trực tiếp nhé.',
           },
         ]);
       } finally {
@@ -540,10 +559,18 @@ export function MamAiPage({
                               <button
                                 key={idx}
                                 type="button"
-                                onClick={() => onNavigate('dish', { dishId: vc.dish_id || 'DISH-101' })}
+                                onClick={async () => {
+                                  const did = vc.dish_id || 'DISH-101';
+                                  try {
+                                    await apiPost('/suggestions/feedback', { dish_id: did, action: 'eaten' });
+                                  } catch {
+                                    // ignore
+                                  }
+                                  onNavigate('dish', { dishId: did });
+                                }}
                                 className="px-4 py-2 rounded-full bg-[var(--tov-herb)] text-[#FFFFFF] text-[12.5px] font-semibold cursor-pointer"
                               >
-                                ✓ Đúng là {vc.name} — Xem dinh dưỡng & công thức
+                                ✓ Xác nhận & lưu "{vc.name}" vào lịch sử
                               </button>
                             ))}
                           </div>
@@ -627,6 +654,39 @@ export function MamAiPage({
           className="px-4 py-3 lg:px-2 lg:pt-3 lg:pb-2"
         >
           <input ref={fileRef} type="file" accept="image/*" onChange={handleImagePick} className="hidden" />
+          <div className="flex flex-wrap items-center gap-1.5 mb-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => send('Dùng đồ đang có trong tủ lạnh của tôi gợi ý 3 món nấu nhanh', { intent: 'use_fridge' })}
+              className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11.5px] font-semibold hover:opacity-90 cursor-pointer transition-opacity"
+            >
+              🧊 Dùng đồ trong tủ ({fridgeCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const SR = (window as unknown as { SpeechRecognition?: new () => { lang: string; start(): void; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null } }).SpeechRecognition ||
+                  (window as unknown as { webkitSpeechRecognition?: new () => { lang: string; start(): void; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null } }).webkitSpeechRecognition;
+                if (!SR) {
+                  setVisionNotice('Trình duyệt này chưa hỗ trợ nhận diện giọng nói vi-VN — hãy nhập trực tiếp.');
+                  return;
+                }
+                const rec = new SR();
+                rec.lang = 'vi-VN';
+                setVisionNotice('Đang nghe giọng nói tiếng Việt...');
+                rec.onresult = (ev) => {
+                  const transcript = ev.results?.[0]?.[0]?.transcript || '';
+                  setVisionNotice(null);
+                  if (transcript) setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
+                };
+                rec.start();
+              }}
+              className="px-3 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)] text-[11.5px] font-semibold cursor-pointer"
+            >
+              🎙 Nói tiếng Việt
+            </button>
+          </div>
           <div className="flex items-center gap-2.5 p-2 pl-3 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] focus-within:border-[var(--tov-brand-primary)] shadow-sm">
             <button
               type="button"

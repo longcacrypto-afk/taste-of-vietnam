@@ -20,7 +20,7 @@ const SPICE_OPTIONS = [
 const DIET_OPTIONS = [
   { id: 'balanced', title: 'Cân bằng truyền thống', desc: 'Đủ đạm, rau xanh, tinh bột hợp lý' },
   { id: 'eat_clean', title: 'Eat Clean · Ít dầu mỡ', desc: 'Ưu tiên hấp, luộc, nướng nồi chiên' },
-  { id: 'low_gi', title: 'Low-GI · Kiểm soát đường', desc: 'Hạn chế tinh bột nhanh, giàu chất xơ' },
+  { id: 'low_carb', title: 'Low-Carb / Low-GI · Kiểm soát đường', desc: 'Hạn chế tinh bột nhanh, giàu chất xơ' },
   { id: 'vegetarian', title: 'Ăn chay / Chay kỳ', desc: '100% thực vật, đậu hũ, nấm, rau củ' },
 ];
 
@@ -101,12 +101,17 @@ export function OnboardingPage({ profile, onProfileChange, onNavigate }: Onboard
         regions,
         spice_level: spice,
         hard_allergies: allergies,
-        diet_mode: diet,
+        diet_mode: diet === 'low_gi' ? 'low_carb' : diet,
         budget_min: b.min,
         budget_max: b.max,
-        location_name: area,
+        area_name: area,
+        location_source: 'area',
       });
+      if (diet === 'low_carb' || diet === 'low_gi') {
+        await apiPut('/health/profile', { low_gi: true }).catch(() => {});
+      }
       onProfileChange({ ...(profile || {}), ...updated });
+      toast('Đã lưu hồ sơ khẩu vị & Lá Guard an toàn dị ứng!', 'herb');
     } catch {
       // keep local updates
     } finally {

@@ -57,7 +57,8 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
   ]);
   const [translating, setTranslating] = useState(false);
   const [checkinMsg, setCheckinMsg] = useState<string | null>(null);
-  const [stamps, setStamps] = useState(12);
+  const [stamps, setStamps] = useState(0);
+  const [activeStory, setActiveStory] = useState<{ title: string; body?: string[]; region?: string } | null>(null);
 
   const orderSentence = `Cho tôi một phần ${orderDish}, ${orderSpice}${
     orderAllergens.includes('Hành lá / Rau mùi') ? ', không hành ngò' : ''
@@ -67,24 +68,37 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
       : ''
   }`;
 
-  const handlePassportCheckin = async () => {
-    const firstStop = trails[0]?.stops?.[0];
-    const token = firstStop?.qr_token || '';
+  const handlePassportCheckin = async (stop?: TrailStop) => {
+    const targetStop = stop || trails[0]?.stops?.[0];
+    const token = targetStop?.qr_token || '';
     try {
       const res = await apiPost<{ total_stamps?: number; place_name?: string; already_stamped?: boolean }>(
         '/tourism/passport/checkin',
-        { qr_token: token, trail_id: trails[0]?.id, stop_id: firstStop?.id }
+        { qr_token: token, trail_id: trails[0]?.id, stop_id: targetStop?.id }
       );
       if (typeof res.total_stamps === 'number') setStamps(res.total_stamps);
-      else setStamps((s) => Math.min(63, s + 1));
       setCheckinMsg(
         res.already_stamped
           ? `Bạn đã đóng dấu tại ${res.place_name || 'trạm này'} trước đó rồi!`
-          : `Đã đóng dấu đặc sản ${res.place_name || 'Biên Hòa'} vào Hộ chiếu Ẩm thực (+15 điểm)!`
+          : `Đã đóng dấu đặc sản ${res.place_name || 'Biên Hòa'} vào Hộ chiếu Ẩm thực!`
       );
+    } catch (err) {
+      setCheckinMsg((err as Error).message || 'Không thể check-in trạm này — vui lòng kiểm tra mã QR hợp lệ.');
+    }
+  };
+
+  const openStoryDetail = async (st: StoryItem) => {
+    try {
+      const full = await apiGet<{ title?: string; body?: string[]; region?: string; summary?: string }>(
+        `/stories/${encodeURIComponent(st.id)}`
+      );
+      setActiveStory({
+        title: full.title || st.title,
+        body: Array.isArray(full.body) && full.body.length ? full.body : [full.summary || st.summary || ''],
+        region: full.region || st.region,
+      });
     } catch {
-      setStamps((s) => Math.min(63, s + 1));
-      setCheckinMsg('Đã đóng dấu đặc sản Biên Hòa – Đồng Nai vào Hộ chiếu Ẩm thực (+15 điểm)!');
+      setActiveStory({ title: st.title, body: [st.summary || ''], region: st.region });
     }
   };
 
@@ -102,6 +116,12 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
       .catch(() => {});
     apiGet<{ items?: Array<{ id: string; title: string; city?: string; stops?: TrailStop[] }>; trails?: Array<{ id: string; title: string; city?: string; stops?: TrailStop[] }> }>('/tourism/trails')
       .then((r) => setTrails(r.items || r.trails || []))
+      .catch(() => {});
+    apiGet<{ total_stamps?: number; stamps?: unknown[] }>('/tourism/passport')
+      .then((p) => {
+        if (typeof p.total_stamps === 'number') setStamps(p.total_stamps);
+        else if (Array.isArray(p.stamps)) setStamps(p.stamps.length);
+      })
       .catch(() => {});
   }, []);
 
@@ -266,11 +286,11 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {displayStories.slice(0, 3).map((s) => (
               <article key={s.id} className="group">
-                <button
-                  type="button"
-                  onClick={() => s.dish_id && onNavigate('dish', { dishId: s.dish_id })}
-                  className="block w-full text-left cursor-pointer"
-                >
+                  <button
+                    type="button"
+                    onClick={() => openStoryDetail(s)}
+                    className="block w-full text-left cursor-pointer"
+                  >
                   <div className="aspect-[16/10] rounded-[20px] overflow-hidden bg-[var(--tov-bg-elevated)]">
                     <img
                       src={getDishImage(s.img_key, s.dish_id || s.id)}
@@ -289,6 +309,33 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
               </article>
             ))}
           </div>
+
+          {activeStory && (
+            <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-brand-primary)]/35 space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-brand-primary)]">
+                    {activeStory.region || 'DI SẢN ẨM THỰC VIỆT'}
+                  </div>
+                  <h3 className="font-editorial text-[24px] text-[var(--tov-text-primary)] mt-0.5">
+                    {activeStory.title}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveStory(null)}
+                  className="px-3 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold cursor-pointer"
+                >
+                  Đóng
+                </button>
+              </div>
+              <div className="space-y-2.5 text-[14px] leading-relaxed text-[var(--tov-text-secondary)]">
+                {(activeStory.body || []).map((p, i) => (
+                  <p key={i}>{p}</p>
+                ))}
+              </div>
+            </div>
+          )}
 
           <section className="p-6 lg:p-8 rounded-[26px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
             <div className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[var(--tov-herb)]">
@@ -347,9 +394,45 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
                     {st.address || 'Biên Hòa, Đồng Nai'}
                   </div>
                 </div>
+                {st.qr_token && (
+                  <button
+                    type="button"
+                    onClick={() => handlePassportCheckin(st)}
+                    className="px-3.5 py-2 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold shrink-0 cursor-pointer hover:opacity-90"
+                  >
+                    Đóng dấu QR
+                  </button>
+                )}
               </div>
             ))}
           </div>
+
+          {activeStory && (
+            <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-brand-primary)]/35 space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-brand-primary)]">
+                    {activeStory.region || 'DI SẢN ẨM THỰC VIỆT'}
+                  </div>
+                  <h3 className="font-editorial text-[24px] text-[var(--tov-text-primary)] mt-0.5">
+                    {activeStory.title}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveStory(null)}
+                  className="px-3 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold cursor-pointer"
+                >
+                  Đóng
+                </button>
+              </div>
+              <div className="space-y-2.5 text-[14px] leading-relaxed text-[var(--tov-text-secondary)]">
+                {(activeStory.body || []).map((p, i) => (
+                  <p key={i}>{p}</p>
+                ))}
+              </div>
+            </div>
+          )}
 
           <aside className="p-6 rounded-[26px] bg-[var(--tov-espresso)] text-[#FFFFFF] space-y-5">
             <div className="flex items-center gap-3.5">
@@ -371,7 +454,7 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
             </p>
             <button
               type="button"
-              onClick={handlePassportCheckin}
+              onClick={() => handlePassportCheckin()}
               className="w-full py-3 rounded-full bg-[#6BD095] text-[#13110F] text-[13.5px] font-semibold cursor-pointer"
             >
               Đóng dấu Check-in QR Biên Hòa (+1)

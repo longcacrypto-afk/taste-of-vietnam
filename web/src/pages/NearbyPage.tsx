@@ -46,8 +46,24 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [reportOpen, setReportOpen] = useState(false);
-  const [reportReason, setReportReason] = useState('Quán tạm đóng cửa hôm nay');
+  const [reportReason, setReportReason] = useState<'closed' | 'wrong_price' | 'wrong_location' | 'wrong_menu' | 'other'>('closed');
   const [reportMsg, setReportMsg] = useState<string | null>(null);
+
+  const REPORT_OPTIONS: Array<{ code: 'closed' | 'wrong_price' | 'wrong_location' | 'wrong_menu' | 'other'; label: string }> = [
+    { code: 'closed', label: 'Quán tạm đóng cửa hôm nay' },
+    { code: 'wrong_price', label: 'Giá thực tế khác thực đơn' },
+    { code: 'wrong_location', label: 'Sai vị trí bản đồ' },
+    { code: 'wrong_menu', label: 'Hết món chính / Sai thực đơn' },
+  ];
+
+  const trackPlaceRedirect = (provider: 'maps' | 'grabfood' | 'call') => {
+    if (!selected) return;
+    apiPost('/orders/redirect', {
+      place_id: selected.id || selected.place_id,
+      dish_id: selected.menu?.[0]?.dish_id,
+      provider,
+    }).catch(() => {});
+  };
 
   const [placeReviews, setPlaceReviews] = useState<PlaceReview[]>([]);
   const [placeAvgRating, setPlaceAvgRating] = useState<number | null>(null);
@@ -60,13 +76,18 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
 
   const submitPlaceReport = async () => {
     if (!selected) return;
+    const lbl = REPORT_OPTIONS.find((r) => r.code === reportReason)?.label || reportReason;
     try {
-      await apiPost(`/places/${encodeURIComponent(selected.id)}/reports`, { reason: reportReason });
-    } catch {
-      // ignore if demo
+      await apiPost(`/places/${encodeURIComponent(selected.id || selected.place_id || '')}/reports`, {
+        reason: reportReason,
+        note: lbl,
+      });
+      setReportMsg(`Đã gửi báo cáo "${lbl}" cho đội ngũ kiểm duyệt Admin.`);
+      toast('Đã gửi báo cáo xác minh quán', 'herb');
+      setReportOpen(false);
+    } catch (err) {
+      setReportMsg((err as Error).message || 'Không gửi được báo cáo lúc này.');
     }
-    setReportMsg(`Đã gửi báo cáo "${reportReason}" cho đội ngũ kiểm duyệt Admin.`);
-    setReportOpen(false);
   };
 
   useEffect(() => {
@@ -467,6 +488,7 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
                       href={selected.links.maps}
                       target="_blank"
                       rel="noreferrer"
+                      onClick={() => trackPlaceRedirect('maps')}
                       className="px-4 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13px] font-semibold hover:opacity-95 transition-opacity"
                     >
                       Chỉ đường
@@ -498,6 +520,7 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
                     href={selected.links.grabfood}
                     target="_blank"
                     rel="noreferrer"
+                    onClick={() => trackPlaceRedirect('grabfood')}
                     className="px-3.5 py-1.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] font-semibold"
                   >
                     Đặt GrabFood →
@@ -506,6 +529,7 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
                 {selected.phone && (
                   <a
                     href={`tel:${selected.phone}`}
+                    onClick={() => trackPlaceRedirect('call')}
                     className="px-3.5 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] font-semibold"
                   >
                     Gọi quán {selected.phone}
@@ -526,18 +550,18 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
                     CẬP NHẬT DỮ LIỆU QUÁN XÁC MINH
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    {['Quán tạm đóng cửa hôm nay', 'Giá thực tế khác thực đơn', 'Sai vị trí bản đồ', 'Hết món chính'].map((r) => (
+                    {REPORT_OPTIONS.map((r) => (
                       <button
-                        key={r}
+                        key={r.code}
                         type="button"
-                        onClick={() => setReportReason(r)}
+                        onClick={() => setReportReason(r.code)}
                         className={`px-3 py-1.5 rounded-full text-[12px] border cursor-pointer ${
-                          reportReason === r
+                          reportReason === r.code
                             ? 'bg-[var(--tov-brand-soft)] border-[var(--tov-brand-primary)] text-[var(--tov-brand-primary)] font-semibold'
                             : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'
                         }`}
                       >
-                        {r}
+                        {r.label}
                       </button>
                     ))}
                   </div>

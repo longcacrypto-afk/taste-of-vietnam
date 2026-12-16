@@ -1,14 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { apiGet, apiPost, formatVnd } from '../../lib/api';
+import { apiDelete, apiGet, apiPatch, apiPost, formatVnd } from '../../lib/api';
 
 const WEEK_DAYS = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật'];
-const ALLERGEN_OPTIONS = [
-  'An toàn chuẩn hóa',
-  'Có tôm / hải sản',
-  'Có mắm ruốc (hải sản)',
-  'Có đậu phộng',
-  'Có cá / nước mắm',
-  'Có trứng / sữa',
+const ALLERGEN_OPTIONS: Array<{ label: string; tags: string[] }> = [
+  { label: 'An toàn chuẩn hóa', tags: [] },
+  { label: 'Có tôm / hải sản', tags: ['shrimp', 'shellfish'] },
+  { label: 'Có mắm ruốc (hải sản)', tags: ['shrimp_paste'] },
+  { label: 'Có đậu phộng', tags: ['peanut'] },
+  { label: 'Có cá / nước mắm', tags: ['fish'] },
+  { label: 'Có trứng / sữa', tags: ['egg', 'dairy'] },
 ];
 
 type MerchantView =
@@ -61,7 +61,7 @@ export function MerchantWorkspace() {
   ]);
   const [newDishName, setNewDishName] = useState('');
   const [newDishPrice, setNewDishPrice] = useState('45000');
-  const [newDishAllergen, setNewDishAllergen] = useState(ALLERGEN_OPTIONS[0]);
+  const [newDishAllergen, setNewDishAllergen] = useState(ALLERGEN_OPTIONS[0].label);
   const [newStaffName, setNewStaffName] = useState('');
   const [newStaffPhone, setNewStaffPhone] = useState('');
   const [newStaffRole, setNewStaffRole] = useState('Quản lý ca (Cập nhật hết món)');
@@ -88,23 +88,58 @@ export function MerchantWorkspace() {
   const [msg, setMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    apiGet<{ items?: Array<{ id?: string; dish_id?: string; name?: string; price?: number; available?: boolean }> }>('/merchant/menu')
-      .then((res) => {
-        if (res.items?.length) {
-          setLiveSynced(true);
-          setMenu(
-            res.items.map((x, idx) => ({
-              id: x.id || x.dish_id || `live-${idx}`,
-              name: x.name || 'Món quán',
-              price: x.price || 45000,
-              kcal: 450,
-              available: x.available !== false,
-              allergen: 'Đồng bộ từ máy chủ',
-            }))
-          );
-        }
-      })
-      .catch(() => setLiveSynced(false));
+    Promise.all([
+      apiGet<{ items?: Array<{ id?: string; dish_id?: string; name?: string; price_vnd?: number; price?: number; available?: boolean; allergen_tags?: string[] }> }>('/merchant/menu').catch(() => null),
+      apiGet<{ items?: Array<{ id: string; code?: string; place_name?: string; party_size?: number; time?: string; note?: string; place_status?: string; status?: string }> }>('/merchant/bookings').catch(() => null),
+      apiGet<{ items?: Array<{ id: string; author_name?: string; rating?: number; text?: string; reply?: { text?: string } | null }> }>('/merchant/reviews').catch(() => null),
+      apiGet<{ items?: Array<{ id: string; name?: string; role?: string; phone_masked?: string; phone?: string }> }>('/merchant/staff').catch(() => null),
+    ]).then(([menuRes, bkRes, rvRes, stRes]) => {
+      if (menuRes?.items?.length) {
+        setLiveSynced(true);
+        setMenu(
+          menuRes.items.map((x, idx) => ({
+            id: x.id || x.dish_id || `live-${idx}`,
+            name: x.name || 'Món quán',
+            price: x.price_vnd ?? x.price ?? 45000,
+            kcal: 450,
+            available: x.available !== false,
+            allergen: x.allergen_tags?.length ? `Có ${x.allergen_tags.join(', ')}` : 'An toàn chuẩn hóa',
+          }))
+        );
+      }
+      if (bkRes?.items?.length) {
+        setLiveSynced(true);
+        setBookings(
+          bkRes.items.map((b) => ({
+            id: b.id,
+            guest: `${b.code || 'BK'} · ${b.party_size || 2} khách · ${b.time || '12:00'}`,
+            note: b.note || b.place_name || 'Đặt bàn xác minh',
+            status: (b.place_status === 'confirmed' || b.place_status === 'rejected' ? b.place_status : 'pending') as 'pending' | 'confirmed' | 'rejected',
+          }))
+        );
+      }
+      if (rvRes?.items?.length) {
+        setLiveSynced(true);
+        setReviews(
+          rvRes.items.map((r) => ({
+            id: r.id,
+            guest: `${r.author_name || 'Khách'} · ${r.rating || 5} ★ · Check-in GPS`,
+            text: r.text || '',
+            reply: r.reply?.text || '',
+          }))
+        );
+      }
+      if (stRes?.items?.length) {
+        setStaff(
+          stRes.items.map((s) => ({
+            id: s.id,
+            name: s.name || 'Nhân sự quán',
+            role: s.role || 'Quản lý ca',
+            phone: s.phone_masked || s.phone || '',
+          }))
+        );
+      }
+    });
   }, []);
 
   const runOcr = () => {
@@ -196,8 +231,26 @@ export function MerchantWorkspace() {
                     <div className="text-[12px] text-[var(--tov-text-muted)]">{b.note}</div>
                     {b.status === 'pending' ? (
                       <div className="flex gap-2">
-                        <button type="button" onClick={() => setBookings((p) => p.map((x) => (x.id === b.id ? { ...x, status: 'confirmed' } : x)))} className="px-3 py-1.5 rounded-full bg-[var(--tov-herb)] text-white text-[12px] font-semibold cursor-pointer">Xác nhận giữ bàn</button>
-                        <button type="button" onClick={() => setBookings((p) => p.map((x) => (x.id === b.id ? { ...x, status: 'rejected' } : x)))} className="px-3 py-1.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer">Từ chối</button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            setBookings((p) => p.map((x) => (x.id === b.id ? { ...x, status: 'confirmed' } : x)));
+                            await apiPost(`/merchant/bookings/${encodeURIComponent(b.id)}/confirm`, {}).catch(() => {});
+                          }}
+                          className="px-3 py-1.5 rounded-full bg-[var(--tov-herb)] text-white text-[12px] font-semibold cursor-pointer"
+                        >
+                          Xác nhận giữ bàn
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            setBookings((p) => p.map((x) => (x.id === b.id ? { ...x, status: 'rejected' } : x)));
+                            await apiPost(`/merchant/bookings/${encodeURIComponent(b.id)}/reject`, { reason: 'Hết bàn khung giờ này' }).catch(() => {});
+                          }}
+                          className="px-3 py-1.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer"
+                        >
+                          Từ chối
+                        </button>
                       </div>
                     ) : (
                       <div className="text-[12px] font-semibold text-[var(--tov-herb)]">
@@ -216,12 +269,25 @@ export function MerchantWorkspace() {
                   <div key={rv.id} className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-2">
                     <div className="text-[12px] font-semibold text-[var(--tov-herb)]">{rv.guest}</div>
                     <div className="text-[13px]">{rv.text}</div>
-                    <input
-                      value={rv.reply}
-                      onChange={(e) => setReviews((p) => p.map((x) => (x.id === rv.id ? { ...x, reply: e.target.value } : x)))}
-                      placeholder="Nhập lời cảm ơn hoặc phản hồi tới khách..."
-                      className="w-full px-3 py-2 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
-                    />
+                    <div className="flex gap-2">
+                      <input
+                        value={rv.reply}
+                        onChange={(e) => setReviews((p) => p.map((x) => (x.id === rv.id ? { ...x, reply: e.target.value } : x)))}
+                        placeholder="Nhập lời cảm ơn hoặc phản hồi tới khách..."
+                        className="flex-1 px-3 py-2 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                      />
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!rv.reply.trim()) return;
+                          await apiPost(`/merchant/reviews/${encodeURIComponent(rv.id)}/reply`, { text: rv.reply.trim() }).catch(() => {});
+                          setMsg('Đã gửi phản hồi đánh giá tới khách hàng.');
+                        }}
+                        className="px-3 py-1.5 rounded-full bg-[var(--tov-espresso)] text-white text-[12px] font-semibold shrink-0 cursor-pointer"
+                      >
+                        Gửi
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -428,8 +494,8 @@ export function MerchantWorkspace() {
                 className="px-3.5 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px] font-medium"
               >
                 {ALLERGEN_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
+                  <option key={opt.label} value={opt.label}>
+                    {opt.label}
                   </option>
                 ))}
               </select>
@@ -437,20 +503,30 @@ export function MerchantWorkspace() {
                 type="button"
                 onClick={async () => {
                   if (!newDishName.trim()) return;
+                  const opt = ALLERGEN_OPTIONS.find((x) => x.label === newDishAllergen) || ALLERGEN_OPTIONS[0];
                   const item = {
                     id: 'm-' + Date.now(),
                     name: newDishName.trim(),
                     price: Number(newDishPrice) || 45000,
                     kcal: 450,
                     available: true,
-                    allergen: newDishAllergen,
+                    allergen: opt.label,
                   };
                   setMenu((p) => [item, ...p]);
                   setNewDishName('');
                   try {
-                    await apiPost('/merchant/menu', { name: item.name, price: item.price, allergen_note: item.allergen });
+                    const saved = await apiPost<{ id?: string }>('/merchant/menu', {
+                      name: item.name,
+                      price_vnd: item.price,
+                      allergen_tags: opt.tags,
+                      no_allergens: opt.tags.length === 0,
+                    });
+                    if (saved?.id) {
+                      setMenu((p) => p.map((x) => (x.id === item.id ? { ...x, id: saved.id! } : x)));
+                    }
+                    setMsg(`Đã thêm "${item.name}" vào thực đơn quán.`);
                   } catch {
-                    // optimistic local fallback
+                    // optimistic local fallback for demo viewer
                   }
                 }}
                 className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13px] font-semibold cursor-pointer"
@@ -470,7 +546,11 @@ export function MerchantWorkspace() {
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      onClick={() => setMenu((p) => p.map((x) => (x.id === m.id ? { ...x, available: !x.available } : x)))}
+                      onClick={async () => {
+                        const next = !m.available;
+                        setMenu((p) => p.map((x) => (x.id === m.id ? { ...x, available: next } : x)));
+                        await apiPatch(`/merchant/menu/${encodeURIComponent(m.id)}`, { available: next }).catch(() => {});
+                      }}
                       className={`px-3.5 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer ${
                         m.available ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]'
                       }`}
@@ -479,7 +559,10 @@ export function MerchantWorkspace() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setMenu((p) => p.filter((x) => x.id !== m.id))}
+                      onClick={async () => {
+                        setMenu((p) => p.filter((x) => x.id !== m.id));
+                        await apiDelete(`/merchant/menu/${encodeURIComponent(m.id)}`).catch(() => {});
+                      }}
                       className="px-2.5 py-1.5 rounded-full text-[12px] font-semibold text-[var(--tov-text-muted)] hover:text-[var(--tov-danger)] cursor-pointer"
                     >
                       Xóa

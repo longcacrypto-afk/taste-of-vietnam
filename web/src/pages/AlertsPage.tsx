@@ -24,7 +24,13 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
   const [notifs, setNotifs] = useState<NotifItem[]>([]);
   const [lunch, setLunch] = useState('10:30');
   const [dinner, setDinner] = useState('17:00');
-  const [prefs, setPrefs] = useState({ meal: true, fridge: true, poll: true, promo: false });
+  const [prefs, setPrefs] = useState({
+    meal_suggestions: true,
+    lunch_enabled: true,
+    dinner_enabled: true,
+    weather_aware: true,
+    lunar_vegan_reminder: false,
+  });
   const [notice, setNotice] = useState<string | null>(null);
 
   const loadAlerts = async () => {
@@ -33,40 +39,31 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
         apiGet<{ items?: NotifItem[]; notifications?: NotifItem[] }>('/notifications').catch(
           (): { items?: NotifItem[]; notifications?: NotifItem[] } => ({ items: [] })
         ),
-        apiGet<{ lunch?: string; dinner?: string; meal_reminders?: { lunch?: string; dinner?: string } }>(
-          '/me/notification-settings'
-        ).catch(
-          (): { lunch?: string; dinner?: string; meal_reminders?: { lunch?: string; dinner?: string } } => ({})
-        ),
+        apiGet<{
+          lunch?: string;
+          dinner?: string;
+          meal_suggestions?: boolean;
+          lunch_enabled?: boolean;
+          dinner_enabled?: boolean;
+          weather_aware?: boolean;
+          lunar_vegan_reminder?: boolean;
+          meal_reminders?: { lunch?: string; dinner?: string };
+        }>('/me/notification-settings').catch(() => ({})),
       ]);
       const list = nRes.items || nRes.notifications || [];
-      setNotifs(
-        list.length
-          ? list
-          : [
-              {
-                id: 'demo-n1',
-                title: '10:30 · Gợi ý bữa trưa theo thời tiết Biên Hòa',
-                body: 'Trời mát 26°C — Phở Bò Tái Nạm tại Phát Tài cách 390m đang mở cửa và đã lọc cứng dị ứng.',
-                read: false,
-                dish_id: 'DISH-101',
-              },
-              {
-                id: 'demo-n2',
-                title: 'Giải cứu tủ lạnh thông minh',
-                body: 'Đậu hũ non và Cá lóc đồng còn 1–2 ngày. Bếp đã gợi ý 3 món nấu nhanh dưới 25 phút.',
-                read: false,
-              },
-              {
-                id: 'demo-n3',
-                title: 'Thực đơn tuần & Danh sách đi chợ gộp',
-                body: 'Đã tự động trừ nguyên liệu sẵn trong tủ lạnh cho mâm cơm 7 ngày tuần này.',
-                read: true,
-              },
-            ]
-      );
-      if (sRes.lunch || sRes.meal_reminders?.lunch) setLunch(sRes.lunch || sRes.meal_reminders?.lunch || '10:30');
-      if (sRes.dinner || sRes.meal_reminders?.dinner) setDinner(sRes.dinner || sRes.meal_reminders?.dinner || '17:00');
+      setNotifs(list);
+      const s = sRes as Record<string, unknown>;
+      if (typeof s.lunch === 'string') setLunch(s.lunch);
+      else if (typeof (s.meal_reminders as { lunch?: string } | undefined)?.lunch === 'string') setLunch((s.meal_reminders as { lunch: string }).lunch);
+      if (typeof s.dinner === 'string') setDinner(s.dinner);
+      else if (typeof (s.meal_reminders as { dinner?: string } | undefined)?.dinner === 'string') setDinner((s.meal_reminders as { dinner: string }).dinner);
+      setPrefs((prev) => ({
+        meal_suggestions: typeof s.meal_suggestions === 'boolean' ? s.meal_suggestions : prev.meal_suggestions,
+        lunch_enabled: typeof s.lunch_enabled === 'boolean' ? s.lunch_enabled : prev.lunch_enabled,
+        dinner_enabled: typeof s.dinner_enabled === 'boolean' ? s.dinner_enabled : prev.dinner_enabled,
+        weather_aware: typeof s.weather_aware === 'boolean' ? s.weather_aware : prev.weather_aware,
+        lunar_vegan_reminder: typeof s.lunar_vegan_reminder === 'boolean' ? s.lunar_vegan_reminder : prev.lunar_vegan_reminder,
+      }));
     } catch {
       // keep defaults
     }
@@ -77,7 +74,7 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
   }, []);
 
   const markAllRead = async () => {
-    setNotifs((prev) => prev.map((n) => ({ ...n, read: true, is_read: true })));
+    setNotifs((prev) => prev.map((n) => ({ ...n, read: true, is_read: true, read_at: new Date().toISOString() })));
     try {
       await apiPost('/notifications/read-all', {});
     } catch {
@@ -85,8 +82,34 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
     }
   };
 
-  const markOneRead = (id: string) => {
-    setNotifs((prev) => prev.map((n) => (n.id === id ? { ...n, read: true, is_read: true } : n)));
+  const markOneRead = async (id: string) => {
+    setNotifs((prev) => prev.map((n) => (n.id === id ? { ...n, read: true, is_read: true, read_at: new Date().toISOString() } : n)));
+    try {
+      await apiPost(`/notifications/${encodeURIComponent(id)}/read`, {});
+    } catch {
+      // ignore
+    }
+  };
+
+  const togglePref = async (k: keyof typeof prefs) => {
+    const next = { ...prefs, [k]: !prefs[k] };
+    setPrefs(next);
+    try {
+      await apiPut('/me/notification-settings', { ...next, lunch, dinner });
+      setNotice('Đã lưu tùy chỉnh thông báo (Push Sandbox).');
+    } catch (err) {
+      setNotice((err as Error).message || 'Không lưu được tùy chỉnh lúc này.');
+    }
+  };
+
+  const sendTestAlert = async () => {
+    try {
+      await apiPost('/notifications/test', { slot: 'lunch' });
+      setNotice('Đã gửi 1 thông báo gợi ý thử nghiệm vào danh sách (Sandbox).');
+      await loadAlerts();
+    } catch (err) {
+      setNotice((err as Error).message || 'Không thể gửi thông báo thử nghiệm lúc này.');
+    }
   };
 
   const unreadCount = notifs.filter((n) => !(n.read || n.is_read || n.read_at)).length;
@@ -119,13 +142,22 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
             Chỉ gửi tối đa 2 nhắc bữa hữu ích mỗi ngày — tôn trọng thời gian của bạn, không gửi spam.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={markAllRead}
-          className="self-start sm:self-auto px-4 py-2.5 rounded-full border border-[var(--tov-border-hairline)] bg-[var(--tov-bg-surface)] text-[13px] font-semibold text-[var(--tov-text-primary)] hover:border-[var(--tov-brand-primary)] cursor-pointer"
-        >
-          Đánh dấu tất cả đã đọc
-        </button>
+        <div className="flex flex-wrap gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={sendTestAlert}
+            className="px-4 py-2.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[13px] font-semibold cursor-pointer"
+          >
+            + Gửi nhắc thử (Sandbox)
+          </button>
+          <button
+            type="button"
+            onClick={markAllRead}
+            className="px-4 py-2.5 rounded-full border border-[var(--tov-border-hairline)] bg-[var(--tov-bg-surface)] text-[13px] font-semibold text-[var(--tov-text-primary)] hover:border-[var(--tov-brand-primary)] cursor-pointer"
+          >
+            Đánh dấu tất cả đã đọc
+          </button>
+        </div>
       </div>
 
       <div className="mt-6 grid grid-cols-1 lg:grid-cols-[1fr_420px] gap-6 lg:gap-[32px] items-start">
@@ -218,16 +250,17 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
             <div className="mt-3 divide-y divide-[var(--tov-border-hairline)]">
               {(
                 [
-                  ['meal', 'Nhắc gợi ý bữa ăn (tối đa 2 lần/ngày)'],
-                  ['fridge', 'Cảnh báo nguyên liệu tủ lạnh sắp hết hạn'],
-                  ['poll', 'Cập nhật phòng Vote ăn nhóm'],
-                  ['promo', 'Ưu đãi quán gần (Tài trợ · tắt mặc định)'],
+                  ['meal_suggestions', 'Nhắc gợi ý bữa ăn (tối đa 2 lần/ngày)'],
+                  ['lunch_enabled', 'Nhắc bữa trưa theo khung giờ đã chọn'],
+                  ['dinner_enabled', 'Nhắc bữa tối theo khung giờ đã chọn'],
+                  ['weather_aware', 'Tự điều chỉnh gợi ý theo thời tiết Biên Hòa'],
+                  ['lunar_vegan_reminder', 'Nhắc ăn chay ngày mùng 1 & Rằm âm lịch'],
                 ] as const
               ).map(([k, lbl]) => (
                 <button
                   key={k}
                   type="button"
-                  onClick={() => setPrefs((p) => ({ ...p, [k]: !p[k] }))}
+                  onClick={() => togglePref(k)}
                   className="w-full py-3.5 flex items-center justify-between gap-3 text-left cursor-pointer"
                 >
                   <span className="text-[13.5px] text-[var(--tov-text-primary)]">{lbl}</span>

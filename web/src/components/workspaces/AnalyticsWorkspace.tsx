@@ -18,6 +18,9 @@ export function AnalyticsWorkspace() {
   const [view, setView] = useState<AnalyticsView>('overview');
   const [liveDishes, setLiveDishes] = useState<number>(100);
   const [livePlaces, setLivePlaces] = useState<number>(7);
+  const [liveSynced, setLiveSynced] = useState(false);
+  const [liveCapPct, setLiveCapPct] = useState<number>(22.4);
+  const [liveBrandCampaigns, setLiveBrandCampaigns] = useState<Array<{ title: string; stat: string; tag: string }>>([]);
 
   useEffect(() => {
     apiGet<{ total?: number; items?: unknown[] }>('/dishes?limit=1')
@@ -26,13 +29,33 @@ export function AnalyticsWorkspace() {
     apiGet<{ total?: number; items?: unknown[] }>('/places?limit=1')
       .then((r) => setLivePlaces(r.total || r.items?.length || 7))
       .catch(() => {});
+    Promise.all([
+      apiGet<{ sponsored_share_pct?: number; cap_pct?: number }>('/analytics/ads-health').catch(() => null),
+      apiGet<{ items?: Array<{ title?: string; brand?: string; status?: string; adds?: number }>; campaigns?: Array<{ title?: string; brand?: string; status?: string; adds?: number }> }>('/enterprise/brand-campaigns').catch(() => null),
+    ]).then(([health, fmcg]) => {
+      if (health && typeof health.sponsored_share_pct === 'number') {
+        setLiveCapPct(health.sponsored_share_pct);
+        setLiveSynced(true);
+      }
+      const list = fmcg?.items || fmcg?.campaigns || [];
+      if (list.length) {
+        setLiveSynced(true);
+        setLiveBrandCampaigns(
+          list.map((c) => ({
+            title: c.title || c.brand || 'Chiến dịch FMCG',
+            stat: `${c.adds ?? 0} lượt thêm giỏ chợ`,
+            tag: `Tài trợ · ${c.status || 'Đang chạy'}`,
+          }))
+        );
+      }
+    });
   }, []);
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[248px_1fr] gap-6 items-start">
       <aside className="p-3 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex lg:flex-col gap-1 overflow-x-auto no-scrollbar">
         <div className="hidden lg:block px-3 py-2 text-[10.5px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
-          ANALYTICS & B2G (8 MÀN)
+          ANALYTICS & B2G · {liveSynced ? 'LIVE API' : 'DỮ LIỆU DEMO'}
         </div>
         {NAV.map((n) => (
           <button
@@ -154,12 +177,12 @@ export function AnalyticsWorkspace() {
                 Đồng hồ Giám sát Trần 1/3 Slot Tài trợ
               </h2>
               <span className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-bold">
-                An toàn (22.4% / 33.3%)
+                An toàn ({liveCapPct.toFixed(1)}% / 33.3%)
               </span>
             </div>
             <div className="space-y-2">
               <div className="relative h-4 rounded-full bg-[var(--tov-bg-elevated)] overflow-hidden">
-                <div className="h-full bg-[var(--tov-herb)] rounded-full" style={{ width: '67.2%' }} />
+                <div className="h-full bg-[var(--tov-herb)] rounded-full" style={{ width: `${Math.min(100, (liveCapPct / 33.3) * 100).toFixed(1)}%` }} />
                 <div
                   className="absolute top-0 bottom-0 w-0.5 bg-[var(--tov-danger)]"
                   style={{ left: '100%' }}
@@ -167,7 +190,7 @@ export function AnalyticsWorkspace() {
               </div>
               <div className="flex justify-between text-[12px] text-[var(--tov-text-muted)]">
                 <span>0%</span>
-                <span className="font-semibold text-[var(--tov-herb)]">Hiện tại: 22.4%</span>
+                <span className="font-semibold text-[var(--tov-herb)]">Hiện tại: {liveCapPct.toFixed(1)}%</span>
                 <span className="font-semibold text-[var(--tov-brand-primary)]">Trần cứng tối đa: 33.3% (1/3)</span>
               </div>
             </div>
@@ -227,11 +250,14 @@ export function AnalyticsWorkspace() {
               </span>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-              {[
-                ['Nước mắm truyền thống Phú Quốc', '640 lượt thêm giỏ chợ', 'Tài trợ · Đang chạy'],
-                ['Gia vị nấu Phở thảo mộc tự nhiên', '490 lượt thêm giỏ chợ', 'Tài trợ · Đang chạy'],
-                ['Gạo lứt hữu cơ Low-GI miền Tây', '290 lượt thêm giỏ chợ', 'Tài trợ · Đang chạy'],
-              ].map(([title, stat, tag]) => (
+              {(liveBrandCampaigns.length
+                ? liveBrandCampaigns
+                : [
+                    { title: 'Nước mắm truyền thống Phú Quốc', stat: '640 lượt thêm giỏ chợ', tag: 'Tài trợ · Đang chạy' },
+                    { title: 'Gia vị nấu Phở thảo mộc tự nhiên', stat: '490 lượt thêm giỏ chợ', tag: 'Tài trợ · Đang chạy' },
+                    { title: 'Gạo lứt hữu cơ Low-GI miền Tây', stat: '290 lượt thêm giỏ chợ', tag: 'Tài trợ · Đang chạy' },
+                  ]
+              ).map(({ title, stat, tag }) => (
                 <div key={title} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-1.5">
                   <span className="inline-block px-2 py-0.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[10.5px] font-semibold">
                     {tag}

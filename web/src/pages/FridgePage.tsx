@@ -70,10 +70,18 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
           r.readAsDataURL(f);
         });
       const images = await Promise.all(files.map(toDataUrl));
-      const res = await apiPost<{ items?: Array<{ name: string; quantity?: number; unit?: string; compartment?: string; allergen_warning?: string }> }>(
-        '/fridge/photo',
-        { images }
-      );
+      const res = await apiPost<{
+        items?: Array<{
+          name: string;
+          quantity?: number;
+          unit?: string;
+          compartment?: string;
+          allergy?: string[];
+          allergen_warning?: string;
+          maybe_empty?: boolean;
+        }>;
+        message?: string;
+      }>('/fridge/photo', { images });
       if (res.items?.length) {
         setPhotoDrafts(
           res.items.map((x) => ({
@@ -81,22 +89,24 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
             qty: x.quantity || 1,
             unit: x.unit || 'g',
             compartment: x.compartment || 'chill',
-            keep: true,
-            allergyWarn: x.allergen_warning,
+            keep: !x.maybe_empty,
+            allergyWarn: x.allergen_warning || (x.allergy?.length ? `Có ${x.allergy.join(', ')}` : undefined),
           }))
         );
+        setScanMsg(`Nhận diện được ${res.items.length} nguyên liệu (ảnh không lưu lên máy chủ) — hãy kiểm tra trước khi lưu.`);
       } else {
-        setPhotoDrafts([
-          { name: 'Cá lóc đồng phi lê', qty: 500, unit: 'g', compartment: 'chill', keep: true },
-          { name: 'Cà chua Đà Lạt', qty: 4, unit: 'trái', compartment: 'vegetable', keep: true },
-          { name: 'Đậu hũ non', qty: 2, unit: 'miếng', compartment: 'chill', keep: true },
-        ]);
+        setPhotoDrafts([]);
+        setScanMsg(
+          res.message ||
+            'Không nhận diện được nguyên liệu rõ ràng từ ảnh (ảnh không lưu lên máy chủ). Bạn có thể thêm nhanh thủ công ở ô phía trên.'
+        );
       }
-    } catch {
-      setPhotoDrafts([
-        { name: 'Cá lóc đồng phi lê', qty: 500, unit: 'g', compartment: 'chill', keep: true },
-        { name: 'Cà chua Đà Lạt', qty: 4, unit: 'trái', compartment: 'vegetable', keep: true },
-      ]);
+    } catch (err) {
+      setPhotoDrafts([]);
+      setScanMsg(
+        (err as Error).message ||
+          'Dịch vụ nhận diện ảnh tủ lạnh tạm thời chưa sẵn sàng (ảnh không lưu lên máy chủ). Hãy nhập nguyên liệu thủ công hoặc quét mã vạch GS1.'
+      );
     } finally {
       setPhotoBusy(false);
     }

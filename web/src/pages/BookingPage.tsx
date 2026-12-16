@@ -35,9 +35,14 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
   const [guests, setGuests] = useState(4);
   const [bookingDate, setBookingDate] = useState(() => defaultBookingDate());
   const [timeSlot, setTimeSlot] = useState('12:00');
+  const [availableSlots, setAvailableSlots] = useState<Array<{ time: string; remaining?: number; available?: boolean }>>([]);
+  const [hasBabyChair, setHasBabyChair] = useState(false);
+  const [acRoom, setAcRoom] = useState(true);
   const [note, setNote] = useState('Khu vực mát, lọc cứng dị ứng Lá Guard');
   const [bookingMsg, setBookingMsg] = useState<string | null>(null);
-  const [myBookings, setMyBookings] = useState<Array<{ id: string; code?: string; place_name: string; guests: number; time: string; date?: string }>>([]);
+  const [myBookings, setMyBookings] = useState<
+    Array<{ id: string; code?: string; place_name: string; guests: number; time: string; date?: string; place_status?: string; place_reason?: string }>
+  >([]);
   const [voucherCode, setVoucherCode] = useState('');
   const [voucherMsg, setVoucherMsg] = useState<string | null>(null);
   const [payChannel, setPayChannel] = useState<'vietqr' | 'momo' | 'zalopay'>('momo');
@@ -103,7 +108,7 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
           })
           .catch(() => {});
       });
-    apiGet<{ items?: Array<{ id: string; code?: string; place_name?: string; party_size?: number; time?: string; date?: string; status?: string }> }>('/bookings')
+    apiGet<{ items?: Array<{ id: string; code?: string; place_name?: string; party_size?: number; time?: string; date?: string; status?: string; place_status?: string; place_reason?: string }> }>('/bookings')
       .then((r) => {
         const active = (r.items || []).filter((b) => b.status !== 'cancelled');
         setMyBookings(
@@ -114,6 +119,8 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
             guests: b.party_size || 2,
             time: b.time || '12:00',
             date: b.date,
+            place_status: b.place_status,
+            place_reason: b.place_reason,
           }))
         );
       })
@@ -126,15 +133,33 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
       .catch(() => {});
   }, []);
 
+  useEffect(() => {
+    if (!placeId || !bookingDate) return;
+    apiGet<{ slots?: Array<{ time: string; remaining?: number; available?: boolean }> }>(
+      `/bookings/slots?place_id=${encodeURIComponent(placeId)}&date=${encodeURIComponent(bookingDate)}&party_size=${guests}`
+    )
+      .then((r) => {
+        const slots = r.slots || [];
+        setAvailableSlots(slots);
+        const firstOpen = slots.find((s) => s.available !== false);
+        if (firstOpen && !slots.some((s) => s.time === timeSlot && s.available !== false)) {
+          setTimeSlot(firstOpen.time);
+        }
+      })
+      .catch(() => setAvailableSlots([]));
+  }, [placeId, bookingDate, guests]);
+
   const submitBooking = async (e: React.FormEvent) => {
     e.preventDefault();
     const pName = places.find((p) => (p.id || p.place_id) === placeId)?.name || 'quán đã chọn';
     try {
-      const created = await apiPost<{ id?: string; code?: string; place_name?: string; time?: string; date?: string }>('/bookings', {
+      const created = await apiPost<{ id?: string; code?: string; place_name?: string; time?: string; date?: string; place_status?: string }>('/bookings', {
         place_id: placeId,
         date: bookingDate,
         time: timeSlot,
         party_size: guests,
+        has_baby_chair: hasBabyChair,
+        ac_room: acRoom,
         note,
       });
       setMyBookings((prev) => [
@@ -254,12 +279,34 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
                 onChange={(e) => setTimeSlot(e.target.value)}
                 className="mt-1.5 w-full px-3.5 py-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px] text-[var(--tov-text-primary)]"
               >
-                {['11:00', '11:30', '12:00', '12:30', '18:00', '18:30', '19:00', '19:30'].map((t) => (
-                  <option key={t} value={t}>
-                    {t}
+                {(availableSlots.length
+                  ? availableSlots.map((s) => ({
+                      time: s.time,
+                      label: `${s.time}${typeof s.remaining === 'number' ? ` (còn ${s.remaining} bàn)` : ''}`,
+                      disabled: s.available === false,
+                    }))
+                  : ['11:00', '11:30', '12:00', '12:30', '18:00', '18:30', '19:00', '19:30'].map((t) => ({
+                      time: t,
+                      label: t,
+                      disabled: false,
+                    }))
+                ).map((s) => (
+                  <option key={s.time} value={s.time} disabled={s.disabled}>
+                    {s.label}
                   </option>
                 ))}
               </select>
+            </label>
+          </div>
+
+          <div className="flex flex-wrap gap-3 text-[12.5px] text-[var(--tov-text-secondary)]">
+            <label className="inline-flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" checked={acRoom} onChange={(e) => setAcRoom(e.target.checked)} className="accent-[var(--tov-herb)]" />
+              <span>Ưu tiên phòng máy lạnh</span>
+            </label>
+            <label className="inline-flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" checked={hasBabyChair} onChange={(e) => setHasBabyChair(e.target.checked)} className="accent-[var(--tov-herb)]" />
+              <span>Cần ghế trẻ em</span>
             </label>
           </div>
 

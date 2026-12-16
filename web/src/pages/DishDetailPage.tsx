@@ -40,8 +40,12 @@ export function DishDetailPage({
 
   async function logEatenOrCooked() {
     setLoggedMeal(true);
+    const id = dish?.id || dishId;
     try {
-      await apiPost('/suggestions/feedback', { dish_id: dish?.id || dishId, action: 'eaten' });
+      await Promise.all([
+        apiPost('/suggestions/feedback', { dish_id: id, action: 'eaten' }),
+        apiPost(`/dishes/${encodeURIComponent(id)}/cooked`, { servings }).catch(() => null),
+      ]);
     } catch {
       // ignore
     }
@@ -65,7 +69,7 @@ export function DishDetailPage({
     try {
       const res = await apiPost<{ answer?: string; reply?: string }>(
         `/dishes/${encodeURIComponent(dish?.id || dishId)}/recipe/ask`,
-        { question: clean, servings }
+        { question: clean, servings, ...(cookingStep !== null ? { step: cookingStep + 1 } : {}) }
       );
       setAskReply(res.answer || res.reply || 'Bạn có thể điều chỉnh gia vị nhẹ tay và nếm lại trước khi tắt bếp.');
     } catch {
@@ -563,7 +567,7 @@ export function DishDetailPage({
                 <span className="tabular-nums">{servings} người</span>
                 <button
                   type="button"
-                  onClick={() => setServings((s) => Math.min(12, s + 1))}
+                  onClick={() => setServings((s) => Math.min(10, s + 1))}
                   className="text-[var(--tov-brand-primary)] cursor-pointer px-1"
                 >
                   +
