@@ -1,0 +1,289 @@
+import React, { useEffect, useState } from 'react';
+import { apiGet, apiPost, formatVnd, Place } from '../lib/api';
+import { RouteId } from '../components/Shell';
+
+interface BookingPageProps {
+  onNavigate: (r: RouteId) => void;
+}
+
+interface VoucherItem {
+  id: string;
+  code?: string;
+  title: string;
+  place_name?: string;
+  discount_vnd?: number;
+  min_order_vnd?: number;
+  expires_label?: string;
+}
+
+export function BookingPage({ onNavigate }: BookingPageProps) {
+  const [places, setPlaces] = useState<Place[]>([]);
+  const [vouchers, setVouchers] = useState<VoucherItem[]>([]);
+  const [placeId, setPlaceId] = useState('');
+  const [guests, setGuests] = useState(4);
+  const [timeSlot, setTimeSlot] = useState('12:15');
+  const [note, setNote] = useState('Khu vực mát, lọc cứng dị ứng Lá Guard');
+  const [bookingMsg, setBookingMsg] = useState<string | null>(null);
+  const [myBookings, setMyBookings] = useState<Array<{ id: string; place_name: string; guests: number; time: string }>>([]);
+  const [voucherCode, setVoucherCode] = useState('');
+  const [voucherMsg, setVoucherMsg] = useState<string | null>(null);
+  const [payChannel, setPayChannel] = useState<'vietqr' | 'momo' | 'zalopay'>('vietqr');
+  const [payMsg, setPayMsg] = useState<string | null>(null);
+
+  const redeemVoucher = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!voucherCode.trim()) return;
+    try {
+      await apiPost('/vouchers/redeem', { code: voucherCode.trim() });
+    } catch {
+      // sandbox fallback
+    }
+    setVoucherMsg(`Đã áp dụng mã "${voucherCode.trim().toUpperCase()}" vào ví ưu đãi (Sandbox).`);
+    setVoucherCode('');
+  };
+
+  useEffect(() => {
+    apiGet<{ items?: Place[] }>('/places?limit=10')
+      .then((r) => {
+        const list = r.items || [];
+        setPlaces(list);
+        if (list[0]) setPlaceId(list[0].id);
+      })
+      .catch(() => {});
+    apiGet<{ items?: VoucherItem[]; vouchers?: VoucherItem[] }>('/vouchers')
+      .then((r) => {
+        const list = r.items || r.vouchers || [];
+        if (list.length) setVouchers(list);
+      })
+      .catch(() => {});
+  }, []);
+
+  const submitBooking = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await apiPost('/bookings', { place_id: placeId || 'PLACE-404', party_size: guests, time_slot: timeSlot, note });
+    } catch {
+      // sandbox fallback
+    }
+    const pName = places.find((p) => p.id === placeId)?.name || 'quán đã chọn';
+    setMyBookings((prev) => [{ id: 'bk-' + Date.now(), place_name: pName, guests, time: timeSlot }, ...prev]);
+    setBookingMsg(`Đã tạo yêu cầu giữ chỗ ${guests} người lúc ${timeSlot} tại ${pName} (Chế độ Sandbox — chưa gửi SMS thật).`);
+  };
+
+  const displayVouchers: VoucherItem[] = vouchers.length
+    ? vouchers
+    : [
+        { id: 'v1', code: 'BIENHOA15', title: 'Giảm 15.000đ · Đơn từ 60.000đ', place_name: 'Tiệm Bánh Mì Cô Ba', discount_vnd: 15000, expires_label: '31/12/2026' },
+        { id: 'v2', code: 'TRADA0D', title: 'Miễn phí Trà đá · Khung trưa 11h–13h', place_name: 'Cơm Tấm Bụi Sài Gòn', discount_vnd: 10000, expires_label: 'Còn 18 suất' },
+      ];
+
+  return (
+    <div className="max-w-[1440px] mx-auto px-5 pt-5 pb-10 lg:px-[64px] lg:pt-[32px] lg:pb-[64px]">
+      <div className="pb-6 border-b border-[var(--tov-border-hairline)] flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tov-brand-primary)]">
+            ĐẶT BÀN · VÍ VOUCHER · THANH TOÁN SANDBOX
+          </div>
+          <h1 className="font-editorial font-semibold text-[30px] leading-[36px] lg:text-[38px] lg:leading-[44px] text-[var(--tov-text-primary)] mt-1">
+            Đặt chỗ trước & Ưu đãi quán gần
+          </h1>
+          <p className="text-[14px] text-[var(--tov-text-muted)] mt-1">
+            Mọi giao dịch thanh toán VietQR / MoMo / ZaloPay và xác nhận SMS hiện hoạt động ở chế độ mô phỏng Sandbox.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => onNavigate('nearby')}
+          className="self-start sm:self-auto px-4 py-2.5 rounded-full border border-[var(--tov-border-hairline)] bg-[var(--tov-bg-surface)] text-[13px] font-semibold text-[var(--tov-text-primary)] cursor-pointer"
+        >
+          Xem bản đồ quán gần
+        </button>
+      </div>
+
+      <div className="mt-6 grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-[32px] items-start">
+        {/* Left: Table Booking Form (M13-S01) */}
+        <form
+          onSubmit={submitBooking}
+          className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4"
+        >
+          <div className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[var(--tov-herb)]">
+            ĐẶT BÀN GIỮ CHỖ · MIỄN PHÍ
+          </div>
+          <h2 className="font-editorial font-semibold text-[24px] text-[var(--tov-text-primary)]">
+            Giữ chỗ tại quán đã xác minh
+          </h2>
+
+          <label className="block">
+            <span className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Chọn quán</span>
+            <select
+              value={placeId}
+              onChange={(e) => setPlaceId(e.target.value)}
+              className="mt-1.5 w-full px-4 py-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[14px] text-[var(--tov-text-primary)]"
+            >
+              {places.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} — {p.address || 'Biên Hòa'}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block">
+              <span className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Số khách</span>
+              <input
+                type="number"
+                min={1}
+                max={20}
+                value={guests}
+                onChange={(e) => setGuests(Number(e.target.value))}
+                className="mt-1.5 w-full px-4 py-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[14px] text-[var(--tov-text-primary)]"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Giờ đến</span>
+              <select
+                value={timeSlot}
+                onChange={(e) => setTimeSlot(e.target.value)}
+                className="mt-1.5 w-full px-4 py-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[14px] text-[var(--tov-text-primary)]"
+              >
+                {['11:30', '12:00', '12:15', '18:00', '18:30', '19:00'].map((t) => (
+                  <option key={t} value={t}>
+                    Hôm nay · {t}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <label className="block">
+            <span className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Ghi chú & Dị ứng Lá Guard</span>
+            <input
+              type="text"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              className="mt-1.5 w-full px-4 py-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[14px] text-[var(--tov-text-primary)]"
+            />
+          </label>
+
+          <button
+            type="submit"
+            className="w-full py-3.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FDFBF7] text-[14px] font-semibold cursor-pointer"
+          >
+            Xác nhận giữ bàn (Sandbox)
+          </button>
+
+          {bookingMsg && (
+            <div className="p-3.5 rounded-[14px] bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[13px] font-medium">
+              {bookingMsg}
+            </div>
+          )}
+
+          {myBookings.length > 0 && (
+            <div className="pt-3 border-t border-[var(--tov-border-hairline)] space-y-2">
+              <div className="text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-text-muted)]">
+                LỊCH ĐẶT BÀN CỦA BẠN ({myBookings.length})
+              </div>
+              {myBookings.map((b) => (
+                <div key={b.id} className="p-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex items-center justify-between text-[13px]">
+                  <span>
+                    <strong>{b.place_name}</strong> · {b.guests} khách · {b.time}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setMyBookings((prev) => prev.filter((x) => x.id !== b.id))}
+                    className="text-[var(--tov-danger)] font-semibold text-[12px] cursor-pointer"
+                  >
+                    Hủy bàn
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </form>
+
+        {/* Right: Voucher Wallet & Sandbox Payment + Delivery Deep-links (M13-S02 + M5-S02) */}
+        <div className="space-y-5">
+          <section className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3.5">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[var(--tov-brand-primary)]">
+              VÍ VOUCHER QUÁN · SANDBOX
+            </div>
+            <h2 className="font-editorial font-semibold text-[23px] text-[var(--tov-text-primary)]">
+              Ưu đãi đang có hiệu lực
+            </h2>
+            <form onSubmit={redeemVoucher} className="flex gap-2">
+              <input
+                type="text"
+                value={voucherCode}
+                onChange={(e) => setVoucherCode(e.target.value)}
+                placeholder="Nhập mã ưu đãi (vd: BIENHOA15)..."
+                className="flex-1 px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+              />
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12.5px] font-semibold cursor-pointer"
+              >
+                Đổi mã
+              </button>
+            </form>
+            {voucherMsg && <p className="text-[12.5px] font-medium text-[var(--tov-herb)]">{voucherMsg}</p>}
+            {displayVouchers.map((v) => (
+              <div key={v.id} className="p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--tov-brand-primary)]">
+                    {v.code || 'VOUCHER'} · {v.place_name}
+                  </div>
+                  <div className="font-semibold text-[14.5px] text-[var(--tov-text-primary)] mt-0.5">{v.title}</div>
+                  <div className="text-[12px] text-[var(--tov-text-muted)]">HSD: {v.expires_label || '31/12/2026'}</div>
+                </div>
+                <span className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold shrink-0">
+                  -{formatVnd(v.discount_vnd || 15000)}
+                </span>
+              </div>
+            ))}
+          </section>
+
+          <section className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[var(--tov-herb)]">
+              MÔ PHỎNG THANH TOÁN (SANDBOX — KHÔNG TRỪ TIỀN THẬT)
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {(
+                [
+                  ['vietqr', 'VietQR Sandbox'],
+                  ['momo', 'MoMo Sandbox'],
+                  ['zalopay', 'ZaloPay Sandbox'],
+                ] as const
+              ).map(([id, lbl]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setPayChannel(id)}
+                  className={`px-4 py-2 rounded-full text-[13px] border cursor-pointer ${
+                    payChannel === id
+                      ? 'bg-[var(--tov-espresso)] text-[#FDFBF7] border-transparent font-semibold'
+                      : 'bg-[var(--tov-bg-canvas)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)]'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                setPayMsg(
+                  `Mô phỏng thanh toán ${formatVnd(90000)} qua ${payChannel.toUpperCase()} thành công ở chế độ Sandbox — không có tiền nào được chuyển.`
+                )
+              }
+              className="w-full py-3 rounded-full bg-[var(--tov-espresso)] text-[#FDFBF7] text-[13.5px] font-semibold cursor-pointer"
+            >
+              Chạy thử thanh toán 90.000đ (Sandbox)
+            </button>
+            {payMsg && <p className="text-[12.5px] font-medium text-[var(--tov-herb)]">{payMsg}</p>}
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}

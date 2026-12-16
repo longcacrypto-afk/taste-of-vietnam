@@ -1,0 +1,385 @@
+import React, { useEffect, useState } from 'react';
+import { apiGet, apiPost } from '../lib/api';
+import { getDishImage } from '../lib/imageMap';
+import { MascotAvatar } from '../lib/icons';
+import { RouteId } from '../components/Shell';
+
+interface CulturePageProps {
+  onNavigate: (r: RouteId, extra?: { dishId?: string }) => void;
+}
+
+interface StoryItem {
+  id: string;
+  title: string;
+  region?: string;
+  summary?: string;
+  dish_id?: string;
+  img_key?: string;
+  read_minutes?: number;
+}
+
+interface TrailStop {
+  time?: string;
+  name?: string;
+  place_name?: string;
+  dish_name?: string;
+  address?: string;
+  img_key?: string;
+}
+
+export function CulturePage({ onNavigate }: CulturePageProps) {
+  const [tab, setTab] = useState<'heritage' | 'trail' | 'translator'>('heritage');
+  const [stories, setStories] = useState<StoryItem[]>([]);
+  const [trails, setTrails] = useState<Array<{ id: string; title: string; city?: string; stops?: TrailStop[] }>>([]);
+  const [lang, setLang] = useState<'en' | 'ko' | 'ja' | 'zh'>('en');
+  const [menuInput, setMenuInput] = useState('Bún Bò Huế Đặc Biệt - 55k\nPhở Bò Tái Nạm - 45k\nGỏi Cuốn Tôm Thịt - 30k');
+  const [translated, setTranslated] = useState<Array<{ vi: string; translated: string; warning?: string }>>([
+    {
+      vi: 'Bún Bò Huế Đặc Biệt · 55.000đ',
+      translated: 'Hue-Style Spicy Beef & Lemongrass Noodle Soup (contains fermented shrimp paste)',
+      warning: 'Lá Guard: Có mắm ruốc (hải sản)',
+    },
+    {
+      vi: 'Phở Bò Tái Nạm · 45.000đ',
+      translated: 'Hanoi Rare & Brisket Beef Pho in Slow-Simmered Star Anise Bone Broth',
+    },
+  ]);
+  const [translating, setTranslating] = useState(false);
+  const [checkinMsg, setCheckinMsg] = useState<string | null>(null);
+  const [stamps, setStamps] = useState(12);
+
+  const handlePassportCheckin = async () => {
+    try {
+      await apiPost('/tourism/passport/checkin', { place_id: 'PLACE-404', qr_code: 'BIENHOA-PHO-01' });
+    } catch {
+      // sandbox fallback
+    }
+    setStamps((s) => Math.min(63, s + 1));
+    setCheckinMsg('Đã đóng dấu đặc sản Biên Hòa – Đồng Nai vào Hộ chiếu Ẩm thực (+15 điểm)!');
+  };
+
+  const speakOrderCard = () => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance('Cho tôi một tô Phở Bò Tái Nạm, ít cay, không hành. Tôi bị dị ứng tôm và đậu phộng.');
+    u.lang = 'vi-VN';
+    window.speechSynthesis.speak(u);
+  };
+
+  useEffect(() => {
+    apiGet<{ items?: StoryItem[]; stories?: StoryItem[] }>('/stories')
+      .then((r) => setStories(r.items || r.stories || []))
+      .catch(() => {});
+    apiGet<{ items?: Array<{ id: string; title: string; city?: string; stops?: TrailStop[] }>; trails?: Array<{ id: string; title: string; city?: string; stops?: TrailStop[] }> }>('/tourism/trails')
+      .then((r) => setTrails(r.items || r.trails || []))
+      .catch(() => {});
+  }, []);
+
+  const handleTranslate = async () => {
+    setTranslating(true);
+    try {
+      const res = await apiPost<{ items?: Array<{ original?: string; translated?: string; allergen_note?: string }> }>(
+        '/translate/menu',
+        { text: menuInput, target_lang: lang }
+      );
+      if (res.items?.length) {
+        setTranslated(
+          res.items.map((x) => ({
+            vi: x.original || '',
+            translated: x.translated || '',
+            warning: x.allergen_note,
+          }))
+        );
+      }
+    } catch {
+      // keep existing translation demo
+    } finally {
+      setTranslating(false);
+    }
+  };
+
+  const displayStories: StoryItem[] = stories.length
+    ? stories
+    : [
+        {
+          id: 'st-1',
+          title: 'Hành trình trăm năm của tô Phở Hà Nội',
+          region: 'Miền Bắc',
+          summary: 'Từ gánh phở đêm phố cổ với nước dùng ninh xương ống, quế hồi, thảo quả nướng thơm.',
+          dish_id: 'DISH-101',
+          img_key: '298',
+          read_minutes: 4,
+        },
+        {
+          id: 'st-2',
+          title: 'Bún Bò Huế và nghệ thuật cân bằng sả, ruốc, ớt',
+          region: 'Miền Trung',
+          summary: 'Nét tinh tế cung đình kết hợp gia vị mạnh mẽ đặc trưng của vùng đất Cố Đô.',
+          dish_id: 'DISH-103',
+          img_key: '310',
+          read_minutes: 3,
+        },
+        {
+          id: 'st-3',
+          title: 'Cơm Tấm Sài Gòn — Từ hạt gạo vỡ tới biểu tượng phương Nam',
+          region: 'Miền Nam',
+          summary: 'Hương sườn nướng mật ong than hoa, bì thính và chén nước mắm kẹo chua ngọt.',
+          dish_id: 'DISH-102',
+          img_key: '304',
+          read_minutes: 4,
+        },
+      ];
+
+  return (
+    <div className="max-w-[1440px] mx-auto px-5 pt-5 pb-10 lg:px-[64px] lg:pt-[32px] lg:pb-[64px]">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-6 border-b border-[var(--tov-border-hairline)]">
+        <div>
+          <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tov-brand-primary)]">
+            DI SẢN · FOOD TRAIL · DỊCH THỰC ĐƠN AI
+          </div>
+          <h1 className="font-editorial font-semibold text-[30px] leading-[36px] lg:text-[38px] lg:leading-[44px] text-[var(--tov-text-primary)] mt-1">
+            Văn hóa & Du lịch Ẩm thực Việt
+          </h1>
+          <p className="text-[14px] text-[var(--tov-text-muted)] mt-1">
+            Câu chuyện di sản 3 miền, lộ trình Food Trail địa phương, Hộ chiếu QR và Dịch thực đơn cho bạn bè quốc tế.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {(
+            [
+              ['heritage', 'Di sản & Biến tấu 3 miền'],
+              ['trail', 'Food Trail & Hộ chiếu QR'],
+              ['translator', 'Dịch Thực Đơn AI & Thẻ gọi món'],
+            ] as const
+          ).map(([id, lbl]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              className={`px-4 py-2.5 rounded-full text-[13px] border cursor-pointer transition-colors ${
+                tab === id
+                  ? 'bg-[var(--tov-espresso)] text-[#FDFBF7] border-transparent font-semibold'
+                  : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)]'
+              }`}
+            >
+              {lbl}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* TAB 1: HERITAGE & 3-REGION COMPARATOR (M14-S01..S02) */}
+      {tab === 'heritage' && (
+        <div className="mt-6 space-y-8">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {displayStories.slice(0, 3).map((s) => (
+              <article key={s.id} className="group">
+                <button
+                  type="button"
+                  onClick={() => s.dish_id && onNavigate('dish', { dishId: s.dish_id })}
+                  className="block w-full text-left cursor-pointer"
+                >
+                  <div className="aspect-[16/10] rounded-[20px] overflow-hidden bg-[var(--tov-bg-elevated)]">
+                    <img
+                      src={getDishImage(s.img_key, s.dish_id || s.id)}
+                      alt={s.title}
+                      className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                    />
+                  </div>
+                  <div className="mt-3 text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
+                    {s.region || 'Di sản Việt'} · {s.read_minutes || 4} phút đọc
+                  </div>
+                  <h2 className="font-editorial font-semibold text-[22px] leading-[28px] text-[var(--tov-text-primary)] group-hover:text-[var(--tov-brand-primary)] mt-1">
+                    {s.title}
+                  </h2>
+                  <p className="text-[13.5px] text-[var(--tov-text-secondary)] mt-1.5 leading-relaxed">{s.summary}</p>
+                </button>
+              </article>
+            ))}
+          </div>
+
+          <section className="p-6 lg:p-8 rounded-[26px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[var(--tov-herb)]">
+              SO SÁNH BIẾN TẤU BẮC · TRUNG · NAM
+            </div>
+            <h2 className="font-editorial font-semibold text-[26px] text-[var(--tov-text-primary)] mt-1">
+              Cùng một tô Phở, 3 sắc thái vùng miền
+            </h2>
+            <div className="mt-5 grid grid-cols-1 md:grid-cols-3 gap-4">
+              {[
+                ['Miền Bắc · Hà Nội', 'Nước dùng trong thanh, ít ngọt đường, bánh phở bản to mềm, ăn kèm quẩy giòn và giấm tỏi ớt.'],
+                ['Miền Trung · Gia Lai', 'Phở hai tô khô độc đáo, trộn sốt tương nâu thơm béo, đi kèm tô nước dùng bò trong nóng hổi.'],
+                ['Miền Nam · Sài Gòn & Biên Hòa', 'Nước dùng đậm đà thơm xương, ăn kèm giá đỗ, húng quế, ngò gai, tương đen và tương ớt đỏ.'],
+              ].map(([r, d]) => (
+                <div key={r} className="p-5 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
+                  <div className="font-editorial font-semibold text-[20px] text-[var(--tov-brand-primary)]">{r}</div>
+                  <p className="text-[13.5px] text-[var(--tov-text-secondary)] mt-2 leading-relaxed">{d}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* TAB 2: FOOD TRAIL & PASSPORT (M15-S01..S02) */}
+      {tab === 'trail' && (
+        <div className="mt-6 grid grid-cols-1 lg:grid-cols-[1fr_420px] gap-6 lg:gap-[32px] items-start">
+          <div className="space-y-4">
+            <h2 className="font-editorial font-semibold text-[26px] text-[var(--tov-text-primary)]">
+              {trails[0]?.title || 'Food Trail 1 Ngày Tại Biên Hòa — Dọc Sông Đồng Nai'}
+            </h2>
+            {(trails[0]?.stops?.length
+              ? trails[0].stops
+              : [
+                  { time: '07:00 · Trạm 1', place_name: 'Phở Gia Truyền Phát Tài', dish_name: 'Phở Bò Tái Nạm Hà Nội', address: '128 Huỳnh Văn Nghệ, P. Bửu Long', img_key: '298' },
+                  { time: '11:45 · Trạm 2', place_name: 'Cơm Tấm Bụi Sài Gòn', dish_name: 'Cơm Tấm Sườn Bì Chả', address: '82 Nguyễn Ái Quốc, P. Tân Tiến', img_key: '304' },
+                  { time: '16:00 · Trạm 3', place_name: 'Tiệm Bánh Mì Cô Ba', dish_name: 'Bánh Mì Thịt Nướng Sài Gòn', address: '19 Cách Mạng Tháng 8, Biên Hòa', img_key: '470' },
+                  { time: '19:00 · Trạm 4', place_name: 'Bánh Xèo Phương Nam', dish_name: 'Bánh Xèo Miền Tây Rau Rừng', address: '215 Võ Thị Sáu, P. Quyết Thắng', img_key: '310' },
+                ]
+            ).map((st, idx) => (
+              <div key={idx} className="p-4 rounded-[20px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex items-center gap-4">
+                <img
+                  src={getDishImage(st.img_key, String(idx))}
+                  alt={st.place_name || st.name || ''}
+                  className="w-[76px] h-[76px] rounded-[14px] object-cover shrink-0"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--tov-brand-primary)]">
+                    {st.time || `Trạm ${idx + 1}`}
+                  </div>
+                  <div className="font-editorial font-semibold text-[19px] text-[var(--tov-text-primary)] truncate">
+                    {st.place_name || st.name}
+                  </div>
+                  <div className="text-[13px] text-[var(--tov-text-secondary)] truncate">
+                    {st.dish_name ? `${st.dish_name} · ` : ''}
+                    {st.address || 'Biên Hòa, Đồng Nai'}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <aside className="p-6 rounded-[26px] bg-[var(--tov-espresso)] text-[#FDFBF7] space-y-5">
+            <div className="flex items-center gap-3.5">
+              <MascotAvatar who="miu" size="w-[64px] h-[64px]" />
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[#6BD095]">
+                  HỘ CHIẾU ẨM THỰC VIỆT NAM
+                </div>
+                <h3 className="font-editorial font-semibold text-[26px] leading-tight mt-0.5">
+                  {stamps} / 63 Tỉnh Thành
+                </h3>
+              </div>
+            </div>
+            <div className="h-2 rounded-full bg-white/10 overflow-hidden">
+              <div className="h-full rounded-full bg-[#6BD095]" style={{ width: `${Math.round((stamps / 63) * 100)}%` }} />
+            </div>
+            <p className="text-[13px] text-[#CFC5BA]">
+              Quét mã QR tại các quán xác minh trên hành trình để đóng dấu đặc sản và mở khóa danh hiệu Thổ Địa.
+            </p>
+            <button
+              type="button"
+              onClick={handlePassportCheckin}
+              className="w-full py-3 rounded-full bg-[#6BD095] text-[#13110F] text-[13.5px] font-semibold cursor-pointer"
+            >
+              Đóng dấu Check-in QR Biên Hòa (+1)
+            </button>
+            {checkinMsg && <div className="text-[12.5px] text-[#6BD095] font-medium">{checkinMsg}</div>}
+            <button
+              type="button"
+              onClick={() => onNavigate('nearby')}
+              className="w-full py-2.5 rounded-full border border-white/20 text-white text-[13px] font-medium cursor-pointer"
+            >
+              Mở Bản đồ quán xác minh
+            </button>
+          </aside>
+        </div>
+      )}
+
+      {/* TAB 3: AI MENU TRANSLATOR & TRAVELER ORDERING CARD (M16-S01..S02) */}
+      {tab === 'translator' && (
+        <div className="mt-6 grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-[32px] items-start">
+          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-brand-primary)]">
+                  AI MENU TRANSLATOR · VI → QUỐC TẾ
+                </div>
+                <h2 className="font-editorial font-semibold text-[23px] text-[var(--tov-text-primary)] mt-0.5">
+                  Dịch thực đơn quán Việt tức thì
+                </h2>
+              </div>
+              <div className="flex gap-1.5">
+                {(['en', 'ko', 'ja', 'zh'] as const).map((l) => (
+                  <button
+                    key={l}
+                    type="button"
+                    onClick={() => setLang(l)}
+                    className={`px-2.5 py-1 rounded-full text-[11.5px] font-semibold uppercase cursor-pointer ${
+                      lang === l ? 'bg-[var(--tov-brand-primary)] text-white' : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)]'
+                    }`}
+                  >
+                    {l}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <textarea
+              rows={3}
+              value={menuInput}
+              onChange={(e) => setMenuInput(e.target.value)}
+              className="w-full p-3.5 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px] text-[var(--tov-text-primary)] focus:outline-none focus:border-[var(--tov-brand-primary)]"
+            />
+            <button
+              type="button"
+              disabled={translating}
+              onClick={handleTranslate}
+              className="px-5 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FDFBF7] text-[13px] font-semibold cursor-pointer"
+            >
+              {translating ? 'Đang dịch thực đơn...' : 'Dịch & Kiểm tra dị ứng Lá Guard'}
+            </button>
+
+            <div className="space-y-2.5 pt-2">
+              {translated.map((t, i) => (
+                <div key={i} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
+                  <div className="font-semibold text-[14.5px] text-[var(--tov-text-primary)]">{t.vi}</div>
+                  <div className="text-[13px] text-[var(--tov-text-secondary)] mt-0.5">{t.translated}</div>
+                  {t.warning && (
+                    <div className="mt-1.5 inline-block px-2.5 py-0.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11.5px] font-semibold">
+                      {t.warning}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Traveler Ordering Pronunciation Card */}
+          <div className="p-6 lg:p-8 rounded-[26px] bg-[var(--tov-espresso)] text-[#FDFBF7] space-y-5">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#E86F3E]">
+              THẺ GỌI MÓN · ORDERING CARD
+            </div>
+            <div className="font-editorial font-semibold text-[32px] leading-[38px]">
+              “Cho tôi một tô Phở Bò Tái Nạm, ít cay, không hành.”
+            </div>
+            <div className="text-[13.5px] text-[#CFC5BA]">
+              Phonetic: <span className="italic">“Chaw toy moat toh Fuh Baw Tie Nam, eet kai, khong hanh.”</span>
+            </div>
+            <div className="p-4 rounded-[18px] bg-[#1A2B22] border border-[#6BD095]/30 text-[#6BD095] text-[13px] font-medium">
+              LÁ GUARD ALLERGY CARD: Tôi bị dị ứng TÔM và ĐẬU PHỘNG — vui lòng không cho vào món ăn (No shrimp, no peanuts).
+            </div>
+            <button
+              type="button"
+              onClick={speakOrderCard}
+              className="w-full py-3 rounded-full bg-[var(--tov-brand-primary)] text-[#FDFBF7] text-[13.5px] font-semibold cursor-pointer"
+            >
+              Phát âm mẫu tiếng Việt (Audio)
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

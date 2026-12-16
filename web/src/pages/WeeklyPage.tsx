@@ -1,0 +1,566 @@
+import React, { useEffect, useState } from 'react';
+import { apiGet, apiPatch, apiPost, formatVnd } from '../lib/api';
+import { getDishImage } from '../lib/imageMap';
+import { VnIcon } from '../lib/icons';
+import { RouteId } from '../components/Shell';
+
+interface WeeklyPageProps {
+  onNavigate: (r: RouteId, extra?: { dishId?: string; prompt?: string }) => void;
+}
+
+interface PlanDish {
+  dish_id?: string;
+  id?: string;
+  name: string;
+  role?: string;
+  role_label?: string;
+  img_key?: string;
+  calories?: number;
+  price_vnd?: number;
+  ref_price?: number;
+}
+
+interface PlanMeal {
+  slot?: string;
+  slot_label?: string;
+  meal_type?: string;
+  title?: string;
+  dishes?: PlanDish[];
+  dish?: PlanDish;
+  cost_vnd?: number;
+  calories?: number;
+}
+
+interface PlanSlotPosition {
+  pos?: string;
+  role?: string;
+  role_label?: string;
+  off?: boolean;
+  meal?: PlanDish | null;
+}
+
+interface PlanSlot {
+  slot?: string;
+  slot_label?: string;
+  is_tray?: boolean;
+  positions?: PlanSlotPosition[];
+  cost_vnd?: number;
+  calories?: number;
+}
+
+interface PlanDay {
+  date: string;
+  day: string;
+  date_label?: string;
+  meals?: PlanMeal[] | Record<string, PlanMeal>;
+  slots?: PlanSlot[];
+}
+
+interface WeeklyPlanRes {
+  id?: string | null;
+  start_date?: string;
+  end_date?: string;
+  servings?: number;
+  total_cost_vnd?: number;
+  total_calories?: number;
+  distinct_dishes?: number;
+  applied_allergies?: Array<{ tag: string; label: string }>;
+  days?: PlanDay[];
+}
+
+interface GroceryItem {
+  id: string;
+  name: string;
+  amount?: number;
+  unit?: string;
+  to_buy_amount?: number;
+  to_buy_unit?: string;
+  in_fridge?: boolean;
+  est_cost_vnd?: number;
+  aisle?: string;
+  checked?: boolean;
+  bought?: boolean;
+}
+
+const SLOT_LABEL: Record<string, string> = {
+  breakfast: 'Bữa sáng',
+  lunch: 'Bữa trưa · Mâm cơm gia đình',
+  dinner: 'Bữa tối · Mâm cơm sum vầy',
+  sang: 'Bữa sáng',
+  trua: 'Bữa trưa · Mâm cơm gia đình',
+  toi: 'Bữa tối · Mâm cơm sum vầy',
+};
+
+export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
+  const [plan, setPlan] = useState<WeeklyPlanRes | null>(null);
+  const [groceries, setGroceries] = useState<GroceryItem[]>([]);
+  const [dayIdx, setDayIdx] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [regenerating, setRegenerating] = useState(false);
+  const [extraName, setExtraName] = useState('');
+  const [lockedSlots, setLockedSlots] = useState<Record<string, boolean>>({});
+  const [disabledPos, setDisabledPos] = useState<Record<string, boolean>>({});
+  const [swappedDishes, setSwappedDishes] = useState<Record<string, PlanDish>>({});
+  const [pickerTarget, setPickerTarget] = useState<string | null>(null);
+  const [pickerQuery, setPickerQuery] = useState('');
+  const [pickerOptions, setPickerOptions] = useState<PlanDish[]>([]);
+
+  const openDishPicker = async (posKey: string) => {
+    setPickerTarget(posKey);
+    if (pickerOptions.length === 0) {
+      try {
+        const res = await apiGet<{ items?: PlanDish[]; options?: PlanDish[] }>('/meal-plans/weekly/options');
+        setPickerOptions(res.items || res.options || []);
+      } catch {
+        const dRes = await apiGet<{ items?: PlanDish[] }>('/dishes?limit=30').catch(() => ({ items: [] as PlanDish[] }));
+        setPickerOptions(dRes.items || []);
+      }
+    }
+  };
+
+  const addExtraGrocery = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!extraName.trim()) return;
+    const name = extraName.trim();
+    setExtraName('');
+    try {
+      await apiPost('/groceries/items', { name, amount: 1, unit: 'gói' });
+      await loadData();
+    } catch {
+      setGroceries((prev) => [{ id: 'extra-' + Date.now(), name, amount: 1, unit: 'gói', checked: false }, ...prev]);
+    }
+  };
+
+  const loadData = async () => {
+    setLoading(true);
+    try {
+      const [p, g] = await Promise.all([
+        apiGet<WeeklyPlanRes>('/meal-plans/weekly'),
+        apiGet<{ items?: GroceryItem[] }>('/groceries/consolidated').catch(() => ({ items: [] })),
+      ]);
+      setPlan(p);
+      setGroceries(g.items || []);
+    } catch {
+      // keep previous state
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const handleRegenerate = async () => {
+    setRegenerating(true);
+    try {
+      await apiPost('/meal-plans/weekly', { servings: plan?.servings || 2, meals_per_day: 2 });
+      await loadData();
+    } catch {
+      // ignore
+    } finally {
+      setRegenerating(false);
+    }
+  };
+
+  const toggleGrocery = async (item: GroceryItem) => {
+    const next = !(item.checked || item.bought);
+    setGroceries((prev) =>
+      prev.map((g) => (g.id === item.id ? { ...g, checked: next, bought: next } : g))
+    );
+    try {
+      await apiPatch(`/groceries/items/${encodeURIComponent(item.id)}`, { checked: next, bought: next });
+    } catch {
+      // optimistic state retained
+    }
+  };
+
+  const days = plan?.days || [];
+  const activeDay = days[dayIdx] || days[0];
+
+  const activeMeals: Array<{ key: string; label: string; dishes: PlanDish[]; cost?: number }> = [];
+  if (activeDay?.slots && activeDay.slots.length > 0) {
+    activeDay.slots.forEach((slot, idx) => {
+      const list = (slot.positions || [])
+        .filter((p) => !p.off && p.meal)
+        .map((p) => ({
+          ...(p.meal as PlanDish),
+          role: p.role || p.meal?.role,
+          role_label: p.role_label || p.meal?.role_label,
+        }));
+      activeMeals.push({
+        key: slot.slot || String(idx),
+        label: SLOT_LABEL[slot.slot || ''] || slot.slot_label || `Bữa ${idx + 1}`,
+        dishes: list,
+        cost: slot.cost_vnd,
+      });
+    });
+  } else if (activeDay?.meals) {
+    if (Array.isArray(activeDay.meals)) {
+      activeDay.meals.forEach((m, idx) => {
+        const list = m.dishes?.length ? m.dishes : m.dish ? [m.dish] : [];
+        activeMeals.push({
+          key: m.slot || String(idx),
+          label: m.slot_label || SLOT_LABEL[m.slot || m.meal_type || ''] || m.title || `Bữa ${idx + 1}`,
+          dishes: list,
+          cost: m.cost_vnd,
+        });
+      });
+    } else {
+      Object.entries(activeDay.meals).forEach(([k, m]) => {
+        if (!m) return;
+        const list = m.dishes?.length ? m.dishes : m.dish ? [m.dish] : ((m as unknown as PlanDish).name ? [m as unknown as PlanDish] : []);
+        activeMeals.push({
+          key: k,
+          label: m.slot_label || SLOT_LABEL[k] || k,
+          dishes: list,
+          cost: m.cost_vnd,
+        });
+      });
+    }
+  }
+
+  const inFridgeCount = groceries.filter((g) => g.in_fridge).length;
+  const boughtCount = groceries.filter((g) => g.checked || g.bought).length;
+
+  return (
+    <div className="max-w-[1440px] mx-auto px-5 pt-5 pb-8 lg:px-[64px] lg:pt-[32px] lg:pb-[64px]">
+      {/* Header — Matches Figma 12:142 */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-6 border-b border-[var(--tov-border-hairline)]">
+        <div>
+          <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tov-brand-primary)]">
+            THỰC ĐƠN 7 NGÀY · {plan?.servings || 2} NGƯỜI ĂN
+          </div>
+          <h1 className="font-editorial font-semibold text-[30px] leading-[36px] lg:text-[38px] lg:leading-[44px] tracking-[-0.6px] text-[var(--tov-text-primary)] mt-1">
+            Mâm cơm cả tuần, đi chợ một lần
+          </h1>
+          <p className="text-[14px] text-[var(--tov-text-muted)] mt-1.5">
+            {plan?.distinct_dishes || 19} món không trùng lặp · Tự động trừ nguyên liệu đã có trong tủ lạnh.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleRegenerate}
+            disabled={regenerating}
+            className="px-4 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FDFBF7] text-[13px] font-semibold hover:opacity-95 disabled:opacity-60 transition-opacity inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <VnIcon name="sparkles" className="w-4 h-4" />
+            <span>{regenerating ? 'Đang tạo thực đơn...' : 'Đổi thực đơn mới'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('fridge')}
+            className="px-4 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] font-medium text-[var(--tov-text-primary)] hover:border-[var(--tov-brand-primary)] transition-colors cursor-pointer"
+          >
+            Xem Tủ lạnh AI
+          </button>
+        </div>
+      </div>
+
+      {/* 7-Day Interactive Strip */}
+      <div className="mt-6 flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+        {(days.length ? days : [{ date: '1', day: 'Thứ 2' }]).map((d, i) => {
+          const active = i === dayIdx;
+          return (
+            <button
+              key={d.date + i}
+              type="button"
+              onClick={() => setDayIdx(i)}
+              className={`px-4 py-2.5 rounded-[16px] border text-left min-w-[104px] transition-all cursor-pointer shrink-0 ${
+                active
+                  ? 'bg-[var(--tov-espresso)] text-[#FDFBF7] border-transparent'
+                  : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-primary)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)]'
+              }`}
+            >
+              <div className={`text-[11px] font-semibold uppercase tracking-[0.08em] ${active ? 'text-[#E86F3E]' : 'text-[var(--tov-text-muted)]'}`}>
+                {d.day}
+              </div>
+              <div className="text-[13.5px] font-semibold mt-0.5">
+                {d.date_label || d.date.slice(5).split('-').reverse().join('/')}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Desktop 2-Col (Left Mâm Cơm 1fr + Right 420px Consolidated Grocery List) */}
+      <div className="mt-6 grid grid-cols-1 lg:grid-cols-[1fr_420px] gap-6 lg:gap-[32px] items-start">
+        {/* Left: Active Day Meals */}
+        <div className="space-y-5">
+          {/* Herb-Mint Budget & Nutrition Strip */}
+          <div className="p-5 rounded-[20px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/20 grid grid-cols-3 gap-4">
+            <div>
+              <div className="text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-herb)]">
+                Dự toán cả tuần
+              </div>
+              <div className="font-editorial font-semibold text-[22px] text-[var(--tov-text-primary)] mt-0.5">
+                {formatVnd(plan?.total_cost_vnd || 1245000)}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-herb)]">
+                Năng lượng tuần
+              </div>
+              <div className="font-editorial font-semibold text-[22px] text-[var(--tov-text-primary)] mt-0.5">
+                {(plan?.total_calories || 9720).toLocaleString('vi-VN')} kcal
+              </div>
+            </div>
+            <div>
+              <div className="text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-herb)]">
+                Đang sẵn tủ lạnh
+              </div>
+              <div className="font-editorial font-semibold text-[22px] text-[var(--tov-text-primary)] mt-0.5">
+                {inFridgeCount} món
+              </div>
+            </div>
+          </div>
+
+          {loading ? (
+            <div className="space-y-4">
+              {[0, 1].map((i) => (
+                <div key={i} className="h-[190px] rounded-[22px] bg-[var(--tov-bg-elevated)] animate-pulse" />
+              ))}
+            </div>
+          ) : (
+            activeMeals.map((meal) => (
+              <section
+                key={meal.key}
+                className="p-5 lg:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
+              >
+                <div className="flex items-center justify-between pb-3.5 border-b border-[var(--tov-border-hairline)]">
+                  <div>
+                    <div className="text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
+                      {activeDay?.day || 'Hôm nay'}
+                    </div>
+                    <h2 className="font-editorial font-semibold text-[22px] text-[var(--tov-text-primary)]">
+                      {meal.label}
+                    </h2>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setLockedSlots((prev) => ({
+                          ...prev,
+                          [`${dayIdx}-${meal.key}`]: !prev[`${dayIdx}-${meal.key}`],
+                        }))
+                      }
+                      className={`px-3 py-1 rounded-full text-[11.5px] font-semibold border cursor-pointer ${
+                        lockedSlots[`${dayIdx}-${meal.key}`]
+                          ? 'bg-[var(--tov-herb-soft)] border-[var(--tov-herb)] text-[var(--tov-herb)]'
+                          : 'border-[var(--tov-border-hairline)] text-[var(--tov-text-muted)]'
+                      }`}
+                    >
+                      {lockedSlots[`${dayIdx}-${meal.key}`] ? 'Đã khóa bữa' : 'Khóa bữa'}
+                    </button>
+                    {meal.cost ? (
+                      <span className="text-[13px] font-semibold text-[var(--tov-text-secondary)]">
+                        ~{formatVnd(meal.cost)}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {meal.dishes.map((origDish, idx) => {
+                    const posKey = `${dayIdx}-${meal.key}-${idx}`;
+                    const d = swappedDishes[posKey] || origDish;
+                    const did = d.dish_id || d.id || '';
+                    const isOff = Boolean(disabledPos[posKey]);
+                    const isPinned = Boolean(lockedSlots[posKey]);
+                    return (
+                      <div key={posKey} className={`flex flex-col ${isOff ? 'opacity-45' : ''}`}>
+                        <button
+                          type="button"
+                          onClick={() => did && onNavigate('dish', { dishId: did })}
+                          className="group text-left cursor-pointer"
+                        >
+                          <div className="aspect-[16/10] rounded-[16px] overflow-hidden bg-[var(--tov-bg-elevated)]">
+                            <img
+                              src={getDishImage(d.img_key, did)}
+                              alt={d.name}
+                              className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                            />
+                          </div>
+                          <div className="mt-2 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-text-muted)]">
+                            {d.role_label || d.role || 'Món chính'}
+                          </div>
+                          <div className="font-editorial font-semibold text-[17px] leading-[22px] text-[var(--tov-text-primary)] group-hover:text-[var(--tov-brand-primary)] transition-colors mt-0.5 line-clamp-2">
+                            {d.name}
+                          </div>
+                          <div className="text-[12px] text-[var(--tov-text-muted)] mt-0.5">
+                            {d.calories ? `${d.calories} kcal` : 'Cân bằng'} ·{' '}
+                            {d.price_vnd || d.ref_price ? formatVnd(d.price_vnd || d.ref_price) : 'chưa có giá đi chợ'}
+                          </div>
+                        </button>
+                        {/* 4 Tray Controls: Đổi món | 🎲 Khác | 📌 Ghim | ✕ Tắt (M11-S01-TRAY) */}
+                        <div className="mt-2 flex items-center gap-1.5 text-[11px] font-semibold">
+                          <button
+                            type="button"
+                            onClick={() => openDishPicker(posKey)}
+                            className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] cursor-pointer"
+                          >
+                            Đổi món
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setLockedSlots((prev) => ({ ...prev, [posKey]: !prev[posKey] }))
+                            }
+                            className={`px-2 py-1 rounded-full border cursor-pointer ${
+                              isPinned ? 'bg-[var(--tov-herb-soft)] border-[var(--tov-herb)] text-[var(--tov-herb)]' : 'border-[var(--tov-border-hairline)] text-[var(--tov-text-muted)]'
+                            }`}
+                          >
+                            {isPinned ? 'Đã ghim' : 'Ghim'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDisabledPos((prev) => ({ ...prev, [posKey]: !prev[posKey] }))
+                            }
+                            className="px-2 py-1 rounded-full border border-[var(--tov-border-hairline)] text-[var(--tov-text-muted)] cursor-pointer"
+                          >
+                            {isOff ? 'Bật' : 'Bỏ'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Inline Dish Picker Sheet for Swapping a Tray Position */}
+                {pickerTarget && pickerTarget.startsWith(`${dayIdx}-${meal.key}-`) && (
+                  <div className="mt-4 p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-brand-primary)]/40 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11.5px] font-semibold uppercase tracking-[0.1em] text-[var(--tov-brand-primary)]">
+                        CHỌN MÓN THAY THẾ (ĐÃ LỌC DỊ ỨNG LÁ GUARD)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPickerTarget(null)}
+                        className="text-[12px] font-semibold text-[var(--tov-text-muted)] cursor-pointer"
+                      >
+                        Đóng ✕
+                      </button>
+                    </div>
+                    <input
+                      value={pickerQuery}
+                      onChange={(e) => setPickerQuery(e.target.value)}
+                      placeholder="Tìm món thay thế (vd: Cá kho tộ, Canh rau)..."
+                      className="w-full px-3.5 py-2 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px]"
+                    />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[180px] overflow-y-auto">
+                      {pickerOptions
+                        .filter((opt) => !pickerQuery.trim() || (opt.name || '').toLowerCase().includes(pickerQuery.toLowerCase()))
+                        .slice(0, 8)
+                        .map((opt, oi) => (
+                          <button
+                            key={(opt.id || opt.dish_id || '') + oi}
+                            type="button"
+                            onClick={() => {
+                              setSwappedDishes((prev) => ({ ...prev, [pickerTarget]: opt }));
+                              setPickerTarget(null);
+                            }}
+                            className="p-2.5 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-left text-[13px] cursor-pointer"
+                          >
+                            <div className="font-semibold truncate">{opt.name}</div>
+                            <div className="text-[11.5px] text-[var(--tov-text-muted)]">{opt.calories || 360} kcal</div>
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                )}
+              </section>
+            ))
+          )}
+        </div>
+
+        {/* Right: Consolidated Grocery Checklist — Matches Figma 12:142 & Mobile M11-S02 */}
+        <aside className="p-5 lg:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] lg:sticky lg:top-[96px]">
+          <div className="flex items-center justify-between pb-3.5 border-b border-[var(--tov-border-hairline)]">
+            <div>
+              <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-herb)]">
+                DANH SÁCH ĐI CHỢ GOM CHUNG
+              </div>
+              <h2 className="font-editorial font-semibold text-[22px] text-[var(--tov-text-primary)] mt-0.5">
+                Cần mua tuần này
+              </h2>
+            </div>
+            <span className="px-2.5 py-1 rounded-full text-[11.5px] font-semibold bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)]">
+              {boughtCount}/{groceries.length}
+            </span>
+          </div>
+
+          <form onSubmit={addExtraGrocery} className="mt-3 flex gap-2">
+            <input
+              type="text"
+              value={extraName}
+              onChange={(e) => setExtraName(e.target.value)}
+              placeholder="Thêm đồ cần mua thêm..."
+              className="flex-1 px-3.5 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px] text-[var(--tov-text-primary)] focus:outline-none focus:border-[var(--tov-brand-primary)]"
+            />
+            <button
+              type="submit"
+              disabled={!extraName.trim()}
+              className="px-3.5 py-2 rounded-full bg-[var(--tov-espresso)] text-[#FDFBF7] text-[12px] font-semibold disabled:opacity-40 cursor-pointer"
+            >
+              + Thêm
+            </button>
+          </form>
+
+          <div className="mt-2 divide-y divide-[var(--tov-border-hairline)] max-h-[420px] overflow-y-auto pr-1">
+            {groceries.length === 0 ? (
+              <p className="py-6 text-[13px] text-[var(--tov-text-muted)] text-center">
+                Đang đồng bộ nguyên liệu từ thực đơn tuần...
+              </p>
+            ) : (
+              groceries.slice(0, 16).map((item) => {
+                const done = Boolean(item.checked || item.bought);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => toggleGrocery(item)}
+                    className="w-full py-3 flex items-center justify-between gap-3 text-left cursor-pointer group"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span
+                        className={`w-5 h-5 rounded-[6px] border flex items-center justify-center shrink-0 transition-colors ${
+                          done
+                            ? 'bg-[var(--tov-herb)] border-[var(--tov-herb)] text-white'
+                            : 'border-[var(--tov-border-hairline)] group-hover:border-[var(--tov-brand-primary)]'
+                        }`}
+                      >
+                        {done && <VnIcon name="check" className="w-3.5 h-3.5" />}
+                      </span>
+                      <div className="min-w-0">
+                        <div
+                          className={`text-[13.5px] font-medium truncate ${
+                            done ? 'line-through text-[var(--tov-text-muted)]' : 'text-[var(--tov-text-primary)]'
+                          }`}
+                        >
+                          {item.name}
+                        </div>
+                        <div className="text-[11.5px] text-[var(--tov-text-muted)]">
+                          {item.to_buy_amount ?? item.amount} {item.to_buy_unit ?? item.unit}
+                          {item.in_fridge ? ' · Đã có sẵn một phần' : ''}
+                        </div>
+                      </div>
+                    </div>
+                    {item.est_cost_vnd ? (
+                      <span className="text-[12.5px] font-semibold text-[var(--tov-text-secondary)] shrink-0">
+                        {formatVnd(item.est_cost_vnd)}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}

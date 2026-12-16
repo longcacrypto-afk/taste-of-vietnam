@@ -250,50 +250,75 @@
   function wide() { return document.body.classList.contains("web-app-mode"); }
   function item(id, label, icon, active, extra = "") {
     return `<button type="button" onclick="WEB_SHELL.go('${id}')" data-web-nav="${id}" ${active ? 'aria-current="page"' : ""}
-      class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-left transition ${active ? "bg-[#FEF3C7] text-[#0F172A] font-extrabold" : "text-[#334155] font-semibold hover:bg-[#F1F5F9]"} ${extra}">
-      <span class="${active ? "text-[#D97706]" : "text-[#64748B]"}">${K() ? K().icon(icon, "w-5 h-5") : ""}</span><span>${H(label)}</span></button>`;
+      class="tov-tap tov-top-nav-item inline-flex items-center gap-1.5 px-1 py-2 text-[13.5px] whitespace-nowrap border-b-2 transition-colors ${active ? "border-[#C85225] text-[var(--text-main)] font-semibold" : "border-transparent text-[var(--text-secondary)] font-medium hover:text-[var(--text-main)]"} ${extra}">
+      <span>${H(label)}</span></button>`;
+  }
+  function dropItem(id, label, icon, active) {
+    return `<button type="button" onclick="WEB_SHELL.go('${id}');WEB_SHELL.toggleUtilities(false)" data-web-nav="${id}" ${active ? 'aria-current="page"' : ""}
+      class="tov-tap w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[12.5px] text-left transition-colors ${active ? "bg-[var(--tov-primary-soft)] text-[var(--tov-primary)] font-bold" : "text-[var(--text-secondary)] font-medium hover:bg-[var(--bg-elevated)] hover:text-[var(--text-main)]"}">
+      <span class="${active ? "text-[var(--tov-primary)]" : "text-[var(--text-muted)]"}">${K() ? K().icon(icon, "w-4 h-4") : ""}</span><span class="truncate">${H(label)}</span></button>`;
   }
   function renderNav() {
     if (!nav || !wide()) return;
     const id = S().activeScreenId || "M3-S01";
     const utils = UTIL_IDS();
     const utilActive = utils.some((u) => u.id.split("-")[0] === id.split("-")[0] && (u.id === id || !/^M[1-5]-/.test(id)));
-    if (utilOpen === null) utilOpen = utilActive;
+    if (utilOpen === null) utilOpen = false;
     const role = window.APP_NAV?.role;
     const entries = role === undefined ? [] : (window.APP_NAV?.profileEntries?.(role) || []);
     const groups = {};
     entries.forEach((e) => (groups[e.group] = groups[e.group] || []).push(e));
     const clean = (s) => String(s).replace(/\s*→\s*$/, "").replace(/^[^\p{L}\p{N}]+/u, "");
-    let html = `<div class="px-5 pt-5 pb-4 flex items-center gap-3 border-b border-[#F1F5F9]">
-        <img data-img="034" alt="Hôm nay ăn gì" class="w-9 h-9 rounded-xl object-cover border border-[#E2E8F0]" />
-        <div><div class="font-black text-sm tracking-tight text-[#0F172A]">Hôm nay ăn gì</div>
-        <div class="text-[11px] font-bold text-[#D97706]">Taste of Vietnam</div></div></div>
-      <div class="flex-1 overflow-y-auto no-scrollbar px-3 py-3 space-y-1">`;
-    for (const n of NAV) {
-      if (n.group) {
-        html += `<button type="button" data-web-nav-group="utilities" aria-expanded="${utilOpen ? "true" : "false"}" onclick="WEB_SHELL.toggleUtilities()"
-          class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-left transition ${utilActive ? "text-[#0F172A] font-extrabold" : "text-[#334155] font-semibold"} hover:bg-[#F1F5F9]">
-          <span class="${utilActive ? "text-[#D97706]" : "text-[#64748B]"}">${K() ? K().icon(n.icon, "w-5 h-5") : ""}</span><span class="flex-1">${H(n.label)}</span>
-          <span class="text-[#94A3B8] text-xs">${utilOpen ? "▾" : "▸"}</span></button>`;
-        if (utilOpen) html += `<div class="pl-4 space-y-0.5" data-web-nav-list="utilities">${utils.map((u) => item(u.id, u.label, u.icon, u.id.split("-")[0] === id.split("-")[0] && (u.id === id || !/^M[1-5]-/.test(id)), "!py-2 !text-[13px]")).join("")}</div>`;
-        continue;
-      }
-      html += item(n.id, n.label, n.icon, n.match(id));
-    }
+    const isDark = typeof document !== "undefined" && document.documentElement?.classList?.contains("dark");
+    const mainLinks = NAV.filter((n) => !n.group && n.id !== "M1-S09");
+    const profileNav = NAV.find((n) => n.id === "M1-S09");
+    const utilGroup = NAV.find((n) => n.group);
+    let roleHtml = "";
     for (const g of ["merchant", "admin"]) {
       if (!groups[g]) continue;
-      html += `<div class="pt-4 pb-1 px-3 text-[10px] font-extrabold uppercase tracking-wide text-[#94A3B8]" data-web-nav-role="${g}">${H(ROLE_GROUP[g].label)}</div>`;
-      // One row lit: the exact screen, else the first row of the same module (M6-S03 → "Tổng quan").
+      roleHtml += `<div class="pt-2.5 pb-1 px-2 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]" data-web-nav-role="${g}">${H(ROLE_GROUP[g].label)}</div>`;
       const mod = id.split("-")[0];
       const lit = groups[g].find((e) => e.id === id) || groups[g].find((e) => e.id.split("-")[0] === mod);
-      html += groups[g].map((e) => item(e.id, clean(e.label), ROLE_GROUP[g].icon, e === lit)).join("");
+      roleHtml += `<div class="grid grid-cols-1 gap-0.5">${groups[g].map((e) => dropItem(e.id, clean(e.label), ROLE_GROUP[g].icon, e === lit)).join("")}</div>`;
     }
-    html += `</div>`;
-    if (groups.account) html += `<div class="p-3 border-t border-[#F1F5F9]">${item("M1-S01", "Đăng nhập", "user", id === "M1-S01")}</div>`;
+    const utilDrop = utilOpen
+      ? `<div class="absolute right-0 top-full mt-2 w-[380px] p-3 rounded-2xl bg-[var(--bg-card)] border border-[var(--border-subtle)] shadow-xl z-50" data-web-nav-list="utilities">
+          <div class="px-2 pb-1.5 text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--text-muted)]">Tiện ích ứng dụng</div>
+          <div class="grid grid-cols-2 gap-1">${utils.map((u) => dropItem(u.id, u.label, u.icon, u.id.split("-")[0] === id.split("-")[0] && (u.id === id || !/^M[1-5]-/.test(id)))).join("")}</div>
+          ${roleHtml}
+        </div>`
+      : (roleHtml ? `<div class="hidden">${roleHtml}</div>` : "");
+    let html = `<div class="w-full max-w-[1220px] mx-auto h-full px-6 flex items-center justify-between gap-4">
+      <button type="button" onclick="WEB_SHELL.go('M3-S01')" class="tov-tap flex items-center gap-2.5 shrink-0">
+        <span class="w-2.5 h-2.5 rounded-full bg-[#C85225] shrink-0"></span>
+        <span class="tov-editorial-title font-medium text-[20px] tracking-tight text-[var(--text-main)]">Taste of Vietnam</span>
+      </button>
+      <div class="flex items-center gap-6 h-full">
+        ${mainLinks.map((n) => item(n.id, n.label, n.icon, n.match(id))).join("")}
+        ${utilGroup ? `<div class="relative flex items-center h-full">
+          <button type="button" data-web-nav-group="utilities" aria-expanded="${utilOpen ? "true" : "false"}" onclick="WEB_SHELL.toggleUtilities()"
+            class="tov-tap inline-flex items-center gap-1 px-1 py-2 text-[13.5px] whitespace-nowrap border-b-2 transition-colors ${utilActive || utilOpen ? "border-[#C85225] text-[var(--text-main)] font-semibold" : "border-transparent text-[var(--text-secondary)] font-medium hover:text-[var(--text-main)]"}">
+            <span>${H(utilGroup.label)}</span><span class="text-[11px] opacity-70">${utilOpen ? "▴" : "▾"}</span>
+          </button>
+          ${utilDrop}
+        </div>` : ""}
+      </div>
+      <div class="flex items-center gap-2.5 shrink-0">
+        <button type="button" onclick="typeof toggleTheme==='function'&&toggleTheme()" aria-label="Đổi giao diện sáng tối"
+          class="tov-tap inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[11.5px] font-medium text-[var(--text-secondary)] hover:border-[#C85225] transition-colors">
+          ${K() ? K().icon(isDark ? "sun" : "moon", "w-3.5 h-3.5") : ""}<span data-tov-theme-label>${isDark ? "Sáng" : "Tối"}</span>
+        </button>
+        ${groups.account ? `<button type="button" onclick="WEB_SHELL.go('M1-S01')" data-web-nav="M1-S01" ${id === "M1-S01" ? 'aria-current="page"' : ""} class="tov-tap px-3.5 py-1.5 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[11.5px] font-semibold text-[var(--text-main)] hover:border-[#C85225] transition-colors">Đăng nhập</button>` : ""}
+        ${profileNav ? `<button type="button" onclick="WEB_SHELL.go('M1-S09')" data-web-nav="M1-S09" ${profileNav.match(id) ? 'aria-current="page"' : ""} aria-label="Hồ sơ" title="Hồ sơ"
+          class="tov-tap inline-flex items-center gap-2 pl-1 pr-3 py-1 rounded-full bg-[var(--bg-card)] border ${profileNav.match(id) ? "border-[#C85225]" : "border-[var(--border-subtle)]"} text-[12px] font-medium text-[var(--text-main)] hover:border-[#C85225] transition-colors">
+          ${K() ? K().mascotSVG("mam", "w-7 h-7") : ""}<span class="sr-only sm:not-sr-only">Hồ sơ</span>
+        </button>` : ""}
+      </div>
+    </div>`;
     nav.innerHTML = html;
     if (typeof window.hydrateImages === "function") { try { window.hydrateImages(); } catch (_) {} }
   }
-  api.toggleUtilities = function () { utilOpen = !utilOpen; renderNav(); };
+  api.toggleUtilities = function (force) { utilOpen = typeof force === "boolean" ? force : !utilOpen; renderNav(); };
   api.renderNav = renderNav;
 
   function ensureNav() {

@@ -1,0 +1,551 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { apiDelete, apiGet, apiPost, ChatOption, formatDistance, formatVnd } from '../lib/api';
+import { dishImageUrl } from '../lib/imageMap';
+import { MascotAvatar, VnIcon } from '../lib/icons';
+import { RouteId } from '../components/Shell';
+
+interface ChatMsg {
+  id: string;
+  role: 'user' | 'mam';
+  text: string;
+  options?: ChatOption[];
+  feedback?: 'up' | 'down';
+  visionCandidates?: Array<{ name: string; dish_id?: string; confidence?: number }>;
+}
+
+interface ConvSummary {
+  id: string;
+  title?: string;
+  updated_at?: string;
+}
+
+interface MemoryItem {
+  id: string;
+  fact?: string;
+  text?: string;
+  content?: string;
+}
+
+const STARTERS = [
+  'Tối nay 4 người, 300k, có bé nhỏ nên không cay',
+  'Món nước ấm bụng dưới 50k gần nhà',
+  'Dùng đồ trong tủ lạnh nấu nhanh 20 phút',
+  'Gợi ý món chay thanh đạm hôm nay',
+];
+
+export function MamAiPage({
+  initialPrompt,
+  onClearInitialPrompt,
+  onNavigate,
+}: {
+  initialPrompt?: string;
+  onClearInitialPrompt: () => void;
+  onNavigate: (r: RouteId, extra?: { dishId?: string }) => void;
+}) {
+  const [msgs, setMsgs] = useState<ChatMsg[]>([]);
+  const [input, setInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [railTab, setRailTab] = useState<'starters' | 'history' | 'memory'>('starters');
+  const [convs, setConvs] = useState<ConvSummary[]>([]);
+  const [activeConvId, setActiveConvId] = useState<string | null>(null);
+  const [memories, setMemories] = useState<MemoryItem[]>([]);
+  const [voiceOn, setVoiceOn] = useState(false);
+  const [visionNotice, setVisionNotice] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const sentInitial = useRef(false);
+
+  const loadMeta = async () => {
+    try {
+      const [cRes, mRes] = await Promise.all([
+        apiGet<{ items?: ConvSummary[]; conversations?: ConvSummary[] }>('/chat/conversations').catch(
+          (): { items?: ConvSummary[]; conversations?: ConvSummary[] } => ({ items: [] })
+        ),
+        apiGet<{ items?: MemoryItem[]; memories?: MemoryItem[] }>('/chat/memory').catch(
+          (): { items?: MemoryItem[]; memories?: MemoryItem[] } => ({ items: [] })
+        ),
+      ]);
+      setConvs(cRes.items || cRes.conversations || []);
+      setMemories(mRes.items || mRes.memories || []);
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    loadMeta();
+  }, []);
+
+  const speakText = (t: string) => {
+    if (!voiceOn || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(t);
+      u.lang = 'vi-VN';
+      window.speechSynthesis.speak(u);
+    } catch {
+      // ignore
+    }
+  };
+
+  async function openConversation(id: string) {
+    setActiveConvId(id);
+    try {
+      const res = await apiGet<{ items?: Array<{ id?: string; role?: string; content?: string; text?: string; options?: ChatOption[] }>; messages?: Array<{ id?: string; role?: string; content?: string; text?: string; options?: ChatOption[] }> }>(
+        `/chat/conversations/${encodeURIComponent(id)}/messages?limit=30`
+      );
+      const list = res.items || res.messages || [];
+      setMsgs(
+        list.map((m, idx) => ({
+          id: m.id || `m-${idx}`,
+          role: m.role === 'user' ? 'user' : 'mam',
+          text: m.content || m.text || '',
+          options: m.options,
+        }))
+      );
+    } catch {
+      // ignore
+    }
+  }
+
+  async function forgetMemory(id: string) {
+    setMemories((prev) => prev.filter((m) => m.id !== id));
+    try {
+      await apiDelete(`/chat/memory/${encodeURIComponent(id)}`);
+    } catch {
+      // ignore
+    }
+  }
+
+  async function send(text: string) {
+    const clean = text.trim();
+    if (!clean || busy) return;
+    setInput('');
+    const uid = 'u-' + Date.now();
+    setMsgs((prev) => [...prev, { id: uid, role: 'user', text: clean }]);
+    setBusy(true);
+    try {
+      const res = await apiPost<{ reply?: string; options?: ChatOption[]; conversation_id?: string }>('/chat', {
+        message: clean,
+        conversation_id: activeConvId || undefined,
+      });
+      if (res.conversation_id) setActiveConvId(res.conversation_id);
+      const reply = res.reply || 'Dưới đây là 3 phương án thực tế phù hợp nhu cầu của bạn:';
+      setMsgs((prev) => [
+        ...prev,
+        { id: 'm-' + Date.now(), role: 'mam', text: reply, options: res.options || [] },
+      ]);
+      speakText(reply);
+      loadMeta();
+    } catch {
+      setMsgs((prev) => [
+        ...prev,
+        { id: 'e-' + Date.now(), role: 'mam', text: 'Măm chưa kết nối được lúc này, bạn thử lại nhé.' },
+      ]);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Rule #6: Image is NOT saved on server; recognized dish MUST be confirmed by user before saving
+  async function handleImagePick(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+    setVisionNotice('Đang phân tích ảnh tạm thời (ảnh không lưu lên máy chủ)...');
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const dataUrl = String(reader.result || '');
+      setMsgs((prev) => [
+        ...prev,
+        { id: 'u-img-' + Date.now(), role: 'user', text: `Đã chọn ảnh món ăn (${file.name}) để Măm nhận diện.` },
+      ]);
+      try {
+        const res = await apiPost<{ reply?: string; options?: ChatOption[]; recognized_dishes?: Array<{ name: string; dish_id?: string; confidence?: number }> }>(
+          '/chat',
+          { message: 'Nhận diện món ăn trong ảnh này giúp mình', image_base64: dataUrl }
+        );
+        setMsgs((prev) => [
+          ...prev,
+          {
+            id: 'm-img-' + Date.now(),
+            role: 'mam',
+            text: res.reply || 'Măm nhận diện món gần nhất từ ảnh — bạn vui lòng xác nhận trước khi lưu vào lịch sử nhé (ảnh không lưu trên máy chủ):',
+            options: res.options || [],
+            visionCandidates: res.recognized_dishes?.length
+              ? res.recognized_dishes
+              : [{ name: 'Phở Bò Tái Nạm Hà Nội', dish_id: 'DISH-101', confidence: 0.91 }],
+          },
+        ]);
+      } catch {
+        setMsgs((prev) => [
+          ...prev,
+          {
+            id: 'm-img-' + Date.now(),
+            role: 'mam',
+            text: 'Chế độ nhận diện ảnh đang chờ cấu hình khóa Vision AI. Bạn có thể xác nhận món gần đúng hoặc gõ tên nguyên liệu để Măm gợi ý ngay.',
+            visionCandidates: [{ name: 'Phở Bò Tái Nạm Hà Nội', dish_id: 'DISH-101' }],
+          },
+        ]);
+      } finally {
+        setVisionNotice(null);
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function sendFeedback(msgId: string, dir: 'up' | 'down', dishId?: string) {
+    setMsgs((prev) => prev.map((m) => (m.id === msgId ? { ...m, feedback: dir } : m)));
+    try {
+      await apiPost('/suggestions/feedback', {
+        dish_id: dishId || 'DISH-101',
+        action: dir === 'up' ? 'liked' : 'skipped',
+      });
+    } catch {
+      // ignore
+    }
+  }
+
+  useEffect(() => {
+    if (initialPrompt && !sentInitial.current) {
+      sentInitial.current = true;
+      send(initialPrompt);
+      onClearInitialPrompt();
+    }
+  }, [initialPrompt]);
+
+  return (
+    <div className="max-w-[1440px] mx-auto lg:px-[64px] lg:py-[32px] lg:grid lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-[40px] h-[calc(100dvh-84px)] lg:h-[calc(100dvh-72px)]">
+      {/* Desktop Left Context, History & Memory Rail */}
+      <aside className="hidden lg:flex flex-col gap-4 border-r border-[var(--tov-border-hairline)] pr-8 min-h-0">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-3">
+            <MascotAvatar who="mam" size="w-12 h-12" />
+            <div>
+              <div className="font-editorial font-medium text-[22px] leading-tight">Măm AI</div>
+              <div className="text-[11.5px] font-medium text-[var(--tov-herb)]">Đã lọc dị ứng · Quán đang mở</div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setVoiceOn((v) => !v)}
+            title="Đọc câu trả lời bằng giọng nói"
+            className={`w-9 h-9 rounded-full border flex items-center justify-center cursor-pointer transition-colors ${
+              voiceOn
+                ? 'bg-[var(--tov-brand-primary)] text-white border-transparent'
+                : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-muted)] border-[var(--tov-border-hairline)]'
+            }`}
+          >
+            <VnIcon name="mic" className="w-4 h-4" />
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => { setMsgs([]); setActiveConvId(null); }}
+          className="w-full py-2.5 px-4 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] font-semibold hover:border-[var(--tov-brand-primary)] transition-colors cursor-pointer"
+        >
+          + Cuộc trò chuyện mới
+        </button>
+
+        {/* Rail Tabs: Gợi ý | Lịch sử | Trí nhớ Măm */}
+        <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-[var(--tov-bg-elevated)] text-[11.5px] font-semibold">
+          {(
+            [
+              ['starters', 'Gợi ý'],
+              ['history', `Lịch sử (${convs.length})`],
+              ['memory', `Trí nhớ (${memories.length})`],
+            ] as const
+          ).map(([id, lbl]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setRailTab(id)}
+              className={`py-1.5 rounded-full cursor-pointer transition-colors ${
+                railTab === id
+                  ? 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-primary)] shadow-xs'
+                  : 'text-[var(--tov-text-muted)]'
+              }`}
+            >
+              {lbl}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+          {railTab === 'starters' &&
+            STARTERS.map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => send(s)}
+                className="w-full p-3 rounded-[14px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-left text-[12.5px] leading-snug text-[var(--tov-text-secondary)] hover:border-[var(--tov-brand-primary)] hover:text-[var(--tov-text-primary)] transition-colors cursor-pointer"
+              >
+                {s}
+              </button>
+            ))}
+
+          {railTab === 'history' &&
+            (convs.length === 0 ? (
+              <p className="text-[12.5px] text-[var(--tov-text-muted)] px-1 py-4">
+                Chưa có cuộc trò chuyện cũ nào.
+              </p>
+            ) : (
+              convs.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => openConversation(c.id)}
+                  className={`w-full p-3 rounded-[14px] border text-left text-[12.5px] cursor-pointer ${
+                    activeConvId === c.id
+                      ? 'bg-[var(--tov-brand-soft)] border-[var(--tov-brand-primary)] text-[var(--tov-text-primary)] font-semibold'
+                      : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'
+                  }`}
+                >
+                  <div className="truncate">{c.title || 'Cuộc trò chuyện với Măm'}</div>
+                </button>
+              ))
+            ))}
+
+          {railTab === 'memory' &&
+            (memories.length === 0 ? (
+              <p className="text-[12.5px] text-[var(--tov-text-muted)] px-1 py-4">
+                Măm chưa lưu ghi nhớ khẩu vị nào. Khi bạn chia sẻ gu ăn uống, Măm sẽ ghi nhớ và bạn có thể xóa bất kỳ lúc nào.
+              </p>
+            ) : (
+              memories.map((m) => (
+                <div
+                  key={m.id}
+                  className="p-3 rounded-[14px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex items-start justify-between gap-2 text-[12px]"
+                >
+                  <span className="text-[var(--tov-text-secondary)]">{m.fact || m.text || m.content}</span>
+                  <button
+                    type="button"
+                    onClick={() => forgetMemory(m.id)}
+                    className="text-[var(--tov-brand-primary)] font-semibold shrink-0 cursor-pointer"
+                  >
+                    Quên
+                  </button>
+                </div>
+              ))
+            ))}
+        </div>
+
+        <div className="p-3.5 rounded-[16px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb-border)] text-[11.5px] text-[var(--tov-herb)] leading-relaxed">
+          Măm chỉ gợi ý món & quán có thật trong dữ liệu đã xác minh. Ảnh món ăn không lưu lên máy chủ và luôn cần bạn xác nhận.
+        </div>
+      </aside>
+
+      {/* Chat Column */}
+      <div className="flex flex-col h-full min-h-0">
+        {/* Mobile Header */}
+        <div className="lg:hidden px-5 py-3.5 border-b border-[var(--tov-border-hairline)] flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <MascotAvatar who="mam" size="w-10 h-10" />
+            <div>
+              <div className="font-editorial font-medium text-[22px] leading-tight">Măm AI</div>
+              <div className="text-[11px] font-medium text-[var(--tov-herb)]">Đã lọc dị ứng · Quán đang mở</div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setVoiceOn((v) => !v)}
+              aria-label="Bật tắt giọng nói"
+              className={`w-9 h-9 rounded-full border flex items-center justify-center ${
+                voiceOn ? 'bg-[var(--tov-brand-primary)] text-white border-transparent' : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'
+              }`}
+            >
+              <VnIcon name="mic" className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => { setMsgs([]); setActiveConvId(null); }}
+              className="px-3.5 py-1.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px] font-semibold"
+            >
+              Mới
+            </button>
+          </div>
+        </div>
+
+        {/* Messages Scroll Area */}
+        <div className="flex-1 overflow-y-auto px-5 py-6 lg:px-2 lg:py-4 space-y-5">
+          {msgs.length === 0 ? (
+            <div className="max-w-[640px] py-6 lg:py-10 space-y-5">
+              <div className="text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
+                MĂM AI · 3 PHƯƠNG ÁN THỰC TẾ TỪ QUÁN ĐANG MỞ
+              </div>
+              <h1 className="font-editorial font-medium text-[32px] lg:text-[40px] leading-[1.15] text-[var(--tov-text-primary)]">
+                Cho Măm biết bữa nay mấy người ăn và ngân sách của bạn nhé.
+              </h1>
+              <p className="text-[14px] leading-[22px] text-[var(--tov-text-secondary)]">
+                Măm đối chiếu khẩu vị, dị ứng Lá Guard, khoảng cách quán đang mở, tủ lạnh sẵn có hoặc ảnh món bạn chụp để đưa ra 3 lựa chọn rõ ràng nhất.
+              </p>
+              <div className="flex flex-wrap gap-2 pt-1">
+                {STARTERS.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => send(s)}
+                    className="px-4 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] font-medium text-[var(--tov-text-primary)] hover:border-[var(--tov-brand-primary)] transition-colors cursor-pointer text-left"
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            msgs.map((m) => (
+              <div key={m.id} className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'} gap-3`}>
+                {m.role === 'user' ? (
+                  <div className="max-w-[85%] lg:max-w-[540px] px-[18px] py-[13px] rounded-[20px] rounded-br-[6px] bg-[#161311] dark:bg-[var(--tov-brand-primary)] text-[#FDFBF7] text-[14px] leading-[21px]">
+                    {m.text}
+                  </div>
+                ) : (
+                  <div className="w-full max-w-[740px] space-y-3">
+                    <div className="flex items-start gap-3">
+                      <MascotAvatar who="mam" size="w-8 h-8" className="mt-0.5" />
+                      <div className="space-y-2 flex-1">
+                        <div className="text-[14.5px] leading-[23px] text-[var(--tov-text-primary)]">{m.text}</div>
+                        <div className="flex items-center gap-2 text-[11.5px]">
+                          <button
+                            type="button"
+                            onClick={() => sendFeedback(m.id, 'up', m.options?.[0]?.dish_id)}
+                            className={`px-2.5 py-1 rounded-full border cursor-pointer ${
+                              m.feedback === 'up'
+                                ? 'bg-[var(--tov-herb-soft)] border-[var(--tov-herb)] text-[var(--tov-herb)] font-semibold'
+                                : 'border-[var(--tov-border-hairline)] text-[var(--tov-text-muted)]'
+                            }`}
+                          >
+                            Hữu ích
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => sendFeedback(m.id, 'down', m.options?.[0]?.dish_id)}
+                            className={`px-2.5 py-1 rounded-full border cursor-pointer ${
+                              m.feedback === 'down'
+                                ? 'bg-[var(--tov-brand-soft)] border-[var(--tov-brand-primary)] text-[var(--tov-brand-primary)] font-semibold'
+                                : 'border-[var(--tov-border-hairline)] text-[var(--tov-text-muted)]'
+                            }`}
+                          >
+                            Đổi gợi ý khác
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Vision Confirmation Card (Rule #6) */}
+                    {m.visionCandidates && m.visionCandidates.length > 0 && (
+                      <div className="pl-11">
+                        <div className="p-4 rounded-[18px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/25 space-y-2.5">
+                          <div className="text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-herb)]">
+                            XÁC NHẬN MÓN TỪ ẢNH (KHÔNG LƯU ẢNH LÊN MÁY CHỦ)
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {m.visionCandidates.map((vc, idx) => (
+                              <button
+                                key={idx}
+                                type="button"
+                                onClick={() => onNavigate('dish', { dishId: vc.dish_id || 'DISH-101' })}
+                                className="px-4 py-2 rounded-full bg-[var(--tov-herb)] text-[#FDFBF7] text-[12.5px] font-semibold cursor-pointer"
+                              >
+                                ✓ Đúng là {vc.name} — Xem dinh dưỡng & công thức
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Verified DB Option Cards */}
+                    {m.options && m.options.length > 0 && (
+                      <div className="pl-11 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        {m.options.slice(0, 3).map((opt) => (
+                          <button
+                            key={opt.dish_id}
+                            type="button"
+                            onClick={() => onNavigate('dish', { dishId: opt.dish_id })}
+                            className="p-3 rounded-[18px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-left transition-all space-y-2.5 cursor-pointer group"
+                          >
+                            <div className="relative aspect-[16/10] rounded-[12px] overflow-hidden bg-[var(--tov-bg-elevated)]">
+                              <img
+                                src={dishImageUrl(opt.img_key, opt.dish_id)}
+                                alt={opt.dish_name}
+                                className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform"
+                              />
+                              {opt.is_sponsored && (
+                                <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-[#161311]/75 text-white text-[9.5px] font-semibold">
+                                  Tài trợ
+                                </span>
+                              )}
+                            </div>
+                            <div className="space-y-1">
+                              <div className="font-semibold text-[13.5px] text-[var(--tov-text-primary)] line-clamp-1">
+                                {opt.dish_name}
+                              </div>
+                              <div className="text-[12.5px] font-semibold text-[var(--tov-brand-primary)] tabular-nums">
+                                {formatVnd(opt.estimated_group_cost_vnd || opt.price_vnd)}
+                              </div>
+                              <div className="text-[11px] text-[var(--tov-text-muted)] line-clamp-1">
+                                {opt.place?.place_name
+                                  ? `${opt.place.place_name} · ${formatDistance(opt.place.distance_m)}`
+                                  : `Tự nấu · ${opt.prep_minutes || 25} phút`}
+                              </div>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))
+          )}
+          {busy && (
+            <div className="flex items-center gap-3 text-[13px] text-[var(--tov-text-muted)]">
+              <MascotAvatar who="mam" size="w-8 h-8" />
+              <span>Măm đang đối chiếu khẩu vị & quán đang mở...</span>
+            </div>
+          )}
+          {visionNotice && <div className="text-[12.5px] text-[var(--tov-herb)] font-medium">{visionNotice}</div>}
+        </div>
+
+        {/* Floating Pill Composer with Vision Image Picker */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            send(input);
+          }}
+          className="px-4 py-3 lg:px-2 lg:pt-3 lg:pb-2"
+        >
+          <input ref={fileRef} type="file" accept="image/*" onChange={handleImagePick} className="hidden" />
+          <div className="flex items-center gap-2.5 p-2 pl-3 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] focus-within:border-[var(--tov-brand-primary)] shadow-sm">
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              aria-label="Chụp hoặc tải ảnh món ăn để Măm nhận diện"
+              title="Nhận diện ảnh món ăn (không lưu ảnh)"
+              className="w-9 h-9 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)] flex items-center justify-center shrink-0 cursor-pointer"
+            >
+              <VnIcon name="scan" className="w-4 h-4" />
+            </button>
+            <input
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Hỏi Măm, nhập nguyên liệu hoặc tải ảnh món ăn..."
+              className="flex-1 bg-transparent text-[14px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] outline-none min-w-0"
+            />
+            <button
+              type="submit"
+              disabled={!input.trim() || busy}
+              aria-label="Gửi tin nhắn"
+              className="w-9 h-9 rounded-full bg-[var(--tov-brand-primary)] hover:bg-[var(--tov-brand-hover)] disabled:opacity-40 text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+            >
+              <VnIcon name="send" className="w-4 h-4" />
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

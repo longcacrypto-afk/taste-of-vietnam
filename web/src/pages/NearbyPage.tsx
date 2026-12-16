@@ -1,0 +1,469 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { apiGet, apiPost, formatDistance, formatVnd, Place } from '../lib/api';
+import { getDishImage } from '../lib/imageMap';
+import { VnIcon } from '../lib/icons';
+import { RouteId } from '../components/Shell';
+
+interface NearbyPageProps {
+  onNavigate: (r: RouteId, extra?: { dishId?: string; prompt?: string }) => void;
+}
+
+interface PlaceItem extends Place {
+  is_verified?: boolean;
+  is_open_override?: boolean;
+  open_hour?: number;
+  close_hour?: number;
+  review_count?: number;
+  phone?: string;
+  links?: { grabfood?: string; maps?: string };
+  menu?: Array<{ dish_id: string; name: string; price?: number; available?: boolean }>;
+}
+
+const FILTERS = [
+  { id: 'all', label: 'Tất cả quán' },
+  { id: 'open', label: 'Đang mở' },
+  { id: 'ac', label: 'Có máy lạnh' },
+  { id: 'top', label: 'Đánh giá ≥ 4.6' },
+] as const;
+
+export function NearbyPage({ onNavigate }: NearbyPageProps) {
+  const [places, setPlaces] = useState<PlaceItem[]>([]);
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]['id']>('all');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportReason, setReportReason] = useState('Quán tạm đóng cửa hôm nay');
+  const [reportMsg, setReportMsg] = useState<string | null>(null);
+
+  const submitPlaceReport = async () => {
+    if (!selected) return;
+    try {
+      await apiPost(`/places/${encodeURIComponent(selected.id)}/reports`, { reason: reportReason });
+    } catch {
+      // ignore if demo
+    }
+    setReportMsg(`Đã gửi báo cáo "${reportReason}" cho đội ngũ kiểm duyệt Admin.`);
+    setReportOpen(false);
+  };
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    apiGet<{ items?: PlaceItem[]; places?: PlaceItem[] }>('/places?limit=24')
+      .then((res) => {
+        if (!alive) return;
+        const list = res.items || res.places || [];
+        setPlaces(list);
+        if (list[0]) setSelectedId(list[0].id || list[0].place_id || null);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const filtered = useMemo(() => {
+    return places.filter((p) => {
+      if (filter === 'open') return p.is_open_override !== false;
+      if (filter === 'ac') return Boolean(p.has_ac);
+      if (filter === 'top') return (p.rating || 0) >= 4.6;
+      return true;
+    });
+  }, [places, filter]);
+
+  const selected = useMemo(
+    () => filtered.find((p) => (p.id || p.place_id) === selectedId) || filtered[0] || null,
+    [filtered, selectedId]
+  );
+
+  // Deterministic pin coordinates inside the stylized Bien Hoa map canvas
+  const mapBounds = useMemo(() => {
+    const lats = filtered.map((p) => p.lat || 10.957).filter(Boolean);
+    const lngs = filtered.map((p) => p.lng || 106.842).filter(Boolean);
+    const minLat = Math.min(...lats, 10.945);
+    const maxLat = Math.max(...lats, 10.97);
+    const minLng = Math.min(...lngs, 106.825);
+    const maxLng = Math.max(...lngs, 106.86);
+    return { minLat, maxLat, minLng, maxLng };
+  }, [filtered]);
+
+  const pinPositions = useMemo(() => {
+    const raw = filtered.map((p, idx) => {
+      const lat = p.lat ?? 10.952 + (idx % 4) * 0.004;
+      const lng = p.lng ?? 106.835 + (idx % 3) * 0.008;
+      const xRatio = (lng - mapBounds.minLng) / Math.max(0.008, mapBounds.maxLng - mapBounds.minLng);
+      const yRatio = 1 - (lat - mapBounds.minLat) / Math.max(0.008, mapBounds.maxLat - mapBounds.minLat);
+      return {
+        x: Math.max(14, Math.min(84, 15 + xRatio * 68)),
+        y: Math.max(16, Math.min(72, 18 + yRatio * 50)),
+      };
+    });
+    // Gentle collision-spreading so nearby Bien Hoa pins never stack on top of each other
+    for (let pass = 0; pass < 4; pass++) {
+      for (let i = 0; i < raw.length; i++) {
+        for (let j = i + 1; j < raw.length; j++) {
+          const dx = raw[j].x - raw[i].x;
+          const dy = raw[j].y - raw[i].y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < 11) {
+            const angle = dist > 0.1 ? Math.atan2(dy, dx) : (j * 1.15);
+            const push = (11.5 - dist) / 2;
+            raw[i].x = Math.max(12, Math.min(86, raw[i].x - Math.cos(angle) * push));
+            raw[i].y = Math.max(16, Math.min(74, raw[i].y - Math.sin(angle) * push));
+            raw[j].x = Math.max(12, Math.min(86, raw[j].x + Math.cos(angle) * push));
+            raw[j].y = Math.max(16, Math.min(74, raw[j].y + Math.sin(angle) * push));
+          }
+        }
+      }
+    }
+    return raw.map((pt) => ({ left: `${pt.x.toFixed(1)}%`, top: `${pt.y.toFixed(1)}%` }));
+  }, [filtered, mapBounds]);
+
+  const projectPin = (_p: PlaceItem, idx: number) => pinPositions[idx] || { left: '50%', top: '45%' };
+
+  return (
+    <div className="max-w-[1440px] mx-auto px-5 pt-5 pb-8 lg:px-[64px] lg:pt-[32px] lg:pb-[64px]">
+      {/* Page Header — Matches Figma Desktop 6:314 */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-6 border-b border-[var(--tov-border-hairline)]">
+        <div>
+          <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tov-brand-primary)]">
+            BẢN ĐỒ QUÁN XÁC MINH · BIÊN HÒA
+          </div>
+          <h1 className="font-editorial font-semibold text-[30px] leading-[36px] lg:text-[38px] lg:leading-[44px] tracking-[-0.6px] text-[var(--tov-text-primary)] mt-1">
+            Quán ngon quanh bạn
+          </h1>
+          <p className="text-[14px] text-[var(--tov-text-muted)] mt-1.5">
+            Chỉ hiển thị quán đã xác minh, không tạm dừng và có thực đơn minh bạch trong bán kính 3km.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {FILTERS.map((f) => {
+            const active = filter === f.id;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setFilter(f.id)}
+                className={`px-3.5 py-2 rounded-full text-[12.5px] font-medium border transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[var(--tov-brand-primary)] text-[#FDFBF7] border-transparent font-semibold'
+                    : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)]'
+                }`}
+              >
+                {f.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Desktop Split (440px Left List + Right Map Canvas) | Mobile Stack */}
+      <div className="mt-6 grid grid-cols-1 lg:grid-cols-[440px_1fr] gap-6 lg:gap-[28px] items-start">
+        {/* Left Scrollable Verified Places List */}
+        <div className="space-y-3 order-2 lg:order-1">
+          <div className="flex items-center justify-between text-[12px] text-[var(--tov-text-muted)] px-1">
+            <span>{filtered.length} quán phù hợp</span>
+            <span>Ưu tiên gần nhất · Dữ liệu demo</span>
+          </div>
+
+          {loading ? (
+            <div className="space-y-3">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="h-[116px] rounded-[20px] bg-[var(--tov-bg-elevated)] animate-pulse" />
+              ))}
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="p-8 rounded-[20px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-center text-[13.5px] text-[var(--tov-text-muted)]">
+              Chưa có quán phù hợp bộ lọc này.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filtered.map((p) => {
+                const pid = p.id || p.place_id || p.name;
+                const active = selected && (selected.id || selected.place_id) === pid;
+                const leadPrice = p.menu?.[0]?.price || p.dish_price_vnd || p.ref_price || 45000;
+                const hours =
+                  p.hours ||
+                  (p.open_hour != null && p.close_hour != null ? `${p.open_hour}:00 – ${p.close_hour}:00` : '06:30 – 21:00');
+                return (
+                  <button
+                    key={pid}
+                    type="button"
+                    onClick={() => setSelectedId(pid)}
+                    className={`w-full text-left p-3.5 rounded-[20px] bg-[var(--tov-bg-surface)] border transition-all flex gap-3.5 items-center cursor-pointer ${
+                      active
+                        ? 'border-[var(--tov-brand-primary)] ring-1 ring-[var(--tov-brand-primary)]/20'
+                        : 'border-[var(--tov-border-hairline)] hover:border-[var(--tov-text-muted)]'
+                    }`}
+                  >
+                    <div className="w-[88px] h-[88px] rounded-[14px] overflow-hidden shrink-0 bg-[var(--tov-bg-elevated)]">
+                      <img
+                        src={getDishImage(p.img_key, p.menu?.[0]?.dish_id)}
+                        alt={p.name}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--tov-herb)]">
+                          Đang mở · {hours}
+                        </span>
+                        {p.is_sponsored && (
+                          <span className="px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]">
+                            Tài trợ
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="font-editorial font-semibold text-[18px] leading-[22px] text-[var(--tov-text-primary)] truncate mt-0.5">
+                        {p.name}
+                      </h3>
+                      <p className="text-[12px] text-[var(--tov-text-muted)] truncate mt-0.5">
+                        {p.address || 'Trung tâm Biên Hòa, Đồng Nai'}
+                      </p>
+                      <div className="mt-2 flex items-center justify-between text-[12px]">
+                        <span className="font-semibold text-[var(--tov-text-primary)]">
+                          Từ {formatVnd(leadPrice)}
+                        </span>
+                        <span className="text-[var(--tov-text-muted)] inline-flex items-center gap-2">
+                          <span className="inline-flex items-center gap-0.5 text-[var(--tov-text-primary)] font-medium">
+                            <VnIcon name="star" className="w-3.5 h-3.5 text-[var(--tov-brand-primary)]" />
+                            {(p.rating || 4.7).toFixed(1)}
+                          </span>
+                          <span>· {formatDistance(p.distance_m ?? 480)}</span>
+                        </span>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Right Editorial Map Canvas + Selected Place Floating Detail Card (Matches Figma 6:314 & 26:366) */}
+        <div className="order-1 lg:order-2 lg:sticky lg:top-[96px] space-y-4">
+          <div className="relative h-[320px] lg:h-[480px] rounded-[24px] overflow-hidden border border-[var(--tov-border-hairline)] bg-[var(--tov-bg-elevated)]">
+            {/* Warm Architectural Cartography SVG — Biên Hòa river & grid */}
+            <svg
+              viewBox="0 0 800 520"
+              className="absolute inset-0 w-full h-full object-cover opacity-90"
+              preserveAspectRatio="xMidYMid slice"
+              aria-hidden="true"
+            >
+              <rect width="800" height="520" fill="var(--tov-bg-elevated)" />
+              {/* Đồng Nai River bend */}
+              <path
+                d="M-30 390 C 120 340, 260 440, 420 385 C 580 330, 680 390, 840 340 L 840 420 C 670 470, 560 410, 410 455 C 250 505, 110 420, -30 465 Z"
+                fill="var(--tov-herb-soft)"
+              />
+              {/* Main avenues */}
+              <g stroke="var(--tov-border-hairline)" strokeWidth="6" fill="none">
+                <path d="M 40 110 L 760 140" />
+                <path d="M 80 250 L 740 220" />
+                <path d="M 180 20 L 240 480" />
+                <path d="M 470 20 L 430 490" />
+                <path d="M 650 30 L 620 470" />
+              </g>
+              <g stroke="var(--tov-bg-surface)" strokeWidth="2.5" fill="none" opacity="0.8">
+                <path d="M 40 110 L 760 140" />
+                <path d="M 80 250 L 740 220" />
+                <path d="M 180 20 L 240 480" />
+                <path d="M 470 20 L 430 490" />
+              </g>
+              {/* Soft green parks */}
+              <rect x="265" y="145" width="110" height="65" rx="16" fill="var(--tov-herb-soft)" opacity="0.7" />
+              <rect x="520" y="65" width="90" height="52" rx="14" fill="var(--tov-herb-soft)" opacity="0.6" />
+              {/* Street Labels */}
+              <text x="58" y="102" fontSize="11" fill="var(--tov-text-muted)" fontFamily="Be Vietnam Pro, sans-serif">
+                Đường Cách Mạng Tháng 8
+              </text>
+              <text x="485" y="210" fontSize="11" fill="var(--tov-text-muted)" fontFamily="Be Vietnam Pro, sans-serif">
+                Đường Võ Thị Sáu · Biên Hòa
+              </text>
+              <text x="295" y="422" fontSize="11" fill="var(--tov-herb)" fontFamily="Be Vietnam Pro, sans-serif" fontWeight="600">
+                Sông Đồng Nai
+              </text>
+            </svg>
+
+            {/* User Location Pulse */}
+            <div
+              className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center"
+              title="Vị trí của bạn · Biên Hòa"
+            >
+              <span className="w-8 h-8 rounded-full bg-[var(--tov-herb)]/20 animate-ping absolute" />
+              <span className="w-3.5 h-3.5 rounded-full bg-[var(--tov-herb)] border-2 border-[#FDFBF7] shadow" />
+            </div>
+
+            {/* Interactive Price Pill Pins */}
+            {filtered.map((p, i) => {
+              const pid = p.id || p.place_id || p.name;
+              const active = selected && (selected.id || selected.place_id) === pid;
+              const price = p.menu?.[0]?.price || p.dish_price_vnd || p.ref_price || 45000;
+              const pos = projectPin(p, i);
+              return (
+                <button
+                  key={pid}
+                  type="button"
+                  onClick={() => setSelectedId(pid)}
+                  style={{ left: pos.left, top: pos.top }}
+                  className={`absolute -translate-x-1/2 -translate-y-1/2 px-3 py-1.5 rounded-full text-[12px] font-semibold shadow-md transition-transform cursor-pointer ${
+                    active
+                      ? 'bg-[var(--tov-brand-primary)] text-[#FDFBF7] scale-110 z-20'
+                      : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-primary)] border border-[var(--tov-border-hairline)] hover:scale-105 z-10'
+                  }`}
+                >
+                  {Math.round(price / 1000)}k
+                </button>
+              );
+            })}
+
+            {/* Map Top-Left Pill */}
+            <div className="absolute top-4 left-4 px-3.5 py-1.5 rounded-full bg-[var(--tov-bg-surface)]/95 backdrop-blur border border-[var(--tov-border-hairline)] text-[12px] font-medium text-[var(--tov-text-primary)] inline-flex items-center gap-1.5">
+              <VnIcon name="pin" className="w-3.5 h-3.5 text-[var(--tov-brand-primary)]" />
+              <span>Trung tâm Biên Hòa · Bán kính 3km</span>
+            </div>
+          </div>
+
+          {/* Selected Place Editorial Detail Card (Menu + Direct Dish Links) */}
+          {selected && (
+            <div className="p-5 lg:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-[var(--tov-border-hairline)]">
+                <div>
+                  <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--tov-herb)]">
+                    <span>Quán đã xác minh</span>
+                    {selected.has_ac && <span>· Có máy lạnh</span>}
+                    <span>· {selected.review_count || 64} đánh giá</span>
+                  </div>
+                  <h2 className="font-editorial font-semibold text-[24px] leading-[30px] text-[var(--tov-text-primary)] mt-1">
+                    {selected.name}
+                  </h2>
+                  <p className="text-[13.5px] text-[var(--tov-text-secondary)] mt-0.5">
+                    {selected.address || 'Biên Hòa, Đồng Nai'}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {selected.links?.maps && (
+                    <a
+                      href={selected.links.maps}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-4 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FDFBF7] text-[13px] font-semibold hover:opacity-95 transition-opacity"
+                    >
+                      Chỉ đường
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('booking')}
+                    className="px-4 py-2.5 rounded-full bg-[var(--tov-herb)] text-[#FDFBF7] text-[13px] font-semibold cursor-pointer"
+                  >
+                    Đặt bàn
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onNavigate('mam', { prompt: `Gợi ý món nên gọi tại quán ${selected.name} ở Biên Hòa` })
+                    }
+                    className="px-4 py-2.5 rounded-full border border-[var(--tov-border-hairline)] text-[13px] font-medium text-[var(--tov-text-primary)] hover:border-[var(--tov-brand-primary)] transition-colors cursor-pointer"
+                  >
+                    Hỏi Măm AI
+                  </button>
+                </div>
+              </div>
+
+              {/* Delivery Deep-links & Call Restaurant (M5-S01..S05) + Report Data (M4-S06) */}
+              <div className="mt-4 flex flex-wrap items-center gap-2 text-[12px]">
+                {selected.links?.grabfood && (
+                  <a
+                    href={selected.links.grabfood}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-3.5 py-1.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] font-semibold"
+                  >
+                    Đặt GrabFood →
+                  </a>
+                )}
+                {selected.phone && (
+                  <a
+                    href={`tel:${selected.phone}`}
+                    className="px-3.5 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] font-semibold"
+                  >
+                    Gọi quán {selected.phone}
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => { setReportOpen((v) => !v); setReportMsg(null); }}
+                  className="ml-auto px-3 py-1.5 rounded-full border border-[var(--tov-border-hairline)] text-[var(--tov-text-muted)] hover:text-[var(--tov-brand-primary)] cursor-pointer"
+                >
+                  Báo đóng cửa / sai giá
+                </button>
+              </div>
+
+              {reportOpen && (
+                <div className="mt-3 p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-2.5">
+                  <div className="text-[11.5px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-brand-primary)]">
+                    CẬP NHẬT DỮ LIỆU QUÁN XÁC MINH
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {['Quán tạm đóng cửa hôm nay', 'Giá thực tế khác thực đơn', 'Sai vị trí bản đồ', 'Hết món chính'].map((r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        onClick={() => setReportReason(r)}
+                        className={`px-3 py-1.5 rounded-full text-[12px] border cursor-pointer ${
+                          reportReason === r
+                            ? 'bg-[var(--tov-brand-soft)] border-[var(--tov-brand-primary)] text-[var(--tov-brand-primary)] font-semibold'
+                            : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'
+                        }`}
+                      >
+                        {r}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={submitPlaceReport}
+                    className="px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-[#FDFBF7] text-[12.5px] font-semibold cursor-pointer"
+                  >
+                    Gửi báo cáo xác minh
+                  </button>
+                </div>
+              )}
+              {reportMsg && <div className="mt-2.5 text-[12.5px] font-medium text-[var(--tov-herb)]">{reportMsg}</div>}
+
+              {/* Menu Rows */}
+              {selected.menu && selected.menu.length > 0 && (
+                <div className="mt-4">
+                  <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--tov-text-muted)] mb-2">
+                    Món tiêu biểu trong thực đơn
+                  </div>
+                  <div className="divide-y divide-[var(--tov-border-hairline)]">
+                    {selected.menu.slice(0, 4).map((m) => (
+                      <div key={m.dish_id + m.name} className="py-2.5 flex items-center justify-between gap-3">
+                        <button
+                          type="button"
+                          onClick={() => onNavigate('dish', { dishId: m.dish_id })}
+                          className="text-left text-[14px] font-medium text-[var(--tov-text-primary)] hover:text-[var(--tov-brand-primary)] transition-colors cursor-pointer"
+                        >
+                          {m.name}
+                        </button>
+                        <span className="text-[13.5px] font-semibold text-[var(--tov-text-secondary)] shrink-0">
+                          {formatVnd(m.price)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

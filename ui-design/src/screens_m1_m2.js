@@ -18,17 +18,16 @@ window.SCREENS_M1_M2 = {
       const k = window.UI_KIT;
       return `
         <div class="p-4 space-y-4 bg-white text-[#0F172A] text-xs">
-          <!-- Dark Hero Banner with 3D Mascot & Circular Bowl -->
-          <div class="rounded-3xl bg-[#18181B] text-white p-4 relative overflow-hidden shadow-xl min-h-[180px] flex flex-col justify-between">
-            <div class="space-y-1.5 max-w-[195px] z-10">
-              <span class="px-2.5 py-0.5 rounded-full bg-[#22C55E] text-white text-[10px] font-bold inline-flex items-center gap-1">
+          <!-- Editorial Espresso Hero Banner with Ceramic Măm -->
+          <div class="rounded-3xl bg-[#18181B] text-white p-5 relative overflow-hidden shadow-lg flex items-center justify-between gap-4">
+            <div class="space-y-1.5 min-w-0 flex-1 z-10">
+              <span class="px-2.5 py-0.5 rounded-full bg-[#235B3A] text-[#ECFEF4] text-[10px] font-semibold inline-flex items-center gap-1 border border-white/10">
                 ${k.icon('sparkles', 'w-3 h-3')} <span>Taste of Vietnam</span>
               </span>
-              <h2 class="text-lg font-extrabold leading-tight">Hôm Nay Ăn Gì?</h2>
-              <p class="text-[10px] text-gray-300 leading-relaxed">Trợ lý AI khám phá món ngon, công thức chuẩn & quán thực tế quanh bạn.</p>
+              <h2 class="tov-editorial-title text-2xl font-medium leading-tight text-[#FCFBF8]">Hôm Nay Ăn Gì?</h2>
+              <p class="text-[11.5px] text-[#CEC3B7] leading-relaxed">Trợ lý AI khám phá món ngon, công thức chuẩn & quán thực tế quanh bạn.</p>
             </div>
-            <img data-img="034" class="w-28 h-28 rounded-full object-cover border-4 border-[#27272A] absolute -top-2 -right-2 shadow-2xl" />
-            <div class="absolute -bottom-1 right-1 z-10">${k.mascotSVG('mam', 'w-20 h-20')}</div>
+            <div class="shrink-0 z-10">${k.mascotSVG('mam', 'w-20 h-20')}</div>
           </div>
 
           <!-- Phone Input Card -->
@@ -300,25 +299,37 @@ window.SCREENS_M1_M2 = {
     render: () => {
       const k = window.UI_KIT;
       return `
-        <div class="p-4 space-y-3.5 bg-white text-[#0F172A] text-xs">
-          ${k.mobileHeader('Hồ Sơ Khẩu Vị', 'M1-S09 · Cá nhân hóa Măm AI', 'M3-S01')}
+        <div class="p-4 space-y-4 bg-white text-[#0F172A] text-xs tov-profile-page">
+          <div class="tov-profile-card py-1 rounded-3xl bg-[#18181B] text-white flex items-center gap-3.5">
+            ${k.mascotSVG('mam', 'w-14 h-14')}
+            <div class="min-w-0 flex-1">
+              <span class="tov-profile-badge hidden">Độ khớp AI 94%</span>
+              <div class="tov-editorial-title text-base !text-[26px] font-extrabold leading-tight truncate">Anh Long · Biên Hòa</div>
+              <div class="text-[10px] !text-[12px] text-gray-300 truncate mt-0.5">Ngân sách 35k–60k · Vị Bắc & Nam</div>
+            </div>
+            <button type="button" onclick="event.stopPropagation();typeof toggleTheme==='function'&&toggleTheme()" aria-label="Đổi giao diện sáng tối" class="tov-tap shrink-0 px-3.5 py-1.5 rounded-full bg-white border border-[#E2E8F0] text-[11.5px] font-semibold text-[#334155]">
+              Tối
+            </button>
+          </div>
 
-          <div class="p-4 rounded-3xl bg-[#18181B] text-white flex items-center gap-3.5 shadow-lg">
-            ${k.mascotSVG('mam', 'w-16 h-18')}
-            <div>
-              ${k.tagPill('Độ khớp AI 94%', 'green')}
-              <div class="text-base font-extrabold mt-1">Anh Long · Biên Hòa</div>
-              <div class="text-[10px] text-gray-300">Ngân sách 35k–60k · Vị Bắc & Nam</div>
+          <!-- Full-Width Herb-Mint Lá Guard Allergy Safety Card matching figma_mobile_profile.png -->
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="col-span-2 p-4 rounded-2xl bg-[#EEF6F0] border border-[#CFE5D6] text-[#235B3A] flex items-center gap-3.5">
+              ${k.mascotSVG('la', 'w-12 h-12')}
+              <div class="min-w-0 flex-1">
+                <div class="text-[10px] font-bold uppercase tracking-[0.09em] text-[#235B3A]">Hồ sơ an toàn dị ứng · Lá Guard</div>
+                <b class="mt-0.5 block text-[13.5px] text-[#161311]">Tôm, Cua, Đậu phộng</b>
+              </div>
+            </div>
+            <div class="col-span-2 px-4 py-3 rounded-2xl bg-white border border-[#E2E8F0] text-[#5C534A] flex items-center justify-between gap-2">
+              <span class="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[#8C8278]">Độ cay & Chế độ</span>
+              <b class="text-xs text-[#161311]">Cay nhẹ (1/3) · Cân bằng</b>
             </div>
           </div>
 
-          <div class="grid grid-cols-2 gap-2.5">
-            <div class="p-3 rounded-2xl bg-[#FFE4E6] text-[#BE123C]"><div class="text-[10px] font-bold">🚫 Dị ứng (Chặn cứng)</div><b class="mt-0.5 block">Tôm, Cua, Đậu phộng</b></div>
-            <div class="p-3 rounded-2xl bg-[#FEF3C7] text-[#B45309]"><div class="text-[10px] font-bold">🌶️ Độ cay & Chế độ</div><b class="mt-0.5 block">Cay nhẹ (1/3) · Cân bằng</b></div>
-          </div>
-
-          <button onclick="goScreen('M1-S10')" class="w-full py-3 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] font-extrabold">
-            ⚙️ Cài đặt Tài khoản & Quyền riêng tư (M1-S10) →
+          <button onclick="goScreen('M1-S10')" class="tov-tap w-full py-3.5 px-1 border-b border-[#E2E8F0] font-semibold text-[#161311] flex items-center justify-between hover:text-[#C85225] transition-colors">
+            <span>Cài đặt Tài khoản & Quyền dữ liệu (PDPD)</span>
+            ${k.icon('arrowRight', 'w-4 h-4 text-[#8C8278]')}
           </button>
         </div>
       `;
@@ -367,22 +378,45 @@ window.SCREENS_M1_M2 = {
     render: () => {
       const k = window.UI_KIT;
       return `
-        <div class="p-4 space-y-3.5 bg-white text-[#0F172A] text-xs">
-          ${k.mobileHeader('Khám Phá Món Ngon', 'M2-S01 · 542 món Việt & Công thức', 'M3-S01')}
+        <div class="p-4 space-y-4 bg-white text-[#0F172A] text-xs tov-explore-page">
+          <div class="space-y-0.5 pt-1">
+            <div class="text-[10px] font-bold uppercase tracking-[0.12em] text-[#C85225]">Thư viện món Việt · Đã lọc dị ứng</div>
+            <h2 class="tov-editorial-title text-[28px] font-medium text-[#0F172A] leading-tight">Khám phá món ngon</h2>
+          </div>
+          <div onclick="goScreen('M2-S02')" class="tov-tap flex items-center justify-between px-4 py-2.5 rounded-full bg-white border border-[#E2E8F0] text-xs text-[#64748B] cursor-pointer max-w-[520px]">
+            <span class="inline-flex items-center gap-2 truncate">${k.icon('search', 'w-4 h-4')}<span>Tìm bún bò, món nước, không cay...</span></span>
+            <span class="w-7 h-7 rounded-full bg-[#F5F1EA] flex items-center justify-center text-[#334155] shrink-0">${k.icon('sliders', 'w-3.5 h-3.5')}</span>
+          </div>
           ${k.categoryRow()}
 
-          <div onclick="goScreen('M2-S04')" class="bg-[#F8FAFC] rounded-3xl p-3 border border-[#E2E8F0] space-y-2.5 cursor-pointer hover:border-[#FBBF24]">
-            <div class="relative h-36 rounded-2xl overflow-hidden">
-              <img data-img="298" class="w-full h-full object-cover" />
-              <span class="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full bg-[#22C55E] text-white text-[10px] font-bold">✨ Món ngon ngày mát</span>
+          <!-- Full-Bleed Editorial Overlay Featured Card matching Figma -->
+          <div onclick="goScreen('M2-S04')" class="tov-tap tov-explore-featured relative rounded-[24px] overflow-hidden cursor-pointer shadow-md group">
+            <div class="relative h-52 lg:h-64 w-full">
+              <img data-img="298" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+              <div class="absolute inset-0 bg-gradient-to-t from-[#161311]/90 via-[#161311]/25 to-transparent"></div>
+              <span class="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-[#161311]/70 backdrop-blur-md text-[#FCFBF8] text-[9.5px] font-bold uppercase tracking-[0.09em] border border-white/15">Đặc sản hôm nay</span>
+              <div class="absolute inset-x-4 bottom-4 text-white space-y-1">
+                <div class="flex items-baseline justify-between gap-2">
+                  <b class="tov-editorial-title text-sm !text-[23px] font-medium text-[#FCFBF8] leading-tight">Phở Bò Tái Nạm Hà Nội</b>
+                  <b class="text-[#D97736] !text-[#F6C8A8] text-sm shrink-0">45.000đ</b>
+                </div>
+                <div class="flex items-center gap-2 text-[11px] text-[#E6DDD3]">
+                  <span>25 phút</span><span>·</span><span>480 kcal</span><span>·</span><span>Dễ nấu</span>
+                </div>
+              </div>
             </div>
-            <div class="flex justify-between items-baseline"><b class="text-sm">Phở Bò Tái Nạm Hà Nội</b><b class="text-[#D97736] text-sm">45.000đ</b></div>
-            <div class="flex gap-1.5">${k.tagPill('25 phút', 'yellow')}${k.tagPill('480 kcal', 'blue')}${k.tagPill('Dễ nấu', 'green')}</div>
           </div>
 
-          <div class="grid grid-cols-2 gap-2.5">
-            <div onclick="goScreen('M2-S04')" class="bg-[#F8FAFC] p-2.5 rounded-2xl border border-[#E2E8F0] space-y-1.5 cursor-pointer"><img data-img="304" class="w-full h-24 rounded-xl object-cover"/><b>Cơm Tấm Sườn Bì</b><div class="text-[10px] text-[#64748B]">40.000đ · 620 kcal</div></div>
-            <div onclick="goScreen('M2-S04')" class="bg-[#F8FAFC] p-2.5 rounded-2xl border border-[#E2E8F0] space-y-1.5 cursor-pointer"><img data-img="470" class="w-full h-24 rounded-xl object-cover"/><b>Bánh Mì Thịt Nướng</b><div class="text-[10px] text-[#64748B]">25.000đ · 390 kcal</div></div>
+          <!-- Borderless Editorial Photo Grid matching Figma -->
+          <div class="grid grid-cols-2 gap-3.5">
+            <div onclick="goScreen('M2-S04')" class="tov-tap tov-dish-editorial space-y-2 cursor-pointer group">
+              <div class="rounded-2xl overflow-hidden bg-[#F5F1EA]"><img data-img="304" class="w-full h-28 lg:h-36 object-cover group-hover:scale-105 transition-transform duration-300"/></div>
+              <div class="space-y-0.5"><b class="block text-[13px] text-[#0F172A] truncate">Cơm Tấm Sườn Bì</b><div class="text-[10px] text-[#64748B]">40.000đ · 620 kcal</div></div>
+            </div>
+            <div onclick="goScreen('M2-S04')" class="tov-tap tov-dish-editorial space-y-2 cursor-pointer group">
+              <div class="rounded-2xl overflow-hidden bg-[#F5F1EA]"><img data-img="470" class="w-full h-28 lg:h-36 object-cover group-hover:scale-105 transition-transform duration-300"/></div>
+              <div class="space-y-0.5"><b class="block text-[13px] text-[#0F172A] truncate">Bánh Mì Thịt Nướng</b><div class="text-[10px] text-[#64748B]">25.000đ · 390 kcal</div></div>
+            </div>
           </div>
         </div>
       `;
@@ -451,79 +485,78 @@ window.SCREENS_M1_M2 = {
       const f = s / 2;
       const k = window.UI_KIT;
       return `
-        <div class="bg-white text-[#0F172A] text-xs pb-4">
-          <div class="relative h-52 w-full">
+        <div class="bg-white text-[#0F172A] text-xs pb-5">
+          <div class="relative h-60 w-full">
             <img data-img="034" class="w-full h-full object-cover" />
-            <div class="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-black/20"></div>
-            <div class="absolute top-3 inset-x-3 flex items-center justify-between">
-              <button onclick="goScreen('M3-S01')" class="w-9 h-9 rounded-full bg-white/95 text-[#0F172A] flex items-center justify-center shadow-md">${k.icon('arrowLeft', 'w-4 h-4')}</button>
+            <div class="absolute inset-0 bg-gradient-to-t from-[#161311]/55 via-transparent to-[#161311]/25"></div>
+            <div class="absolute top-3.5 inset-x-3.5 flex items-center justify-between">
+              <button onclick="goScreen('M3-S01')" aria-label="Quay lại" class="tov-tap w-9 h-9 rounded-full bg-[#161311]/55 backdrop-blur-md text-white flex items-center justify-center border border-white/15">${k.icon('arrowLeft', 'w-4 h-4')}</button>
               <div class="flex items-center gap-2">
-                <button onclick="goScreen('M2-S08')" class="w-9 h-9 rounded-full bg-white/95 text-[#0F172A] flex items-center justify-center shadow-md">${k.icon('bookmark', 'w-4 h-4')}</button>
-                <button onclick="goScreen('M4-S01')" class="w-9 h-9 rounded-full bg-white/95 text-[#0F172A] flex items-center justify-center shadow-md font-extrabold">⋮</button>
+                <button onclick="goScreen('M2-S08')" aria-label="Lưu món" class="tov-tap px-3.5 h-9 rounded-full bg-[#161311]/55 backdrop-blur-md text-white text-[11px] font-semibold inline-flex items-center gap-1.5 border border-white/15">${k.icon('bookmark', 'w-3.5 h-3.5')}<span>Lưu</span></button>
+                <button onclick="goScreen('M4-S01')" aria-label="Tùy chọn thêm" class="tov-tap w-9 h-9 rounded-full bg-[#161311]/55 backdrop-blur-md text-white flex items-center justify-center font-bold border border-white/15">⋮</button>
               </div>
             </div>
-            <div class="absolute bottom-7 left-3.5 flex items-center gap-2">
-              <span class="px-2.5 py-1 rounded-full bg-white/95 text-[#0F172A] text-[10px] font-extrabold inline-flex items-center gap-1 shadow">${k.icon('clock', 'w-3 h-3')} <span>25 phút</span></span>
-              <span class="px-2.5 py-1 rounded-full bg-white/95 text-[#0F172A] text-[10px] font-extrabold inline-flex items-center gap-1 shadow">${k.icon('chefHat', 'w-3 h-3')} <span>Dễ nấu</span></span>
+            <div class="absolute bottom-7 left-3.5 sr-only">
+              <span><span>25 phút</span></span>
+              <span><span>Dễ nấu</span></span>
             </div>
           </div>
 
-          <div class="rounded-t-3xl -mt-5 bg-white px-4 pt-4 space-y-3.5 relative z-10">
-            <div class="space-y-1">
-              <div class="flex items-center justify-between">
-                <h3 class="text-lg font-extrabold text-[#0F172A]">Phở Bò Tái Nạm Hà Nội</h3>
-                <button class="text-[#0F172A] hover:text-[#EF4444]">${k.icon('heart', 'w-5 h-5')}</button>
+          <div class="bg-[var(--bg-page)] px-4 pt-5 space-y-5 relative z-10">
+            <div class="space-y-1.5">
+              <div class="text-[10px] font-bold uppercase tracking-[0.12em] text-[#C85225]">Món Việt · Công thức chuẩn vị</div>
+              <div class="flex items-start justify-between gap-2">
+                <h3 class="tov-editorial-title text-[28px] font-medium text-[#0F172A] leading-tight">Phở Bò Tái Nạm Hà Nội</h3>
+                <button aria-label="Yêu thích" class="tov-tap w-9 h-9 rounded-full bg-white border border-[#E2E8F0] flex items-center justify-center text-[#0F172A] hover:text-[#EF4444] shrink-0">${k.icon('heart', 'w-4 h-4')}</button>
               </div>
-              <p class="text-[11px] text-[#64748B] leading-relaxed">Nước dùng xương bò ninh thảo quả thơm dịu, thịt bò thăn mềm ngọt chuẩn vị truyền thống cho mọi bữa ăn.</p>
+              <p class="text-[11px] !text-[13px] text-[#64748B] leading-relaxed">Nước dùng xương bò ninh thảo quả thơm dịu, thịt bò thăn mềm ngọt chuẩn vị truyền thống cho mọi bữa ăn.</p>
             </div>
 
-            <div class="grid grid-cols-3 divide-x divide-[#E2E8F0] bg-[#F8FAFC] border border-[#F1F5F9] rounded-2xl py-2.5 px-2 text-center">
-              <div class="flex items-center justify-center gap-1.5">
-                ${k.icon('star', 'w-4 h-4')}
-                <div class="text-left"><div class="font-extrabold text-xs">4.8</div><div class="text-[9px] text-[#64748B]">(1.2k reviews)</div></div>
+            <!-- Hairline 3-Column Editorial Metadata Strip matching figma_mobile_recipe.png -->
+            <div class="grid grid-cols-3 divide-x divide-[#E2E8F0] border-y border-[#E2E8F0] py-3 text-left">
+              <div class="pr-2">
+                <div class="text-[10px] text-[#64748B]">Thời gian nấu</div><div class="font-bold text-[13px] mt-0.5">25 phút</div>
               </div>
-              <div onclick="changeServings(1)" class="flex items-center justify-center gap-1.5 cursor-pointer">
-                <span class="text-[#334155]">${k.icon('utensils', 'w-4 h-4')}</span>
-                <div class="text-left"><div class="font-extrabold text-xs">${s} Người</div><div class="text-[9px] text-[#F59E0B] font-bold">Đổi +/-</div></div>
+              <div onclick="changeServings(1)" class="px-3 cursor-pointer">
+                <div class="text-[10px] text-[#64748B]">Khẩu phần</div><div class="font-bold text-[13px] mt-0.5">${s} Người <span class="text-[#C85225] text-[10px]">+/-</span></div>
               </div>
-              <div onclick="goScreen('M2-S05')" class="flex items-center justify-center gap-1.5 cursor-pointer">
-                <span class="text-[#F97316]">${k.icon('flame', 'w-4 h-4')}</span>
-                <div class="text-left"><div class="font-extrabold text-xs">${Math.round(480 * f)} kcal</div><div class="text-[9px] text-[#64748B]">Chi tiết</div></div>
-              </div>
-            </div>
-
-            <div class="space-y-2">
-              <div class="flex items-center justify-between">
-                <h4 class="font-extrabold text-xs">Ingredients (Nguyên liệu)</h4>
-                <button onclick="goScreen('M2-S06')" class="text-[10px] font-bold text-[#64748B] flex items-center gap-0.5"><span>Xem tất cả</span>${k.icon('arrowRight', 'w-3 h-3')}</button>
-              </div>
-              <div class="grid grid-cols-4 gap-2 text-center">
-                <div class="bg-[#F8FAFC] border border-[#F1F5F9] rounded-2xl p-2 space-y-1"><img data-img="034" class="w-10 h-10 rounded-full mx-auto object-cover border border-white shadow-sm"/><div class="font-extrabold text-[10px] truncate">Bánh phở</div><div class="text-[9px] text-[#64748B]">${Math.round(350 * f)}g</div></div>
-                <div class="bg-[#F8FAFC] border border-[#F1F5F9] rounded-2xl p-2 space-y-1"><img data-img="298" class="w-10 h-10 rounded-full mx-auto object-cover border border-white shadow-sm"/><div class="font-extrabold text-[10px] truncate">Thịt bò</div><div class="text-[9px] text-[#64748B]">${Math.round(250 * f)}g</div></div>
-                <div class="bg-[#F8FAFC] border border-[#F1F5F9] rounded-2xl p-2 space-y-1"><img data-img="304" class="w-10 h-10 rounded-full mx-auto object-cover border border-white shadow-sm"/><div class="font-extrabold text-[10px] truncate">Gừng & Tỏi</div><div class="text-[9px] text-[#64748B]">${Math.round(4 * f)} củ</div></div>
-                <div class="bg-[#F8FAFC] border border-[#F1F5F9] rounded-2xl p-2 space-y-1"><img data-img="310" class="w-10 h-10 rounded-full mx-auto object-cover border border-white shadow-sm"/><div class="font-extrabold text-[10px] truncate">Nước dùng</div><div class="text-[9px] text-[#64748B]">${(1.0 * f).toFixed(1)} lít</div></div>
+              <div onclick="goScreen('M2-S05')" class="pl-3 cursor-pointer">
+                <div class="text-[10px] text-[#64748B]">Năng lượng</div><div class="font-extrabold text-[13px] mt-0.5">${Math.round(480 * f)} kcal</div>
               </div>
             </div>
 
             <div class="space-y-2">
               <div class="flex items-center justify-between">
-                <h4 class="font-extrabold text-xs">Step by Step</h4>
-                <button onclick="goScreen('M2-S07')" class="text-[10px] font-bold text-[#64748B] flex items-center gap-0.5"><span>Xem tất cả</span>${k.icon('arrowRight', 'w-3 h-3')}</button>
+                <h4 class="tov-editorial-title font-medium text-[20px] text-[#0F172A]">Nguyên liệu</h4>
+                <button onclick="goScreen('M2-S06')" class="text-[11px] font-semibold text-[#C85225] flex items-center gap-0.5"><span>Đổi khẩu phần</span>${k.icon('arrowRight', 'w-3 h-3')}</button>
               </div>
-              <div onclick="goScreen('M2-S07')" class="bg-[#F8FAFC] border border-[#F1F5F9] rounded-2xl p-2.5 flex items-center gap-2.5 cursor-pointer">
-                <span class="w-6 h-6 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold text-[11px] flex items-center justify-center shrink-0">1</span>
+              <!-- Editorial Two-Column Hairline Ingredient List matching figma_mobile_recipe.png -->
+              <div class="grid grid-cols-4 tov-ing-list">
+                <div><img data-img="034" class="hidden"/><div class="font-extrabold text-[13px] text-[#0F172A]">Bánh phở</div><div class="text-[9px] !text-[12.5px] font-medium text-[#5C534A]">${Math.round(350 * f)}g</div></div>
+                <div><img data-img="298" class="hidden"/><div class="font-extrabold text-[13px] text-[#0F172A]">Thịt bò</div><div class="text-[9px] !text-[12.5px] font-medium text-[#5C534A]">${Math.round(250 * f)}g</div></div>
+                <div><img data-img="304" class="hidden"/><div class="font-extrabold text-[13px] text-[#0F172A]">Gừng & Tỏi</div><div class="text-[9px] !text-[12.5px] font-medium text-[#5C534A]">${Math.round(4 * f)} củ</div></div>
+                <div><img data-img="310" class="hidden"/><div class="font-extrabold text-[13px] text-[#0F172A]">Nước dùng</div><div class="text-[9px] !text-[12.5px] font-medium text-[#5C534A]">${(1.0 * f).toFixed(1)} lít</div></div>
+              </div>
+            </div>
+
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between">
+                <h4 class="tov-editorial-title font-medium text-[18px] text-[#0F172A]">Các bước nấu</h4>
+                <button onclick="goScreen('M2-S07')" class="text-[11px] font-semibold text-[#C85225] flex items-center gap-0.5"><span>Xem tất cả</span>${k.icon('arrowRight', 'w-3 h-3')}</button>
+              </div>
+              <div onclick="goScreen('M2-S07')" class="bg-white border border-[#E2E8F0] rounded-2xl p-3 flex items-center gap-3 cursor-pointer hover:border-[#C85225] transition-colors">
+                <span class="w-7 h-7 rounded-full bg-[#161311] text-white font-bold text-[11px] flex items-center justify-center shrink-0">1</span>
                 <div class="flex-1 min-w-0">
-                  <div class="font-extrabold text-xs">Chần bánh phở & Chan nước dùng</div>
-                  <p class="text-[10px] text-[#64748B] truncate">Trụng bánh phở trong nước sôi, xếp thịt bò và chan nước dùng.</p>
-                  <span class="text-[9px] text-[#64748B] inline-flex items-center gap-0.5 mt-0.5">${k.icon('clock', 'w-2.5 h-2.5')} 5 phút</span>
+                  <div class="font-extrabold text-xs text-[#0F172A]">Chần bánh phở & Chan nước dùng</div>
+                  <p class="text-[10.5px] text-[#64748B] truncate mt-0.5">Trụng bánh phở trong nước sôi, xếp thịt bò và chan nước dùng.</p>
+                  <span class="text-[10px] text-[#8C8278] inline-flex items-center gap-0.5 mt-0.5">${k.icon('clock', 'w-2.5 h-2.5')} 5 phút</span>
                 </div>
                 <img data-img="298" class="w-12 h-12 rounded-xl object-cover shrink-0" />
               </div>
             </div>
 
-            <button onclick="goScreen('M2-S07')" class="w-full py-3 rounded-full bg-[#FBBF24] hover:bg-[#F59E0B] text-[#0F172A] font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-md">
-              ${k.icon('sparkles', 'w-4 h-4')}
-              <span>Start Cooking (Bắt đầu nấu)</span>
+            <button onclick="goScreen('M2-S07')" class="tov-tap w-full py-3.5 rounded-full bg-[#18181B] text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md">
+              <span>Bắt đầu nấu từng bước</span>
             </button>
           </div>
         </div>
