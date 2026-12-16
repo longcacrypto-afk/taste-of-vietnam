@@ -25,11 +25,27 @@ export type RouteId =
 export interface ShellProps {
   route: RouteId;
   onNavigate: (r: RouteId, extra?: { dishId?: string; prompt?: string }) => void;
+  onBack: () => void;
   dark: boolean;
   onToggleTheme: () => void;
   userName: string;
   children: React.ReactNode;
 }
+
+const MOBILE_SUBPAGE_TITLE: Partial<Record<RouteId, string>> = {
+  dish: 'Chi tiết món ăn',
+  nearby: 'Quán gần xác minh',
+  weekly: 'Thực đơn 7 ngày',
+  fridge: 'Tủ lạnh AI',
+  spin: 'Vòng quay & Hộp mù',
+  community: 'Ăn nhóm & Cộng đồng',
+  culture: 'Di sản & Dịch menu AI',
+  booking: 'Đặt bàn & Voucher',
+  health: 'Dinh dưỡng & Low-GI',
+  alerts: 'Thông báo & Lịch nhắc',
+  onboarding: 'Đăng nhập & Khẩu vị',
+  workspaces: 'Quản trị & Đối tác',
+};
 
 const UTILITIES: Array<{ id: RouteId; label: string; icon: IconName; desc: string }> = [
   { id: 'spin', label: 'Vòng quay & Hộp mù', icon: 'sparkles', desc: 'Quay ngẫu nhiên hợp khẩu vị' },
@@ -44,10 +60,13 @@ const UTILITIES: Array<{ id: RouteId; label: string; icon: IconName; desc: strin
   { id: 'workspaces', label: 'Admin CMS & Đối tác', icon: 'store', desc: 'Nhập món/quán, Ads & Analytics' },
 ];
 
-export function Shell({ route, onNavigate, dark, onToggleTheme, userName, children }: ShellProps) {
+export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName, children }: ShellProps) {
   const { lang, setLang, t } = useAppUi();
   const [utilOpen, setUtilOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+
+  const mobileSubTitle = MOBILE_SUBPAGE_TITLE[route] || null;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -255,24 +274,59 @@ export function Shell({ route, onNavigate, dark, onToggleTheme, userName, childr
         </div>
       </header>
 
+      {/* Sticky iOS-Style Mobile Top Back Bar on ALL 12 Sub-Screens (Zero Dead-Ends) */}
+      {mobileSubTitle && (
+        <header className="lg:hidden sticky top-0 z-30 h-[56px] px-3 bg-[var(--tov-glass-nav)] backdrop-blur-xl border-b border-[var(--tov-border-hairline)] flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Quay lại trang trước"
+            className="inline-flex items-center gap-1 h-10 pl-2 pr-3 rounded-full text-[13.5px] font-semibold text-[var(--tov-text-primary)] active:bg-[var(--tov-bg-elevated)] cursor-pointer shrink-0"
+          >
+            <VnIcon name="arrowLeft" className="w-[18px] h-[18px]" />
+            <span>Quay lại</span>
+          </button>
+
+          <div className="font-editorial text-[15px] text-[var(--tov-text-primary)] truncate text-center flex-1">
+            {mobileSubTitle}
+          </div>
+
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              aria-label="Tìm kiếm nhanh"
+              className="w-9 h-9 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] flex items-center justify-center cursor-pointer"
+            >
+              <VnIcon name="search" className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Mở tất cả tiện ích"
+              className="w-9 h-9 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] flex items-center justify-center cursor-pointer"
+            >
+              <VnIcon name="sliders" className="w-4 h-4" />
+            </button>
+          </div>
+        </header>
+      )}
+
       {/* Main Page Content */}
       <main className="flex-1 w-full pb-[82px] lg:pb-0">{children}</main>
 
-      {/* Crisp iOS-Style 5-Tab Bottom Bar (sweetgreen / Grubhub / Wolt pattern) */}
+      {/* Crisp iOS-Style 5-Tab Bottom Bar — Strictly highlights root tabs only */}
       <nav
         aria-label="Điều hướng di động"
         className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[var(--tov-glass-nav)] backdrop-blur-xl border-t border-[var(--tov-border-hairline)] px-2 pt-2 pb-[max(10px,env(safe-area-inset-bottom))] grid grid-cols-5 items-center"
       >
         {mobileTabs.map((item) => {
-          const active =
-            route === item.id ||
-            (item.id === 'home' && (route === 'nearby' || route === 'spin' || route === 'weekly' || route === 'fridge')) ||
-            (item.id === 'explore' && route === 'dish');
+          const active = route === item.id;
           return (
             <button
               key={item.id}
               type="button"
-              onClick={() => onNavigate(item.id)}
+              onClick={() => { setMobileMenuOpen(false); onNavigate(item.id); }}
               className={`flex flex-col items-center gap-1 py-0.5 cursor-pointer transition-colors ${
                 active ? 'text-[var(--tov-brand-primary)] font-semibold' : 'text-[var(--tov-text-muted)] font-medium'
               }`}
@@ -289,6 +343,88 @@ export function Shell({ route, onNavigate, dark, onToggleTheme, userName, childr
           );
         })}
       </nav>
+
+      {/* Mobile iOS Bottom Sheet for All Utilities & Quick Settings */}
+      {mobileMenuOpen && (
+        <div
+          className="lg:hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end"
+          onClick={() => setMobileMenuOpen(false)}
+        >
+          <div
+            className="w-full max-h-[82vh] overflow-y-auto rounded-t-[24px] bg-[var(--tov-bg-surface)] border-t border-[var(--tov-border-hairline)] p-5 pb-[max(24px,env(safe-area-inset-bottom))] space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-10 h-1 rounded-full bg-[var(--tov-border-strong)] mx-auto" />
+            <div className="flex items-center justify-between gap-2">
+              <div className="font-editorial text-[18px]">Tiện ích & Điều hướng</div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setLang(lang === 'vi' ? 'en' : 'vi')}
+                  className="px-3 h-8 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-bold"
+                >
+                  {lang === 'vi' ? 'VI' : 'EN'}
+                </button>
+                <button
+                  type="button"
+                  onClick={onToggleTheme}
+                  className="w-8 h-8 rounded-full bg-[var(--tov-bg-elevated)] flex items-center justify-center"
+                >
+                  <VnIcon name={dark ? 'sun' : 'moon'} className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-label="Đóng"
+                  className="w-8 h-8 rounded-full bg-[var(--tov-bg-elevated)] flex items-center justify-center"
+                >
+                  <VnIcon name="x" className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => { setMobileMenuOpen(false); onNavigate('home'); }}
+                className="flex items-center gap-2.5 p-3 rounded-[14px] bg-[var(--tov-bg-elevated)] text-left"
+              >
+                <VnIcon name="home" className="w-4 h-4 text-[var(--tov-brand-primary)] shrink-0" />
+                <span className="text-[13px] font-semibold">Về Trang chủ</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setMobileMenuOpen(false); onNavigate('nearby'); }}
+                className="flex items-center gap-2.5 p-3 rounded-[14px] bg-[var(--tov-bg-elevated)] text-left"
+              >
+                <VnIcon name="pin" className="w-4 h-4 text-[var(--tov-brand-primary)] shrink-0" />
+                <span className="text-[13px] font-semibold">Quán gần đây</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setMobileMenuOpen(false); onNavigate('weekly'); }}
+                className="flex items-center gap-2.5 p-3 rounded-[14px] bg-[var(--tov-bg-elevated)] text-left"
+              >
+                <VnIcon name="calendar" className="w-4 h-4 text-[var(--tov-brand-primary)] shrink-0" />
+                <span className="text-[13px] font-semibold">Thực đơn tuần</span>
+              </button>
+              {UTILITIES.map((u) => (
+                <button
+                  key={u.id}
+                  type="button"
+                  onClick={() => { setMobileMenuOpen(false); onNavigate(u.id); }}
+                  className={`flex items-center gap-2.5 p-3 rounded-[14px] text-left ${
+                    route === u.id ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]' : 'bg-[var(--tov-bg-elevated)]'
+                  }`}
+                >
+                  <VnIcon name={u.icon} className="w-4 h-4 shrink-0" />
+                  <span className="text-[13px] font-semibold truncate">{u.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       <QuickSearchModal
         open={searchOpen}

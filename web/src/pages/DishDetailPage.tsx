@@ -8,9 +8,11 @@ import { RouteId } from '../components/Shell';
 export function DishDetailPage({
   dishId,
   onNavigate,
+  onBack,
 }: {
   dishId: string;
   onNavigate: (r: RouteId) => void;
+  onBack?: () => void;
 }) {
   const { toast } = useAppUi();
   const [dish, setDish] = useState<Dish | null>(null);
@@ -198,32 +200,34 @@ export function DishDetailPage({
   }
 
   return (
-    <div className="max-w-[1440px] mx-auto lg:px-[64px] lg:py-[40px]">
-      <div className="lg:grid lg:grid-cols-[minmax(0,640fr)_minmax(0,560fr)] lg:gap-[56px] lg:items-start">
-        {/* Left Column: Unobstructed Editorial Photo + Mobile Header */}
+    <div className="max-w-[1440px] mx-auto lg:px-12 lg:py-8 space-y-4">
+      <div className="hidden lg:flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => (onBack ? onBack() : onNavigate('explore'))}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[13px] font-semibold text-[var(--tov-text-primary)] cursor-pointer transition-colors"
+        >
+          <VnIcon name="arrowLeft" className="w-4 h-4" />
+          <span>Quay lại</span>
+        </button>
+      </div>
+      <div className="lg:grid lg:grid-cols-[minmax(0,640fr)_minmax(0,560fr)] lg:gap-[48px] lg:items-start">
+        {/* Left Column: Dish Photo + Mobile Save Pill (Back is sticky in Shell header) */}
         <div className="space-y-5">
-          <div className="relative w-full h-[290px] lg:h-[440px] lg:rounded-[24px] overflow-hidden bg-[var(--tov-bg-elevated)]">
+          <div className="relative w-full h-[270px] lg:h-[420px] lg:rounded-[22px] overflow-hidden bg-[var(--tov-bg-elevated)]">
             <img
               src={dishImageUrl(dish?.img_key, dish?.id || dishId)}
               alt={dish?.name || 'Món Việt'}
               className="w-full h-full object-cover"
             />
-            <div className="lg:hidden absolute top-4 inset-x-4 flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => onNavigate('explore')}
-                aria-label="Quay lại"
-                className="w-9 h-9 rounded-full bg-[#0F0F12]/55 backdrop-blur-md text-white flex items-center justify-center"
-              >
-                <VnIcon name="arrowLeft" className="w-4 h-4" />
-              </button>
+            <div className="lg:hidden absolute top-3.5 right-3.5">
               <button
                 type="button"
                 onClick={toggleSave}
-                className="px-4 h-9 rounded-full bg-[#0F0F12]/55 backdrop-blur-md text-white text-[12px] font-semibold inline-flex items-center gap-1.5"
+                className="px-4 h-9 rounded-full bg-[#0F0F12]/65 backdrop-blur-md text-white text-[12px] font-semibold inline-flex items-center gap-1.5"
               >
                 <VnIcon name="bookmark" className="w-3.5 h-3.5" />
-                <span>{saved ? 'Đã lưu' : 'Lưu'}</span>
+                <span>{saved ? 'Đã lưu' : 'Lưu món'}</span>
               </button>
             </div>
           </div>

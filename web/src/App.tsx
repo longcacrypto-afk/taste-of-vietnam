@@ -140,8 +140,24 @@ class AppErrorBoundary extends React.Component<
   }
 }
 
+const SUBPAGE_PARENT: Partial<Record<RouteId, RouteId>> = {
+  dish: 'explore',
+  nearby: 'home',
+  weekly: 'home',
+  fridge: 'home',
+  spin: 'home',
+  community: 'home',
+  culture: 'home',
+  booking: 'home',
+  health: 'profile',
+  alerts: 'profile',
+  onboarding: 'profile',
+  workspaces: 'profile',
+};
+
 export function App() {
   const [nav, setNav] = useState<NavState>(() => parseLocation());
+  const [historyStack, setHistoryStack] = useState<NavState[]>(() => [parseLocation()]);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [dark, setDark] = useState<boolean>(() => {
     try {
@@ -161,7 +177,11 @@ export function App() {
   }, [dark]);
 
   useEffect(() => {
-    const onPop = () => setNav(parseLocation());
+    const onPop = () => {
+      const parsed = parseLocation();
+      setNav(parsed);
+      setHistoryStack((prev) => (prev.length > 1 ? prev.slice(0, -1) : [parsed]));
+    };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
@@ -172,20 +192,55 @@ export function App() {
       .catch(() => {});
   }, []);
 
-  const handleNavigate = useCallback((route: RouteId, extra?: { dishId?: string; prompt?: string }) => {
-    const next: NavState = { route, dishId: extra?.dishId, prompt: extra?.prompt };
-    setNav(next);
+  const pushPath = useCallback((next: NavState) => {
     const prefix = getBasePrefix();
     const relPath =
-      route === 'dish' && extra?.dishId
-        ? `/dishes/${encodeURIComponent(extra.dishId)}`
-        : ROUTE_TO_PATH[route] || '/';
+      next.route === 'dish' && next.dishId
+        ? `/dishes/${encodeURIComponent(next.dishId)}`
+        : ROUTE_TO_PATH[next.route] || '/';
     const targetPath = prefix ? (relPath === '/' ? prefix : prefix + relPath) : relPath;
     if (window.location.pathname !== targetPath) {
       window.history.pushState({}, '', targetPath);
     }
-    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, []);
+
+  const handleNavigate = useCallback(
+    (route: RouteId, extra?: { dishId?: string; prompt?: string }) => {
+      const next: NavState = { route, dishId: extra?.dishId, prompt: extra?.prompt };
+      setNav((cur) => {
+        if (cur.route === next.route && cur.dishId === next.dishId && !next.prompt) {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return cur;
+        }
+        return next;
+      });
+      setHistoryStack((prev) => {
+        const top = prev[prev.length - 1];
+        if (top && top.route === next.route && top.dishId === next.dishId) return prev;
+        return [...prev.slice(-29), next];
+      });
+      pushPath(next);
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    },
+    [pushPath]
+  );
+
+  const handleBack = useCallback(() => {
+    if (historyStack.length > 1) {
+      const prev = historyStack[historyStack.length - 2];
+      setHistoryStack((s) => s.slice(0, -1));
+      setNav(prev);
+      pushPath(prev);
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      return;
+    }
+    const fallbackRoute = SUBPAGE_PARENT[nav.route] || 'home';
+    const next: NavState = { route: fallbackRoute };
+    setHistoryStack([next]);
+    setNav(next);
+    pushPath(next);
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, [historyStack, nav.route, pushPath]);
 
   const toggleTheme = useCallback(() => setDark((d) => !d), []);
 
@@ -195,6 +250,7 @@ export function App() {
         <Shell
         route={nav.route}
         onNavigate={handleNavigate}
+        onBack={handleBack}
         dark={dark}
         onToggleTheme={toggleTheme}
         userName={profile?.name || 'An Lâm'}
@@ -212,6 +268,7 @@ export function App() {
         <DishDetailPage
           dishId={nav.dishId || 'DISH-101'}
           onNavigate={handleNavigate}
+          onBack={handleBack}
         />
       )}
       {nav.route === 'mam' && (

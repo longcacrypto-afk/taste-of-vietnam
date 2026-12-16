@@ -46,6 +46,7 @@ export function MamAiPage({
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [railTab, setRailTab] = useState<'starters' | 'history' | 'memory'>('starters');
+  const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
   const [convs, setConvs] = useState<ConvSummary[]>([]);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
   const [memories, setMemories] = useState<MemoryItem[]>([]);
@@ -346,7 +347,16 @@ export function MamAiPage({
               <div className="text-[11px] font-medium text-[var(--tov-herb)]">Đã lọc dị ứng · Quán đang mở</div>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setMobileHistoryOpen((v) => !v)}
+              className={`px-3 h-9 rounded-full border text-[12px] font-semibold ${
+                mobileHistoryOpen ? 'bg-[var(--tov-espresso)] text-white border-transparent' : 'bg-[var(--tov-bg-elevated)] border-[var(--tov-border-hairline)]'
+              }`}
+            >
+              Lịch sử
+            </button>
             <button
               type="button"
               onClick={() => setVoiceOn((v) => !v)}
@@ -359,13 +369,68 @@ export function MamAiPage({
             </button>
             <button
               type="button"
-              onClick={() => { setMsgs([]); setActiveConvId(null); }}
-              className="px-3.5 py-1.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px] font-semibold"
+              onClick={() => { setMsgs([]); setActiveConvId(null); setMobileHistoryOpen(false); }}
+              className="px-3 h-9 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px] font-semibold"
             >
               Mới
             </button>
           </div>
         </div>
+
+        {/* Mobile Collapsible History & Memory Panel */}
+        {mobileHistoryOpen && (
+          <div className="lg:hidden px-4 py-3 bg-[var(--tov-bg-subtle)] border-b border-[var(--tov-border-hairline)] space-y-2.5 max-h-[240px] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setRailTab('history')}
+                  className={`px-3 py-1 rounded-full text-[12px] font-semibold ${railTab !== 'memory' ? 'bg-[var(--tov-espresso)] text-white' : 'bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]'}`}
+                >
+                  Hội thoại ({convs.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRailTab('memory')}
+                  className={`px-3 py-1 rounded-full text-[12px] font-semibold ${railTab === 'memory' ? 'bg-[var(--tov-espresso)] text-white' : 'bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]'}`}
+                >
+                  Bộ nhớ ({memories.length})
+                </button>
+              </div>
+              <button type="button" onClick={() => setMobileHistoryOpen(false)} className="text-[12px] font-semibold text-[var(--tov-text-muted)]">
+                Đóng ✕
+              </button>
+            </div>
+            {railTab === 'memory' ? (
+              memories.length === 0 ? (
+                <div className="text-[12px] text-[var(--tov-text-muted)]">Măm chưa lưu ghi nhớ cá nhân nào.</div>
+              ) : (
+                <div className="space-y-1.5">
+                  {memories.map((m) => (
+                    <div key={m.id} className="px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px]">
+                      {m.fact || m.text || m.content}
+                    </div>
+                  ))}
+                </div>
+              )
+            ) : convs.length === 0 ? (
+              <div className="text-[12px] text-[var(--tov-text-muted)]">Chưa có lịch sử trò chuyện. Hãy hỏi Măm ngay bên dưới.</div>
+            ) : (
+              <div className="space-y-1.5">
+                {convs.slice(0, 6).map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => { openConversation(c.id); setMobileHistoryOpen(false); }}
+                    className="w-full text-left px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] font-medium truncate"
+                  >
+                    {c.title || 'Cuộc trò chuyện với Măm'}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Messages Scroll Area */}
         <div className="flex-1 overflow-y-auto px-5 py-6 lg:px-2 lg:py-4 space-y-5">
