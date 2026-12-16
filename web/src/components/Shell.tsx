@@ -32,19 +32,19 @@ export interface ShellProps {
   children: React.ReactNode;
 }
 
-const MOBILE_SUBPAGE_TITLE: Partial<Record<RouteId, string>> = {
-  dish: 'Chi tiết món ăn',
-  nearby: 'Quán gần xác minh',
-  weekly: 'Thực đơn 7 ngày',
-  fridge: 'Tủ lạnh AI',
-  spin: 'Vòng quay & Hộp mù',
-  community: 'Ăn nhóm & Cộng đồng',
-  culture: 'Di sản & Dịch menu AI',
-  booking: 'Đặt bàn & Voucher',
-  health: 'Dinh dưỡng & Low-GI',
-  alerts: 'Thông báo & Lịch nhắc',
-  onboarding: 'Đăng nhập & Khẩu vị',
-  workspaces: 'Quản trị & Đối tác',
+const MOBILE_SUBPAGE_TITLE: Partial<Record<RouteId, { vi: string; en: string }>> = {
+  dish: { vi: 'Chi tiết món ăn', en: 'Dish Recipe' },
+  nearby: { vi: 'Quán gần xác minh', en: 'Verified Places' },
+  weekly: { vi: 'Thực đơn 7 ngày', en: 'Weekly Meal Plan' },
+  fridge: { vi: 'Tủ lạnh AI', en: 'Smart Fridge' },
+  spin: { vi: 'Vòng quay & Hộp mù', en: 'Spin & Blind Box' },
+  community: { vi: 'Ăn nhóm & Cộng đồng', en: 'Group & Community' },
+  culture: { vi: 'Di sản & Dịch menu AI', en: 'Heritage & Menu AI' },
+  booking: { vi: 'Đặt bàn & Voucher', en: 'Booking & Vouchers' },
+  health: { vi: 'Dinh dưỡng & Low-GI', en: 'Nutrition & Low-GI' },
+  alerts: { vi: 'Thông báo & Lịch nhắc', en: 'Alerts & Reminders' },
+  onboarding: { vi: 'Đăng nhập & Khẩu vị', en: 'Login & Taste Setup' },
+  workspaces: { vi: 'Quản trị & Đối tác', en: 'Admin & Partners' },
 };
 
 const UTILITIES: Array<{ id: RouteId; label: string; icon: IconName; desc: string }> = [
@@ -66,13 +66,16 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
 
-  const mobileSubTitle = MOBILE_SUBPAGE_TITLE[route] || null;
+  const mobileSubTitle = MOBILE_SUBPAGE_TITLE[route]?.[lang] || null;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setSearchOpen((v) => !v);
+      } else if (e.key === 'Escape') {
+        setUtilOpen(false);
+        setMobileMenuOpen(false);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -160,10 +163,16 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
                 </button>
 
                 {utilOpen && (
-                  <div
-                    className="absolute left-0 top-full mt-2.5 w-[500px] p-3 rounded-[20px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] z-50"
-                    style={{ boxShadow: 'var(--tov-shadow-float)' }}
-                  >
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      aria-hidden="true"
+                      onClick={() => setUtilOpen(false)}
+                    />
+                    <div
+                      className="absolute left-0 top-full mt-2.5 w-[500px] p-3 rounded-[20px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] z-50"
+                      style={{ boxShadow: 'var(--tov-shadow-float)' }}
+                    >
                     <div className="px-2.5 pb-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--tov-text-muted)]">
                       {t('nav.ecosystem')}
                     </div>
@@ -201,6 +210,7 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
                       })}
                     </div>
                   </div>
+                  </>
                 )}
               </div>
             </nav>
@@ -252,6 +262,20 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
             </button>
             <button
               type="button"
+              onClick={() => { setUtilOpen(false); onNavigate('alerts'); }}
+              aria-label="Thông báo & Lịch nhắc"
+              title="Thông báo & Lịch nhắc"
+              className={`relative w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
+                route === 'alerts'
+                  ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]'
+                  : 'bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[var(--tov-text-primary)]'
+              }`}
+            >
+              <VnIcon name="bell" className="w-4 h-4" />
+              <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[var(--tov-brand-primary)]" />
+            </button>
+            <button
+              type="button"
               onClick={() => { setUtilOpen(false); onNavigate('workspaces'); }}
               className="px-3.5 h-9 rounded-full bg-[var(--tov-espresso)] text-white text-[12.5px] font-semibold hover:opacity-90 transition-opacity cursor-pointer"
             >
@@ -284,7 +308,7 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
             className="inline-flex items-center gap-1 h-10 pl-2 pr-3 rounded-full text-[13.5px] font-semibold text-[var(--tov-text-primary)] active:bg-[var(--tov-bg-elevated)] cursor-pointer shrink-0"
           >
             <VnIcon name="arrowLeft" className="w-[18px] h-[18px]" />
-            <span>Quay lại</span>
+            <span>{lang === 'en' ? 'Back' : 'Quay lại'}</span>
           </button>
 
           <div className="font-editorial text-[15px] text-[var(--tov-text-primary)] truncate text-center flex-1">

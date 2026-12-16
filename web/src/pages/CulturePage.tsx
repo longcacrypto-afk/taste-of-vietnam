@@ -33,20 +33,37 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
   const [trails, setTrails] = useState<Array<{ id: string; title: string; city?: string; stops?: TrailStop[] }>>([]);
   const [lang, setLang] = useState<'en' | 'ko' | 'ja' | 'zh'>('en');
   const [menuInput, setMenuInput] = useState('Bún Bò Huế Đặc Biệt - 55k\nPhở Bò Tái Nạm - 45k\nGỏi Cuốn Tôm Thịt - 30k');
-  const [translated, setTranslated] = useState<Array<{ vi: string; translated: string; warning?: string }>>([
+  const [orderDish, setOrderDish] = useState('Phở Bò Tái Nạm');
+  const [orderSpice, setOrderSpice] = useState<'không cay' | 'ít cay' | 'cay vừa'>('ít cay');
+  const [orderAllergens, setOrderAllergens] = useState<string[]>(['Tôm / Hải sản', 'Đậu phộng']);
+  const [translated, setTranslated] = useState<
+    Array<{ vi: string; translated: string; note?: string; priceHint?: string; warning?: string }>
+  >([
     {
       vi: 'Bún Bò Huế Đặc Biệt · 55.000đ',
-      translated: 'Hue-Style Spicy Beef & Lemongrass Noodle Soup (contains fermented shrimp paste)',
+      translated: 'Hue-Style Spicy Beef & Lemongrass Noodle Soup',
+      note: 'Rich beef shank & pork hock broth infused with lemongrass and chili oil.',
+      priceHint: '$2.20 (demo)',
       warning: 'Lá Guard: Có mắm ruốc (hải sản)',
     },
     {
       vi: 'Phở Bò Tái Nạm · 45.000đ',
-      translated: 'Hanoi Rare & Brisket Beef Pho in Slow-Simmered Star Anise Bone Broth',
+      translated: 'Hanoi Rare & Brisket Beef Pho',
+      note: 'Slow-simmered star anise & charred ginger beef bone broth.',
+      priceHint: '$1.80 (demo)',
     },
   ]);
   const [translating, setTranslating] = useState(false);
   const [checkinMsg, setCheckinMsg] = useState<string | null>(null);
   const [stamps, setStamps] = useState(12);
+
+  const orderSentence = `Cho tôi một phần ${orderDish}, ${orderSpice}${
+    orderAllergens.includes('Hành lá / Rau mùi') ? ', không hành ngò' : ''
+  }.${
+    orderAllergens.filter((a) => a !== 'Hành lá / Rau mùi').length
+      ? ` Tôi bị dị ứng ${orderAllergens.filter((a) => a !== 'Hành lá / Rau mùi').join(' và ')}, vui lòng không cho vào món.`
+      : ''
+  }`;
 
   const handlePassportCheckin = async () => {
     try {
@@ -61,7 +78,7 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
   const speakOrderCard = () => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance('Cho tôi một tô Phở Bò Tái Nạm, ít cay, không hành. Tôi bị dị ứng tôm và đậu phộng.');
+    const u = new SpeechSynthesisUtterance(orderSentence);
     u.lang = 'vi-VN';
     window.speechSynthesis.speak(u);
   };
@@ -75,24 +92,85 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
       .catch(() => {});
   }, []);
 
+  const localTranslateMenu = (text: string, target: 'en' | 'ko' | 'ja' | 'zh') => {
+    const mapByLang: Record<'en' | 'ko' | 'ja' | 'zh', Array<[RegExp, string, string?]>> = {
+      en: [
+        [/bún bò huế/i, 'Hue-Style Spicy Beef & Lemongrass Noodle Soup', 'Lá Guard: Contains fermented shrimp paste (shellfish)'],
+        [/phở bò/i, 'Vietnamese Beef Noodle Soup in Slow-Simmered Star Anise Broth'],
+        [/gỏi cuốn/i, 'Fresh Vietnamese Shrimp & Pork Spring Rolls', 'Lá Guard: Contains shrimp & peanut dipping sauce'],
+        [/cơm tấm/i, 'Saigon Grilled Pork Chop Broken Rice with Pickled Veggies'],
+        [/bánh mì/i, 'Crispy Vietnamese Baguette Sandwich with Grilled Pork & Herbs'],
+      ],
+      ko: [
+        [/bún bò huế/i, '후에식 매콤한 소고기 레몬그라스 쌀국수', 'Lá Guard: 새우젓(갑각류) 포함'],
+        [/phở bò/i, '진한 사골 육수 베트남 소고기 쌀국수 (퍼 보)'],
+        [/gỏi cuốn/i, '신선한 베트남 새우 돼지고기 월남쌈 (고이 꾸온)', 'Lá Guard: 새우·땅콩 소스 포함'],
+        [/cơm tấm/i, '사이공 숯불 돼지갈비 덮밥 (껌떰)'],
+        [/bánh mì/i, '바삭한 베트남 구운 고기 바게트 샌드위치 (반미)'],
+      ],
+      ja: [
+        [/bún bò huế/i, 'フエ風ピリ辛牛肉レモングラス麺（ブンボーフエ）', 'Lá Guard: エビ発酵ペースト（甲殻類）を含む'],
+        [/phở bò/i, 'じっくり煮込んだ牛骨スープの牛肉フォー'],
+        [/gỏi cuốn/i, 'エビと豚肉のベトナム生春巻き（ゴイクオン）', 'Lá Guard: エビ・ピーナッツダレを含む'],
+        [/cơm tấm/i, 'サイゴン風炭火焼き豚の砕き米プレート（コムタム）'],
+        [/bánh mì/i, 'ベトナム風サクサク焼肉バゲットサンド（バインミー）'],
+      ],
+      zh: [
+        [/bún bò huế/i, '顺化香茅微辣牛肉米粉（含虾酱）', 'Lá Guard：含有发酵虾酱（甲壳类过敏原）'],
+        [/phở bò/i, '河内慢炖牛骨汤生熟牛肉河粉'],
+        [/gỏi cuốn/i, '越式鲜虾猪肉米纸春卷', 'Lá Guard：含有鲜虾及花生蘸酱'],
+        [/cơm tấm/i, '西贡炭烤猪排碎米饭配酸甜鱼露'],
+        [/bánh mì/i, '越式酥脆烤肉法棍三明治'],
+      ],
+    };
+    const dict = mapByLang[target];
+    return text
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const hit = dict.find(([re]) => re.test(line));
+        return {
+          vi: line,
+          translated: hit ? hit[1] : `[${target.toUpperCase()}] Traditional Vietnamese dish — ${line}`,
+          warning: hit?.[2],
+        };
+      });
+  };
+
   const handleTranslate = async () => {
     setTranslating(true);
     try {
-      const res = await apiPost<{ items?: Array<{ original?: string; translated?: string; allergen_note?: string }> }>(
-        '/translate/menu',
-        { text: menuInput, target_lang: lang }
-      );
+      const res = await apiPost<{
+        items?: Array<{
+          line?: string;
+          original?: string;
+          original_vietnamese_name?: string;
+          catalogue_name?: string;
+          translated?: string;
+          translated_title?: string;
+          cultural_note?: string;
+          price_hint?: { amount?: string; currency?: string };
+          allergen_note?: string;
+          allergen_warning?: string;
+          allergen_warning_vi?: string;
+        }>;
+      }>('/translate/menu', { text: menuInput, target_lang: lang });
       if (res.items?.length) {
         setTranslated(
           res.items.map((x) => ({
-            vi: x.original || '',
-            translated: x.translated || '',
-            warning: x.allergen_note,
+            vi: x.line || x.catalogue_name || x.original_vietnamese_name || x.original || '',
+            translated: x.translated_title || x.translated || x.catalogue_name || '',
+            note: x.cultural_note,
+            priceHint: x.price_hint?.amount ? `${x.price_hint.amount} (demo)` : undefined,
+            warning: x.allergen_warning || x.allergen_warning_vi || x.allergen_note || undefined,
           }))
         );
+      } else {
+        setTranslated(localTranslateMenu(menuInput, lang));
       }
     } catch {
-      // keep existing translation demo
+      setTranslated(localTranslateMenu(menuInput, lang));
     } finally {
       setTranslating(false);
     }
@@ -343,9 +421,17 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
 
             <div className="space-y-2.5 pt-2">
               {translated.map((t, i) => (
-                <div key={i} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
-                  <div className="font-semibold text-[14.5px] text-[var(--tov-text-primary)]">{t.vi}</div>
-                  <div className="text-[13px] text-[var(--tov-text-secondary)] mt-0.5">{t.translated}</div>
+                <div key={i} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-1">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <div className="font-semibold text-[14.5px] text-[var(--tov-text-primary)]">{t.vi}</div>
+                    {t.priceHint && (
+                      <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[11px] font-semibold text-[var(--tov-text-secondary)] shrink-0 tabular-nums">
+                        ≈ {t.priceHint}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[13.5px] font-semibold text-[var(--tov-herb)]">{t.translated}</div>
+                  {t.note && <div className="text-[12.5px] text-[var(--tov-text-secondary)]">{t.note}</div>}
                   {t.warning && (
                     <div className="mt-1.5 inline-block px-2.5 py-0.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11.5px] font-semibold">
                       {t.warning}
@@ -356,19 +442,72 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
             </div>
           </div>
 
-          {/* Traveler Ordering Pronunciation Card */}
+          {/* Interactive Traveler Ordering Pronunciation Card */}
           <div className="p-6 lg:p-8 rounded-[26px] bg-[var(--tov-espresso)] text-[#FFFFFF] space-y-5">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#E86F3E]">
-              THẺ GỌI MÓN · ORDERING CARD
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#E86F3E]">
+                THẺ GỌI MÓN TƯƠNG TÁC · ORDERING CARD
+              </div>
+              <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-[11px] font-semibold text-[#6BD095]">
+                Lá Guard Live
+              </span>
             </div>
-            <div className="font-editorial font-semibold text-[32px] leading-[38px]">
-              “Cho tôi một tô Phở Bò Tái Nạm, ít cay, không hành.”
+
+            <div className="flex flex-wrap gap-1.5">
+              {['Phở Bò Tái Nạm', 'Cơm Tấm Sườn Bì Chả', 'Bún Bò Huế', 'Bánh Mì Thịt Nướng'].map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => setOrderDish(d)}
+                  className={`px-3 py-1 rounded-full text-[11.5px] font-semibold cursor-pointer ${
+                    orderDish === d ? 'bg-[var(--tov-brand-primary)] text-white' : 'bg-white/10 text-white/80 hover:bg-white/18'
+                  }`}
+                >
+                  {d}
+                </button>
+              ))}
             </div>
-            <div className="text-[13.5px] text-[#CFC5BA]">
-              Phonetic: <span className="italic">“Chaw toy moat toh Fuh Baw Tie Nam, eet kai, khong hanh.”</span>
+
+            <div className="flex flex-wrap gap-1.5 items-center">
+              {(['không cay', 'ít cay', 'cay vừa'] as const).map((sp) => (
+                <button
+                  key={sp}
+                  type="button"
+                  onClick={() => setOrderSpice(sp)}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer ${
+                    orderSpice === sp ? 'bg-white text-[#111114]' : 'bg-white/10 text-white/75'
+                  }`}
+                >
+                  {sp}
+                </button>
+              ))}
+              {['Tôm / Hải sản', 'Đậu phộng', 'Hành lá / Rau mùi'].map((al) => {
+                const on = orderAllergens.includes(al);
+                return (
+                  <button
+                    key={al}
+                    type="button"
+                    onClick={() =>
+                      setOrderAllergens((prev) => (on ? prev.filter((x) => x !== al) : [...prev, al]))
+                    }
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer ${
+                      on ? 'bg-[#6BD095] text-[#111114]' : 'bg-white/10 text-white/75'
+                    }`}
+                  >
+                    {on ? '✓ ' : '+ '}Tránh {al}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="font-editorial font-semibold text-[26px] lg:text-[30px] leading-[34px] lg:leading-[38px]">
+              “{orderSentence}”
             </div>
             <div className="p-4 rounded-[18px] bg-[#1A2B22] border border-[#6BD095]/30 text-[#6BD095] text-[13px] font-medium">
-              LÁ GUARD ALLERGY CARD: Tôi bị dị ứng TÔM và ĐẬU PHỘNG — vui lòng không cho vào món ăn (No shrimp, no peanuts).
+              LÁ GUARD ALLERGY CARD:{' '}
+              {orderAllergens.length
+                ? `Vui lòng KHÔNG dùng: ${orderAllergens.join(', ')} (Strict allergy safety).`
+                : 'Chưa bật cảnh báo dị ứng — chọn các thẻ phía trên nếu cần báo đầu bếp.'}
             </div>
             <button
               type="button"

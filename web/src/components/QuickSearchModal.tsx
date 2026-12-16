@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { apiGet, Dish, formatVnd, REGION_LABEL } from '../lib/api';
+import { apiGet, Dish, formatVnd, Place, REGION_LABEL } from '../lib/api';
 import { dishImageUrl } from '../lib/imageMap';
 import { VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
@@ -8,12 +8,12 @@ import { RouteId } from './Shell';
 interface QuickSearchModalProps {
   open: boolean;
   onClose: () => void;
-  onNavigate: (r: RouteId, extra?: { dishId?: string }) => void;
+  onNavigate: (r: RouteId, extra?: { dishId?: string; prompt?: string }) => void;
 }
 
 const FEATURES: Array<{ id: RouteId; label: string; keywords: string }> = [
   { id: 'home', label: 'Hôm nay ăn gì · Today', keywords: 'home hom nay goi y today' },
-  { id: 'explore', label: 'Khám phá 158 món · Explore', keywords: 'explore kham pha tim mon' },
+  { id: 'explore', label: 'Khám phá món Việt · Explore', keywords: 'explore kham pha tim mon' },
   { id: 'mam', label: 'Măm AI Chef · Chat & Vision', keywords: 'mam ai chat anh vision tro ly' },
   { id: 'nearby', label: 'Quán gần xác minh · Places Map', keywords: 'quan gan ban do map places' },
   { id: 'weekly', label: 'Thực đơn 7 ngày & Đi chợ · Meal Plan', keywords: 'thuc don tuan di cho meal plan grocery' },
@@ -27,35 +27,50 @@ const FEATURES: Array<{ id: RouteId; label: string; keywords: string }> = [
   { id: 'alerts', label: 'Thông báo & Lịch nhắc · Alerts', keywords: 'thong bao lich nhac alerts' },
   { id: 'onboarding', label: 'Đăng nhập OTP & Khẩu vị 5 bước · Onboarding', keywords: 'dang nhap otp khau vi login onboarding' },
   { id: 'profile', label: 'Hồ sơ, Hộ ăn & Lá Guard · Profile', keywords: 'ho so la guard di ung ho an profile pdpd' },
-  { id: 'workspaces', label: 'Đối tác, Quảng cáo, CMS & Analytics · Partner', keywords: 'chu quan merchant ads admin cms analytics b2g partner' },
+  { id: 'workspaces', label: 'Admin CMS & Đối tác · Partner', keywords: 'chu quan merchant ads admin cms analytics b2g partner' },
 ];
 
+type ResultEntry =
+  | { kind: 'dish'; key: string; dish: Dish }
+  | { kind: 'place'; key: string; place: Place }
+  | { kind: 'feature'; key: string; feature: (typeof FEATURES)[number] }
+  | { kind: 'mam'; key: string; prompt: string };
+
 export function QuickSearchModal({ open, onClose, onNavigate }: QuickSearchModalProps) {
-  const { t } = useAppUi();
+  const { t, lang } = useAppUi();
   const [query, setQuery] = useState('');
   const [dishes, setDishes] = useState<Dish[]>([]);
+  const [places, setPlaces] = useState<Place[]>([]);
+  const [activeIdx, setActiveIdx] = useState(0);
 
   useEffect(() => {
     if (!open) return;
+    setActiveIdx(0);
     if (dishes.length === 0) {
-      apiGet<{ items?: Dish[] }>('/dishes?limit=80')
+      apiGet<{ items?: Dish[] }>('/dishes?limit=100')
         .then((r) => setDishes(r.items || []))
         .catch(() => {});
     }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, dishes.length, onClose]);
+    if (places.length === 0) {
+      apiGet<{ items?: Place[]; places?: Place[] }>('/places?limit=24')
+        .then((r) => setPlaces(r.items || r.places || []))
+        .catch(() => {});
+    }
+  }, [open, dishes.length, places.length]);
 
   const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
   const matchedDishes = useMemo(() => {
     const q = norm(query.trim());
-    const list = q ? dishes.filter((d) => norm(d.name || '').includes(q)) : dishes;
-    return list.slice(0, 6);
+    const list = q ? dishes.filter((d) => norm(d.name || d.dish_name || '').includes(q)) : dishes;
+    return list.slice(0, 5);
   }, [dishes, query]);
+
+  const matchedPlaces = useMemo(() => {
+    const q = norm(query.trim());
+    if (!q) return places.slice(0, 2);
+    return places.filter((p) => norm(`${p.name || ''} ${p.address || ''}`).includes(q)).slice(0, 4);
+  }, [places, query]);
 
   const matchedFeatures = useMemo(() => {
     const q = norm(query.trim());
@@ -63,15 +78,66 @@ export function QuickSearchModal({ open, onClose, onNavigate }: QuickSearchModal
     return FEATURES.filter((f) => norm(f.label + ' ' + f.keywords).includes(q)).slice(0, 6);
   }, [query]);
 
+  const flatResults = useMemo<ResultEntry[]>(() => {
+    const list: ResultEntry[] = [];
+    if (query.trim().length >= 2) {
+      list.push({ kind: 'mam', key: 'mam-ask', prompt: query.trim() });
+    }
+    matchedDishes.forEach((dish) => list.push({ kind: 'dish', key: 'd-' + (dish.id || dish.dish_id), dish }));
+    matchedPlaces.forEach((place) => list.push({ kind: 'place', key: 'p-' + (place.id || place.place_id), place }));
+    matchedFeatures.forEach((feature) => list.push({ kind: 'feature', key: 'f-' + feature.id, feature }));
+    return list;
+  }, [query, matchedDishes, matchedPlaces, matchedFeatures]);
+
+  const activateEntry = (entry: ResultEntry) => {
+    if (entry.kind === 'mam') {
+      onNavigate('mam', { prompt: entry.prompt });
+    } else if (entry.kind === 'dish') {
+      onNavigate('dish', { dishId: entry.dish.id || entry.dish.dish_id });
+    } else if (entry.kind === 'place') {
+      onNavigate('nearby');
+    } else {
+      onNavigate(entry.feature.id);
+    }
+    onClose();
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setActiveIdx((i) => (flatResults.length ? (i + 1) % flatResults.length : 0));
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setActiveIdx((i) => (flatResults.length ? (i - 1 + flatResults.length) % flatResults.length : 0));
+      } else if (e.key === 'Enter' && flatResults[activeIdx]) {
+        e.preventDefault();
+        activateEntry(flatResults[activeIdx]);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, flatResults, activeIdx, onClose]);
+
+  useEffect(() => {
+    setActiveIdx(0);
+  }, [query]);
+
   if (!open) return null;
+
+  const indexOfKey = (key: string) => flatResults.findIndex((x) => x.key === key);
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#0F0F12]/55 backdrop-blur-sm flex items-start justify-center pt-[10vh] px-4"
+      className="fixed inset-0 z-50 bg-[#0F0F12]/55 backdrop-blur-sm flex items-start justify-center pt-[8vh] px-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[620px] rounded-[26px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] shadow-2xl overflow-hidden"
+        className="w-full max-w-[640px] rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="p-4 border-b border-[var(--tov-border-hairline)] flex items-center gap-3">
@@ -83,6 +149,15 @@ export function QuickSearchModal({ open, onClose, onNavigate }: QuickSearchModal
             placeholder={t('search.placeholder')}
             className="flex-1 bg-transparent text-[15px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] outline-none"
           />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              className="px-2 py-0.5 rounded-full text-[11.5px] text-[var(--tov-text-muted)] hover:text-[var(--tov-text-primary)] cursor-pointer"
+            >
+              Xóa
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}
@@ -92,36 +167,109 @@ export function QuickSearchModal({ open, onClose, onNavigate }: QuickSearchModal
           </button>
         </div>
 
-        <div className="max-h-[62vh] overflow-y-auto p-4 space-y-5">
+        <div className="max-h-[60vh] overflow-y-auto p-4 space-y-5">
+          {query.trim().length >= 2 && (
+            <button
+              type="button"
+              onClick={() => activateEntry({ kind: 'mam', key: 'mam-ask', prompt: query.trim() })}
+              className={`w-full p-3 rounded-[14px] border flex items-center justify-between gap-3 text-left cursor-pointer transition-colors ${
+                activeIdx === indexOfKey('mam-ask')
+                  ? 'bg-[var(--tov-brand-soft)] border-[var(--tov-brand-primary)]/40'
+                  : 'bg-[var(--tov-bg-subtle)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)]'
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-8 h-8 rounded-[10px] bg-[var(--tov-brand-primary)] text-white flex items-center justify-center shrink-0">
+                  <VnIcon name="chefHat" className="w-4 h-4" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-[13px] font-semibold text-[var(--tov-text-primary)] truncate">
+                    {lang === 'en' ? `Ask Măm AI: "${query.trim()}"` : `Hỏi Măm AI: "${query.trim()}"`}
+                  </div>
+                  <div className="text-[11.5px] text-[var(--tov-text-muted)]">
+                    {lang === 'en' ? 'Get 3 allergy-safe options from real DB' : 'Nhận 3 gợi ý lọc cứng dị ứng từ dữ liệu thật'}
+                  </div>
+                </div>
+              </div>
+              <span className="text-[11.5px] font-bold text-[var(--tov-brand-primary)] shrink-0">Enter ↵</span>
+            </button>
+          )}
+
           {matchedDishes.length > 0 && (
             <div>
               <div className="text-[10.5px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-text-muted)] px-2 mb-2">
                 {t('search.dishes')}
               </div>
               <div className="space-y-1">
-                {matchedDishes.map((d) => (
-                  <button
-                    key={d.id}
-                    type="button"
-                    onClick={() => {
-                      onNavigate('dish', { dishId: d.id });
-                      onClose();
-                    }}
-                    className="w-full p-2 rounded-[14px] hover:bg-[var(--tov-bg-canvas)] flex items-center gap-3 text-left cursor-pointer"
-                  >
-                    <img
-                      src={dishImageUrl(d.img_key, d.id)}
-                      alt={d.name}
-                      className="w-11 h-11 rounded-[10px] object-cover shrink-0"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="font-semibold text-[14px] text-[var(--tov-text-primary)] truncate">{d.name}</div>
-                      <div className="text-[12px] text-[var(--tov-text-muted)]">
-                        {REGION_LABEL[d.region || ''] || 'Món Việt'} · {formatVnd(d.ref_price)} · {d.calories || 450} kcal
+                {matchedDishes.map((d) => {
+                  const key = 'd-' + (d.id || d.dish_id);
+                  const isAct = activeIdx === indexOfKey(key);
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => activateEntry({ kind: 'dish', key, dish: d })}
+                      className={`w-full p-2 rounded-[14px] flex items-center gap-3 text-left cursor-pointer transition-colors ${
+                        isAct ? 'bg-[var(--tov-brand-soft)]' : 'hover:bg-[var(--tov-bg-canvas)]'
+                      }`}
+                    >
+                      <img
+                        src={dishImageUrl(d.img_key, d.id)}
+                        alt={d.name}
+                        className="w-11 h-11 rounded-[10px] object-cover shrink-0 bg-[var(--tov-bg-elevated)]"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="font-semibold text-[14px] text-[var(--tov-text-primary)] truncate">
+                          {d.name || d.dish_name}
+                        </div>
+                        <div className="text-[12px] text-[var(--tov-text-muted)]">
+                          {REGION_LABEL[d.region || ''] || 'Món Việt'} · {formatVnd(d.ref_price ?? d.price_vnd)} · {d.calories || 450} kcal
+                        </div>
                       </div>
-                    </div>
-                  </button>
-                ))}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {matchedPlaces.length > 0 && (
+            <div>
+              <div className="text-[10.5px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-text-muted)] px-2 mb-2">
+                {lang === 'en' ? 'Verified Nearby Places' : 'Quán xác minh gần Biên Hòa'}
+              </div>
+              <div className="space-y-1">
+                {matchedPlaces.map((p) => {
+                  const key = 'p-' + (p.id || p.place_id);
+                  const isAct = activeIdx === indexOfKey(key);
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => activateEntry({ kind: 'place', key, place: p })}
+                      className={`w-full p-2.5 rounded-[14px] flex items-center justify-between gap-3 text-left cursor-pointer transition-colors ${
+                        isAct ? 'bg-[var(--tov-brand-soft)]' : 'hover:bg-[var(--tov-bg-canvas)]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="w-8 h-8 rounded-[10px] bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] flex items-center justify-center shrink-0">
+                          <VnIcon name="pin" className="w-4 h-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="font-semibold text-[13.5px] text-[var(--tov-text-primary)] truncate">
+                            {p.name}
+                          </div>
+                          <div className="text-[11.5px] text-[var(--tov-text-muted)] truncate">
+                            {p.address || 'Biên Hòa, Đồng Nai'}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="text-[12px] font-bold text-[var(--tov-herb)] shrink-0">
+                        ★ {(p.rating || 4.7).toFixed(1)}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -132,26 +280,37 @@ export function QuickSearchModal({ open, onClose, onNavigate }: QuickSearchModal
                 {t('search.features')}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                {matchedFeatures.map((f) => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => {
-                      onNavigate(f.id);
-                      onClose();
-                    }}
-                    className="px-3.5 py-2.5 rounded-[12px] bg-[var(--tov-bg-canvas)] hover:border-[var(--tov-brand-primary)] border border-[var(--tov-border-hairline)] text-left text-[13px] font-medium text-[var(--tov-text-primary)] cursor-pointer truncate"
-                  >
-                    {f.label}
-                  </button>
-                ))}
+                {matchedFeatures.map((f) => {
+                  const key = 'f-' + f.id;
+                  const isAct = activeIdx === indexOfKey(key);
+                  return (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => activateEntry({ kind: 'feature', key, feature: f })}
+                      className={`px-3.5 py-2.5 rounded-[12px] border text-left text-[13px] font-medium text-[var(--tov-text-primary)] cursor-pointer truncate transition-colors ${
+                        isAct
+                          ? 'bg-[var(--tov-brand-soft)] border-[var(--tov-brand-primary)]/40'
+                          : 'bg-[var(--tov-bg-canvas)] hover:border-[var(--tov-brand-primary)] border-[var(--tov-border-hairline)]'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
 
-          {matchedDishes.length === 0 && matchedFeatures.length === 0 && (
+          {flatResults.length === 0 && (
             <div className="py-8 text-center text-[13.5px] text-[var(--tov-text-muted)]">{t('search.empty')}</div>
           )}
+        </div>
+
+        {/* Keyboard Navigation Hint Footer */}
+        <div className="px-4 py-2.5 bg-[var(--tov-bg-subtle)] border-t border-[var(--tov-border-hairline)] flex items-center justify-between text-[11px] text-[var(--tov-text-muted)]">
+          <span>↑ ↓ Di chuyển · Enter Mở ngay · ESC Đóng</span>
+          <span className="font-semibold text-[var(--tov-herb)]">Lá Guard 100%</span>
         </div>
       </div>
     </div>

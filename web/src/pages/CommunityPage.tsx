@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { apiGet, apiPost, formatVnd } from '../lib/api';
 import { getDishImage } from '../lib/imageMap';
 import { MascotAvatar, VnIcon } from '../lib/icons';
+import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
 
 interface CommunityPageProps {
@@ -30,8 +31,12 @@ interface PollOption {
 }
 
 export function CommunityPage({ onNavigate }: CommunityPageProps) {
+  const { toast } = useAppUi();
   const [tab, setTab] = useState<'poll' | 'kitchen' | 'reviews' | 'streak'>('poll');
   const [pollTitle, setPollTitle] = useState('Trưa nay team Biên Hòa ăn gì?');
+  const [pollCode, setPollCode] = useState('BH-204');
+  const [newPollDish, setNewPollDish] = useState('');
+  const [likedRecipes, setLikedRecipes] = useState<Record<string, boolean>>({});
   const [joinCode, setJoinCode] = useState('');
   const [pollNotice, setPollNotice] = useState<string | null>(null);
   const [newRecipeTitle, setNewRecipeTitle] = useState('');
@@ -73,10 +78,28 @@ export function CommunityPage({ onNavigate }: CommunityPageProps) {
         title: pollTitle,
         dish_ids: options.map((o) => o.dish_id),
       });
-      setPollNotice(`Đã tạo phòng bình chọn nhóm mã #${r.code || r.id || 'BH-204'} — chia sẻ cho đồng nghiệp cùng chọn món.`);
+      const code = r.code || r.id || 'BH-204';
+      setPollCode(code);
+      setPollNotice(`Đã tạo phòng bình chọn nhóm mã #${code} — chia sẻ cho đồng nghiệp cùng chọn món.`);
     } catch {
-      setPollNotice('Đã lưu phòng #BH-204 (chế độ xem trước).');
+      setPollNotice(`Đã lưu phòng #${pollCode} (chế độ xem trước).`);
     }
+  };
+
+  const addPollOption = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPollDish.trim()) return;
+    setOptions((prev) => [
+      ...prev,
+      { dish_id: 'custom-' + Date.now(), name: newPollDish.trim(), votes: 1, img_key: '298' },
+    ]);
+    toast(`Đã thêm "${newPollDish.trim()}" vào danh sách bình chọn`, 'herb');
+    setNewPollDish('');
+  };
+
+  const copyPollCode = () => {
+    navigator.clipboard?.writeText(pollCode).catch(() => {});
+    toast(`Đã sao chép mã phòng #${pollCode} để gửi nhóm!`, 'herb');
   };
 
   const joinPollByCode = async (e: React.FormEvent) => {
@@ -216,8 +239,17 @@ export function CommunityPage({ onNavigate }: CommunityPageProps) {
           <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-herb)]">
-                  PHÒNG #BH-204 · ĐÃ GỘP LÁ GUARD CẢ NHÓM
+                <div className="flex items-center gap-2">
+                  <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-herb)]">
+                    PHÒNG #{pollCode} · ĐÃ GỘP LÁ GUARD CẢ NHÓM
+                  </div>
+                  <button
+                    type="button"
+                    onClick={copyPollCode}
+                    className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-brand-soft)] hover:text-[var(--tov-brand-primary)] text-[10.5px] font-semibold cursor-pointer"
+                  >
+                    Chép mã
+                  </button>
                 </div>
                 <input
                   type="text"
@@ -263,6 +295,23 @@ export function CommunityPage({ onNavigate }: CommunityPageProps) {
                 );
               })}
             </div>
+
+            <form onSubmit={addPollOption} className="flex gap-2">
+              <input
+                type="text"
+                value={newPollDish}
+                onChange={(e) => setNewPollDish(e.target.value)}
+                placeholder="Đề xuất thêm món vào bình chọn (vd: Mì Quảng, Lẩu gà)..."
+                className="flex-1 px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+              />
+              <button
+                type="submit"
+                disabled={!newPollDish.trim()}
+                className="px-4 py-2 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[12.5px] font-semibold disabled:opacity-45 cursor-pointer"
+              >
+                + Thêm món
+              </button>
+            </form>
 
             <div className="pt-2 flex flex-wrap gap-2.5">
               <button
@@ -365,9 +414,22 @@ export function CommunityPage({ onNavigate }: CommunityPageProps) {
                     {r.summary || r.description}
                   </p>
                   <div className="mt-4 pt-3 border-t border-[var(--tov-border-hairline)] flex items-center justify-between gap-2">
-                    <span className="text-[12px] text-[var(--tov-text-muted)]">
-                      {r.likes || r.saves || 120} lượt lưu
-                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = !likedRecipes[r.id];
+                        setLikedRecipes((p) => ({ ...p, [r.id]: next }));
+                        toast(next ? `Đã yêu thích công thức "${r.title}"` : 'Đã bỏ thích công thức', next ? 'herb' : 'espresso');
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer transition-colors ${
+                        likedRecipes[r.id]
+                          ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]'
+                          : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)]'
+                      }`}
+                    >
+                      <span>{likedRecipes[r.id] ? '♥' : '♡'}</span>
+                      <span className="tabular-nums">{(r.likes || r.saves || 120) + (likedRecipes[r.id] ? 1 : 0)} lưu</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => { setTipTarget(r); setTipDone(null); }}
