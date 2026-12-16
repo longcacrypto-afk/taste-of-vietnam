@@ -24,6 +24,14 @@ import { DEMO_PURGED_ID } from '../modules/index.js';
 import { allergensForIngredient, effectiveAllergens } from '../services/allergenLexicon.js';
 import { vnDay } from '../services/mamVision.js';
 import { removeVietnameseTones } from '../services/textUtils.js';
+import {
+  generateAiProposals,
+  submitAgentProposal,
+  listAiProposals,
+  updateAiProposal,
+  decideAiProposal,
+  importDishesBulk
+} from '../services/adminAiCopilot.js';
 
 const ok = data => ({ status: 200, data });
 const changed = (data, action, target, before, after, reason) =>
@@ -55,9 +63,10 @@ const maskPhone = p => (p ? String(p).replace(/^(\+84)(\d{2})\d+(\d{3})$/, '0$2*
 // ── stats ────────────────────────────────────────────────────────────────────
 async function stats(repo) {
   const ms = moduleStore(repo);
-  const [users, dishes, places, campaigns, reports, ocr, convs, sessions, bookings, claims, redirects] = await Promise.all([
+  const [users, dishes, places, campaigns, reports, ocr, convs, sessions, bookings, claims, redirects, aiProposals] = await Promise.all([
     repo.listUsersForAdmin(), repo.listDishes(), repo.listPlaces(), repo.listCampaigns(), repo.listUserReports(), repo.listOcrQueue(),
-    ms.list('M3', 'conversation'), ms.list('M3', 'chat_session'), ms.list('M13', 'booking'), ms.list('M6', 'claim'), repo.countOrderRedirects()]);
+    ms.list('M3', 'conversation'), ms.list('M3', 'chat_session'), ms.list('M13', 'booking'), ms.list('M6', 'claim'), repo.countOrderRedirects(),
+    ms.list('M9', 'ai_proposal')]);
   const real = users.filter(u => !u.guest);
   const byGroup = { user: 0, owner: 0, admin: 0 };
   for (const u of real) byGroup[roleGroup(u.role)] = (byGroup[roleGroup(u.role)] || 0) + 1;
@@ -85,7 +94,8 @@ async function stats(repo) {
     ads: { total: campaigns.length, pending_review: campaignCounts.pending_review || 0, active: campaignCounts.active || 0, by_status: campaignCounts },
     claims: { pending_review: count(claims, c => c.status === 'pending_review'), total: claims.length },
     reports: { pending: count(reports, r => ['pending_review', 'auto_paused'].includes(r.status)), total: reports.length },
-    ocr: { pending_review: count(ocr, o => o.status === 'pending_review') }
+    ocr: { pending_review: count(ocr, o => o.status === 'pending_review') },
+    ai_proposals: { pending_review: count(aiProposals, x => x.status === 'pending_review'), total: aiProposals.length }
   };
 }
 
@@ -382,5 +392,14 @@ export async function handleAdminConsole(repo, actor, method, path, q, body, sto
   if (m && method === 'POST') return claimDecision(repo, actor, store, decodeURIComponent(m[1]), m[2], body);
   if (p === '/demo-data' && method === 'GET') return demoInfo(repo, actor);
   if (p === '/demo-data/purge' && method === 'POST') return demoPurge(repo, actor, body);
+  // AI Data Copilot & Bulk Dish Import
+  if (p === '/dishes/import' && method === 'POST') return importDishesBulk(repo, actor, body);
+  if (p === '/ai-proposals' && method === 'GET') return ok(await listAiProposals(repo, q));
+  if (p === '/ai-proposals' && method === 'POST') return { status: 201, data: await submitAgentProposal(repo, actor, body) };
+  if (p === '/ai-proposals/generate' && method === 'POST') return { status: 201, data: await generateAiProposals(repo, actor, body) };
+  m = p.match(/^\/ai-proposals\/([^/]+)$/);
+  if (m && method === 'PATCH') return ok(await updateAiProposal(repo, decodeURIComponent(m[1]), body));
+  m = p.match(/^\/ai-proposals\/([^/]+)\/(approve|reject)$/);
+  if (m && method === 'POST') return decideAiProposal(repo, actor, decodeURIComponent(m[1]), m[2], body);
   return null;
 }

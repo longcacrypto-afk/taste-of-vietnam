@@ -2,10 +2,11 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ALLERGY_LABEL, apiDelete, apiGet, apiPatch, apiPost, formatVnd, setAuthToken } from '../../lib/api';
 import { useAppUi } from '../../lib/i18n';
 
-type AdminView = 'overview' | 'dishes' | 'scaler' | 'places' | 'ocr' | 'reports' | 'ads' | 'rbac' | 'audit';
+type AdminView = 'overview' | 'ai_copilot' | 'dishes' | 'scaler' | 'places' | 'ocr' | 'reports' | 'ads' | 'rbac' | 'audit';
 
 const NAV: Array<{ id: AdminView; label: string }> = [
   { id: 'overview', label: 'Tổng quan Admin CMS' },
+  { id: 'ai_copilot', label: '✨ Agent AI Bổ sung & Duyệt' },
   { id: 'dishes', label: 'Kho món & Nhập món mới' },
   { id: 'scaler', label: 'Duyệt Công thức & An toàn' },
   { id: 'places', label: 'Quán ăn, CSV & Claim' },
@@ -33,6 +34,10 @@ const DEFAULT_HOURS = {
 
 const SAMPLE_CSV = `name,address,lat,lng,phone,opening_hours,menu,source_author,source_url,source_license,evidence,is_example
 "Quán Bún Bò Cô Sáu","88 Nguyễn Ái Quốc, P. Tân Tiến, Biên Hòa",10.9612,106.8471,0909888777,"{""weekly"":{""0"":[[""06:00"",""21:00""]],""1"":[[""06:00"",""21:00""]],""2"":[[""06:00"",""21:00""]],""3"":[[""06:00"",""21:00""]],""4"":[[""06:00"",""21:00""]],""5"":[[""06:00"",""21:00""]],""6"":[[""06:00"",""21:00""]]}}","[{""dish_id"":""DISH-103"",""name"":""Bún Bò Huế Đặc Biệt"",""price"":50000,""available"":true}]","Admin CMS","","Khảo sát thực địa Biên Hòa","Đã kiểm tra địa chỉ và giá thực tế",false`;
+
+const SAMPLE_DISH_CSV = `name,region,ref_price,calories,prep_minutes,description,ingredients,steps
+"Bánh Canh Cua Hoàng Gia","Miền Nam",55000,490,30,"Bánh canh bột lọc sánh mịn cùng thịt cua đồng, chả cua và trứng cút.","Bánh canh bột lọc;Thịt cua đồng;Trứng cút;Nước mắm","Nấu nước dùng xương heo và cua;Thả sợi bánh canh và nêm vừa ăn"
+"Cháo Gà Đậu Xanh Hành Tím","Toàn quốc",35000,320,25,"Cháo gạo tẻ nấu đậu xanh bùi ngọt, thịt gà ta xé phay thanh nhẹ.","Gạo tẻ;Đậu xanh cà vỏ;Thịt gà ta;Hành tím phi","Ninh cháo với đậu xanh 20 phút;Xé thịt gà lên mặt cháo và rắc hành phi"`;
 
 interface AdminDish {
   id: string;
@@ -156,6 +161,35 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
   const [auditActionFilter, setAuditActionFilter] = useState('');
   const [cacheStats, setCacheStats] = useState<any>(null);
 
+  // AI Data Copilot & Approval Queue state
+  const [aiEntityType, setAiEntityType] = useState<'dish' | 'place'>('dish');
+  const [aiPrompt, setAiPrompt] = useState('Đề xuất 3 món đặc sản miền Nam ít cay dưới 55k');
+  const [aiRawText, setAiRawText] = useState('');
+  const [aiCount, setAiCount] = useState(3);
+  const [aiStatusFilter, setAiStatusFilter] = useState<'pending_review' | 'approved' | 'rejected' | 'all'>('pending_review');
+  const [aiProposals, setAiProposals] = useState<any[]>([]);
+  const [aiCounts, setAiCounts] = useState<{ pending_review: number; approved: number; rejected: number; total: number }>({
+    pending_review: 0,
+    approved: 0,
+    rejected: 0,
+    total: 0,
+  });
+  const [aiLlmConfigured, setAiLlmConfigured] = useState(false);
+  const [aiEditId, setAiEditId] = useState<string | null>(null);
+  const [aiEditName, setAiEditName] = useState('');
+  const [aiEditPrice, setAiEditPrice] = useState('');
+  const [aiEditCal, setAiEditCal] = useState('');
+  const [aiEditDesc, setAiEditDesc] = useState('');
+  const [aiEditAddress, setAiEditAddress] = useState('');
+  const [aiEditPhone, setAiEditPhone] = useState('');
+  const [aiRejectReasons, setAiRejectReasons] = useState<Record<string, string>>({});
+  const [showAgentApiSpec, setShowAgentApiSpec] = useState(false);
+
+  // Bulk Dish CSV Import state
+  const [dishCsvText, setDishCsvText] = useState(SAMPLE_DISH_CSV);
+  const [dishCsvResult, setDishCsvResult] = useState<any>(null);
+  const [dishCsvAutoPublish, setDishCsvAutoPublish] = useState(true);
+
   const [ocrQueue, setOcrQueue] = useState<Array<{ id: string; place_id?: string; place_name?: string; items?: unknown[]; status?: string; created_at?: string }>>([]);
 
   const loadMe = useCallback(async () => {
@@ -175,7 +209,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
     try {
       const auditQs = `limit=${auditLimit}${auditActionFilter ? `&action=${encodeURIComponent(auditActionFilter)}` : ''}`;
       const reportQs = `limit=40${reportFilter !== 'all' ? `&status=${encodeURIComponent(reportFilter)}` : ''}`;
-      const [st, dl, pl, cl, rp, ad, us, au, dm, oc, ca] = await Promise.all([
+      const [st, dl, pl, cl, rp, ad, us, au, dm, oc, ca, aip] = await Promise.all([
         apiGet<any>('/admin/stats').catch(() => null),
         apiGet<{ items?: AdminDish[] }>(`/admin/catalog/dishes?limit=40&q=${encodeURIComponent(dishSearch)}`).catch(() => ({ items: [] })),
         apiGet<{ items?: AdminPlace[] }>(`/admin/catalog/places?limit=40&q=${encodeURIComponent(placeSearch)}`).catch(() => ({ items: [] })),
@@ -187,6 +221,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
         apiGet<any>('/admin/demo-data').catch(() => null),
         apiGet<{ items?: any[]; queue?: any[] }>('/admin/ocr-review').catch((): { items?: any[]; queue?: any[] } => ({ items: [] })),
         apiGet<any>('/system/cache').catch(() => null),
+        apiGet<any>(`/admin/ai-proposals?status=${encodeURIComponent(aiStatusFilter)}`).catch(() => null),
       ]);
       if (st) setStats(st);
       setDishes(dl.items || []);
@@ -200,10 +235,15 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
       setDemoInfo(dm);
       setOcrQueue(oc.items || oc.queue || []);
       if (ca) setCacheStats(ca);
+      if (aip) {
+        setAiProposals(aip.items || []);
+        if (aip.counts) setAiCounts(aip.counts);
+        setAiLlmConfigured(Boolean(aip.llm_configured));
+      }
     } catch {
       // handled per-request
     }
-  }, [isAdmin, dishSearch, placeSearch, reportFilter, auditLimit, auditActionFilter]);
+  }, [isAdmin, dishSearch, placeSearch, reportFilter, auditLimit, auditActionFilter, aiStatusFilter]);
 
   useEffect(() => {
     loadMe();
@@ -212,6 +252,117 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
   useEffect(() => {
     if (isAdmin) loadAdminData();
   }, [isAdmin, loadAdminData]);
+
+  const handleGenerateAiProposals = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setBusy(true);
+    try {
+      const res = await apiPost<any>('/admin/ai-proposals/generate', {
+        entity_type: aiEntityType,
+        prompt: aiPrompt.trim(),
+        raw_text: aiRawText.trim(),
+        count: aiCount,
+      });
+      toast(res.note || `Đã tạo ${res.generated || 0} đề xuất AI chờ Admin duyệt!`, 'herb');
+      setAiStatusFilter('pending_review');
+      await loadAdminData();
+    } catch (err) {
+      toast((err as Error).message || 'Agent AI chưa tạo được đề xuất', 'danger');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const startEditProposal = (pr: any) => {
+    setAiEditId(pr.id);
+    setAiEditName(pr.payload?.name || '');
+    setAiEditPrice(String(pr.payload?.ref_price || 45000));
+    setAiEditCal(String(pr.payload?.calories || 450));
+    setAiEditDesc(pr.payload?.description || '');
+    setAiEditAddress(pr.payload?.address || '');
+    setAiEditPhone(pr.payload?.phone || '');
+  };
+
+  const saveEditProposal = async (pr: any) => {
+    setBusy(true);
+    try {
+      const payload =
+        pr.entity_type === 'dish'
+          ? {
+              name: aiEditName.trim(),
+              ref_price: Math.max(0, Math.round(Number(aiEditPrice) || 45000)),
+              calories: Math.max(50, Math.round(Number(aiEditCal) || 450)),
+              description: aiEditDesc.trim(),
+            }
+          : {
+              name: aiEditName.trim(),
+              address: aiEditAddress.trim(),
+              phone: aiEditPhone.trim(),
+            };
+      await apiPatch(`/admin/ai-proposals/${encodeURIComponent(pr.id)}`, { payload });
+      toast('Đã cập nhật bản nháp đề xuất AI (tự kiểm lại Lá Guard)', 'herb');
+      setAiEditId(null);
+      await loadAdminData();
+    } catch (err) {
+      toast((err as Error).message || 'Không thể lưu chỉnh sửa', 'danger');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDecideProposal = async (id: string, decision: 'approve' | 'reject', publishNow = true) => {
+    setBusy(true);
+    try {
+      if (decision === 'approve') {
+        const res = await apiPost<any>(`/admin/ai-proposals/${encodeURIComponent(id)}/approve`, {
+          publish_now: publishNow,
+          evidence: 'Admin đã kiểm tra công thức, dị ứng Lá Guard & xác nhận duyệt',
+          reason: publishNow ? 'Duyệt & xuất bản đề xuất AI vào kho dữ liệu thật' : 'Duyệt đề xuất AI thành bản nháp',
+        });
+        toast(
+          publishNow
+            ? `Đã duyệt & xuất bản công khai "${res.created?.name || id}" (${res.created?.id || ''})!`
+            : `Đã duyệt thành bản nháp "${res.created?.name || id}" (chờ bước 2)`,
+          'herb'
+        );
+      } else {
+        await apiPost(`/admin/ai-proposals/${encodeURIComponent(id)}/reject`, {
+          reason: (aiRejectReasons[id] || 'Chưa đạt tiêu chuẩn nội dung hoặc trùng món').trim(),
+        });
+        toast('Đã từ chối đề xuất AI & lưu Audit Log', 'espresso');
+      }
+      await loadAdminData();
+    } catch (err) {
+      toast((err as Error).message || 'Lỗi xử lý đề xuất AI', 'danger');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleImportDishCsv = async (dryRun: boolean) => {
+    setBusy(true);
+    try {
+      const res = await apiPost<any>('/admin/dishes/import', {
+        csv: dishCsvText,
+        dry_run: dryRun,
+        auto_publish: dishCsvAutoPublish,
+        reason: dryRun ? 'Chạy thử CSV món ăn' : 'Nhập hàng loạt món ăn từ CSV Admin CMS',
+      });
+      setDishCsvResult(res);
+      toast(
+        dryRun
+          ? `Dry-Run hợp lệ: sẵn sàng thêm ${res.would_create || 0} món (trùng: ${res.duplicates?.length || 0})`
+          : `Đã nhập thành công ${res.created || 0} món mới vào DB!`,
+        'herb'
+      );
+      if (!dryRun) await loadAdminData();
+    } catch (err) {
+      setDishCsvResult({ error: (err as Error).message });
+      toast((err as Error).message || 'CSV món ăn có lỗi', 'danger');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   // Admin OTP Login Handlers
   const handleRequestAdminOtp = async () => {
@@ -809,13 +960,18 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
             key={n.id}
             type="button"
             onClick={() => setView(n.id)}
-            className={`px-3.5 py-2.5 rounded-[13px] text-[13px] text-left shrink-0 cursor-pointer ${
+            className={`px-3.5 py-2.5 rounded-[13px] text-[13px] text-left shrink-0 cursor-pointer flex items-center justify-between gap-2 ${
               view === n.id
                 ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] font-semibold'
                 : 'text-[var(--tov-text-secondary)] hover:bg-[var(--tov-bg-canvas)]'
             }`}
           >
-            {n.label}
+            <span>{n.label}</span>
+            {n.id === 'ai_copilot' && aiCounts.pending_review > 0 && (
+              <span className="px-2 py-0.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[10.5px] font-bold">
+                {aiCounts.pending_review}
+              </span>
+            )}
           </button>
         ))}
       </aside>
@@ -828,7 +984,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
                 ['Kho món chính', `${stats?.dishes?.total ?? dishCount}`, `${stats?.dishes?.demo ?? 0} demo · ${stats?.dishes?.hidden ?? 0} ẩn`],
                 ['Quán ăn', `${stats?.places?.total ?? placeCount}`, `${stats?.places?.verified ?? 0} xác minh · ${stats?.places?.pending_verification ?? 0} chờ duyệt`],
                 ['Người dùng', `${stats?.users?.total ?? 0}`, `${stats?.users?.guests ?? 0} khách · ${stats?.users?.locked ?? 0} bị khóa`],
-                ['Hàng đợi duyệt', `${(stats?.claims?.pending_review ?? 0) + (stats?.reports?.pending ?? 0)}`, `${stats?.claims?.pending_review ?? 0} claim · ${stats?.reports?.pending ?? 0} báo cáo`],
+                ['Hàng đợi duyệt', `${(stats?.claims?.pending_review ?? 0) + (stats?.reports?.pending ?? 0) + (stats?.ai_proposals?.pending_review ?? aiCounts.pending_review)}`, `${stats?.ai_proposals?.pending_review ?? aiCounts.pending_review} đề xuất AI · ${stats?.claims?.pending_review ?? 0} claim · ${stats?.reports?.pending ?? 0} báo cáo`],
               ].map(([k, v, sub]) => (
                 <div key={k} className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
                   <div className="text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-text-muted)]">{k}</div>
@@ -839,19 +995,345 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
             </div>
             <div className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-3">
               <div>
-                <div className="font-semibold text-[15px]">Kết nối dữ liệu thật đang hoạt động</div>
+                <div className="font-semibold text-[15px]">Kết nối dữ liệu thật & Trợ lý Agent AI đang hoạt động</div>
                 <div className="text-[13px] text-[var(--tov-text-muted)]">
-                  Đăng nhập với <strong>{authMe?.phone || authMe?.id}</strong> ({authMe?.role}). Mọi thao tác thêm món, thêm quán, nhập CSV, phân quyền đều ghi thật và lưu vào Nhật ký Audit.
+                  Đăng nhập với <strong>{authMe?.phone || authMe?.id}</strong> ({authMe?.role}). Admin có thể tự nhập món/quán/CSV hoặc giao cho Agent AI tạo bản nháp để duyệt trước khi xuất bản.
                 </div>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => setView('ai_copilot')} className="px-4 py-2 rounded-full bg-[var(--tov-herb)] text-white text-[13px] font-semibold cursor-pointer">
+                  ✨ Agent AI đề xuất ({aiCounts.pending_review})
+                </button>
                 <button type="button" onClick={() => setView('dishes')} className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13px] font-semibold cursor-pointer">
-                  + Nhập món mới
+                  + Nhập món / CSV
                 </button>
                 <button type="button" onClick={() => setView('places')} className="px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-[#FFFFFF] text-[13px] font-semibold cursor-pointer">
                   + Nhập quán / CSV
                 </button>
               </div>
+            </div>
+          </div>
+        )}
+
+        {view === 'ai_copilot' && (
+          <div className="space-y-5">
+            {/* Panel 1: AI Data Copilot Generator */}
+            <form onSubmit={handleGenerateAiProposals} className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <div className="text-[11px] font-bold uppercase tracking-[0.11em] text-[var(--tov-herb)]">
+                    AGENT AI BỔ SUNG DỮ LIỆU · {aiLlmConfigured ? 'LLM LIVE' : 'TRÍCH XUẤT & KHO TRI THỨC CỤC BỘ'} · BẮT BUỘC ADMIN DUYỆT
+                  </div>
+                  <h2 className="font-editorial font-semibold text-[24px] mt-0.5">
+                    Giao Agent AI soạn bản nháp Món ăn / Quán ăn
+                  </h2>
+                  <p className="text-[13px] text-[var(--tov-text-muted)] mt-0.5">
+                    Mọi bản nháp Agent AI tạo ra đều tự động chạy kiểm tra <strong>Lá Guard dị ứng</strong>, phát hiện trùng tên và chỉ nằm ở <strong>Hàng đợi duyệt</strong> cho tới khi Admin xác nhận.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAgentApiSpec((v) => !v)}
+                  className="px-3.5 py-1.5 rounded-full border border-[var(--tov-border-hairline)] text-[12px] font-semibold cursor-pointer"
+                >
+                  {showAgentApiSpec ? 'Ẩn API Agent ngoài' : 'API cho Agent ngoài'}
+                </button>
+              </div>
+
+              {showAgentApiSpec && (
+                <div className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12px] space-y-2">
+                  <div className="font-semibold text-[var(--tov-text-primary)]">
+                    Kết nối Agent AI bên ngoài đẩy bản nháp chờ Admin duyệt:
+                  </div>
+                  <pre className="p-3 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] overflow-x-auto text-[11.5px]">{`POST /api/v1/admin/ai-proposals
+Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
+{
+  "source_agent": "Hark Data Agent",
+  "entity_type": "dish",
+  "payload": {
+    "name": "Bún Cá Nha Trang",
+    "region": "Miền Trung",
+    "ref_price": 45000,
+    "calories": 440,
+    "ingredients": [{"name": "Chả cá thu", "amount": 150, "unit": "g"}, {"name": "Bún tươi", "amount": 250, "unit": "g"}],
+    "steps": [{"title": "Nấu nước dùng xương cá", "text": "Ninh đầu cá thu với cà chua và thơm", "duration_min": 20}]
+  }
+}`}</pre>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex p-1 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAiEntityType('dish');
+                      setAiPrompt('Đề xuất 3 món đặc sản miền Nam ít cay dưới 55k');
+                    }}
+                    className={`px-3.5 py-1.5 rounded-full font-semibold cursor-pointer ${aiEntityType === 'dish' ? 'bg-[var(--tov-espresso)] text-white' : ''}`}
+                  >
+                    🍜 Đề xuất Món ăn
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAiEntityType('place');
+                      setAiPrompt('Trích xuất hồ sơ quán ăn Biên Hòa từ ghi chú khảo sát');
+                      if (!aiRawText.trim()) {
+                        setAiRawText('Quán Hủ Tiếu Chú Bảy | 42 Đồng Khởi, P. Tân Hiệp, Biên Hòa | 0908111222 | Hủ tiếu Mỹ Tho - 45k\nQuán Cơm Gà Xối Mỡ Cô Loan | 19 Phạm Văn Thuận, P. Tân Tiến, Biên Hòa | 0912333444 | Cơm gà xối mỡ - 48k');
+                      }
+                    }}
+                    className={`px-3.5 py-1.5 rounded-full font-semibold cursor-pointer ${aiEntityType === 'place' ? 'bg-[var(--tov-espresso)] text-white' : ''}`}
+                  >
+                    🏪 Trích xuất Quán ăn (không bịa địa chỉ)
+                  </button>
+                </div>
+
+                <select
+                  value={aiCount}
+                  onChange={(e) => setAiCount(Number(e.target.value))}
+                  className="px-3.5 py-1.5 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px] font-semibold"
+                >
+                  {[1, 2, 3, 5].map((n) => (
+                    <option key={n} value={n}>Tạo tối đa {n} đề xuất</option>
+                  ))}
+                </select>
+              </div>
+
+              {aiEntityType === 'dish' && (
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    'Đề xuất 3 món đặc sản miền Nam ít cay dưới 55k',
+                    'Đề xuất 3 món sáng nhanh miền Bắc & miền Trung',
+                    'Đề xuất 2 món chay thanh đạm dễ nấu tại nhà',
+                  ].map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      onClick={() => setAiPrompt(chip)}
+                      className="px-3 py-1 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-[11.5px] font-medium cursor-pointer"
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <input
+                value={aiPrompt}
+                onChange={(e) => setAiPrompt(e.target.value)}
+                placeholder="Nhập yêu cầu cho Agent AI (vd: Đề xuất 3 món ăn sáng miền Trung không cay...)"
+                className="w-full px-4 py-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]"
+              />
+
+              <div>
+                <label className="block text-[11.5px] font-semibold text-[var(--tov-text-muted)] mb-1">
+                  {aiEntityType === 'place'
+                    ? 'Ghi chú khảo sát quán ăn (BẮT BUỘC — mỗi dòng: Tên quán | Địa chỉ | SĐT | Món - Giá):'
+                    : 'Văn bản nguồn / Thực đơn thô để AI trích xuất (tùy chọn — mỗi dòng: Tên món | Miền | Giá | nguyên liệu: ...):'}
+                </label>
+                <textarea
+                  rows={3}
+                  value={aiRawText}
+                  onChange={(e) => setAiRawText(e.target.value)}
+                  placeholder={
+                    aiEntityType === 'place'
+                      ? 'Quán Hủ Tiếu Chú Bảy | 42 Đồng Khởi, P. Tân Hiệp, Biên Hòa | 0908111222 | Hủ tiếu Mỹ Tho - 45k'
+                      : 'Để trống nếu muốn AI tự đề xuất theo yêu cầu ở trên, hoặc dán ghi chú/bảng giá món...'
+                  }
+                  className="w-full p-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={busy}
+                className="px-6 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13.5px] font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {busy ? 'Agent AI đang xử lý...' : '✨ Chạy Agent AI tạo bản nháp chờ duyệt'}
+              </button>
+            </form>
+
+            {/* Panel 2: Admin Approval Queue */}
+            <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-editorial font-semibold text-[22px]">
+                  Hàng đợi Admin Duyệt Đề xuất AI ({aiProposals.length})
+                </h3>
+                <div className="flex flex-wrap gap-1.5">
+                  {([
+                    ['pending_review', `Chờ duyệt (${aiCounts.pending_review})`],
+                    ['approved', `Đã duyệt (${aiCounts.approved})`],
+                    ['rejected', `Từ chối (${aiCounts.rejected})`],
+                    ['all', `Tất cả (${aiCounts.total})`],
+                  ] as const).map(([st, lbl]) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setAiStatusFilter(st)}
+                      className={`px-3 py-1 rounded-full text-[11.5px] font-semibold cursor-pointer ${
+                        aiStatusFilter === st
+                          ? 'bg-[var(--tov-espresso)] text-white'
+                          : 'bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {aiProposals.length === 0 ? (
+                <div className="p-5 rounded-[16px] bg-[var(--tov-bg-canvas)] text-[13.5px] text-[var(--tov-text-muted)]">
+                  Chưa có đề xuất AI nào trong bộ lọc này. Hãy bấm <strong>✨ Chạy Agent AI tạo bản nháp chờ duyệt</strong> ở phía trên!
+                </div>
+              ) : (
+                <div className="space-y-3.5">
+                  {aiProposals.map((pr) => {
+                    const p = pr.payload || {};
+                    const isDish = pr.entity_type === 'dish';
+                    const isPending = pr.status === 'pending_review';
+                    return (
+                      <div key={pr.id} className="p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-3">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="px-2.5 py-0.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[10.5px] font-bold">
+                                {isDish ? 'MÓN ĂN' : 'QUÁN ĂN'}
+                              </span>
+                              <span className="font-semibold text-[15px]">{p.name}</span>
+                              <span className="text-[11px] text-[var(--tov-text-muted)]">({pr.id})</span>
+                              <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px] text-[var(--tov-text-muted)]">
+                                {pr.source_agent} · {pr.generator_mode}
+                              </span>
+                              {pr.status === 'approved' && (
+                                <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10.5px] font-bold">
+                                  ✓ Đã duyệt → {pr.created_entity_id}
+                                </span>
+                              )}
+                              {pr.status === 'rejected' && (
+                                <span className="px-2 py-0.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[10.5px] font-bold">
+                                  ✕ Từ chối: {pr.reject_reason}
+                                </span>
+                              )}
+                            </div>
+                            {pr.duplicate_warning && (
+                              <div className="inline-block px-2.5 py-1 rounded-[10px] bg-[#FEF3C7] text-[#92400E] dark:bg-amber-950/70 dark:text-amber-200 text-[11.5px] font-semibold">
+                                ⚠️ Cảnh báo trùng ({Math.round(pr.duplicate_warning.similarity * 100)}%): giống "{pr.duplicate_warning.name}" ({pr.duplicate_warning.id})
+                              </div>
+                            )}
+                          </div>
+                          {isPending && (
+                            <button
+                              type="button"
+                              onClick={() => (aiEditId === pr.id ? setAiEditId(null) : startEditProposal(pr))}
+                              className="px-3 py-1 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[11.5px] font-semibold cursor-pointer"
+                            >
+                              {aiEditId === pr.id ? 'Đóng sửa' : 'Chỉnh sửa trước khi duyệt'}
+                            </button>
+                          )}
+                        </div>
+
+                        {isDish ? (
+                          <div className="space-y-2 text-[12.5px]">
+                            <div className="text-[var(--tov-text-secondary)]">
+                              <strong>{p.region}</strong> · {formatVnd(p.ref_price)} · {p.calories} kcal · {p.prep_minutes} phút · {p.description}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-[11.5px] font-semibold text-[var(--tov-herb)]">🛡 Lá Guard:</span>
+                              {(p.allergen_tags || []).length === 0 ? (
+                                <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11px] font-semibold">
+                                  Không phát hiện 9 dị nguyên phổ biến
+                                </span>
+                              ) : (
+                                (p.allergen_tags || []).map((tag: string) => (
+                                  <span key={tag} className="px-2 py-0.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[11px] font-semibold">
+                                    {(p.inferred_allergens || []).includes(tag) ? '🔒 ' : ''}{ALLERGY_LABEL[tag] || tag}
+                                  </span>
+                                ))
+                              )}
+                            </div>
+                            <div className="text-[12px] text-[var(--tov-text-muted)]">
+                              <strong>Nguyên liệu:</strong> {(p.ingredients || []).map((i: any) => `${i.name} (${i.amount} ${i.unit})`).join(' · ')}
+                            </div>
+                            <div className="text-[12px] text-[var(--tov-text-muted)]">
+                              <strong>Các bước:</strong> {(p.steps || []).map((s: any, idx: number) => `${idx + 1}. ${s.title}`).join(' → ')}
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="text-[12.5px] text-[var(--tov-text-secondary)] space-y-1">
+                            <div><strong>Địa chỉ:</strong> {p.address} {p.phone ? `· SĐT: ${p.phone}` : ''}</div>
+                            <div><strong>Thực đơn gợi ý:</strong> {(p.menu || []).map((m: any) => `${m.name} (${formatVnd(m.price)})`).join(', ')}</div>
+                            <div className="text-[11.5px] text-[var(--tov-text-muted)]"><strong>Nguồn:</strong> {p.evidence}</div>
+                          </div>
+                        )}
+
+                        {aiEditId === pr.id && isPending && (
+                          <div className="p-3.5 rounded-[14px] bg-[var(--tov-bg-surface)] border border-[var(--tov-brand-primary)]/35 space-y-2">
+                            {isDish ? (
+                              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                                <input value={aiEditName} onChange={(e) => setAiEditName(e.target.value)} placeholder="Tên món" className="sm:col-span-2 px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px]" />
+                                <input type="number" value={aiEditPrice} onChange={(e) => setAiEditPrice(e.target.value)} placeholder="Giá (đ)" className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px]" />
+                                <input type="number" value={aiEditCal} onChange={(e) => setAiEditCal(e.target.value)} placeholder="Kcal" className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px]" />
+                                <input value={aiEditDesc} onChange={(e) => setAiEditDesc(e.target.value)} placeholder="Mô tả món" className="sm:col-span-3 px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px]" />
+                                <button type="button" disabled={busy} onClick={() => saveEditProposal(pr)} className="px-4 py-1.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12px] font-semibold cursor-pointer">
+                                  Lưu chỉnh sửa
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                                <input value={aiEditName} onChange={(e) => setAiEditName(e.target.value)} placeholder="Tên quán" className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px]" />
+                                <input value={aiEditAddress} onChange={(e) => setAiEditAddress(e.target.value)} placeholder="Địa chỉ" className="sm:col-span-2 px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px]" />
+                                <div className="flex gap-1.5">
+                                  <input value={aiEditPhone} onChange={(e) => setAiEditPhone(e.target.value)} placeholder="SĐT" className="w-full px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px]" />
+                                  <button type="button" disabled={busy} onClick={() => saveEditProposal(pr)} className="px-3 py-1.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12px] font-semibold shrink-0 cursor-pointer">
+                                    Lưu
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {isPending && (
+                          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--tov-border-hairline)]">
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleDecideProposal(pr.id, 'approve', true)}
+                              className="px-4 py-2 rounded-full bg-[var(--tov-herb)] text-white text-[12px] font-semibold cursor-pointer disabled:opacity-50"
+                            >
+                              ✓ Duyệt & Xuất bản ngay
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleDecideProposal(pr.id, 'approve', false)}
+                              className="px-3.5 py-2 rounded-full bg-[var(--tov-espresso)] text-white text-[12px] font-semibold cursor-pointer disabled:opacity-50"
+                            >
+                              Duyệt thành Nháp
+                            </button>
+                            <input
+                              value={aiRejectReasons[pr.id] || ''}
+                              onChange={(e) => setAiRejectReasons((m) => ({ ...m, [pr.id]: e.target.value }))}
+                              placeholder="Lý do từ chối (nếu từ chối)..."
+                              className="flex-1 min-w-[160px] px-3 py-1.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px]"
+                            />
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleDecideProposal(pr.id, 'reject')}
+                              className="px-3.5 py-2 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer disabled:opacity-50"
+                            >
+                              ✕ Từ chối
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -930,6 +1412,57 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
                 </button>
               </div>
             </form>
+
+            {/* Bulk Dish CSV Import (Dry-Run + Lá Guard Auto-Inference) */}
+            <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
+                  NHẬP HÀNG LOẠT MÓN ĂN TỪ CSV (DRY-RUN + TỰ SUY LUẬN LÁ GUARD)
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setView('ai_copilot')}
+                  className="text-[12px] font-semibold text-[var(--tov-herb)] hover:underline cursor-pointer"
+                >
+                  Hoặc để Agent AI soạn giúp →
+                </button>
+              </div>
+              <textarea
+                rows={4}
+                value={dishCsvText}
+                onChange={(e) => setDishCsvText(e.target.value)}
+                className="w-full p-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] font-mono text-[11.5px]"
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="flex items-center gap-2 text-[12.5px] cursor-pointer">
+                  <input type="checkbox" checked={dishCsvAutoPublish} onChange={(e) => setDishCsvAutoPublish(e.target.checked)} />
+                  <span>Xác minh & xuất bản công khai ngay sau khi nhập CSV</span>
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleImportDishCsv(true)}
+                    className="px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-white text-[12.5px] font-semibold cursor-pointer"
+                  >
+                    1. Chạy thử CSV món (Dry-Run)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy || !dishCsvResult || dishCsvResult.error || (dishCsvResult.would_create ?? 0) === 0}
+                    onClick={() => handleImportDishCsv(false)}
+                    className="px-4 py-2 rounded-full bg-[var(--tov-herb)] text-white text-[12.5px] font-semibold disabled:opacity-40 cursor-pointer"
+                  >
+                    2. Xác nhận nhập ({dishCsvResult?.would_create || 0} món)
+                  </button>
+                </div>
+              </div>
+              {dishCsvResult && (
+                <pre className="p-3 rounded-[12px] bg-[var(--tov-bg-canvas)] text-[11.5px] overflow-x-auto">
+                  {JSON.stringify(dishCsvResult, null, 2)}
+                </pre>
+              )}
+            </div>
 
             <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1569,6 +2102,9 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
                     className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12px]"
                   >
                     <option value="">Tất cả hành động</option>
+                    <option value="APPROVE_AI_PROPOSAL">APPROVE_AI_PROPOSAL</option>
+                    <option value="REJECT_AI_PROPOSAL">REJECT_AI_PROPOSAL</option>
+                    <option value="IMPORT_DISHES">IMPORT_DISHES</option>
                     <option value="CREATE_DISH">CREATE_DISH</option>
                     <option value="UPDATE_DISH">UPDATE_DISH</option>
                     <option value="RESTORE_DISH">RESTORE_DISH</option>

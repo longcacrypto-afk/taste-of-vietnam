@@ -49,7 +49,14 @@ export const ADMIN_ROUTES = [
   ['GET', /^\/api\/v1\/admin\/claims$/, 'rbac'],
   ['POST', /^\/api\/v1\/admin\/claims\/[^/]+\/(approve|reject)$/, 'rbac'],
   ['GET', /^\/api\/v1\/admin\/demo-data$/, 'rbac'],
-  ['POST', /^\/api\/v1\/admin\/demo-data\/purge$/, 'rbac']
+  ['POST', /^\/api\/v1\/admin\/demo-data\/purge$/, 'rbac'],
+  // AI Data Copilot & Bulk Dish Import (src/services/adminAiCopilot.js)
+  ['POST', /^\/api\/v1\/admin\/dishes\/import$/, 'dishes'],
+  ['GET', /^\/api\/v1\/admin\/ai-proposals$/, 'dashboard'],
+  ['POST', /^\/api\/v1\/admin\/ai-proposals$/, 'dishes'],
+  ['POST', /^\/api\/v1\/admin\/ai-proposals\/generate$/, 'dishes'],
+  ['PATCH', /^\/api\/v1\/admin\/ai-proposals\/[^/]+$/, 'dishes'],
+  ['POST', /^\/api\/v1\/admin\/ai-proposals\/[^/]+\/(approve|reject)$/, 'dishes']
 ];
 export function adminAllowed(method, path, role) {
   const rule = ADMIN_ROUTES.find(([m, re]) => m === method && re.test(path));
