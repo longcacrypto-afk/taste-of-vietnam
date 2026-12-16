@@ -363,6 +363,64 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
         </div>
       </header>
 
+      {/* Sticky Mobile Top Brand & Quick Auth Bar on Root Tabs */}
+      {!mobileSubTitle && (
+        <header className="lg:hidden sticky top-0 z-30 h-[54px] px-4 bg-[var(--tov-glass-nav)] backdrop-blur-xl border-b border-[var(--tov-border-hairline)] flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => onNavigate('home')}
+            className="flex items-center gap-2 shrink-0 cursor-pointer"
+          >
+            <span className="w-7 h-7 rounded-[9px] bg-[var(--tov-brand-primary)] text-white flex items-center justify-center">
+              <VnIcon name="home" className="w-[15px] h-[15px]" />
+            </span>
+            <span className="font-editorial font-extrabold text-[15.5px] tracking-[-0.03em] text-[var(--tov-text-primary)]">
+              Taste of VN
+            </span>
+          </button>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              aria-label="Tìm kiếm nhanh"
+              className="w-8 h-8 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] flex items-center justify-center cursor-pointer"
+            >
+              <VnIcon name="search" className="w-4 h-4" />
+            </button>
+            {isLoggedIn ? (
+              <button
+                type="button"
+                onClick={() => onNavigate('profile')}
+                className="h-8 pl-1 pr-2.5 rounded-full bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <span className="w-6 h-6 rounded-full bg-[var(--tov-brand-primary)] text-white text-[10px] font-bold flex items-center justify-center">
+                  {initials}
+                </span>
+                <span className="max-w-[78px] truncate">{authMe?.name || userName}</span>
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onOpenAuth?.('login')}
+                  className="px-3 h-8 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] text-[12px] font-semibold cursor-pointer"
+                >
+                  {lang === 'en' ? 'Sign in' : 'Đăng nhập'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenAuth?.('register')}
+                  className="px-3 h-8 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12px] font-semibold cursor-pointer"
+                >
+                  {lang === 'en' ? 'Sign up' : 'Đăng ký'}
+                </button>
+              </>
+            )}
+          </div>
+        </header>
+      )}
+
       {/* Sticky iOS-Style Mobile Top Back Bar on ALL 12 Sub-Screens (Zero Dead-Ends) */}
       {mobileSubTitle && (
         <header className="lg:hidden sticky top-0 z-30 h-[56px] px-3 bg-[var(--tov-glass-nav)] backdrop-blur-xl border-b border-[var(--tov-border-hairline)] flex items-center justify-between gap-2">

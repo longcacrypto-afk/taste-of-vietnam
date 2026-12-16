@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiGet, apiPatch, apiPost, formatVnd, setAuthToken } from '../../lib/api';
 import { useAppUi } from '../../lib/i18n';
+import { AuthConfig, AuthPanel } from '../AuthModal';
 
 type AnalyticsView = 'overview' | 'funnel' | 'ai' | 'partners' | 'slotcap' | 'events' | 'b2g' | 'fmcg';
 
@@ -20,6 +21,7 @@ export function AnalyticsWorkspace() {
   const [view, setView] = useState<AnalyticsView>('overview');
   const [days, setDays] = useState<7 | 30>(7);
   const [authMe, setAuthMe] = useState<{ id?: string; role?: string; guest?: boolean } | null>(null);
+  const [authConfig, setAuthConfig] = useState<AuthConfig | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [busy, setBusy] = useState(false);
 
@@ -42,12 +44,14 @@ export function AnalyticsWorkspace() {
   const loadAll = useCallback(async (winDays: 7 | 30, evName: string) => {
     setAuthLoading(true);
     try {
-      const [me, ds, pl] = await Promise.all([
+      const [me, cfg, ds, pl] = await Promise.all([
         apiGet<{ id?: string; role?: string; guest?: boolean }>('/auth/me').catch(() => null),
+        apiGet<AuthConfig>('/auth/config').catch(() => null),
         apiGet<{ total?: number; items?: unknown[] }>('/dishes?limit=1').catch(() => ({ total: 0 })),
         apiGet<{ total?: number; items?: unknown[] }>('/places?limit=1').catch(() => ({ total: 0 })),
       ]);
       setAuthMe(me);
+      if (cfg) setAuthConfig(cfg);
       setLiveDishes(ds.total || 0);
       setLivePlaces(pl.total || 0);
 
@@ -125,22 +129,26 @@ export function AnalyticsWorkspace() {
 
   if (!isSuperAdmin) {
     return (
-      <div className="max-w-[580px] mx-auto p-7 rounded-[26px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
-        <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tov-herb)]">
-          ANALYTICS (M10) & B2G ENTERPRISE (M17) · SUPER ADMIN ONLY
-        </div>
-        <h2 className="font-editorial font-semibold text-[26px]">Đăng nhập Quản trị viên cấp cao để xem số liệu thật</h2>
-        <p className="text-[13.5px] text-[var(--tov-text-secondary)]">
-          Các API <code>/api/v1/analytics/*</code> và <code>/api/v1/enterprise/*</code> yêu cầu quyền <strong>super_admin</strong> (phiên hiện tại: <strong>{authMe?.role || 'guest'}</strong>).
-        </p>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={handleQuickAdminLogin}
-          className="px-6 py-3 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13.5px] font-semibold cursor-pointer disabled:opacity-50"
-        >
-          ⚡ Đăng nhập nhanh Super Admin Sandbox (0900000001)
-        </button>
+      <div className="max-w-[580px] mx-auto p-7 rounded-[26px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-5">
+        <AuthPanel
+          defaultTab={authConfig && !authConfig.has_super_admin ? 'register' : 'login'}
+          defaultAccountType="admin"
+          title="Đăng nhập Super Admin để xem Analytics & B2G"
+          subtitle={`Các API /api/v1/analytics/* và /api/v1/enterprise/* chỉ mở cho quyền super_admin (phiên hiện tại: ${authMe?.role || 'guest'}).`}
+          onSuccess={() => loadAll(days, eventFilter)}
+        />
+        {authConfig?.otp_sandbox && (
+          <div className="pt-3 border-t border-[var(--tov-border-hairline)]">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleQuickAdminLogin}
+              className="w-full py-2.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] text-[13px] font-semibold cursor-pointer disabled:opacity-50"
+            >
+              ⚡ Đăng nhập nhanh Super Admin Sandbox (0900000001)
+            </button>
+          </div>
+        )}
       </div>
     );
   }

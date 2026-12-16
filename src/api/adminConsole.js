@@ -18,6 +18,7 @@
 // =============================================================================
 import crypto from 'node:crypto';
 import { PolicyError, ROLES } from '../services/adminPolicy.js';
+import { hashPassword } from '../services/authService.js';
 import { cleanText } from './router.js';
 import { moduleStore } from '../modules/moduleStore.js';
 import { DEMO_PURGED_ID } from '../modules/index.js';
@@ -153,6 +154,23 @@ async function userAction(repo, actor, id, action, body) {
     if (before.role === 'super_admin' && await lastActiveSuperAdmins(repo, id) < 1) throw new PolicyError(409, 'Không thể khóa quản trị viên cấp cao cuối cùng');
     const after = await repo.setUserLock(id, { reason, by: actor.id });
     return changed({ updated: true, user: publicUser({ ...(await findAdminRow(repo, id)) }) }, 'LOCK_USER', id, snap(before), snap(after), reason);
+  }
+  if (action === 'reset-password') {
+    const rawPw = typeof body.new_password === 'string' && body.new_password.trim()
+      ? body.new_password.trim()
+      : `ToV@${crypto.randomBytes(4).toString('hex')}9`;
+    if (rawPw.length < 8 || rawPw.length > 128) throw new PolicyError(400, 'Mật khẩu mới phải từ 8 đến 128 ký tự');
+    await repo.setUserPassword(id, hashPassword(rawPw));
+    const nextProfile = { ...(before.profile || {}), sessions_valid_after: Date.now() };
+    await repo.saveProfile(id, nextProfile);
+    return changed(
+      { updated: true, user_id: id, temporary_password: rawPw, sessions_revoked: true },
+      'RESET_USER_PASSWORD',
+      id,
+      snap(before),
+      { ...snap(before), password_reset: true },
+      reason
+    );
   }
   if (!before.locked_at) throw new PolicyError(409, 'Tài khoản đang không bị khóa');
   const after = await repo.setUserLock(id, null);
@@ -373,7 +391,7 @@ export async function handleAdminConsole(repo, actor, method, path, q, body, sto
   const p = path.slice('/api/v1/admin'.length);
   if (p === '/stats' && method === 'GET') return ok(await stats(repo));
   if (p === '/users' && method === 'GET') return ok(await listUsers(repo, q));
-  let m = p.match(/^\/users\/([^/]+)\/(role|lock|unlock)$/);
+  let m = p.match(/^\/users\/([^/]+)\/(role|lock|unlock|reset-password)$/);
   if (m && method === 'POST') return userAction(repo, actor, decodeURIComponent(m[1]), m[2], body);
   if (p === '/catalog/dishes' && method === 'GET') return ok(await listDishes(repo, q));
   m = p.match(/^\/dishes\/([^/]+)\/(visibility|allergens)$/);

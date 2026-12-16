@@ -146,6 +146,7 @@ export function attachLocalFilePersistence(store, repo, filePath = localDbPath()
       if (prop === 'kind') return 'local_file';
       if (prop === 'filePath') return filePath;
       if (prop === 'flushNow') return flushNow;
+      if (prop === 'scheduleFlush') return scheduleFlush;
       const val = Reflect.get(target, prop, receiver);
       if (typeof val !== 'function') return val;
       if (prop === 'atomic') {

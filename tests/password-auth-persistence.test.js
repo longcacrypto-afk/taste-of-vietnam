@@ -198,3 +198,57 @@ test('local persistent DB: registered user + password survives simulated server 
     if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
   }
 });
+
+test('admin RBAC: reset-password issues temporary password, revokes old tokens & logs RESET_USER_PASSWORD', async () => {
+  const store = createInitialStore();
+  // Create first super_admin & a normal user
+  const admin = await req(store, 'POST', '/api/v1/auth/register', {
+    name: 'Admin Chính',
+    email: 'root@tasteofvn.vn',
+    password: 'RootPassword#2026',
+    account_type: 'admin'
+  });
+  assert.equal(admin.status, 201);
+
+  const member = await req(store, 'POST', '/api/v1/auth/register', {
+    name: 'Khách Quên MK',
+    email: 'forgot@tasteofvn.vn',
+    password: 'OldPassword#2026'
+  });
+  assert.equal(member.status, 201);
+  const oldTok = member.data.access_token;
+
+  // Fetch user ID from /auth/me
+  const meBefore = await req(store, 'GET', '/api/v1/auth/me', {}, oldTok);
+  assert.equal(meBefore.status, 200);
+  const userId = meBefore.data.id;
+
+  // Admin resets password
+  const rst = await req(store, 'POST', `/api/v1/admin/users/${userId}/reset-password`, {
+    reason: 'Người dùng yêu cầu cấp lại mật khẩu'
+  }, admin.data.access_token);
+  assert.equal(rst.status, 200);
+  assert.ok(rst.data.temporary_password && rst.data.temporary_password.length >= 8);
+
+  // Old token is revoked immediately (sessions_valid_after updated)
+  const meAfter = await req(store, 'GET', '/api/v1/auth/me', {}, oldTok);
+  assert.equal(meAfter.status, 401);
+
+  // Old password fails; new temporary password succeeds
+  const oldLogin = await req(store, 'POST', '/api/v1/auth/login/password', {
+    identifier: 'forgot@tasteofvn.vn',
+    password: 'OldPassword#2026'
+  });
+  assert.equal(oldLogin.status, 401);
+
+  const newLogin = await req(store, 'POST', '/api/v1/auth/login/password', {
+    identifier: 'forgot@tasteofvn.vn',
+    password: rst.data.temporary_password
+  });
+  assert.equal(newLogin.status, 200);
+
+  // Audit log recorded RESET_USER_PASSWORD
+  const audit = await req(store, 'GET', '/api/v1/admin/audit-logs?action=RESET_USER_PASSWORD', {}, admin.data.access_token);
+  assert.equal(audit.status, 200);
+  assert.ok(audit.data.items.some(a => a.target === userId));
+});

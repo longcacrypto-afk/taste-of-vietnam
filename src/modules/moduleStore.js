@@ -28,7 +28,7 @@ const stripMeta = d => {
 };
 
 class MemoryModuleStore {
-  constructor(store) { this.rows = (store.moduleRecords ||= []); }
+  constructor(store, onMutate = null) { this.rows = (store.moduleRecords ||= []); this.onMutate = onMutate; }
   async list(module, kind, { ownerId, where, limit } = {}) {
     let out = this.rows.filter(r => r.module === module && r.kind === kind &&
       (ownerId === undefined || r.owner_id === ownerId)).map(shape);
@@ -42,6 +42,7 @@ class MemoryModuleStore {
     const row = { id: id || newId(module, kind), module, kind, owner_id: ownerId, data: structuredClone(stripMeta(data)), is_demo: isDemo, created_at: now, updated_at: now };
     if (this.rows.some(r => r.id === row.id)) throw Object.assign(new Error('duplicate id'), { status: 409 });
     this.rows.push(row);
+    this.onMutate?.();
     return shape(row);
   }
   async update(id, patch) {
@@ -52,16 +53,24 @@ class MemoryModuleStore {
     if (next === null || next === undefined) return cur;
     row.data = structuredClone(stripMeta(next));
     row.updated_at = new Date().toISOString();
+    this.onMutate?.();
     return shape(row);
   }
   async remove(id) {
     const i = this.rows.findIndex(r => r.id === id);
     if (i < 0) return false;
     this.rows.splice(i, 1);
+    this.onMutate?.();
     return true;
   }
   async count(module, kind) { return this.rows.filter(r => r.module === module && (!kind || r.kind === kind)).length; }
-  async removeOwner(ownerId) { for (let i = this.rows.length - 1; i >= 0; i--) if (this.rows[i].owner_id === ownerId) this.rows.splice(i, 1); }
+  async removeOwner(ownerId) {
+    let changed = false;
+    for (let i = this.rows.length - 1; i >= 0; i--) {
+      if (this.rows[i].owner_id === ownerId) { this.rows.splice(i, 1); changed = true; }
+    }
+    if (changed) this.onMutate?.();
+  }
 }
 
 class PgModuleStore {
@@ -116,10 +125,12 @@ class PgModuleStore {
 
 const cache = new WeakMap();
 export function moduleStore(repo) {
-  if (repo.kind === 'memory' || !repo.pool) {
+  if (repo.kind === 'memory' || repo.kind === 'local_file' || !repo.pool) {
     const store = repo.store || repo;
+    const onMutate = typeof repo.scheduleFlush === 'function' ? repo.scheduleFlush : null;
     let ms = cache.get(store);
-    if (!ms) { ms = new MemoryModuleStore(store); cache.set(store, ms); }
+    if (!ms) { ms = new MemoryModuleStore(store, onMutate); cache.set(store, ms); }
+    else if (onMutate && !ms.onMutate) ms.onMutate = onMutate;
     return ms;
   }
   return new PgModuleStore(repo);

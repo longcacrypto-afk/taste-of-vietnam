@@ -162,6 +162,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
   const [auditTotal, setAuditTotal] = useState(0);
   const [auditActionFilter, setAuditActionFilter] = useState('');
   const [cacheStats, setCacheStats] = useState<any>(null);
+  const [resetPwNotice, setResetPwNotice] = useState<{ userName: string; tempPassword: string } | null>(null);
 
   // AI Data Copilot & Approval Queue state
   const [aiEntityType, setAiEntityType] = useState<'dish' | 'place'>('dish');
@@ -2573,17 +2574,44 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
           <div className="space-y-5">
             <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
               <h2 className="font-editorial font-semibold text-[24px]">Quản lý Tài khoản & Phân quyền RBAC ({users.length})</h2>
+              {resetPwNotice && (
+                <div className="p-4 rounded-[16px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/35 flex flex-wrap items-center justify-between gap-2 text-[13px]">
+                  <div>
+                    <strong className="text-[var(--tov-herb)]">Đã đặt lại mật khẩu cho {resetPwNotice.userName}</strong> (toàn bộ phiên cũ đã bị đăng xuất). Mật khẩu tạm thời (chỉ hiện 1 lần):{' '}
+                    <code className="px-2 py-0.5 rounded bg-[var(--tov-bg-surface)] font-bold select-all">{resetPwNotice.tempPassword}</code>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(resetPwNotice.tempPassword).catch(() => {});
+                        toast('Đã chép mật khẩu tạm thời', 'herb');
+                      }}
+                      className="px-3 py-1 rounded-full bg-[var(--tov-herb)] text-white text-[11.5px] font-semibold cursor-pointer"
+                    >
+                      Chép mật khẩu
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setResetPwNotice(null)}
+                      className="px-3 py-1 rounded-full border border-[var(--tov-border-hairline)] text-[11.5px] font-semibold cursor-pointer"
+                    >
+                      Đóng
+                    </button>
+                  </div>
+                </div>
+              )}
               <div className="divide-y divide-[var(--tov-border-hairline)]">
                 {users.slice(0, 15).map((u) => (
                   <div key={u.id} className="py-3 flex flex-wrap items-center justify-between gap-2 text-[13px]">
                     <div>
                       <div className="font-semibold">
-                        {u.name || u.id} <span className="text-[11.5px] font-normal text-[var(--tov-text-muted)]">{u.phone_masked || u.email || (u.guest ? 'Khách' : '')}</span>
+                        {u.name || u.id} <span className="text-[11.5px] font-normal text-[var(--tov-text-muted)]">{u.email || u.phone_masked || (u.guest ? 'Khách' : '')}</span>
                       </div>
                       <div className="text-[12px] text-[var(--tov-text-muted)]">Vai trò: <strong>{u.role}</strong> · {u.locked ? 'Đã khóa' : 'Đang hoạt động'}</div>
                     </div>
                     {!u.guest && (
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <select
                           defaultValue={u.group || 'user'}
                           onChange={(e) => handleRoleChange(u.id, e.target.value)}
@@ -2593,6 +2621,30 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                           <option value="owner">Chủ quán</option>
                           <option value="admin">Quản trị viên</option>
                         </select>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={async () => {
+                            setBusy(true);
+                            try {
+                              const res = await apiPost<{ temporary_password?: string }>(`/admin/users/${encodeURIComponent(u.id)}/reset-password`, {
+                                reason: 'Quản trị viên cấp lại mật khẩu tạm thời theo yêu cầu người dùng',
+                              });
+                              if (res.temporary_password) {
+                                setResetPwNotice({ userName: u.name || u.email || u.id, tempPassword: res.temporary_password });
+                              }
+                              toast(`Đã đặt lại mật khẩu cho ${u.name || u.id}`, 'herb');
+                              await loadAdminData();
+                            } catch (err) {
+                              toast((err as Error).message || 'Không thể đặt lại mật khẩu', 'danger');
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                          className="px-3 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold cursor-pointer"
+                        >
+                          Cấp lại MK
+                        </button>
                         <button type="button" disabled={busy} onClick={() => handleToggleLock(u.id, Boolean(u.locked))} className="px-3 py-1 rounded-full border border-[var(--tov-border-hairline)] text-[12px] font-semibold cursor-pointer">
                           {u.locked ? 'Mở khóa' : 'Khóa'}
                         </button>
@@ -2684,6 +2736,7 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                     <option value="APPROVE_PLACE">APPROVE_PLACE</option>
                     <option value="MODERATE_AD">MODERATE_AD</option>
                     <option value="ASSIGN_ROLE">ASSIGN_ROLE</option>
+                    <option value="RESET_USER_PASSWORD">RESET_USER_PASSWORD</option>
                   </select>
                   <button type="button" onClick={loadAdminData} className="px-3.5 py-1.5 rounded-full border border-[var(--tov-border-hairline)] text-[12px] font-semibold cursor-pointer">
                     Làm mới

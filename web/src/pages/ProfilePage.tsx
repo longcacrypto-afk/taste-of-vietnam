@@ -80,6 +80,9 @@ export function ProfilePage({
   const [curPw, setCurPw] = useState('');
   const [newPw, setNewPw] = useState('');
   const [pwMsg, setPwMsg] = useState<string | null>(null);
+  const [editProfileOpen, setEditProfileOpen] = useState(false);
+  const [editDisplayName, setEditDisplayName] = useState('');
+  const [editAreaName, setEditAreaName] = useState('');
   const isRealAccount = Boolean(authMe && !authMe.guest);
   const [stats, setStats] = useState<StatsRes | null>(null);
   const [sessions, setSessions] = useState<SessionItem[]>([]);
@@ -332,11 +335,22 @@ export function ProfilePage({
             <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tov-brand-primary)]">
               HỒ SƠ ẨM THỰC · HOÀN THIỆN {completeness}%
             </div>
-            <h1 className="font-editorial font-semibold text-[28px] leading-[34px] lg:text-[36px] lg:leading-[42px] text-[var(--tov-text-primary)] mt-0.5">
-              {profile?.name || 'Khách trải nghiệm'}
+            <h1 className="font-editorial font-semibold text-[28px] leading-[34px] lg:text-[36px] lg:leading-[42px] text-[var(--tov-text-primary)] mt-0.5 flex flex-wrap items-center gap-2">
+              <span>{profile?.name || 'Khách trải nghiệm'}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditDisplayName(profile?.name || '');
+                  setEditAreaName((profile as Profile & { area_name?: string })?.area_name || profile?.location_name || 'Biên Hòa');
+                  setEditProfileOpen((v) => !v);
+                }}
+                className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[11.5px] font-sans font-semibold text-[var(--tov-text-secondary)] cursor-pointer"
+              >
+                {editProfileOpen ? 'Đóng' : 'Sửa tên'}
+              </button>
             </h1>
             <p className="text-[13.5px] text-[var(--tov-text-muted)]">
-              {savedPlace === 'home' ? 'Nhà riêng · Biên Hòa' : 'Công ty · KCN Amata'} · {household.filter((h) => h.eats_with).length + 1} người ăn chung
+              {(profile as Profile & { area_name?: string })?.area_name || (savedPlace === 'home' ? 'Nhà riêng · Biên Hòa' : 'Công ty · KCN Amata')} · {household.filter((h) => h.eats_with).length + 1} người ăn chung
             </p>
           </div>
         </div>
@@ -394,6 +408,58 @@ export function ProfilePage({
           </button>
         </div>
       </div>
+
+      {/* Inline Name & Area Editor */}
+      {editProfileOpen && (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!editDisplayName.trim()) return;
+            setSaving(true);
+            try {
+              const updated = await apiPut<Profile>('/me/profile', {
+                name: editDisplayName.trim(),
+                area_name: editAreaName.trim() || undefined,
+              });
+              onProfileChange({ ...(profile || {}), ...updated });
+              setEditProfileOpen(false);
+              setNotice('Đã lưu tên hiển thị & khu vực vào cơ sở dữ liệu.');
+            } catch (err) {
+              setNotice((err as Error).message || 'Không thể lưu hồ sơ');
+            } finally {
+              setSaving(false);
+            }
+          }}
+          className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-brand-primary)]/40 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end"
+        >
+          <div>
+            <label className="block text-[11.5px] font-semibold text-[var(--tov-text-muted)] mb-1">Tên hiển thị</label>
+            <input
+              required
+              value={editDisplayName}
+              onChange={(e) => setEditDisplayName(e.target.value)}
+              placeholder="Họ và tên..."
+              className="w-full px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]"
+            />
+          </div>
+          <div>
+            <label className="block text-[11.5px] font-semibold text-[var(--tov-text-muted)] mb-1">Khu vực ưu tiên</label>
+            <input
+              value={editAreaName}
+              onChange={(e) => setEditAreaName(e.target.value)}
+              placeholder="vd: Biên Hòa, Đồng Nai"
+              className="w-full px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={saving}
+            className="px-5 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13px] font-semibold cursor-pointer disabled:opacity-50"
+          >
+            {saving ? 'Đang lưu...' : 'Lưu thông tin'}
+          </button>
+        </form>
+      )}
 
       {/* Real Account Identity & Password Security Card */}
       <div className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">

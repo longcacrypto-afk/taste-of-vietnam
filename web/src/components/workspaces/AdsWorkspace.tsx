@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { apiGet, apiPost, formatVnd, setAuthToken } from '../../lib/api';
 import { dishImageUrl } from '../../lib/imageMap';
 import { useAppUi } from '../../lib/i18n';
+import { AuthConfig, AuthPanel } from '../AuthModal';
 
 type AdsView = 'overview' | 'campaigns' | 'wizard' | 'fraud' | 'billing';
 
@@ -19,6 +20,7 @@ export function AdsWorkspace() {
   const { toast } = useAppUi();
   const [view, setView] = useState<AdsView>('overview');
   const [authMe, setAuthMe] = useState<{ id?: string; role?: string; guest?: boolean } | null>(null);
+  const [authConfig, setAuthConfig] = useState<AuthConfig | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [busy, setBusy] = useState(false);
 
@@ -51,8 +53,12 @@ export function AdsWorkspace() {
   const loadAll = useCallback(async () => {
     setAuthLoading(true);
     try {
-      const me = await apiGet<{ id?: string; role?: string; guest?: boolean }>('/auth/me');
+      const [me, cfg] = await Promise.all([
+        apiGet<{ id?: string; role?: string; guest?: boolean }>('/auth/me').catch(() => null),
+        apiGet<AuthConfig>('/auth/config').catch(() => null),
+      ]);
       setAuthMe(me);
+      if (cfg) setAuthConfig(cfg);
       if (me && !me.guest && me.role && ADS_ROLES.has(me.role)) {
         const [ov, acc, cmp, bld, inv] = await Promise.all([
           apiGet<any>('/ads/overview').catch(() => null),
@@ -192,22 +198,26 @@ export function AdsWorkspace() {
 
   if (!canAccess) {
     return (
-      <div className="max-w-[580px] mx-auto p-7 rounded-[26px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
-        <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tov-brand-primary)]">
-          CỔNG QUẢNG BÁ & VIETQR SANDBOX (M7 LIVE API)
-        </div>
-        <h2 className="font-editorial font-semibold text-[26px]">Chỉ Chủ quán & Quản trị viên được tạo chiến dịch</h2>
-        <p className="text-[13.5px] text-[var(--tov-text-secondary)]">
-          Phiên hiện tại là <strong>{authMe?.role || 'guest'}</strong>. Đăng nhập tài khoản Chủ quán Sandbox (<strong>0900000002</strong>) để xem ROAS, tạo chiến dịch và quét mã VietQR mô phỏng.
-        </p>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={handleQuickMerchantLogin}
-          className="px-6 py-3 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13.5px] font-semibold cursor-pointer disabled:opacity-50"
-        >
-          ⚡ Đăng nhập Chủ quán Sandbox (0900000002)
-        </button>
+      <div className="max-w-[580px] mx-auto p-7 rounded-[26px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-5">
+        <AuthPanel
+          defaultTab="login"
+          defaultAccountType="merchant"
+          title="Đăng nhập Chủ quán / Quản trị để quản lý Quảng cáo"
+          subtitle={`Phiên hiện tại là ${authMe?.role || 'guest'}. Chỉ tài khoản Chủ quán hoặc Quản trị viên mới được tạo chiến dịch và xem báo cáo ROAS.`}
+          onSuccess={() => loadAll()}
+        />
+        {authConfig?.otp_sandbox && (
+          <div className="pt-3 border-t border-[var(--tov-border-hairline)]">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleQuickMerchantLogin}
+              className="w-full py-2.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] text-[13px] font-semibold cursor-pointer disabled:opacity-50"
+            >
+              ⚡ Đăng nhập Chủ quán Sandbox (0900000002)
+            </button>
+          </div>
+        )}
       </div>
     );
   }

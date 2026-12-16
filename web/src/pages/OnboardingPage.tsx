@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
-import { ALLERGY_LABEL, apiPost, apiPut, Profile, REGION_LABEL, setAuthToken } from '../lib/api';
+import React, { useEffect, useState } from 'react';
+import { ALLERGY_LABEL, apiGet, apiPut, Profile, REGION_LABEL } from '../lib/api';
 import { useAppUi } from '../lib/i18n';
 import { MascotAvatar, VnIcon } from '../lib/icons';
 import { RouteId } from '../components/Shell';
+import { AuthMe, AuthPanel } from '../components/AuthModal';
 
 interface OnboardingPageProps {
   profile: Profile | null;
@@ -39,45 +40,15 @@ const AREAS = [
 
 export function OnboardingPage({ profile, onProfileChange, onNavigate }: OnboardingPageProps) {
   const { toast } = useAppUi();
-  const [step, setStep] = useState(0); // 0: Auth OTP, 1..5: Taste steps, 6: Location
-  const [phone, setPhone] = useState('0900000002');
-  const [otp, setOtp] = useState('');
-  const [otpHint, setOtpHint] = useState<string | null>(null);
-  const [otpSent, setOtpSent] = useState(false);
+  const [step, setStep] = useState(0); // 0: Real Account Register/Login, 1..5: Taste steps, 6: Location
 
-  const requestRealOtp = async () => {
-    try {
-      const res = await apiPost<{ dev_code?: string; dev_otp?: string; otp?: string; code?: string; message?: string }>('/auth/otp/request', { phone: phone.replace(/\s+/g, '') });
-      const devCode = res.dev_code || res.dev_otp || res.otp || res.code || '';
-      if (devCode) {
-        setOtp(devCode);
-        setOtpHint(`Mã OTP Sandbox: ${devCode} (mô phỏng SMS — chưa gửi tin nhắn thật)`);
-      } else {
-        setOtpHint('Đã gửi mã OTP qua SMS.');
-      }
-      setOtpSent(true);
-      toast('Đã tạo mã OTP xác thực', 'herb');
-    } catch (e) {
-      setOtpHint((e as Error).message || 'Không gửi được mã OTP — vui lòng kiểm tra lại số điện thoại.');
-    }
-  };
-
-  const verifyRealOtp = async () => {
-    try {
-      const res = await apiPost<{ access_token?: string; token?: string; role?: string; user?: Profile; profile?: Profile }>('/auth/otp/verify', {
-        phone: phone.replace(/\s+/g, ''),
-        code: otp.trim(),
-      });
-      const tok = res.access_token || res.token;
-      if (tok) setAuthToken(tok);
-      const prof = res.user || res.profile;
-      if (prof) onProfileChange(prof);
-      toast(`Đăng nhập OTP thành công${res.role ? ` (${res.role})` : ''}!`, 'herb');
-      setStep(1);
-    } catch (e) {
-      toast((e as Error).message || 'Mã OTP chưa đúng hoặc đã hết hạn.', 'danger');
-    }
-  };
+  useEffect(() => {
+    apiGet<AuthMe>('/auth/me')
+      .then((me) => {
+        if (me && !me.guest) setStep((s) => (s === 0 ? 1 : s));
+      })
+      .catch(() => {});
+  }, []);
   const [regions, setRegions] = useState<string[]>(profile?.regions?.length ? profile.regions : ['nam', 'bac']);
   const [spice, setSpice] = useState<number>(profile?.spice_level ?? 1);
   const [allergies, setAllergies] = useState<string[]>(profile?.hard_allergies || []);
@@ -126,7 +97,7 @@ export function OnboardingPage({ profile, onProfileChange, onNavigate }: Onboard
     <div className="max-w-[920px] mx-auto px-5 pt-6 pb-12 lg:py-12">
       {/* Progress Bar */}
       <div className="flex items-center justify-between text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-brand-primary)] mb-2">
-        <span>{step === 0 ? 'ĐĂNG NHẬP OTP SANDBOX' : `THIẾT LẬP KHẨU VỊ · BƯỚC ${step}/6`}</span>
+        <span>{step === 0 ? 'TÀI KHOẢN THẬT · ĐĂNG NHẬP / ĐĂNG KÝ' : `THIẾT LẬP KHẨU VỊ · BƯỚC ${step}/6`}</span>
         <span>{progress}%</span>
       </div>
       <div className="h-1.5 rounded-full bg-[var(--tov-bg-elevated)] overflow-hidden mb-8">
@@ -138,86 +109,38 @@ export function OnboardingPage({ profile, onProfileChange, onNavigate }: Onboard
 
       <div className="p-6 lg:p-10 rounded-[28px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
         {step === 0 && (
-          <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr] gap-8 items-center">
+          <div className="grid grid-cols-1 md:grid-cols-[0.9fr_1.1fr] gap-8 items-start">
             <div className="space-y-4">
               <div className="flex items-center gap-3">
                 <MascotAvatar who="mam" size="w-[56px] h-[56px]" />
                 <span className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11.5px] font-semibold">
-                  SMS OTP Sandbox
+                  Bảo vệ dị ứng Lá Guard 100%
                 </span>
               </div>
-              <h1 className="font-editorial font-semibold text-[32px] leading-[38px] text-[var(--tov-text-primary)]">
+              <h1 className="font-editorial font-semibold text-[30px] leading-[36px] text-[var(--tov-text-primary)]">
                 Hôm nay ăn gì, để Măm lo trọn vẹn.
               </h1>
               <p className="text-[14px] text-[var(--tov-text-secondary)]">
-                Đăng nhập nhanh bằng số điện thoại (chế độ mô phỏng Sandbox — mã OTP 6 số hiển thị & tự điền ngay sau khi nhấn) hoặc trải nghiệm ngay với tư cách Khách.
+                Tạo tài khoản thật bằng Email hoặc Số điện thoại để lưu vĩnh viễn khẩu vị, dị ứng thực phẩm, tủ lạnh và thực đơn tuần trên cơ sở dữ liệu — hoặc bỏ qua để thiết lập nhanh ngay bây giờ.
               </p>
-              <div className="flex flex-wrap gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPhone('0900000002');
-                    setOtpSent(false);
-                    setOtp('');
-                  }}
-                  className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)] cursor-pointer"
-                >
-                  SĐT Thành viên: 0900000002
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPhone('0900000001');
-                    setOtpSent(false);
-                    setOtp('');
-                  }}
-                  className="px-3 py-1.5 rounded-full bg-[var(--tov-brand-soft)] text-[12px] font-semibold text-[var(--tov-brand-primary)] cursor-pointer"
-                >
-                  SĐT Quản trị: 0900000001
-                </button>
-              </div>
-            </div>
-
-            <div className="space-y-3.5">
-              <label className="block">
-                <span className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Số điện thoại</span>
-                <input
-                  type="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  className="mt-1.5 w-full px-4 py-3 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[14.5px] text-[var(--tov-text-primary)] focus:outline-none focus:border-[var(--tov-brand-primary)]"
-                />
-              </label>
-
-              {otpSent && (
-                <label className="block">
-                  <span className="text-[12px] font-semibold text-[var(--tov-herb)]">
-                    {otpHint || 'Mã OTP 6 số'}
-                  </span>
-                  <input
-                    type="text"
-                    value={otp}
-                    onChange={(e) => setOtp(e.target.value)}
-                    maxLength={6}
-                    className="mt-1.5 w-full px-4 py-3 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-herb)] text-[18px] font-semibold tracking-[0.35em] text-center text-[var(--tov-text-primary)]"
-                  />
-                </label>
-              )}
-
-              <button
-                type="button"
-                onClick={() => (otpSent ? verifyRealOtp() : requestRealOtp())}
-                className="w-full py-3.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[14px] font-semibold hover:opacity-95 cursor-pointer"
-              >
-                {otpSent ? 'Xác nhận OTP & Thiết lập khẩu vị' : 'Nhận mã OTP (Dev / Sandbox)'}
-              </button>
               <button
                 type="button"
                 onClick={() => setStep(1)}
-                className="w-full py-3 rounded-full border border-[var(--tov-border-hairline)] text-[13.5px] font-medium text-[var(--tov-text-secondary)] hover:border-[var(--tov-brand-primary)] cursor-pointer"
+                className="px-5 py-2.5 rounded-full border border-[var(--tov-border-hairline)] text-[13px] font-semibold text-[var(--tov-text-secondary)] hover:border-[var(--tov-brand-primary)] cursor-pointer"
               >
-                Bỏ qua OTP · Thiết lập khẩu vị khách
+                Bỏ qua bước này · Thiết lập khẩu vị trước →
               </button>
+            </div>
+
+            <div className="p-5 rounded-[22px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
+              <AuthPanel
+                defaultTab="register"
+                title="Đăng ký / Đăng nhập tài khoản"
+                onSuccess={() => {
+                  apiGet<Profile>('/me/profile').then((p) => onProfileChange(p)).catch(() => {});
+                  setStep(1);
+                }}
+              />
             </div>
           </div>
         )}
