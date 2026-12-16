@@ -138,6 +138,52 @@ export function MerchantWorkspace() {
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [rejectDrafts, setRejectDrafts] = useState<Record<string, string>>({});
 
+  // Real-time WebSocket /ws/merchant live telemetry
+  const [wsLive, setWsLive] = useState<{ connected: boolean; impressions: number; clicks: number; updatedAt: string | null }>({
+    connected: false,
+    impressions: 0,
+    clicks: 0,
+    updatedAt: null,
+  });
+
+  useEffect(() => {
+    if (!authMe || authMe.guest || view !== 'overview') return;
+    let ws: WebSocket | null = null;
+    try {
+      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      ws = new WebSocket(`${proto}//${window.location.host}/ws/merchant`);
+      ws.onopen = () => setWsLive((p) => ({ ...p, connected: true }));
+      ws.onclose = () => setWsLive((p) => ({ ...p, connected: false }));
+      ws.onerror = () => setWsLive((p) => ({ ...p, connected: false }));
+      ws.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.type === 'live_tick' && msg.data) {
+            setWsLive({
+              connected: true,
+              impressions: Number(msg.data.session_impressions || 0),
+              clicks: Number(msg.data.session_clicks || 0),
+              updatedAt: msg.data.timestamp || new Date().toISOString(),
+            });
+          } else if (msg.type === 'kpi_snapshot') {
+            setWsLive((p) => ({ ...p, connected: true, updatedAt: msg.data?.connected_at || p.updatedAt }));
+          }
+        } catch {
+          // ignore malformed frames
+        }
+      };
+    } catch {
+      // ignore ws errors
+    }
+    return () => {
+      try {
+        ws?.close();
+      } catch {
+        // ignore
+      }
+    };
+  }, [authMe, view]);
+
   const isSignedIn = Boolean(authMe && !authMe.guest);
   const hasPlaceAccess = Boolean(merchantMe?.places?.length > 0);
 
@@ -721,18 +767,41 @@ export function MerchantWorkspace() {
         {/* M6-S02: OVERVIEW */}
         {effectiveView === 'overview' && (
           <>
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-[16px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px]">
+              <div className="flex items-center gap-2">
+                <span className={`w-2 h-2 rounded-full ${wsLive.connected ? 'bg-[var(--tov-herb)] animate-pulse' : 'bg-[var(--tov-text-muted)]'}`} />
+                <span className="font-semibold text-[var(--tov-text-primary)]">
+                  {wsLive.connected ? 'Luồng trực tiếp WebSocket (/ws/merchant)' : 'Đang kết nối luồng thời gian thực...'}
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px] text-[var(--tov-text-muted)]">
+                  Sandbox tick 5s
+                </span>
+              </div>
+              <div className="text-[var(--tov-herb)] font-semibold tabular-nums">
+                Phiên này: +{wsLive.impressions} hiển thị · +{wsLive.clicks} lượt bấm
+              </div>
+            </div>
+
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
               {(overview?.cards || []).map((c: any) => (
-                <div key={c.key} className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
-                  <div className="flex items-center justify-between gap-1">
-                    <div className="text-[11px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-text-muted)] truncate">{c.label}</div>
-                    {c.demo > 0 && <span className="px-1.5 py-0.5 rounded bg-[var(--tov-bg-elevated)] text-[9.5px] text-[var(--tov-text-muted)] shrink-0">Demo+Thật</span>}
+                <div key={c.key} className="p-4 sm:p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex flex-col justify-between gap-1.5">
+                  <div className="space-y-1">
+                    <div className="text-[11px] font-semibold uppercase tracking-[0.07em] leading-snug text-[var(--tov-text-muted)]">
+                      {c.label}
+                    </div>
+                    {c.demo > 0 && (
+                      <span className="inline-block px-1.5 py-0.5 rounded bg-[var(--tov-bg-elevated)] text-[9.5px] font-medium text-[var(--tov-text-muted)]">
+                        Demo+Thật
+                      </span>
+                    )}
                   </div>
-                  <div className="font-editorial font-semibold text-[30px] text-[var(--tov-text-primary)] mt-1 tabular-nums">
-                    {Number(c.value || 0).toLocaleString('vi-VN')}
-                  </div>
-                  <div className="text-[12px] text-[var(--tov-herb)] mt-1">
-                    {c.delta_pct != null ? `${c.delta_pct >= 0 ? '+' : ''}${c.delta_pct}% so với 7 ngày trước` : `Thật: ${c.real || 0}`}
+                  <div>
+                    <div className="font-editorial font-semibold text-[28px] sm:text-[30px] text-[var(--tov-text-primary)] tabular-nums leading-tight">
+                      {Number(c.value || 0).toLocaleString('vi-VN')}
+                    </div>
+                    <div className="text-[11.5px] text-[var(--tov-herb)] mt-1">
+                      {c.delta_pct != null ? `${c.delta_pct >= 0 ? '+' : ''}${c.delta_pct}% so với 7 ngày trước` : `Thật: ${c.real || 0}`}
+                    </div>
                   </div>
                 </div>
               ))}

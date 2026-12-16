@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { apiGet, apiPost, Dish, formatVnd, REGION_LABEL } from '../lib/api';
+import { apiGet, apiPost, Dish, formatDistance, formatVnd, Place, REGION_LABEL, trackEvent } from '../lib/api';
 import { dishImageUrl } from '../lib/imageMap';
 import { MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
@@ -61,6 +61,8 @@ export function DishDetailPage({
   const [askReply, setAskReply] = useState<string | null>(null);
   const [askBusy, setAskBusy] = useState(false);
   const [similarDishes, setSimilarDishes] = useState<Dish[]>([]);
+  const [dishMode, setDishMode] = useState<'cook' | 'dine'>('cook');
+  const [dishPlaces, setDishPlaces] = useState<Place[]>([]);
   const [recipeTimeline, setRecipeTimeline] = useState<
     Array<{ step?: number; start_min?: number; end_min?: number; type?: string; duration_min?: number }>
   >([]);
@@ -119,6 +121,16 @@ export function DishDetailPage({
 
   useEffect(() => {
     const id = dishId || 'DISH-101';
+    trackEvent('dish_view', { dish_id: id, source: 'detail' });
+    apiGet<{ items?: Place[]; places?: Place[] }>(
+      `/places?dish_id=${encodeURIComponent(id)}&lat=10.9574&lng=106.8426&limit=8`
+    )
+      .then((r) => setDishPlaces(r.items || r.places || []))
+      .catch(() => setDishPlaces([]));
+  }, [dishId]);
+
+  useEffect(() => {
+    const id = dishId || 'DISH-101';
     apiGet<Dish>(`/dishes/${encodeURIComponent(id)}?servings=${servings}`)
       .then((res) => setDish(res))
       .catch(() => undefined);
@@ -134,6 +146,7 @@ export function DishDetailPage({
 
   async function toggleSave() {
     setSaved((v) => !v);
+    trackEvent('save_dish', { dish_id: dish?.id || dishId });
     try {
       await apiPost('/me/collections', { dish_id: dish?.id || dishId });
       toast('Đã lưu món vào Bộ sưu tập cá nhân', 'herb');
@@ -673,6 +686,26 @@ export function DishDetailPage({
           <VnIcon name="arrowLeft" className="w-4 h-4" />
           <span>Quay lại</span>
         </button>
+        <button
+          type="button"
+          onClick={async () => {
+            const url = window.location.href;
+            const title = `${dish?.name || 'Món Việt'} · Taste of Vietnam`;
+            try {
+              if (navigator.share) {
+                await navigator.share({ title, url });
+              } else {
+                await navigator.clipboard.writeText(`${title}\n${url}`);
+                toast('Đã sao chép liên kết công thức để chia sẻ!', 'herb');
+              }
+            } catch {
+              toast('Đã sao chép liên kết công thức!', 'herb');
+            }
+          }}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[12.5px] font-semibold text-[var(--tov-text-primary)] cursor-pointer transition-colors"
+        >
+          <span>🔗 Chia sẻ món</span>
+        </button>
       </div>
       <div className="lg:grid lg:grid-cols-[minmax(0,640fr)_minmax(0,560fr)] lg:gap-[48px] lg:items-start">
         {/* Left Column: Dish Photo + Mobile Save Pill (Back is sticky in Shell header) */}
@@ -959,61 +992,210 @@ export function DishDetailPage({
             </div>
           </div>
 
-          {/* Segmented Mode Switch */}
+          {/* Segmented Mode Switch — Real Interactive Dine-Out vs Self-Cook */}
           <div className="grid grid-cols-2 p-1 rounded-full bg-[var(--tov-bg-elevated)]">
             <button
               type="button"
-              onClick={() => onNavigate('nearby')}
-              className="py-2.5 rounded-full text-[13px] font-medium text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)] cursor-pointer"
+              onClick={() => setDishMode('dine')}
+              className={`py-2.5 rounded-full text-[13px] cursor-pointer transition-all ${
+                dishMode === 'dine'
+                  ? 'bg-[var(--tov-bg-surface)] font-semibold text-[var(--tov-text-primary)] shadow-xs'
+                  : 'font-medium text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)]'
+              }`}
             >
-              Đi ăn · Quán gần
+              Đi ăn · Quán gần ({dishPlaces.length})
             </button>
-            <div className="py-2.5 rounded-full bg-[var(--tov-bg-surface)] text-[13px] font-semibold text-[var(--tov-text-primary)] text-center shadow-xs">
+            <button
+              type="button"
+              onClick={() => {
+                setDishMode('cook');
+                trackEvent('recipe_view', { dish_id: dish?.id || dishId });
+              }}
+              className={`py-2.5 rounded-full text-[13px] cursor-pointer transition-all ${
+                dishMode === 'cook'
+                  ? 'bg-[var(--tov-bg-surface)] font-semibold text-[var(--tov-text-primary)] shadow-xs'
+                  : 'font-medium text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)]'
+              }`}
+            >
               Tự nấu tại nhà
-            </div>
+            </button>
           </div>
 
-          {/* Editorial Two-Column Hairline Ingredient Table — ZERO green bean emojis! */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <h2 className="font-editorial font-medium text-[22px] text-[var(--tov-text-primary)]">
-                Nguyên liệu
-              </h2>
-              <div className="inline-flex items-center gap-3 px-3 py-1.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] font-semibold">
+          {dishMode === 'dine' ? (
+            <div className="p-4 rounded-[20px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-[10.5px] font-bold uppercase tracking-[0.1em] text-[var(--tov-brand-primary)]">
+                    QUÁN XÁC MINH ĐANG BÁN MÓN NÀY
+                  </div>
+                  <div className="text-[13px] text-[var(--tov-text-muted)]">
+                    Hiển thị quán đã kiểm chứng, không tạm nghỉ gần khu vực Biên Hòa.
+                  </div>
+                </div>
                 <button
                   type="button"
-                  onClick={() => setServings((s) => Math.max(1, s - 1))}
-                  className="text-[var(--tov-text-muted)] hover:text-[var(--tov-text-primary)] cursor-pointer px-1"
+                  onClick={() => onNavigate('nearby')}
+                  className="text-[12px] font-semibold text-[var(--tov-brand-primary)] hover:underline cursor-pointer shrink-0"
                 >
-                  −
-                </button>
-                <span className="tabular-nums">{servings} người</span>
-                <button
-                  type="button"
-                  onClick={() => setServings((s) => Math.min(10, s + 1))}
-                  className="text-[var(--tov-brand-primary)] cursor-pointer px-1"
-                >
-                  +
+                  Mở bản đồ →
                 </button>
               </div>
-            </div>
-
-            <div className="divide-y divide-[var(--tov-border-hairline)]">
-              {ingredients.map((ing, idx) => (
-                <div key={idx} className="py-3 flex items-center justify-between gap-4 text-[14px]">
-                  <span className="text-[var(--tov-text-primary)]">{ing.name}</span>
-                  <span className="font-medium text-[var(--tov-text-secondary)] tabular-nums shrink-0">
-                    {(ing as { display?: string }).display ||
-                      ((ing as { amount?: number }).amount != null
-                        ? `${(ing as { amount?: number }).amount} ${ing.unit || ''}`.trim()
-                        : ing.quantity
-                          ? `${ing.quantity} ${ing.unit || ''}`.trim()
-                          : ing.note || 'Vừa đủ')}
-                  </span>
+              {dishPlaces.length === 0 ? (
+                <div className="p-4 rounded-[14px] bg-[var(--tov-bg-canvas)] text-[13px] text-[var(--tov-text-muted)] space-y-2">
+                  <div>Hiện chưa có quán xác minh gần bạn mở bán trực tiếp món này. Bạn có thể tự nấu theo công thức bên cạnh hoặc khám phá tất cả quán gần.</div>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('nearby')}
+                    className="px-4 py-1.5 rounded-full bg-[var(--tov-espresso)] text-white text-[12px] font-semibold cursor-pointer"
+                  >
+                    Xem toàn bộ Quán gần →
+                  </button>
                 </div>
-              ))}
+              ) : (
+                <div className="space-y-2.5">
+                  {dishPlaces.map((pl) => {
+                    const pid = pl.id || pl.place_id || '';
+                    return (
+                      <div key={pid} className="p-3.5 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-semibold text-[14px] text-[var(--tov-text-primary)] truncate">
+                              {pl.name || pl.place_name}
+                            </div>
+                            <div className="text-[12px] text-[var(--tov-text-muted)] truncate">
+                              {pl.address || 'Biên Hòa, Đồng Nai'} · {formatDistance(pl.distance_m)}
+                            </div>
+                          </div>
+                          <span className="font-bold text-[13.5px] text-[var(--tov-brand-primary)] tabular-nums shrink-0">
+                            {formatVnd(pl.dish_price_vnd || pl.ref_price || dish?.ref_price)}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              trackEvent('direction_click', { place_id: pid, dish_id: dish?.id || dishId, partner: 'maps' });
+                              try {
+                                const r = await apiPost<{ deep_link?: string; redirect_url?: string }>('/orders/redirect', {
+                                  place_id: pid,
+                                  dish_id: dish?.id || dishId,
+                                  partner: 'maps',
+                                });
+                                window.open(r.deep_link || r.redirect_url || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(pl.name || '')}`, '_blank', 'noopener');
+                              } catch {
+                                window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(pl.name || '')}`, '_blank', 'noopener');
+                              }
+                            }}
+                            className="px-3 py-1.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12px] font-semibold cursor-pointer"
+                          >
+                            Chỉ đường Maps
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              trackEvent('order_click', { place_id: pid, dish_id: dish?.id || dishId, partner: 'grabfood' });
+                              try {
+                                const r = await apiPost<{ deep_link?: string; redirect_url?: string }>('/orders/redirect', {
+                                  place_id: pid,
+                                  dish_id: dish?.id || dishId,
+                                  partner: 'grabfood',
+                                });
+                                if (r.deep_link || r.redirect_url) window.open(r.deep_link || r.redirect_url, '_blank', 'noopener');
+                                else toast('Đã ghi nhận chuyển hướng GrabFood', 'herb');
+                              } catch {
+                                toast('Quán này ưu tiên ăn tại chỗ hoặc chưa gắn link giao hàng', 'espresso');
+                              }
+                            }}
+                            className="px-3 py-1.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold cursor-pointer"
+                          >
+                            Đặt GrabFood
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onNavigate('booking')}
+                            className="px-3 py-1.5 rounded-full border border-[var(--tov-border-hairline)] text-[12px] font-semibold cursor-pointer"
+                          >
+                            Đặt bàn
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
-          </div>
+          ) : (
+            /* Editorial Two-Column Hairline Ingredient Table — ZERO green bean emojis! */
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-editorial font-medium text-[22px] text-[var(--tov-text-primary)]">
+                  Nguyên liệu
+                </h2>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const lines = [
+                        `Nguyên liệu nấu ${dish?.name || 'món ăn'} (${servings} người):`,
+                        ...ingredients.map((ing) => {
+                          const qty =
+                            (ing as { display?: string }).display ||
+                            ((ing as { amount?: number }).amount != null
+                              ? `${(ing as { amount?: number }).amount} ${ing.unit || ''}`.trim()
+                              : ing.quantity
+                                ? `${ing.quantity} ${ing.unit || ''}`.trim()
+                                : ing.note || 'Vừa đủ');
+                          return `- ${ing.name}: ${qty}`;
+                        }),
+                      ].join('\n');
+                      try {
+                        await navigator.clipboard.writeText(lines);
+                        toast(`Đã chép danh sách ${ingredients.length} nguyên liệu (${servings} người)!`, 'herb');
+                      } catch {
+                        toast('Không thể truy cập clipboard trình duyệt', 'danger');
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[12px] font-semibold text-[var(--tov-text-primary)] cursor-pointer transition-colors"
+                  >
+                    📋 Chép nguyên liệu
+                  </button>
+                  <div className="inline-flex items-center gap-3 px-3 py-1.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setServings((s) => Math.max(1, s - 1))}
+                      className="text-[var(--tov-text-muted)] hover:text-[var(--tov-text-primary)] cursor-pointer px-1"
+                    >
+                      −
+                    </button>
+                    <span className="tabular-nums">{servings} người</span>
+                    <button
+                      type="button"
+                      onClick={() => setServings((s) => Math.min(10, s + 1))}
+                      className="text-[var(--tov-brand-primary)] cursor-pointer px-1"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="divide-y divide-[var(--tov-border-hairline)]">
+                {ingredients.map((ing, idx) => (
+                  <div key={idx} className="py-3 flex items-center justify-between gap-4 text-[14px]">
+                    <span className="text-[var(--tov-text-primary)]">{ing.name}</span>
+                    <span className="font-medium text-[var(--tov-text-secondary)] tabular-nums shrink-0">
+                      {(ing as { display?: string }).display ||
+                        ((ing as { amount?: number }).amount != null
+                          ? `${(ing as { amount?: number }).amount} ${ing.unit || ''}`.trim()
+                          : ing.quantity
+                            ? `${ing.quantity} ${ing.unit || ''}`.trim()
+                            : ing.note || 'Vừa đủ')}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Upgraded Self-Cook vs Dine-Out Comparison (UP-01) */}
           <div className="grid grid-cols-2 gap-3 pt-1">

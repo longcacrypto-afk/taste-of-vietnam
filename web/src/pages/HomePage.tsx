@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { apiDelete, apiGet, apiPost, Dish, formatVnd, REGION_LABEL } from '../lib/api';
+import { apiDelete, apiGet, apiPost, Dish, formatVnd, REGION_LABEL, trackEvent } from '../lib/api';
 import { dishImageUrl } from '../lib/imageMap';
 import { IconName, MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
@@ -92,6 +92,7 @@ export function HomePage({
   async function loadSuggestions(targetMode: 'eat_out' | 'cook' = mode) {
     setLoading(true);
     try {
+      const t0 = performance.now();
       const [todayRes, catRes] = await Promise.all([
         apiGet<{
           items?: Dish[];
@@ -100,7 +101,16 @@ export function HomePage({
         }>(`/suggestions/today?mode=${targetMode}`),
         apiGet<{ items?: Dish[]; total?: number }>('/dishes?limit=24&page=1'),
       ]);
-      setTodayList(todayRes.items || []);
+      const items = todayRes.items || [];
+      setTodayList(items);
+      if (items.length > 0) {
+        trackEvent('suggestion_shown', {
+          items: items.length,
+          sponsored: items.filter((d) => d.is_sponsored).length,
+          dish_ids: items.map((d) => d.id || d.dish_id).slice(0, 5),
+          latency_ms: Math.round(performance.now() - t0),
+        });
+      }
       const w = todayRes.live_weather || todayRes.weather;
       const temp = w?.temp_c ?? w?.temperature_c;
       if (typeof temp === 'number' && Number.isFinite(temp)) {

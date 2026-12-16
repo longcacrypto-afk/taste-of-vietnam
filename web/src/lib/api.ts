@@ -179,6 +179,57 @@ export function apiDelete<T>(path: string): Promise<T> {
   return apiRequest<T>('DELETE', path);
 }
 
+export type StandardEventName =
+  | 'app_open'
+  | 'suggestion_shown'
+  | 'suggestion_swiped'
+  | 'dish_view'
+  | 'recipe_view'
+  | 'place_view'
+  | 'order_click'
+  | 'direction_click'
+  | 'call_click'
+  | 'chat_query'
+  | 'save_dish'
+  | 'ad_impression'
+  | 'ad_click'
+  | 'report_issue';
+
+function getClientSessionId(): string {
+  try {
+    const existing = window.sessionStorage.getItem('tov_session_id');
+    if (existing) return existing;
+    const id = 'web-' + Math.random().toString(36).slice(2, 10) + '-' + Date.now().toString(36);
+    window.sessionStorage.setItem('tov_session_id', id);
+    return id;
+  } catch {
+    return 'web-anon';
+  }
+}
+
+/** Fire-and-forget telemetry to M10 POST /api/v1/events (never blocks UI). */
+export function trackEvent(eventName: StandardEventName, properties: Record<string, unknown> = {}): void {
+  try {
+    const platform = window.innerWidth < 1024 ? 'mobile' : 'web';
+    const token = guestToken || readStoredToken();
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    fetch('/api/v1/events', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        event_name: eventName,
+        session_id: getClientSessionId(),
+        platform,
+        properties,
+      }),
+      keepalive: true,
+    }).catch(() => {});
+  } catch {
+    // ignore telemetry errors
+  }
+}
+
 export function formatVnd(amount?: number | null): string {
   if (!amount || !Number.isFinite(amount) || amount <= 0) return 'Chưa có giá';
   return Math.round(amount).toLocaleString('vi-VN') + 'đ';

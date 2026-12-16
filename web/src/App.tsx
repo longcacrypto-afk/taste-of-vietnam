@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
-import { apiGet, Profile } from './lib/api';
+import { apiGet, Profile, trackEvent } from './lib/api';
 import { AppUiProvider } from './lib/i18n';
 import { RouteId, Shell } from './components/Shell';
 import { HomePage } from './pages/HomePage';
@@ -189,9 +189,11 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    trackEvent('app_open', { source: 'organic', route: nav.route });
     apiGet<Profile>('/me/profile')
       .then((p) => setProfile(p))
       .catch(() => {});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const pushPath = useCallback((next: NavState) => {

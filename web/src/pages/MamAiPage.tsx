@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { apiDelete, apiGet, apiPost, ChatOption, Dish, formatDistance, formatVnd, REGION_LABEL } from '../lib/api';
+import { apiDelete, apiGet, apiPost, ChatOption, Dish, formatDistance, formatVnd, REGION_LABEL, trackEvent } from '../lib/api';
 import { dishImageUrl } from '../lib/imageMap';
 import { MascotAvatar, VnIcon } from '../lib/icons';
 import { RouteId } from '../components/Shell';
@@ -141,6 +141,7 @@ export function MamAiPage({
     setInput('');
     const uid = 'u-' + Date.now();
     setMsgs((prev) => [...prev, { id: uid, role: 'user', text: clean }]);
+    trackEvent('chat_query', { query: clean.slice(0, 120) });
     setBusy(true);
     try {
       const res = await apiPost<{
