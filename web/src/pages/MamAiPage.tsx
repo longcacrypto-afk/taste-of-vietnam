@@ -9,6 +9,7 @@ interface ChatMsg {
   role: 'user' | 'mam';
   text: string;
   options?: ChatOption[];
+  quickReplies?: string[];
   feedback?: 'up' | 'down';
   visionCandidates?: Array<{ name: string; dish_id?: string; confidence?: number }>;
 }
@@ -64,8 +65,8 @@ export function MamAiPage({
         apiGet<{ items?: ConvSummary[]; conversations?: ConvSummary[] }>('/chat/conversations').catch(
           (): { items?: ConvSummary[]; conversations?: ConvSummary[] } => ({ items: [] })
         ),
-        apiGet<{ items?: MemoryItem[]; memories?: MemoryItem[] }>('/chat/memory').catch(
-          (): { items?: MemoryItem[]; memories?: MemoryItem[] } => ({ items: [] })
+        apiGet<{ facts?: MemoryItem[]; items?: MemoryItem[]; memories?: MemoryItem[] }>('/chat/memory').catch(
+          (): { facts?: MemoryItem[]; items?: MemoryItem[]; memories?: MemoryItem[] } => ({ facts: [] })
         ),
         apiGet<{ items?: unknown[] }>('/fridge/inventory').catch((): { items?: unknown[] } => ({ items: [] })),
         apiGet<{ days?: Array<{ meals?: unknown[]; slots?: unknown[] }>; items?: unknown[] }>('/meal-plans/weekly').catch(
@@ -74,7 +75,7 @@ export function MamAiPage({
         apiGet<{ items?: Dish[] }>('/dishes?limit=4').catch((): { items?: Dish[] } => ({ items: [] })),
       ]);
       setConvs(cRes.items || cRes.conversations || []);
-      setMemories(mRes.items || mRes.memories || []);
+      setMemories(mRes.facts || mRes.items || mRes.memories || []);
       setFridgeCount((fRes.items || []).length);
       const wMeals = Array.isArray(wRes.days)
         ? wRes.days.reduce(
@@ -142,15 +143,27 @@ export function MamAiPage({
     setMsgs((prev) => [...prev, { id: uid, role: 'user', text: clean }]);
     setBusy(true);
     try {
-      const res = await apiPost<{ reply?: string; options?: ChatOption[]; conversation_id?: string }>('/chat', {
+      const res = await apiPost<{
+        assistant_message?: string;
+        reply?: string;
+        options?: ChatOption[];
+        quick_replies?: string[];
+        conversation_id?: string;
+      }>('/chat', {
         message: clean,
         conversation_id: activeConvId || undefined,
       });
       if (res.conversation_id) setActiveConvId(res.conversation_id);
-      const reply = res.reply || 'Dưới đây là 3 phương án thực tế phù hợp nhu cầu của bạn:';
+      const reply = res.assistant_message || res.reply || 'Dưới đây là 3 phương án thực tế phù hợp nhu cầu của bạn:';
       setMsgs((prev) => [
         ...prev,
-        { id: 'm-' + Date.now(), role: 'mam', text: reply, options: res.options || [] },
+        {
+          id: 'm-' + Date.now(),
+          role: 'mam',
+          text: reply,
+          options: res.options || [],
+          quickReplies: res.quick_replies || [],
+        },
       ]);
       speakText(reply);
       loadMeta();
@@ -573,6 +586,20 @@ export function MamAiPage({
                                   : `Tự nấu · ${opt.prep_minutes || 25} phút`}
                               </div>
                             </div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {m.quickReplies && m.quickReplies.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {m.quickReplies.slice(0, 4).map((qr) => (
+                          <button
+                            key={qr}
+                            type="button"
+                            onClick={() => send(qr)}
+                            className="px-3 py-1 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-[11.5px] font-medium text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)] cursor-pointer transition-colors"
+                          >
+                            {qr}
                           </button>
                         ))}
                       </div>

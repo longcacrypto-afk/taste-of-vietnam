@@ -73,6 +73,7 @@ export function HomePage({
 }) {
   const { toast } = useAppUi();
   const [todayList, setTodayList] = useState<Dish[]>([]);
+  const [weatherLabel, setWeatherLabel] = useState<string>('Biên Hòa · 26°C');
   const [catalog, setCatalog] = useState<Dish[]>([]);
   const [totalDishes, setTotalDishes] = useState<number>(158);
   const [mode, setMode] = useState<'eat_out' | 'cook'>('eat_out');
@@ -85,10 +86,19 @@ export function HomePage({
     setLoading(true);
     try {
       const [todayRes, catRes] = await Promise.all([
-        apiGet<{ items?: Dish[] }>('/suggestions/today'),
+        apiGet<{
+          items?: Dish[];
+          weather?: { temp_c?: number; temperature_c?: number; label?: string; summary?: string };
+          live_weather?: { temp_c?: number; temperature_c?: number; label?: string };
+        }>('/suggestions/today'),
         apiGet<{ items?: Dish[]; total?: number }>('/dishes?limit=24'),
       ]);
       setTodayList(todayRes.items || []);
+      const w = todayRes.live_weather || todayRes.weather;
+      const temp = w?.temp_c ?? w?.temperature_c;
+      if (typeof temp === 'number' && Number.isFinite(temp)) {
+        setWeatherLabel(`Biên Hòa · ${Math.round(temp)}°C${w?.label ? ` · ${w.label}` : ''}`);
+      }
       setCatalog(catRes.items || []);
       setTotalDishes(catRes.total || catRes.items?.length || 158);
     } catch {
@@ -171,7 +181,7 @@ export function HomePage({
           >
             <VnIcon name="pin" className="w-4 h-4 text-[var(--tov-brand-primary)] shrink-0" />
             <span className="text-[13px] font-semibold text-[var(--tov-text-primary)] truncate">
-              Biên Hòa · 26°C
+              {weatherLabel}
             </span>
           </button>
           <button

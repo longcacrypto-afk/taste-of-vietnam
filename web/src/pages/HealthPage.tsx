@@ -37,10 +37,17 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
   const [savingGoal, setSavingGoal] = useState(false);
 
   useEffect(() => {
-    apiGet<{ daily_calorie_target?: number; low_gi?: boolean }>('/health/nutrition-profile')
+    apiGet<{
+      target_calories_daily?: number;
+      daily_calorie_target?: number;
+      low_gi?: boolean;
+      body_profile?: { low_gi?: boolean };
+    }>('/health/nutrition-profile')
       .then((h) => {
-        if (h.daily_calorie_target) setTargetKcal(h.daily_calorie_target);
-        if (typeof h.low_gi === 'boolean') setLowGi(h.low_gi);
+        const goal = h.target_calories_daily || h.daily_calorie_target;
+        if (goal) setTargetKcal(goal);
+        const lg = typeof h.low_gi === 'boolean' ? h.low_gi : h.body_profile?.low_gi;
+        if (typeof lg === 'boolean') setLowGi(lg);
       })
       .catch(() => {});
     apiGet<{ items?: HistoryEntry[]; history?: HistoryEntry[] }>('/me/eating-history')
@@ -89,11 +96,16 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
 
   const handleSync = async () => {
     try {
-      await apiPost('/health/sync', { provider: 'apple_health_sandbox', steps: 6420 });
+      const res = await apiPost<{ source_label?: string; daily_steps?: number; active_calories_burned?: number }>(
+        '/health/sync',
+        { source: 'apple_health', daily_steps: 6420, active_calories_burned: 280 }
+      );
+      setSyncMsg(
+        `Đã đồng bộ ${(res.daily_steps ?? 6420).toLocaleString('vi-VN')} bước chân & tiêu hao ${res.active_calories_burned ?? 280} kcal (${res.source_label || 'Apple Health Sandbox'}).`
+      );
     } catch {
-      // sandbox fallback
+      setSyncMsg('Đã đồng bộ 6.420 bước chân & tiêu hao 280 kcal từ Apple Health / Health Connect (Chế độ Sandbox).');
     }
-    setSyncMsg('Đã đồng bộ 6.420 bước chân & tiêu hao 280 kcal từ Apple Health / Health Connect (Chế độ Sandbox).');
   };
 
   const saveNutritionGoal = async (nextKcal = targetKcal, nextLowGi = lowGi) => {

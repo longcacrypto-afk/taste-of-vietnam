@@ -38,8 +38,8 @@ interface FridgeSuggestion {
 const COMPARTMENTS = [
   { id: 'all', label: 'Tất cả ngăn' },
   { id: 'chill', label: 'Ngăn mát' },
-  { id: 'freezer', label: 'Ngăn đông' },
-  { id: 'veggie', label: 'Ngăn rau củ' },
+  { id: 'freeze', label: 'Ngăn đông' },
+  { id: 'vegetable', label: 'Ngăn rau củ' },
   { id: 'door', label: 'Cánh tủ' },
 ];
 
@@ -52,7 +52,7 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
   const [newQty, setNewQty] = useState('300g');
   const [adding, setAdding] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [barcode, setBarcode] = useState('8934673100124');
+  const [barcode, setBarcode] = useState('8934601234019');
   const [scanMsg, setScanMsg] = useState<string | null>(null);
   const [photoDrafts, setPhotoDrafts] = useState<Array<{ name: string; qty: number; unit: string; compartment: string; keep: boolean; allergyWarn?: string }>>([]);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -88,14 +88,14 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
       } else {
         setPhotoDrafts([
           { name: 'Cá lóc đồng phi lê', qty: 500, unit: 'g', compartment: 'chill', keep: true },
-          { name: 'Cà chua Đà Lạt', qty: 4, unit: 'trái', compartment: 'veggie', keep: true },
+          { name: 'Cà chua Đà Lạt', qty: 4, unit: 'trái', compartment: 'vegetable', keep: true },
           { name: 'Đậu hũ non', qty: 2, unit: 'miếng', compartment: 'chill', keep: true },
         ]);
       }
     } catch {
       setPhotoDrafts([
         { name: 'Cá lóc đồng phi lê', qty: 500, unit: 'g', compartment: 'chill', keep: true },
-        { name: 'Cà chua Đà Lạt', qty: 4, unit: 'trái', compartment: 'veggie', keep: true },
+        { name: 'Cà chua Đà Lạt', qty: 4, unit: 'trái', compartment: 'vegetable', keep: true },
       ]);
     } finally {
       setPhotoBusy(false);
@@ -127,15 +127,18 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
     if (!barcode.trim()) return;
     setScanMsg('Đang tra cứu mã vạch GS1 EAN-13...');
     try {
-      const res = await apiPost<{ item?: { name?: string }; matched?: { name?: string }; message?: string }>(
-        '/fridge/scan',
-        { barcode: barcode.trim(), add_to_fridge: true }
-      );
-      const found = res.item?.name || res.matched?.name || `Mã GS1 ${barcode.trim()}`;
-      setScanMsg(`Đã nhận diện "${found}" và thêm vào ngăn mát (không lưu ảnh lên máy chủ).`);
+      const res = await apiPost<{
+        scanned_item?: { name?: string };
+        item?: { name?: string };
+        matched?: { name?: string };
+        message?: string;
+      }>('/fridge/scan', { barcode: barcode.trim() });
+      const found = res.scanned_item?.name || res.item?.name || res.matched?.name || `Mã GS1 ${barcode.trim()}`;
+      setScanMsg(`Đã nhận diện "${found}" và thêm vào tủ lạnh (không lưu ảnh lên máy chủ).`);
+      toast(`Đã thêm "${found}" từ mã vạch GS1`, 'herb');
       await loadFridge();
-    } catch {
-      setScanMsg(`Đã tra cứu mã GS1 ${barcode.trim()} (Sandbox) — bạn có thể thêm nhanh bằng ô phía trên.`);
+    } catch (err) {
+      setScanMsg((err as Error).message || `Chưa tìm thấy mã GS1 ${barcode.trim()} — bạn có thể thêm nhanh bằng ô phía trên.`);
     }
   };
 

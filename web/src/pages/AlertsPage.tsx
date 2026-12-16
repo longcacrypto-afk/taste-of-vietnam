@@ -15,6 +15,7 @@ interface NotifItem {
   type?: string;
   read?: boolean;
   is_read?: boolean;
+  read_at?: string | null;
   created_at?: string;
   dish_id?: string;
 }
@@ -88,7 +89,7 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
     setNotifs((prev) => prev.map((n) => (n.id === id ? { ...n, read: true, is_read: true } : n)));
   };
 
-  const unreadCount = notifs.filter((n) => !(n.read || n.is_read)).length;
+  const unreadCount = notifs.filter((n) => !(n.read || n.is_read || n.read_at)).length;
 
   const saveSchedule = async () => {
     try {
@@ -131,7 +132,7 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
         {/* Left Notification Feed */}
         <section className="space-y-3">
           {notifs.map((n) => {
-            const unread = !(n.read || n.is_read);
+            const unread = !(n.read || n.is_read || n.read_at);
             return (
               <div
                 key={n.id}

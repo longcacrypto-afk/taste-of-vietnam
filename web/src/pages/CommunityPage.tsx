@@ -62,8 +62,24 @@ export function CommunityPage({ onNavigate }: CommunityPageProps) {
         if (list.length) setRecipes(list);
       })
       .catch(() => {});
-    apiGet<{ streak_days?: number; points?: number; badges?: Array<{ name: string; unlocked?: boolean }> }>('/me/gamification')
-      .then((g) => setGamification(g || {}))
+    apiGet<{
+      current_streak_days?: number;
+      streak_days?: number;
+      total_meals?: number;
+      points?: number;
+      badges?: Array<{ name?: string; title?: string; unlocked?: boolean; earned?: boolean }>;
+    }>('/me/gamification')
+      .then((g) => {
+        if (!g) return;
+        setGamification({
+          streak_days: g.current_streak_days ?? g.streak_days ?? 0,
+          points: g.points ?? (g.total_meals ? g.total_meals * 25 : 0),
+          badges: (g.badges || []).map((b) => ({
+            name: b.title || b.name || 'Huy hiệu',
+            unlocked: Boolean(b.unlocked ?? b.earned),
+          })),
+        });
+      })
       .catch(() => {});
   }, []);
 

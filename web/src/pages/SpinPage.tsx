@@ -51,13 +51,16 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
   const openBlindBox = async () => {
     setSpinning(true);
     try {
-      const res = await apiGet<{ dish?: Dish; item?: Dish; fortune?: string; message?: string }>('/suggestions/blind-box');
-      const d = res.dish || res.item || null;
+      const res = await apiGet<{ picked_dish?: Dish; dish?: Dish; item?: Dish; fortune?: string; message?: string; reasons?: string[] }>('/suggestions/blind-box');
+      const d = res.picked_dish || res.dish || res.item || null;
       if (d) recordPick(d);
-      if (res.fortune || res.message) setFortuneLine(res.fortune || res.message || fortuneLine);
+      if (res.fortune || res.message || res.reasons?.[0]) {
+        setFortuneLine(res.fortune || res.message || res.reasons?.[0] || fortuneLine);
+      }
     } catch {
-      const fallback = await apiGet<{ dish?: Dish; item?: Dish }>('/suggestions/spin').catch(() => ({ dish: undefined, item: undefined }));
-      if (fallback.dish || fallback.item) recordPick(fallback.dish || fallback.item || null);
+      const fallback = await apiGet<{ picked_dish?: Dish; dish?: Dish; item?: Dish }>('/suggestions/spin').catch(() => ({ picked_dish: undefined, dish: undefined, item: undefined }));
+      const fb = fallback.picked_dish || fallback.dish || fallback.item || null;
+      if (fb) recordPick(fb);
     } finally {
       setSpinning(false);
     }
@@ -107,8 +110,8 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
         }, 1700);
         return;
       }
-      const res = await apiGet<{ dish?: Dish; item?: Dish; items?: Dish[] }>('/suggestions/spin');
-      const d = res.dish || res.item || res.items?.[0] || null;
+      const res = await apiGet<{ picked_dish?: Dish; dish?: Dish; item?: Dish; items?: Dish[] }>('/suggestions/spin');
+      const d = res.picked_dish || res.dish || res.item || res.items?.[0] || null;
       setTimeout(() => {
         if (d) recordPick(d);
         setSpinning(false);

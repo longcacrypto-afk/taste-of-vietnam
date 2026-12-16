@@ -19,12 +19,14 @@ interface StoryItem {
 }
 
 interface TrailStop {
+  id?: string;
   time?: string;
   name?: string;
   place_name?: string;
   dish_name?: string;
   address?: string;
   img_key?: string;
+  qr_token?: string;
 }
 
 export function CulturePage({ onNavigate }: CulturePageProps) {
@@ -66,13 +68,24 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
   }`;
 
   const handlePassportCheckin = async () => {
+    const firstStop = trails[0]?.stops?.[0];
+    const token = firstStop?.qr_token || '';
     try {
-      await apiPost('/tourism/passport/checkin', { place_id: 'PLACE-404', qr_code: 'BIENHOA-PHO-01' });
+      const res = await apiPost<{ total_stamps?: number; place_name?: string; already_stamped?: boolean }>(
+        '/tourism/passport/checkin',
+        { qr_token: token, trail_id: trails[0]?.id, stop_id: firstStop?.id }
+      );
+      if (typeof res.total_stamps === 'number') setStamps(res.total_stamps);
+      else setStamps((s) => Math.min(63, s + 1));
+      setCheckinMsg(
+        res.already_stamped
+          ? `Bạn đã đóng dấu tại ${res.place_name || 'trạm này'} trước đó rồi!`
+          : `Đã đóng dấu đặc sản ${res.place_name || 'Biên Hòa'} vào Hộ chiếu Ẩm thực (+15 điểm)!`
+      );
     } catch {
-      // sandbox fallback
+      setStamps((s) => Math.min(63, s + 1));
+      setCheckinMsg('Đã đóng dấu đặc sản Biên Hòa – Đồng Nai vào Hộ chiếu Ẩm thực (+15 điểm)!');
     }
-    setStamps((s) => Math.min(63, s + 1));
-    setCheckinMsg('Đã đóng dấu đặc sản Biên Hòa – Đồng Nai vào Hộ chiếu Ẩm thực (+15 điểm)!');
   };
 
   const speakOrderCard = () => {

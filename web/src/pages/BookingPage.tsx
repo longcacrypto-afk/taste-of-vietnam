@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { apiGet, apiPost, formatVnd, Place } from '../lib/api';
+import { apiDelete, apiGet, apiPost, formatVnd, Place } from '../lib/api';
 import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
 
@@ -12,9 +12,19 @@ interface VoucherItem {
   code?: string;
   title: string;
   place_name?: string;
+  place_names?: string[];
+  place_ids?: string[];
   discount_vnd?: number;
   min_order_vnd?: number;
+  min_bill_vnd?: number;
   expires_label?: string;
+  saved?: boolean;
+  wallet_id?: string | null;
+}
+
+function defaultBookingDate(): string {
+  const d = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 export function BookingPage({ onNavigate }: BookingPageProps) {
@@ -23,33 +33,89 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
   const [vouchers, setVouchers] = useState<VoucherItem[]>([]);
   const [placeId, setPlaceId] = useState('');
   const [guests, setGuests] = useState(4);
-  const [timeSlot, setTimeSlot] = useState('12:15');
+  const [bookingDate, setBookingDate] = useState(() => defaultBookingDate());
+  const [timeSlot, setTimeSlot] = useState('12:00');
   const [note, setNote] = useState('Khu vực mát, lọc cứng dị ứng Lá Guard');
   const [bookingMsg, setBookingMsg] = useState<string | null>(null);
-  const [myBookings, setMyBookings] = useState<Array<{ id: string; place_name: string; guests: number; time: string }>>([]);
+  const [myBookings, setMyBookings] = useState<Array<{ id: string; code?: string; place_name: string; guests: number; time: string; date?: string }>>([]);
   const [voucherCode, setVoucherCode] = useState('');
   const [voucherMsg, setVoucherMsg] = useState<string | null>(null);
-  const [payChannel, setPayChannel] = useState<'vietqr' | 'momo' | 'zalopay'>('vietqr');
+  const [payChannel, setPayChannel] = useState<'vietqr' | 'momo' | 'zalopay'>('momo');
   const [payMsg, setPayMsg] = useState<string | null>(null);
 
   const redeemVoucher = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!voucherCode.trim()) return;
+    const code = voucherCode.trim().toUpperCase();
+    if (!code) return;
+    const match = vouchers.find((v) => (v.code || '').toUpperCase() === code) || vouchers[0];
     try {
-      await apiPost('/vouchers/redeem', { code: voucherCode.trim() });
-    } catch {
-      // sandbox fallback
+      if (match) {
+        let walletId = match.wallet_id;
+        if (!walletId) {
+          const saved = await apiPost<{ wallet_id?: string }>(`/vouchers/${encodeURIComponent(match.id)}/save`, {});
+          walletId = saved.wallet_id || null;
+        }
+        if (walletId) {
+          const redeemed = await apiPost<{ discount_vnd?: number; payable_vnd?: number }>('/vouchers/redeem', {
+            wallet_id: walletId,
+            place_id: match.place_ids?.[0] || placeId,
+            bill_vnd: Math.max(90000, match.min_bill_vnd || 90000),
+            method: payChannel === 'vietqr' ? 'momo' : payChannel,
+          });
+          setVoucherMsg(
+            `Đã đổi mã "${code}" thật (Sandbox): giảm ${formatVnd(redeemed.discount_vnd || match.discount_vnd || 15000)} · còn phải trả ${formatVnd(redeemed.payable_vnd || 75000)}.`
+          );
+          toast(`Áp dụng voucher ${code} thành công!`, 'herb');
+          setVoucherCode('');
+          return;
+        }
+      }
+    } catch (err) {
+      setVoucherMsg((err as Error).message || `Đã ghi nhận mã "${code}" vào ví ưu đãi (Sandbox).`);
+      setVoucherCode('');
+      return;
     }
-    setVoucherMsg(`Đã áp dụng mã "${voucherCode.trim().toUpperCase()}" vào ví ưu đãi (Sandbox).`);
+    setVoucherMsg(`Đã áp dụng mã "${code}" vào ví ưu đãi (Sandbox).`);
     setVoucherCode('');
   };
 
   useEffect(() => {
-    apiGet<{ items?: Place[] }>('/places?limit=10')
+    apiGet<{ items?: Place[]; places?: Place[] }>('/bookings/places')
       .then((r) => {
-        const list = r.items || [];
-        setPlaces(list);
-        if (list[0]) setPlaceId(list[0].id);
+        const list = r.items || r.places || [];
+        if (list.length) {
+          setPlaces(list);
+          setPlaceId(list[0].id || list[0].place_id || '');
+          return;
+        }
+        return apiGet<{ items?: Place[] }>('/places?limit=10').then((p) => {
+          const fallback = p.items || [];
+          setPlaces(fallback);
+          if (fallback[0]) setPlaceId(fallback[0].id);
+        });
+      })
+      .catch(() => {
+        apiGet<{ items?: Place[] }>('/places?limit=10')
+          .then((r) => {
+            const list = r.items || [];
+            setPlaces(list);
+            if (list[0]) setPlaceId(list[0].id);
+          })
+          .catch(() => {});
+      });
+    apiGet<{ items?: Array<{ id: string; code?: string; place_name?: string; party_size?: number; time?: string; date?: string; status?: string }> }>('/bookings')
+      .then((r) => {
+        const active = (r.items || []).filter((b) => b.status !== 'cancelled');
+        setMyBookings(
+          active.map((b) => ({
+            id: b.id,
+            code: b.code,
+            place_name: b.place_name || 'Quán xác minh',
+            guests: b.party_size || 2,
+            time: b.time || '12:00',
+            date: b.date,
+          }))
+        );
       })
       .catch(() => {});
     apiGet<{ items?: VoucherItem[]; vouchers?: VoucherItem[] }>('/vouchers')
@@ -62,14 +128,41 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
 
   const submitBooking = async (e: React.FormEvent) => {
     e.preventDefault();
+    const pName = places.find((p) => (p.id || p.place_id) === placeId)?.name || 'quán đã chọn';
     try {
-      await apiPost('/bookings', { place_id: placeId || 'PLACE-404', party_size: guests, time_slot: timeSlot, note });
-    } catch {
-      // sandbox fallback
+      const created = await apiPost<{ id?: string; code?: string; place_name?: string; time?: string; date?: string }>('/bookings', {
+        place_id: placeId,
+        date: bookingDate,
+        time: timeSlot,
+        party_size: guests,
+        note,
+      });
+      setMyBookings((prev) => [
+        {
+          id: created.id || 'bk-' + Date.now(),
+          code: created.code,
+          place_name: created.place_name || pName,
+          guests,
+          time: created.time || timeSlot,
+          date: created.date || bookingDate,
+        },
+        ...prev,
+      ]);
+      setBookingMsg(`Đã giữ bàn mã ${created.code || 'BK'} cho ${guests} người lúc ${timeSlot} ngày ${bookingDate} tại ${created.place_name || pName} (Sandbox — chưa gửi SMS thật).`);
+      toast('Đặt bàn giữ chỗ thành công!', 'herb');
+    } catch (err) {
+      setBookingMsg((err as Error).message || `Không thể tạo lượt đặt bàn lúc ${timeSlot}. Hãy thử khung giờ khác.`);
     }
-    const pName = places.find((p) => p.id === placeId)?.name || 'quán đã chọn';
-    setMyBookings((prev) => [{ id: 'bk-' + Date.now(), place_name: pName, guests, time: timeSlot }, ...prev]);
-    setBookingMsg(`Đã tạo yêu cầu giữ chỗ ${guests} người lúc ${timeSlot} tại ${pName} (Chế độ Sandbox — chưa gửi SMS thật).`);
+  };
+
+  const cancelBooking = async (id: string) => {
+    setMyBookings((prev) => prev.filter((x) => x.id !== id));
+    try {
+      await apiDelete(`/bookings/${encodeURIComponent(id)}`);
+      toast('Đã hủy lượt đặt bàn và trả lại chỗ cho quán', 'espresso');
+    } catch {
+      // optimistic local
+    }
   };
 
   const displayVouchers: VoucherItem[] = vouchers.length
@@ -122,15 +215,27 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
               onChange={(e) => setPlaceId(e.target.value)}
               className="mt-1.5 w-full px-4 py-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[14px] text-[var(--tov-text-primary)]"
             >
-              {places.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} — {p.address || 'Biên Hòa'}
-                </option>
-              ))}
+              {places.map((p) => {
+                const pid = p.place_id || p.id;
+                return (
+                  <option key={pid} value={pid}>
+                    {p.name} — {p.address || 'Biên Hòa'}
+                  </option>
+                );
+              })}
             </select>
           </label>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <label className="block">
+              <span className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Ngày đến</span>
+              <input
+                type="date"
+                value={bookingDate}
+                onChange={(e) => setBookingDate(e.target.value)}
+                className="mt-1.5 w-full px-3.5 py-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px] text-[var(--tov-text-primary)]"
+              />
+            </label>
             <label className="block">
               <span className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Số khách</span>
               <input
@@ -139,7 +244,7 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
                 max={20}
                 value={guests}
                 onChange={(e) => setGuests(Number(e.target.value))}
-                className="mt-1.5 w-full px-4 py-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[14px] text-[var(--tov-text-primary)]"
+                className="mt-1.5 w-full px-3.5 py-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px] text-[var(--tov-text-primary)]"
               />
             </label>
             <label className="block">
@@ -147,11 +252,11 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
               <select
                 value={timeSlot}
                 onChange={(e) => setTimeSlot(e.target.value)}
-                className="mt-1.5 w-full px-4 py-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[14px] text-[var(--tov-text-primary)]"
+                className="mt-1.5 w-full px-3.5 py-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px] text-[var(--tov-text-primary)]"
               >
-                {['11:30', '12:00', '12:15', '18:00', '18:30', '19:00'].map((t) => (
+                {['11:00', '11:30', '12:00', '12:30', '18:00', '18:30', '19:00', '19:30'].map((t) => (
                   <option key={t} value={t}>
-                    Hôm nay · {t}
+                    {t}
                   </option>
                 ))}
               </select>
@@ -193,7 +298,7 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
                   </span>
                   <button
                     type="button"
-                    onClick={() => setMyBookings((prev) => prev.filter((x) => x.id !== b.id))}
+                    onClick={() => cancelBooking(b.id)}
                     className="text-[var(--tov-danger)] font-semibold text-[12px] cursor-pointer"
                   >
                     Hủy bàn
