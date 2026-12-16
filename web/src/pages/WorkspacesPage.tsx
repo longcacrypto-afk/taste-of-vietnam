@@ -20,9 +20,14 @@ export function WorkspacesPage() {
   const [placeCount, setPlaceCount] = useState(7);
 
   useEffect(() => {
-    apiGet<{ role?: string; guest?: boolean }>('/auth/me')
-      .then((me) => setAuthRole(me.guest ? 'guest' : me.role || 'user'))
-      .catch(() => setAuthRole('guest'));
+    const syncRole = () => {
+      apiGet<{ role?: string; guest?: boolean }>('/auth/me')
+        .then((me) => setAuthRole(me.guest ? 'guest' : me.role || 'user'))
+        .catch(() => setAuthRole('guest'));
+    };
+    syncRole();
+    window.addEventListener('tov-auth-changed', syncRole);
+    return () => window.removeEventListener('tov-auth-changed', syncRole);
   }, [space]);
 
   useEffect(() => {

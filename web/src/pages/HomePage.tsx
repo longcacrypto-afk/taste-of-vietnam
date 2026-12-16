@@ -78,7 +78,7 @@ export function HomePage({
   dark: boolean;
   onToggleTheme: () => void;
 }) {
-  const { toast } = useAppUi();
+  const { toast, t, lang } = useAppUi();
   const [todayList, setTodayList] = useState<Dish[]>([]);
   const [weatherLabel, setWeatherLabel] = useState<string>('Biên Hòa · 26°C');
   const [catalog, setCatalog] = useState<Dish[]>([]);
@@ -114,7 +114,8 @@ export function HomePage({
       const w = todayRes.live_weather || todayRes.weather;
       const temp = w?.temp_c ?? w?.temperature_c;
       if (typeof temp === 'number' && Number.isFinite(temp)) {
-        setWeatherLabel(`Biên Hòa · ${Math.round(temp)}°C${w?.label ? ` · ${w.label}` : ''}`);
+        const lbl = (w?.label || '').trim();
+        setWeatherLabel(lbl && lbl.includes('°C') ? `Biên Hòa · ${lbl}` : `Biên Hòa · ${Math.round(temp)}°C${lbl ? ` · ${lbl}` : ''}`);
       }
       setCatalog(catRes.items || []);
       setTotalDishes(catRes.total || catRes.items?.length || 0);
@@ -213,7 +214,7 @@ export function HomePage({
             className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold cursor-pointer"
           >
             <VnIcon name="shield" className="w-3.5 h-3.5" />
-            <span>Lá Guard đang lọc cứng dị ứng</span>
+            <span>{t('home.laGuard')}</span>
           </button>
         </div>
 
@@ -229,7 +230,7 @@ export function HomePage({
                   : 'text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)]'
               }`}
             >
-              Đi ăn quán
+              {t('home.dineOut')}
             </button>
             <button
               type="button"
@@ -240,7 +241,7 @@ export function HomePage({
                   : 'text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)]'
               }`}
             >
-              Tự nấu
+              {t('home.cookHome')}
             </button>
           </div>
 
@@ -268,7 +269,7 @@ export function HomePage({
       <div className="lg:hidden space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h1 className="font-editorial text-[24px] leading-tight text-[var(--tov-text-primary)]">
-            Hôm nay ăn gì?
+            {t('home.greeting')}
           </h1>
           <div className="inline-flex sm:hidden p-0.5 rounded-full bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)]">
             <button
@@ -376,7 +377,7 @@ export function HomePage({
             <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/15 pointer-events-none" />
             <div className="absolute top-4 left-4 flex items-center gap-2">
               <span className="px-3 py-1 rounded-full bg-black/65 backdrop-blur-md text-white text-[11.5px] font-semibold">
-                Gợi ý hàng đầu
+                {t('home.topPick')}
               </span>
               <span className="px-2.5 py-1 rounded-full bg-[var(--tov-herb)] text-white text-[11px] font-semibold">
                 An toàn dị ứng
@@ -438,7 +439,11 @@ export function HomePage({
                 }
                 className="flex-1 min-w-[160px] h-[44px] px-5 rounded-[12px] bg-[var(--tov-brand-primary)] hover:bg-[var(--tov-brand-hover)] text-white text-[14px] font-semibold transition-colors cursor-pointer"
               >
-                {mode === 'eat_out' ? 'Đi ăn · Quán đang mở' : `Bắt đầu nấu · ${heroPrep} phút`}
+                {mode === 'eat_out'
+                  ? t('home.dineOutCta')
+                  : lang === 'en'
+                    ? `Start cooking · ${heroPrep} min`
+                    : `Bắt đầu nấu · ${heroPrep} phút`}
               </button>
               <button
                 type="button"
@@ -447,7 +452,7 @@ export function HomePage({
                 }
                 className="h-[44px] px-5 rounded-[12px] bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[var(--tov-text-primary)] text-[13.5px] font-semibold transition-colors cursor-pointer"
               >
-                {mode === 'eat_out' ? 'Xem công thức' : 'Tìm quán gần'}
+                {mode === 'eat_out' ? t('home.viewRecipe') : t('home.findPlaces')}
               </button>
             </div>
           </div>
@@ -479,10 +484,10 @@ export function HomePage({
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
             <h2 className="font-editorial text-[20px] lg:text-[22px] text-[var(--tov-text-primary)]">
-              Gợi ý tiếp theo cho bạn
+              {t('home.nextPicks')}
             </h2>
             <span className="hidden sm:inline-block px-2.5 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[11.5px] font-semibold text-[var(--tov-text-muted)] tabular-nums">
-              {totalDishes} món
+              {totalDishes} {t('home.dishesCount')}
             </span>
           </div>
           <div className="flex items-center gap-3 text-[13px]">
@@ -491,14 +496,14 @@ export function HomePage({
               onClick={() => loadSuggestions(mode)}
               className="px-3 py-1.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] font-semibold hover:opacity-85 cursor-pointer"
             >
-              Đổi gợi ý
+              {t('home.refresh')}
             </button>
             <button
               type="button"
               onClick={() => onNavigate('explore')}
               className="font-semibold text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)] cursor-pointer"
             >
-              Xem tất cả →
+              {t('home.viewAll')}
             </button>
           </div>
         </div>

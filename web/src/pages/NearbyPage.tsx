@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { apiGet, apiPost, formatDistance, formatVnd, Place } from '../lib/api';
+import { apiGet, apiPost, formatDistance, formatVnd, Place, trackEvent } from '../lib/api';
 import { getDishImage } from '../lib/imageMap';
 import { VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
@@ -58,10 +58,17 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
 
   const trackPlaceRedirect = (provider: 'maps' | 'grabfood' | 'call') => {
     if (!selected) return;
+    const pid = selected.id || selected.place_id || '';
+    const dishId = selected.menu?.[0]?.dish_id;
+    const partner = provider === 'call' ? 'phone' : provider;
+    trackEvent(
+      provider === 'maps' ? 'direction_click' : provider === 'call' ? 'call_click' : 'order_click',
+      { place_id: pid, dish_id: dishId, partner }
+    );
     apiPost('/orders/redirect', {
-      place_id: selected.id || selected.place_id,
-      dish_id: selected.menu?.[0]?.dish_id,
-      provider,
+      place_id: pid,
+      dish_id: dishId,
+      partner,
     }).catch(() => {});
   };
 
@@ -82,6 +89,7 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
         reason: reportReason,
         note: lbl,
       });
+      trackEvent('report_issue', { place_id: selected.id || selected.place_id, reason: reportReason });
       setReportMsg(`Đã gửi báo cáo "${lbl}" cho đội ngũ kiểm duyệt Admin.`);
       toast('Đã gửi báo cáo xác minh quán', 'herb');
       setReportOpen(false);
@@ -150,7 +158,10 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
     const pid = selected?.id || selected?.place_id;
     setReviewFeedback(null);
     setReviewFormOpen(false);
-    if (pid) loadSelectedReviews(pid);
+    if (pid) {
+      trackEvent('place_view', { place_id: pid });
+      loadSelectedReviews(pid);
+    }
   }, [selected?.id, selected?.place_id, loadSelectedReviews]);
 
   const submitInlineReview = async (e: React.FormEvent) => {

@@ -954,7 +954,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
                         <span className="text-[11px] text-[var(--tov-text-muted)] font-normal">{d.id}</span>
                         {d.is_demo && <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px]">Dữ liệu demo</span>}
                         {isHidden && <span className="px-2 py-0.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[10.5px] font-semibold">Đang ẩn</span>}
-                        {cmsStatus === 'draft' && <span className="px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] text-[10.5px] font-semibold">Nháp</span>}
+                        {cmsStatus === 'draft' && <span className="px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] dark:bg-amber-950/70 dark:text-amber-200 text-[10.5px] font-semibold">Nháp</span>}
                       </div>
                       <div className="text-[12px] text-[var(--tov-text-muted)] mt-0.5">
                         {d.region || 'Việt Nam'} · {formatVnd(d.ref_price)} · {d.calories || 0} kcal · Dị ứng: {(d.allergen_tags || []).map((a) => ALLERGY_LABEL[a] || a).join(', ') || 'Không'}
@@ -1009,7 +1009,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
                     {editDishId === d.id && (
                       <div className="w-full mt-2 p-3.5 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-brand-primary)]/35 space-y-2.5">
                         {editConflict && (
-                          <div className="p-3 rounded-[12px] bg-[#FEF3C7] text-[#92400E] text-[12px] flex flex-wrap items-center justify-between gap-2">
+                          <div className="p-3 rounded-[12px] bg-[#FEF3C7] text-[#92400E] dark:bg-amber-950/70 dark:text-amber-200 text-[12px] flex flex-wrap items-center justify-between gap-2">
                             <span>{editConflict}</span>
                             <button type="button" onClick={() => startEditDish(d)} className="px-3 py-1 rounded-full bg-[#92400E] text-white text-[11px] font-semibold cursor-pointer">
                               Tải phiên bản mới nhất
@@ -1190,14 +1190,14 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
                         <span>{p.name}</span>
                         <span className="text-[11px] font-normal text-[var(--tov-text-muted)]">({p.id})</span>
                         {isHidden && <span className="px-2 py-0.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[10px] font-semibold">Đang ẩn</span>}
-                        {p.paused && <span className="px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] text-[10px] font-semibold">Tạm dừng</span>}
+                        {p.paused && <span className="px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] dark:bg-amber-950/70 dark:text-amber-200 text-[10px] font-semibold">Tạm dừng</span>}
                       </div>
                       <div className="text-[12px] text-[var(--tov-text-muted)]">
                         {p.address} · {p.menu_count ?? 0} món {p.report_count ? `· ${p.report_count} báo cáo` : ''}
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${p.is_verified ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[#FEF3C7] text-[#92400E]'}`}>
+                      <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${p.is_verified ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[#FEF3C7] text-[#92400E] dark:bg-amber-950/70 dark:text-amber-200'}`}>
                         {p.is_verified ? 'Đã xác minh' : 'Chờ duyệt'}
                       </span>
                       {!p.is_verified && (

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { apiGet, apiPost, Dish, formatDistance, formatVnd, Place, REGION_LABEL, trackEvent } from '../lib/api';
+import { ALLERGY_LABEL, apiGet, apiPost, Dish, formatDistance, formatVnd, Place, REGION_LABEL, trackEvent } from '../lib/api';
 import { dishImageUrl } from '../lib/imageMap';
 import { MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
@@ -63,6 +63,11 @@ export function DishDetailPage({
   const [similarDishes, setSimilarDishes] = useState<Dish[]>([]);
   const [dishMode, setDishMode] = useState<'cook' | 'dine'>('cook');
   const [dishPlaces, setDishPlaces] = useState<Place[]>([]);
+  const [weeklyOpen, setWeeklyOpen] = useState(false);
+  const [weeklyDays, setWeeklyDays] = useState<Array<{ date: string; label?: string }>>([]);
+  const [weeklyDate, setWeeklyDate] = useState('');
+  const [weeklySlot, setWeeklySlot] = useState<'breakfast' | 'lunch' | 'dinner'>('lunch');
+  const [weeklyBusy, setWeeklyBusy] = useState(false);
   const [recipeTimeline, setRecipeTimeline] = useState<
     Array<{ step?: number; start_min?: number; end_min?: number; type?: string; duration_min?: number }>
   >([]);
@@ -94,6 +99,48 @@ export function DishDetailPage({
   useEffect(() => {
     stopVoice();
   }, [dishId, stopVoice]);
+
+  async function openWeeklyScheduler() {
+    if (weeklyOpen) {
+      setWeeklyOpen(false);
+      return;
+    }
+    setWeeklyOpen(true);
+    if (weeklyDays.length > 0) return;
+    try {
+      const p = await apiGet<{ days?: Array<{ date: string; weekday?: string; label?: string }> }>('/meal-plans/weekly');
+      const list = (p.days || []).map((d, i) => ({
+        date: d.date,
+        label: i === 0 ? `Hôm nay (${d.date.slice(5)})` : i === 1 ? `Ngày mai (${d.date.slice(5)})` : `${d.weekday || 'Ngày'} (${d.date.slice(5)})`,
+      }));
+      setWeeklyDays(list);
+      if (list[0]?.date) setWeeklyDate(list[0].date);
+    } catch {
+      const today = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+      setWeeklyDays([{ date: today, label: `Hôm nay (${today.slice(5)})` }]);
+      setWeeklyDate(today);
+    }
+  }
+
+  async function addDishToWeeklyPlan() {
+    if (!weeklyDate) return;
+    setWeeklyBusy(true);
+    try {
+      const id = dish?.id || dishId;
+      const payload =
+        weeklySlot === 'breakfast'
+          ? { action: 'set', pos: 'single', dish_id: id }
+          : { action: 'add', dish_id: id };
+      await apiPost(`/meal-plans/weekly/days/${encodeURIComponent(weeklyDate)}/meals/${encodeURIComponent(weeklySlot)}`, payload);
+      const slotVi = weeklySlot === 'breakfast' ? 'Bữa sáng' : weeklySlot === 'lunch' ? 'Bữa trưa' : 'Bữa tối';
+      toast(`Đã thêm "${dish?.name || 'món này'}" vào ${slotVi} ngày ${weeklyDate} & cập nhật giỏ đi chợ!`, 'herb');
+      setWeeklyOpen(false);
+    } catch (e) {
+      toast((e as Error).message || 'Không thể thêm vào thực đơn tuần', 'danger');
+    } finally {
+      setWeeklyBusy(false);
+    }
+  }
 
   async function askMamCooking(q: string) {
     const clean = q.trim();
@@ -870,6 +917,24 @@ export function DishDetailPage({
               {dish?.description ||
                 'Nước dùng xương ống hầm thanh ngọt tự nhiên, thơm nhẹ hoa hồi và quế chi nướng.'}
             </p>
+            {/* Real Lá Guard Allergen Safety Pill */}
+            {(() => {
+              const allergens = ((dish as Dish & { allergen_tags?: string[] })?.allergen_tags || []).filter(Boolean);
+              return (
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                  {allergens.length > 0 ? (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[11.5px] font-semibold">
+                      <span>🛡 Lá Guard · Chứa dị nguyên:</span>
+                      <span>{allergens.map((a) => ALLERGY_LABEL[a] || a).join(', ')}</span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11.5px] font-semibold">
+                      <span>🛡 Lá Guard · Không chứa 9 dị nguyên phổ biến</span>
+                    </span>
+                  )}
+                </div>
+              );
+            })()}
           </div>
 
           {/* 3-Column Hairline Metadata Strip — Exact 1:1 figma_mobile_recipe.png */}
@@ -1248,12 +1313,66 @@ export function DishDetailPage({
             </button>
             <button
               type="button"
+              onClick={openWeeklyScheduler}
+              className={`px-4 py-3.5 rounded-full border text-[13.5px] font-semibold cursor-pointer transition-colors ${
+                weeklyOpen
+                  ? 'bg-[var(--tov-brand-soft)] border-[var(--tov-brand-primary)] text-[var(--tov-brand-primary)]'
+                  : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-[var(--tov-text-primary)]'
+              }`}
+            >
+              📅 + Thực đơn tuần
+            </button>
+            <button
+              type="button"
               onClick={() => onNavigate('booking')}
-              className="px-5 py-3.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-[var(--tov-text-primary)] text-[14px] font-semibold cursor-pointer"
+              className="px-4 py-3.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-[var(--tov-text-primary)] text-[13.5px] font-semibold cursor-pointer"
             >
               Đặt bàn / Voucher
             </button>
           </div>
+
+          {weeklyOpen && (
+            <div className="p-4 rounded-[18px] bg-[var(--tov-bg-surface)] border border-[var(--tov-brand-primary)]/35 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[11px] font-bold uppercase tracking-[0.1em] text-[var(--tov-brand-primary)]">
+                  THÊM VÀO THỰC ĐƠN 7 NGÀY (TỰ ĐỘNG CẬP NHẬT GIỎ ĐI CHỢ)
+                </div>
+                <button type="button" onClick={() => setWeeklyOpen(false)} className="text-[12px] text-[var(--tov-text-muted)] cursor-pointer">
+                  Đóng ✕
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <select
+                  value={weeklyDate}
+                  onChange={(e) => setWeeklyDate(e.target.value)}
+                  className="px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                >
+                  {weeklyDays.map((d) => (
+                    <option key={d.date} value={d.date}>
+                      {d.label}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={weeklySlot}
+                  onChange={(e) => setWeeklySlot(e.target.value as 'breakfast' | 'lunch' | 'dinner')}
+                  className="px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                >
+                  <option value="breakfast">Bữa sáng</option>
+                  <option value="lunch">Bữa trưa</option>
+                  <option value="dinner">Bữa tối</option>
+                </select>
+                <button
+                  type="button"
+                  disabled={weeklyBusy || !weeklyDate}
+                  onClick={addDishToWeeklyPlan}
+                  className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13px] font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  {weeklyBusy ? 'Đang lưu...' : 'Lưu vào lịch tuần'}
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Hỏi Măm khi nấu (M2-S06-ASK) */}
           <div className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">

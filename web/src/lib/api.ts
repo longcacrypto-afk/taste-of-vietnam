@@ -91,6 +91,11 @@ function storeToken(tok: string | null) {
 export function setAuthToken(tok: string | null) {
   storeToken(tok);
   guestReady = tok ? Promise.resolve(tok) : null;
+  try {
+    window.dispatchEvent(new Event('tov-auth-changed'));
+  } catch {
+    // ignore
+  }
 }
 
 export function clearAuthSession() {

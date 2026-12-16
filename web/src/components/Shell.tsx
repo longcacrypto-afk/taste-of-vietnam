@@ -47,19 +47,19 @@ const MOBILE_SUBPAGE_TITLE: Partial<Record<RouteId, { vi: string; en: string }>>
   workspaces: { vi: 'Quản trị & Đối tác', en: 'Admin & Partners' },
 };
 
-const UTILITIES: Array<{ id: RouteId; tab?: string; label: string; icon: IconName; desc: string }> = [
-  { id: 'spin', label: 'Vòng quay & Hộp mù', icon: 'sparkles', desc: 'Quay ngẫu nhiên hợp khẩu vị' },
-  { id: 'fridge', label: 'Tủ lạnh AI', icon: 'shield', desc: 'Quét mã vạch & cứu hạn dùng' },
-  { id: 'saved', label: 'Món đã lưu', icon: 'bookmark', desc: 'Bộ sưu tập cá nhân' },
-  { id: 'community', tab: 'kitchen', label: 'Đóng góp công thức', icon: 'chefHat', desc: 'Đăng món gia đình & Bếp Sáng Tạo' },
-  { id: 'community', tab: 'reviews', label: 'Đánh giá quán (GPS)', icon: 'star', desc: 'Đọc & viết đánh giá xác thực quán' },
-  { id: 'community', tab: 'poll', label: 'Ăn nhóm & Bình chọn', icon: 'users', desc: 'Phòng Vote nhóm & Chuỗi ngày' },
-  { id: 'culture', label: 'Di sản & Dịch menu AI', icon: 'globe', desc: 'Food Trail, Hộ chiếu & Translator' },
-  { id: 'booking', label: 'Đặt bàn & Voucher', icon: 'utensils', desc: 'Giữ chỗ & Thanh toán Sandbox' },
-  { id: 'health', label: 'Dinh dưỡng & Low-GI', icon: 'heart', desc: 'Macro Ring & Lịch sử bữa ăn' },
-  { id: 'alerts', label: 'Thông báo & Lịch nhắc', icon: 'bell', desc: 'Nhắc trưa/tối thông minh' },
-  { id: 'onboarding', label: 'Đăng nhập & Khẩu vị', icon: 'sliders', desc: 'OTP & Onboarding 5 bước' },
-  { id: 'workspaces', label: 'Admin CMS & Đối tác', icon: 'store', desc: 'Nhập món/quán, Ads & Analytics' },
+const UTILITIES: Array<{ id: RouteId; tab?: string; label: string; labelEn: string; icon: IconName; desc: string; descEn: string }> = [
+  { id: 'spin', label: 'Vòng quay & Hộp mù', labelEn: 'Spin & Blind Box', icon: 'sparkles', desc: 'Quay ngẫu nhiên hợp khẩu vị', descEn: 'Taste-matched food wheel' },
+  { id: 'fridge', label: 'Tủ lạnh AI', labelEn: 'AI Smart Fridge', icon: 'shield', desc: 'Quét mã vạch & cứu hạn dùng', descEn: 'Barcode scan & zero-waste' },
+  { id: 'saved', label: 'Món đã lưu', labelEn: 'Saved Dishes', icon: 'bookmark', desc: 'Bộ sưu tập cá nhân', descEn: 'Your personal collection' },
+  { id: 'community', tab: 'kitchen', label: 'Đóng góp công thức', labelEn: 'Contribute Recipe', icon: 'chefHat', desc: 'Đăng món gia đình & Bếp Sáng Tạo', descEn: 'Share family dishes & tips' },
+  { id: 'community', tab: 'reviews', label: 'Đánh giá quán (GPS)', labelEn: 'GPS Place Reviews', icon: 'star', desc: 'Đọc & viết đánh giá xác thực quán', descEn: 'Verified check-in reviews' },
+  { id: 'community', tab: 'poll', label: 'Ăn nhóm & Bình chọn', labelEn: 'Group Meal Polls', icon: 'users', desc: 'Phòng Vote nhóm & Chuỗi ngày', descEn: 'Vote with friends & streaks' },
+  { id: 'culture', label: 'Di sản & Dịch menu AI', labelEn: 'Heritage & Menu AI', icon: 'globe', desc: 'Food Trail, Hộ chiếu & Translator', descEn: 'Food Trail & EN/KO/JA/ZH menu' },
+  { id: 'booking', label: 'Đặt bàn & Voucher', labelEn: 'Booking & Vouchers', icon: 'utensils', desc: 'Giữ chỗ & Thanh toán Sandbox', descEn: 'Table hold & Sandbox deals' },
+  { id: 'health', label: 'Dinh dưỡng & Low-GI', labelEn: 'Nutrition & Low-GI', icon: 'heart', desc: 'Macro Ring & Lịch sử bữa ăn', descEn: 'BMR/TDEE & meal tracker' },
+  { id: 'alerts', label: 'Thông báo & Lịch nhắc', labelEn: 'Alerts & Reminders', icon: 'bell', desc: 'Nhắc trưa/tối thông minh', descEn: 'Smart meal notifications' },
+  { id: 'onboarding', label: 'Đăng nhập & Khẩu vị', labelEn: 'Login & Taste Setup', icon: 'sliders', desc: 'OTP & Onboarding 5 bước', descEn: 'OTP & 5-step onboarding' },
+  { id: 'workspaces', label: 'Admin CMS & Đối tác', labelEn: 'Admin & Partners', icon: 'store', desc: 'Nhập món/quán, Ads & Analytics', descEn: 'CMS, Merchant, Ads & B2G' },
 ];
 
 export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName, children }: ShellProps) {
@@ -201,10 +201,10 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
                             </span>
                             <span className="min-w-0">
                               <span className="block text-[13px] font-semibold text-[var(--tov-text-primary)] truncate">
-                                {u.label}
+                                {lang === 'en' ? u.labelEn : u.label}
                               </span>
                               <span className="block text-[11px] text-[var(--tov-text-muted)] truncate">
-                                {u.desc}
+                                {lang === 'en' ? u.descEn : u.desc}
                               </span>
                             </span>
                           </button>
@@ -416,7 +416,7 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
                 className="flex items-center gap-2.5 p-3 rounded-[14px] bg-[var(--tov-bg-elevated)] text-left"
               >
                 <VnIcon name="home" className="w-4 h-4 text-[var(--tov-brand-primary)] shrink-0" />
-                <span className="text-[13px] font-semibold">Về Trang chủ</span>
+                <span className="text-[13px] font-semibold">{lang === 'en' ? 'Back Home' : 'Về Trang chủ'}</span>
               </button>
               <button
                 type="button"
@@ -424,7 +424,7 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
                 className="flex items-center gap-2.5 p-3 rounded-[14px] bg-[var(--tov-bg-elevated)] text-left"
               >
                 <VnIcon name="pin" className="w-4 h-4 text-[var(--tov-brand-primary)] shrink-0" />
-                <span className="text-[13px] font-semibold">Quán gần đây</span>
+                <span className="text-[13px] font-semibold">{lang === 'en' ? 'Nearby Places' : 'Quán gần đây'}</span>
               </button>
               <button
                 type="button"
@@ -432,7 +432,7 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
                 className="flex items-center gap-2.5 p-3 rounded-[14px] bg-[var(--tov-bg-elevated)] text-left"
               >
                 <VnIcon name="calendar" className="w-4 h-4 text-[var(--tov-brand-primary)] shrink-0" />
-                <span className="text-[13px] font-semibold">Thực đơn tuần</span>
+                <span className="text-[13px] font-semibold">{t('nav.mealPlan')}</span>
               </button>
               {UTILITIES.map((u) => (
                 <button
@@ -444,7 +444,7 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
                   }`}
                 >
                   <VnIcon name={u.icon} className="w-4 h-4 shrink-0" />
-                  <span className="text-[13px] font-semibold truncate">{u.label}</span>
+                  <span className="text-[13px] font-semibold truncate">{lang === 'en' ? u.labelEn : u.label}</span>
                 </button>
               ))}
             </div>

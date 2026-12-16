@@ -751,7 +751,7 @@ export function MerchantWorkspace() {
       {/* Main Content */}
       <div className="space-y-5 min-w-0">
         {!hasPlaceAccess && (
-          <div className="p-4 rounded-[18px] bg-[#FEF3C7] text-[#92400E] text-[13px] flex flex-wrap items-center justify-between gap-2">
+          <div className="p-4 rounded-[18px] bg-[#FEF3C7] text-[#92400E] dark:bg-amber-950/70 dark:text-amber-200 text-[13px] flex flex-wrap items-center justify-between gap-2">
             <span>Tài khoản hiện tại chưa được gán quán nào. Hãy gửi yêu cầu nhận quán bên dưới hoặc chuyển sang tài khoản chủ quán mẫu (0900000002).</span>
             <button
               type="button"
@@ -1165,7 +1165,7 @@ export function MerchantWorkspace() {
                 </p>
               </div>
               {placeDetail?.pending_change && (
-                <div className="p-3.5 rounded-[14px] bg-[#FEF3C7] text-[#92400E] text-[12.5px]">
+                <div className="p-3.5 rounded-[14px] bg-[#FEF3C7] text-[#92400E] dark:bg-amber-950/70 dark:text-amber-200 text-[12.5px]">
                   <strong>Đang chờ M9 xác minh thay đổi:</strong> {placeDetail.pending_change.note}
                 </div>
               )}
@@ -1611,7 +1611,7 @@ export function MerchantWorkspace() {
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="font-semibold">{row.price_vnd ? formatVnd(row.price_vnd) : 'Chưa rõ giá'}</span>
-                      <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${row.status === 'ready' ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[#FEF3C7] text-[#92400E]'}`}>
+                      <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${row.status === 'ready' ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[#FEF3C7] text-[#92400E] dark:bg-amber-950/70 dark:text-amber-200'}`}>
                         {row.status === 'ready' ? 'Sẵn sàng' : 'Chờ duyệt'}
                       </span>
                     </div>
