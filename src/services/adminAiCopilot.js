@@ -628,6 +628,62 @@ export async function decideAiProposal(repo, actor, id, decision, body) {
   const evidence = cleanText(body.evidence, 500) || `Admin ${actor.id} kiểm tra & phê duyệt đề xuất từ ${cur.source_agent}`;
   const approveReason = reason || `Duyệt đề xuất AI ${id} vào kho dữ liệu thật`;
 
+  if (cur.entity_type === 'dish_update') {
+    const before = await repo.getDish(cur.target_dish_id);
+    if (!before) throw new PolicyError(404, 'Không tìm thấy món gốc cần cập nhật');
+    const p = cur.payload || {};
+    const inferred = inferredDishAllergens({ name: p.name || before.name, ingredients: p.ingredients || before.ingredients });
+    // Rule 4: NEVER remove an existing or inferred allergen tag
+    const mergedAllergens = [...new Set([...effectiveAllergens(before), ...(p.allergen_tags || []), ...inferred])];
+    const updatedDish = dishInput({
+      name: p.name || before.name,
+      region: normalizeRegion(p.region || before.region),
+      ref_price: Math.max(0, Math.round(Number(p.ref_price ?? before.ref_price) || 45000)),
+      calories: Math.max(50, Math.round(Number(p.calories ?? before.calories) || 450)),
+      prep_minutes: Math.max(5, Math.round(Number(p.prep_minutes ?? before.prep_minutes) || 25)),
+      spice_level: Math.max(0, Math.min(3, Math.round(Number(p.spice_level ?? before.spice_level) || 0))),
+      meal_slots: (Array.isArray(p.meal_slots) && p.meal_slots.length ? p.meal_slots : Array.isArray(before.meal_slots) && before.meal_slots.length ? before.meal_slots : ['lunch', 'dinner']),
+      description: p.description || before.description || '',
+      allergen_tags: mergedAllergens,
+      ingredients: Array.isArray(p.ingredients) && p.ingredients.length ? p.ingredients : (Array.isArray(before.ingredients) ? before.ingredients : []),
+      steps: Array.isArray(p.steps) && p.steps.length ? p.steps : (Array.isArray(before.steps) ? before.steps : []),
+      tags: Array.isArray(p.tags) && p.tags.length ? p.tags : (Array.isArray(before.tags) ? before.tags : []),
+      source: { author: `${cur.source_agent} (Admin duyệt bổ sung)`, url: '', license: 'Kiểm duyệt nội bộ Taste of Vietnam' },
+      ...(before.img_key ? { image_source: before.cms?.image_source || { author: 'Taste of Vietnam Catalogue', url: '', license: 'Nội bộ Taste of Vietnam' } } : {})
+    }, before);
+    const patch = Object.fromEntries(Object.entries(updatedDish).filter(([k, v]) => k !== 'id' && JSON.stringify(v) !== JSON.stringify(before[k])));
+    await repo.updateDish(before.id, patch);
+    let saved = await repo.getDish(before.id);
+    await repo.saveContentVersion('dish', saved.id, saved.cms.version, saved);
+
+    if (publishNow) {
+      let verified = verifyDish(structuredClone(saved), actor, { allergen_verified: true, diet_verified: true, evidence });
+      verified = { ...verified, cms: { ...verified.cms, status: 'published', version: verified.cms.version + 1 } };
+      await repo.updateDish(saved.id, { cms: verified.cms, safety_status: verified.safety_status });
+      saved = await repo.getDish(saved.id);
+      await repo.saveContentVersion('dish', saved.id, saved.cms.version, saved);
+    }
+
+    const next = await ms.update(id, {
+      status: 'approved',
+      reviewed_by: actor.id,
+      reviewed_at: now,
+      created_entity_id: saved.id,
+      published: publishNow
+    });
+    return {
+      status: 200,
+      data: { proposal: next, created: saved, published: publishNow },
+      audit: {
+        action: 'APPROVE_AI_PROPOSAL',
+        target: saved.id,
+        before: { proposal_id: id, dish_version: before.cms?.version || 0 },
+        after: { proposal_id: id, entity_id: saved.id, name: saved.name, dish_version: saved.cms?.version || 1, published: publishNow },
+        reason: approveReason
+      }
+    };
+  }
+
   if (cur.entity_type === 'dish') {
     const p = cur.payload || {};
     const inferred = inferredDishAllergens({ name: p.name, ingredients: p.ingredients });
@@ -844,6 +900,144 @@ export async function importDishesBulk(repo, actor, body) {
       before: null,
       after: { ids: created.map(c => c.id), auto_publish: autoPublish },
       reason: cleanText(body.reason, 500) || `Nhập hàng loạt ${created.length} món từ Admin CMS`
+    }
+  };
+}
+
+/** AI-assisted enrichment of an existing dish (steps, description, ingredients, Lá Guard check) -> pending Admin approval. */
+export async function enrichDishWithAi(repo, actor, body) {
+  const dishId = cleanText(body.dish_id, 48);
+  if (!dishId) throw new PolicyError(400, 'Cần dish_id của món cần AI bổ sung công thức');
+  const dish = await repo.getDish(dishId);
+  if (!dish) throw new PolicyError(404, 'Không tìm thấy món ăn trong danh mục');
+
+  const focus = cleanText(body.focus, 300) || 'Bổ sung mô tả hấp dẫn, chuẩn hóa định lượng nguyên liệu 2 người và chi tiết 3 bước nấu ngắn gọn dễ làm';
+  let mode = 'local_enrichment_draft';
+  let modelName = 'local-recipe-enricher-v1';
+  let enrichedRaw = null;
+
+  if (llmAvailable()) {
+    const sys = `Bạn là đầu bếp & biên tập viên ẩm thực Việt cho Taste of Vietnam.
+Hãy làm giàu công thức cho món ăn hiện có và trả về JSON duy nhất:
+{"description":"...","prep_minutes":25,"ingredients":[{"name":"...","amount":200,"unit":"g"}],"steps":[{"title":"...","text":"...","duration_min":10}],"allergen_tags":[]}
+Quy tắc: giữ trung thực món Việt gốc, 3–4 bước nấu rõ ràng, không xóa dị nguyên cũ.`;
+    const res = await chatCompletion({
+      messages: [
+        { role: 'system', content: sys },
+        { role: 'user', content: `Món: ${dish.name} (${dish.region || 'Việt Nam'})\nMô tả hiện tại: ${dish.description || ''}\nNguyên liệu hiện có: ${JSON.stringify(dish.ingredients || [])}\nYêu cầu: ${focus}` }
+      ],
+      json: true,
+      maxTokens: 1200,
+      temperature: 0.25
+    });
+    if (res.ok) {
+      try {
+        enrichedRaw = JSON.parse(res.content);
+        mode = 'llm';
+        modelName = res.model || 'llm';
+      } catch {
+        enrichedRaw = null;
+      }
+    }
+  }
+
+  const baseIngredients = Array.isArray(dish.ingredients) && dish.ingredients.length
+    ? dish.ingredients.map(i => ({ name: i.name || String(i), amount: Number(i.amount) || 150, unit: i.unit || 'g' }))
+    : [
+      { name: `Nguyên liệu chính (${dish.name})`, amount: 250, unit: 'g' },
+      { name: 'Hành tím, tỏi & gia vị cơ bản', amount: 30, unit: 'g' },
+      { name: 'Rau thơm ăn kèm', amount: 80, unit: 'g' }
+    ];
+
+  const baseSteps = Array.isArray(dish.steps) && dish.steps.length >= 3
+    ? dish.steps
+    : [
+      { step: 1, title: 'Sơ chế & ướp chuẩn vị', text: `Rửa sạch và cắt miếng vừa ăn các nguyên liệu của ${dish.name}, ướp nhẹ gia vị 10 phút cho thấm đều.`, duration_min: 10 },
+      ...(Array.isArray(dish.steps) && dish.steps.length
+        ? dish.steps.map((s, idx) => ({ step: idx + 2, title: s.title || `Chế biến bước ${idx + 1}`, text: s.text || s.title, duration_min: Number(s.duration_min) || 10 }))
+        : [{ step: 2, title: 'Nấu chín giữ độ ngọt tự nhiên', text: `Đun lửa vừa đến khi ${dish.name} chín mềm dậy mùi thơm, nêm nếm lại cho vừa khẩu vị gia đình.`, duration_min: 15 }]),
+      { step: (Array.isArray(dish.steps) ? dish.steps.length : 1) + 2, title: 'Hoàn thiện & thưởng thức nóng', text: `Trình bày ${dish.name} ra tô/đĩa, thêm rau thơm hoặc tiêu xay và dùng ngay khi còn nóng.`, duration_min: 3 }
+    ];
+
+  const draft = normalizeDishDraft({
+    name: dish.name,
+    region: dish.region || 'Toàn quốc',
+    ref_price: dish.ref_price,
+    calories: dish.calories,
+    prep_minutes: enrichedRaw?.prep_minutes || dish.prep_minutes || baseSteps.reduce((s, x) => s + (Number(x.duration_min) || 5), 0),
+    spice_level: dish.spice_level ?? 1,
+    meal_slots: dish.meal_slots,
+    description: cleanText(enrichedRaw?.description, 600) || (dish.description && dish.description.length >= 50
+      ? dish.description
+      : `${dish.name} chuẩn vị ${dish.region || 'Việt Nam'}, nguyên liệu tươi dễ tìm, hương vị hài hòa phù hợp bữa cơm gia đình.`),
+    ingredients: Array.isArray(enrichedRaw?.ingredients) && enrichedRaw.ingredients.length ? enrichedRaw.ingredients : baseIngredients,
+    steps: Array.isArray(enrichedRaw?.steps) && enrichedRaw.steps.length ? enrichedRaw.steps : baseSteps,
+    allergen_tags: [...new Set([...effectiveAllergens(dish), ...cleanAllergens(enrichedRaw?.allergen_tags)])]
+  });
+
+  const ms = moduleStore(repo);
+  const id = `AIP-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+  const rec = await ms.insert({
+    module: MODULE_ID,
+    kind: KIND,
+    id,
+    ownerId: actor.id,
+    isDemo: false,
+    data: {
+      entity_type: 'dish_update',
+      target_dish_id: dish.id,
+      status: 'pending_review',
+      source_agent: 'AI Recipe Enricher',
+      generator_mode: mode,
+      model: modelName,
+      prompt: focus,
+      before_snapshot: {
+        name: dish.name,
+        description: dish.description || '',
+        ingredients_count: (dish.ingredients || []).length,
+        steps_count: (dish.steps || []).length,
+        allergen_tags: effectiveAllergens(dish)
+      },
+      payload: draft,
+      duplicate_warning: null,
+      allergen_checked: true,
+      created_by: actor.id,
+      created_at: new Date().toISOString(),
+      reviewed_by: null,
+      reviewed_at: null,
+      created_entity_id: null,
+      reject_reason: null
+    }
+  });
+  return { status: 201, data: { proposal: rec, note: `Đã tạo bản đề xuất làm giàu công thức cho "${dish.name}" — chờ Admin duyệt.` } };
+}
+
+/** Batch approve up to 20 pending AI proposals in one transaction. */
+export async function batchApproveAiProposals(repo, actor, body) {
+  const ids = Array.isArray(body.ids) ? [...new Set(body.ids.map(x => cleanText(x, 48)).filter(Boolean))] : [];
+  if (!ids.length || ids.length > 20) throw new PolicyError(400, 'Chọn từ 1 đến 20 đề xuất AI để duyệt hàng loạt');
+  const publishNow = body.publish_now !== false;
+  const reason = cleanText(body.reason, 500) || `Duyệt hàng loạt ${ids.length} đề xuất AI`;
+
+  const approved = [];
+  const skipped = [];
+  for (const id of ids) {
+    try {
+      const r = await decideAiProposal(repo, actor, id, 'approve', { publish_now: publishNow, reason });
+      approved.push({ proposal_id: id, entity_id: r.data.created?.id, name: r.data.created?.name });
+    } catch (e) {
+      skipped.push({ proposal_id: id, error: e?.message || 'Không thể duyệt' });
+    }
+  }
+  return {
+    status: 200,
+    data: { approved_count: approved.length, skipped_count: skipped.length, approved, skipped, published: publishNow },
+    audit: {
+      action: 'BATCH_APPROVE_AI_PROPOSALS',
+      target: 'ai_proposals',
+      before: { requested_ids: ids },
+      after: { approved_count: approved.length, entity_ids: approved.map(a => a.entity_id) },
+      reason
     }
   };
 }

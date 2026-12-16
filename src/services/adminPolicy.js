@@ -55,6 +55,8 @@ export const ADMIN_ROUTES = [
   ['GET', /^\/api\/v1\/admin\/ai-proposals$/, 'dashboard'],
   ['POST', /^\/api\/v1\/admin\/ai-proposals$/, 'dishes'],
   ['POST', /^\/api\/v1\/admin\/ai-proposals\/generate$/, 'dishes'],
+  ['POST', /^\/api\/v1\/admin\/ai-proposals\/enrich-dish$/, 'dishes'],
+  ['POST', /^\/api\/v1\/admin\/ai-proposals\/batch-approve$/, 'dishes'],
   ['PATCH', /^\/api\/v1\/admin\/ai-proposals\/[^/]+$/, 'dishes'],
   ['POST', /^\/api\/v1\/admin\/ai-proposals\/[^/]+\/(approve|reject)$/, 'dishes']
 ];

@@ -30,7 +30,9 @@ import {
   listAiProposals,
   updateAiProposal,
   decideAiProposal,
-  importDishesBulk
+  importDishesBulk,
+  enrichDishWithAi,
+  batchApproveAiProposals
 } from '../services/adminAiCopilot.js';
 
 const ok = data => ({ status: 200, data });
@@ -397,6 +399,8 @@ export async function handleAdminConsole(repo, actor, method, path, q, body, sto
   if (p === '/ai-proposals' && method === 'GET') return ok(await listAiProposals(repo, q));
   if (p === '/ai-proposals' && method === 'POST') return { status: 201, data: await submitAgentProposal(repo, actor, body) };
   if (p === '/ai-proposals/generate' && method === 'POST') return { status: 201, data: await generateAiProposals(repo, actor, body) };
+  if (p === '/ai-proposals/enrich-dish' && method === 'POST') return enrichDishWithAi(repo, actor, body);
+  if (p === '/ai-proposals/batch-approve' && method === 'POST') return batchApproveAiProposals(repo, actor, body);
   m = p.match(/^\/ai-proposals\/([^/]+)$/);
   if (m && method === 'PATCH') return ok(await updateAiProposal(repo, decodeURIComponent(m[1]), body));
   m = p.match(/^\/ai-proposals\/([^/]+)\/(approve|reject)$/);

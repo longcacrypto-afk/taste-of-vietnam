@@ -174,3 +174,77 @@ test('admin bulk dish CSV import: dry-run infers Lá Guard allergens & commit wr
   assert.equal(pub.status, 200);
   assert.equal(pub.data.name, 'Bánh Canh Cua Hoàng Gia');
 });
+
+test('admin ai-copilot: enrich-dish creates dish_update with before_snapshot, preserves Lá Guard allergens, & updates real dish on approve', async () => {
+  process.env.ADMIN_PHONES = '0900000001';
+  process.env.LLM_DISABLED = 'true';
+  const store = createInitialStore();
+  const adminToken = await loginPhone(store, '0900000001');
+
+  // Pick a seeded dish with allergens (e.g. DISH-101)
+  const target = store.dishes[0];
+  const origAllergens = [...(target.allergen_tags || [])];
+  const origVersion = target.cms?.version || 0;
+
+  const enr = await req(store, 'POST', '/api/v1/admin/ai-proposals/enrich-dish', {
+    dish_id: target.id,
+    focus: 'Làm rõ 3 bước nấu ngắn gọn và mô tả hấp dẫn'
+  }, adminToken);
+  assert.equal(enr.status, 201);
+  const pr = enr.data.proposal;
+  assert.equal(pr.entity_type, 'dish_update');
+  assert.equal(pr.target_dish_id, target.id);
+  assert.equal(pr.status, 'pending_review');
+  assert.ok(pr.before_snapshot);
+  for (const tag of origAllergens) {
+    assert.ok(pr.payload.allergen_tags.includes(tag), `Must never drop original allergen ${tag}`);
+  }
+  assert.ok((pr.payload.steps || []).length >= 3);
+
+  const app = await req(store, 'POST', `/api/v1/admin/ai-proposals/${pr.id}/approve`, {
+    publish_now: true,
+    reason: 'Duyệt bản AI làm giàu công thức'
+  }, adminToken);
+  assert.equal(app.status, 200);
+  assert.equal(app.data.created.id, target.id);
+  assert.ok((app.data.created.cms?.version || 0) > origVersion);
+  for (const tag of origAllergens) {
+    assert.ok(app.data.created.allergen_tags.includes(tag));
+  }
+});
+
+test('admin ai-copilot: batch-approve approves multiple pending proposals in 1 request & logs BATCH_APPROVE_AI_PROPOSALS', async () => {
+  process.env.ADMIN_PHONES = '0900000001';
+  process.env.LLM_DISABLED = 'true';
+  const store = createInitialStore();
+  const adminToken = await loginPhone(store, '0900000001');
+
+  const gen = await req(store, 'POST', '/api/v1/admin/ai-proposals/generate', {
+    entity_type: 'dish',
+    prompt: 'Đề xuất 3 món Việt đặc sắc',
+    count: 3
+  }, adminToken);
+  assert.equal(gen.status, 201);
+  assert.equal(gen.data.generated, 3);
+  const pickIds = [gen.data.items[0].id, gen.data.items[1].id];
+
+  const batch = await req(store, 'POST', '/api/v1/admin/ai-proposals/batch-approve', {
+    ids: pickIds,
+    publish_now: true,
+    reason: 'Duyệt hàng loạt 2 món AI'
+  }, adminToken);
+  assert.equal(batch.status, 200);
+  assert.equal(batch.data.approved_count, 2);
+  assert.equal(batch.data.skipped_count, 0);
+  assert.equal(batch.data.approved.length, 2);
+
+  for (const item of batch.data.approved) {
+    const check = await req(store, 'GET', `/api/v1/dishes/${item.entity_id}`);
+    assert.equal(check.status, 200);
+    assert.equal(check.data.cms?.status, 'published');
+  }
+
+  const audit = await req(store, 'GET', '/api/v1/admin/audit-logs?action=BATCH_APPROVE_AI_PROPOSALS', {}, adminToken);
+  assert.equal(audit.status, 200);
+  assert.ok(audit.data.items.some(a => a.action === 'BATCH_APPROVE_AI_PROPOSALS'));
+});
