@@ -152,6 +152,18 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
     }
   };
 
+  const handleConsumePartial = async (item: FridgeItem) => {
+    const qty = Number(item.quantity) || 2;
+    const step = qty > 1 ? Math.max(1, Math.floor(qty / 2)) : 1;
+    try {
+      await apiPost(`/fridge/inventory/${encodeURIComponent(item.id)}/consume`, { amount: step });
+      toast(`Đã trừ ${step} ${item.unit || 'phần'} "${item.name}" khỏi tủ lạnh`, 'herb');
+      await loadFridge();
+    } catch {
+      await handleRemoveItem(item.id);
+    }
+  };
+
   const handleRemoveItem = async (id: string) => {
     setItems((prev) => prev.filter((x) => x.id !== id));
     toast('Đã đánh dấu dùng hết nguyên liệu', 'espresso');
@@ -408,11 +420,19 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
                         </span>
                         <button
                           type="button"
+                          onClick={() => handleConsumePartial(item)}
+                          title="Dùng một phần nguyên liệu"
+                          className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[11.5px] font-semibold text-[var(--tov-text-secondary)] hover:text-[var(--tov-herb)] cursor-pointer"
+                        >
+                          Dùng ½
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => handleRemoveItem(item.id)}
                           title="Đánh dấu đã dùng / Xóa khỏi tủ lạnh"
                           className="px-2.5 py-1 rounded-full border border-[var(--tov-border-hairline)] text-[11.5px] text-[var(--tov-text-muted)] hover:text-[var(--tov-brand-primary)] cursor-pointer"
                         >
-                          Đã dùng
+                          Hết
                         </button>
                       </div>
                     </div>

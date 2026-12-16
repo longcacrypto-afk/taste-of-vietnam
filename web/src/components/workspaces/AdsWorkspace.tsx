@@ -163,7 +163,11 @@ export function AdsWorkspace() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setCampaigns((p) => p.map((x) => (x.id === c.id ? { ...x, status: x.status === 'running' ? 'paused' : 'running' } : x)))}
+                  onClick={async () => {
+                    const nextStatus = c.status === 'running' ? 'paused' : 'running';
+                    setCampaigns((p) => p.map((x) => (x.id === c.id ? { ...x, status: nextStatus } : x)));
+                    await apiPost(`/ads/campaigns/${encodeURIComponent(c.id)}/${nextStatus === 'paused' ? 'pause' : 'resume'}`, {}).catch(() => {});
+                  }}
                   className={`px-3.5 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer ${
                     c.status === 'running' ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]'
                   }`}
@@ -350,19 +354,34 @@ export function AdsWorkspace() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    setInvoices((prev) => [
-                      {
-                        id: `INV-2026-${String(prev.length + 15).padStart(3, '0')}`,
-                        date: 'Hôm nay',
-                        amount: topupAmount,
-                        status: 'Sandbox (Không trừ tiền thật)',
-                      },
-                      ...prev,
-                    ]);
-                    setTopupMsg(
-                      `Đã ghi nhận lệnh nạp mô phỏng ${formatVnd(topupAmount)} qua VietQR Sandbox (money_moved: false — không có giao dịch ngân hàng thật).`
-                    );
+                  onClick={async () => {
+                    try {
+                      const top = await apiPost<{ invoice?: { id?: string }; id?: string }>('/ads/payments/topup', { amount_vnd: topupAmount });
+                      const invId = top?.invoice?.id || top?.id || `INV-2026-${String(invoices.length + 15).padStart(3, '0')}`;
+                      if (top?.invoice?.id || top?.id) {
+                        await apiPost(`/ads/payments/invoices/${encodeURIComponent(invId)}/sandbox-confirm`, {}).catch(() => {});
+                      }
+                      setInvoices((prev) => [
+                        { id: invId, date: 'Hôm nay', amount: topupAmount, status: 'Sandbox (Đã xác nhận mô phỏng)' },
+                        ...prev,
+                      ]);
+                      setTopupMsg(
+                        `Đã tạo & xác nhận hóa đơn ${invId} (${formatVnd(topupAmount)}) qua VietQR Sandbox (money_moved: false — không trừ tiền thật).`
+                      );
+                    } catch {
+                      setInvoices((prev) => [
+                        {
+                          id: `INV-2026-${String(prev.length + 15).padStart(3, '0')}`,
+                          date: 'Hôm nay',
+                          amount: topupAmount,
+                          status: 'Sandbox (Mô phỏng xem trước)',
+                        },
+                        ...prev,
+                      ]);
+                      setTopupMsg(
+                        `Đã ghi nhận lệnh nạp mô phỏng ${formatVnd(topupAmount)} qua VietQR Sandbox (money_moved: false — không có giao dịch ngân hàng thật).`
+                      );
+                    }
                   }}
                   className="px-5 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13px] font-semibold cursor-pointer"
                 >

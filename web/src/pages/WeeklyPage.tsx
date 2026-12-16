@@ -109,15 +109,16 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
   const [swappedDishes, setSwappedDishes] = useState<Record<string, PlanDish>>({});
   const [pickerTarget, setPickerTarget] = useState<{ key: string; slotKey: string; pos?: string } | null>(null);
   const [pickerQuery, setPickerQuery] = useState('');
+  const [pickerRegion, setPickerRegion] = useState('');
   const [pickerOptions, setPickerOptions] = useState<PlanDish[]>([]);
 
   const mutateTray = async (
     slotKey: string,
-    payload: { action: 'set' | 'suggest' | 'lock' | 'unlock' | 'off' | 'on'; pos?: string; dish_id?: string },
+    payload: { action: 'set' | 'suggest' | 'lock' | 'unlock' | 'off' | 'on' | 'add' | 'remove'; pos?: string; dish_id?: string; role?: string },
     successMsg?: string
   ): Promise<boolean> => {
     const date = activeDay?.date;
-    if (!date || !payload.pos) return false;
+    if (!date) return false;
     try {
       const updated = await apiPost<WeeklyPlanRes>(
         `/meal-plans/weekly/days/${encodeURIComponent(date)}/meals/${encodeURIComponent(slotKey)}`,
@@ -133,10 +134,28 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
     }
   };
 
-  const ensurePickerOptions = async (): Promise<PlanDish[]> => {
-    if (pickerOptions.length > 0) return pickerOptions;
+  const regenerateDay = async () => {
+    const date = activeDay?.date;
+    if (!date) return;
+    setRegenerating(true);
     try {
-      const res = await apiGet<{ items?: PlanDish[]; options?: PlanDish[] }>('/meal-plans/weekly/options');
+      const updated = await apiPost<WeeklyPlanRes>(`/meal-plans/weekly/days/${encodeURIComponent(date)}/regenerate`, {});
+      if (updated && updated.days) setPlan(updated);
+      const g = await apiGet<{ items?: GroceryItem[] }>('/groceries/consolidated').catch(() => null);
+      if (g?.items) setGroceries(g.items);
+      toast(`Đã gợi ý lại thực đơn cho ${activeDay?.day || 'ngày này'} (giữ các món đã ghim)!`, 'herb');
+    } catch {
+      toast('Không thể đổi lại thực đơn ngày này lúc này', 'espresso');
+    } finally {
+      setRegenerating(false);
+    }
+  };
+
+  const ensurePickerOptions = async (reg = pickerRegion): Promise<PlanDish[]> => {
+    try {
+      const qs = new URLSearchParams({ limit: '30' });
+      if (reg) qs.set('region', reg);
+      const res = await apiGet<{ items?: PlanDish[]; options?: PlanDish[] }>(`/meal-plans/weekly/options?${qs.toString()}`);
       const list = res.items || res.options || [];
       if (list.length) {
         setPickerOptions(list);
@@ -435,22 +454,21 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                       {meal.label}
                     </h2>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() =>
-                        setLockedSlots((prev) => ({
-                          ...prev,
-                          [`${dayIdx}-${meal.key}`]: !prev[`${dayIdx}-${meal.key}`],
-                        }))
-                      }
-                      className={`px-3 py-1 rounded-full text-[11.5px] font-semibold border cursor-pointer ${
-                        lockedSlots[`${dayIdx}-${meal.key}`]
-                          ? 'bg-[var(--tov-herb-soft)] border-[var(--tov-herb)] text-[var(--tov-herb)]'
-                          : 'border-[var(--tov-border-hairline)] text-[var(--tov-text-muted)]'
-                      }`}
+                      onClick={() => mutateTray(meal.key, { action: 'add', role: 'veg' }, 'Đã thêm 1 món phụ vào mâm cơm!')}
+                      className="px-3 py-1 rounded-full text-[11.5px] font-semibold bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] cursor-pointer hover:opacity-90"
                     >
-                      {lockedSlots[`${dayIdx}-${meal.key}`] ? 'Đã khóa bữa' : 'Khóa bữa'}
+                      + Thêm món
+                    </button>
+                    <button
+                      type="button"
+                      disabled={regenerating}
+                      onClick={regenerateDay}
+                      className="px-3 py-1 rounded-full text-[11.5px] font-semibold border border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)] hover:border-[var(--tov-brand-primary)] cursor-pointer"
+                    >
+                      🔄 Đổi cả ngày
                     </button>
                     {meal.cost ? (
                       <span className="text-[13px] font-semibold text-[var(--tov-text-secondary)]">
@@ -561,6 +579,33 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                       >
                         Đóng ✕
                       </button>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(
+                        [
+                          ['', 'Mọi miền'],
+                          ['bac', 'Miền Bắc'],
+                          ['trung', 'Miền Trung'],
+                          ['nam', 'Miền Nam'],
+                          ['toan_quoc', 'Toàn quốc'],
+                        ] as const
+                      ).map(([reg, lbl]) => (
+                        <button
+                          key={reg || 'all'}
+                          type="button"
+                          onClick={() => {
+                            setPickerRegion(reg);
+                            ensurePickerOptions(reg);
+                          }}
+                          className={`px-2.5 py-1 rounded-full text-[11.5px] border cursor-pointer ${
+                            pickerRegion === reg
+                              ? 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold'
+                              : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'
+                          }`}
+                        >
+                          {lbl}
+                        </button>
+                      ))}
                     </div>
                     <input
                       value={pickerQuery}

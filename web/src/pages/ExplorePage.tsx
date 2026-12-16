@@ -51,14 +51,17 @@ export function ExplorePage({
   const [quickViewDish, setQuickViewDish] = useState<Dish | null>(null);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
+  const [publicCols, setPublicCols] = useState<Array<{ id: string; title: string; description?: string; dish_count?: number; hidden_by_allergy?: number; dishes?: Array<{ id: string }>; is_demo?: boolean }>>([]);
+  const [activePubColId, setActivePubColId] = useState<string | null>(null);
 
   useEffect(() => {
     setLoading(true);
     Promise.all([
       apiGet<{ items?: Dish[]; total?: number }>('/dishes?limit=100&page=1').catch(() => ({ items: [] })),
       apiGet<{ items?: Dish[]; total?: number }>('/dishes?limit=100&page=2').catch(() => ({ items: [] })),
+      apiGet<{ items?: Array<{ id: string; title: string; description?: string; dish_count?: number; hidden_by_allergy?: number; dishes?: Array<{ id: string }>; is_demo?: boolean }> }>('/collections/public').catch(() => ({ items: [] })),
     ])
-      .then(([p1, p2]) => {
+      .then(([p1, p2, pub]) => {
         const seen = new Set<string>();
         const merged: Dish[] = [];
         for (const d of [...(p1.items || []), ...(p2.items || [])]) {
@@ -69,6 +72,7 @@ export function ExplorePage({
           }
         }
         setDishes(merged);
+        setPublicCols(pub.items || []);
       })
       .finally(() => setLoading(false));
   }, []);
@@ -89,8 +93,12 @@ export function ExplorePage({
     const norm = (s: string) =>
       s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const q = norm(query.trim());
+    const activeColDishSet = activePubColId
+      ? new Set((publicCols.find((c) => c.id === activePubColId)?.dishes || []).map((x) => x.id))
+      : null;
     const list = dishes.filter((d) => {
       const id = d.dish_id || d.id;
+      if (activeColDishSet && !activeColDishSet.has(id)) return false;
       if (region && d.region !== region) return false;
       const p = d.ref_price ?? d.price_vnd ?? 45000;
       if (p < b.min || p > b.max) return false;
@@ -114,7 +122,7 @@ export function ExplorePage({
       return [...list].sort((a, b2) => (a.calories || 450) - (b2.calories || 450));
     }
     return list;
-  }, [dishes, region, budget, fastOnly, savedOnly, savedIds, query, sortBy]);
+  }, [dishes, region, budget, fastOnly, savedOnly, savedIds, query, sortBy, activePubColId, publicCols]);
 
   const compareDishes = useMemo(
     () => compareIds.map((id) => dishes.find((d) => (d.dish_id || d.id) === id)).filter(Boolean) as Dish[],
@@ -177,6 +185,44 @@ export function ExplorePage({
           </button>
         </div>
       </div>
+
+      {/* Module W: Curated Public Collections (GET /api/v1/collections/public) */}
+      {publicCols.length > 0 && (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {publicCols.map((col) => {
+            const active = activePubColId === col.id;
+            return (
+              <button
+                key={col.id}
+                type="button"
+                onClick={() => setActivePubColId(active ? null : col.id)}
+                className={`p-4 rounded-[18px] border text-left transition-all cursor-pointer ${
+                  active
+                    ? 'bg-[var(--tov-brand-soft)] border-[var(--tov-brand-primary)]'
+                    : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10.5px] font-bold uppercase tracking-[0.08em] text-[var(--tov-brand-primary)]">
+                    Bộ sưu tập · {col.dish_count ?? col.dishes?.length ?? 0} món
+                  </span>
+                  {col.is_demo && (
+                    <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10px] font-semibold text-[var(--tov-text-muted)]">
+                      Dữ liệu demo
+                    </span>
+                  )}
+                </div>
+                <div className="font-editorial font-semibold text-[16px] text-[var(--tov-text-primary)] mt-1 truncate">
+                  {col.title}
+                </div>
+                {col.description && (
+                  <p className="text-[12px] text-[var(--tov-text-muted)] mt-0.5 line-clamp-1">{col.description}</p>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Horizontal Filter, Search & Sort Toolbar (Mobbin v3 + Figma Make power controls) */}
       <div className="p-3.5 rounded-[18px] bg-[var(--tov-bg-subtle)] border border-[var(--tov-border-hairline)] space-y-3">

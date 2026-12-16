@@ -60,6 +60,7 @@ export function DishDetailPage({
   const [askInput, setAskInput] = useState('');
   const [askReply, setAskReply] = useState<string | null>(null);
   const [askBusy, setAskBusy] = useState(false);
+  const [similarDishes, setSimilarDishes] = useState<Dish[]>([]);
 
   async function askMamCooking(q: string) {
     const clean = q.trim();
@@ -86,9 +87,13 @@ export function DishDetailPage({
   }, [timerRunning, timerSec]);
 
   useEffect(() => {
-    apiGet<Dish>(`/dishes/${encodeURIComponent(dishId || 'DISH-101')}?servings=${servings}`)
+    const id = dishId || 'DISH-101';
+    apiGet<Dish>(`/dishes/${encodeURIComponent(id)}?servings=${servings}`)
       .then((res) => setDish(res))
       .catch(() => undefined);
+    apiGet<{ items?: Dish[]; similar?: Dish[] }>(`/dishes/${encodeURIComponent(id)}/similar`)
+      .then((r) => setSimilarDishes((r.items || r.similar || []).slice(0, 4)))
+      .catch(() => setSimilarDishes([]));
   }, [dishId, servings]);
 
   async function toggleSave() {
@@ -464,8 +469,8 @@ export function DishDetailPage({
             </div>
           </div>
 
-          {/* Desktop Steps Panel on Left below photo OR Right? Keep clean 2-col balance */}
-          <div className="hidden lg:block p-6 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
+          {/* Steps Preview Panel — Visible on both Mobile & Desktop */}
+          <div className="mx-5 lg:mx-0 p-5 lg:p-6 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="font-editorial font-medium text-[22px] text-[var(--tov-text-primary)]">
                 Các bước thực hiện
@@ -489,6 +494,42 @@ export function DishDetailPage({
               ))}
             </div>
           </div>
+
+          {/* Similar Safe Dishes (GET /dishes/:id/similar) */}
+          {similarDishes.length > 0 && (
+            <div className="mx-5 lg:mx-0 p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
+              <div className="text-[11px] font-bold uppercase tracking-[0.1em] text-[var(--tov-brand-primary)]">
+                Món tương tự an toàn dị ứng
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                {similarDishes.map((sd) => {
+                  const sid = sd.id || sd.dish_id || '';
+                  return (
+                    <button
+                      key={sid}
+                      type="button"
+                      onClick={() => onNavigate('dish', { dishId: sid })}
+                      className="p-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] flex items-center gap-2.5 text-left cursor-pointer"
+                    >
+                      <img
+                        src={dishImageUrl(sd.img_key, sid)}
+                        alt={sd.name}
+                        className="w-11 h-11 rounded-[10px] object-cover shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-[12.5px] font-semibold text-[var(--tov-text-primary)] truncate">
+                          {sd.name || sd.dish_name}
+                        </div>
+                        <div className="text-[11px] text-[var(--tov-text-muted)]">
+                          {formatVnd(sd.ref_price ?? sd.price_vnd)}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Right Column: Editorial Story + 3-Col Hairline Meta + Two-Column Ingredient Table */}

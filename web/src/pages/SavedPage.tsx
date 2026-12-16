@@ -28,14 +28,26 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
   const loadAll = async () => {
     setLoading(true);
     try {
-      const [colRes, dishRes] = await Promise.all([
+      const [colRes, d1, d2] = await Promise.all([
         apiGet<{ collections?: Collection[] }>('/me/collections').catch(() => ({ collections: [] })),
-        apiGet<{ items?: Dish[]; dishes?: Dish[] }>('/dishes?limit=80').catch(
+        apiGet<{ items?: Dish[]; dishes?: Dish[] }>('/dishes?limit=100&page=1').catch(
+          (): { items?: Dish[]; dishes?: Dish[] } => ({ items: [] })
+        ),
+        apiGet<{ items?: Dish[]; dishes?: Dish[] }>('/dishes?limit=100&page=2').catch(
           (): { items?: Dish[]; dishes?: Dish[] } => ({ items: [] })
         ),
       ]);
       setCollections(colRes.collections || []);
-      setDishes(dishRes.items || dishRes.dishes || []);
+      const seen = new Set<string>();
+      const merged: Dish[] = [];
+      for (const d of [...(d1.items || d1.dishes || []), ...(d2.items || d2.dishes || [])]) {
+        const id = d.id || d.dish_id;
+        if (id && !seen.has(id)) {
+          seen.add(id);
+          merged.push(d);
+        }
+      }
+      setDishes(merged);
     } finally {
       setLoading(false);
     }

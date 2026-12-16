@@ -31,7 +31,7 @@ const DEFAULT_SLICES = [
 ];
 
 export function SpinPage({ onNavigate }: SpinPageProps) {
-  const [mode, setMode] = useState<'wheel' | 'blindbox'>('wheel');
+  const [mode, setMode] = useState<'wheel' | 'blindbox' | 'fortune'>('wheel');
   const [spinFilter, setSpinFilter] = useState<'all' | 'budget' | 'fast' | 'bac' | 'trung' | 'nam'>('all');
   const [allDishes, setAllDishes] = useState<Dish[]>([]);
   const [slices, setSlices] = useState<string[]>(DEFAULT_SLICES);
@@ -48,19 +48,49 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
     setRecentPicked((prev) => [d, ...prev.filter((x) => (x.id || x.dish_id) !== id)].slice(0, 5));
   };
 
+  const pickFortuneText = (
+    res: { fortune?: unknown; quote?: unknown; message?: unknown; reasons?: unknown[] },
+    d: Dish | null
+  ) => {
+    for (const v of [res.fortune, res.quote, res.message]) {
+      if (typeof v === 'string' && v.trim()) return v.trim();
+    }
+    if (d?.description) return d.description;
+    if (d?.name || d?.dish_name) {
+      return `Quẻ hôm nay gọi tên ${d.name || d.dish_name} — hợp khẩu vị và đã lọc cứng dị ứng Lá Guard 100%!`;
+    }
+    return fortuneLine;
+  };
+
+  const openFortune = async () => {
+    setSpinning(true);
+    try {
+      const res = await apiGet<{ picked_dish?: Dish; dish?: Dish; item?: Dish; fortune?: unknown; message?: unknown; quote?: unknown; reasons?: unknown[] }>('/suggestions/fortune');
+      const d = res.picked_dish || res.dish || res.item || null;
+      if (d) recordPick(d);
+      setFortuneLine(pickFortuneText(res, d));
+    } catch {
+      await openBlindBox();
+      return;
+    } finally {
+      setSpinning(false);
+    }
+  };
+
   const openBlindBox = async () => {
     setSpinning(true);
     try {
-      const res = await apiGet<{ picked_dish?: Dish; dish?: Dish; item?: Dish; fortune?: string; message?: string; reasons?: string[] }>('/suggestions/blind-box');
+      const res = await apiGet<{ picked_dish?: Dish; dish?: Dish; item?: Dish; fortune?: unknown; message?: unknown; reasons?: unknown[] }>('/suggestions/blind-box');
       const d = res.picked_dish || res.dish || res.item || null;
       if (d) recordPick(d);
-      if (res.fortune || res.message || res.reasons?.[0]) {
-        setFortuneLine(res.fortune || res.message || res.reasons?.[0] || fortuneLine);
-      }
+      setFortuneLine(pickFortuneText(res, d));
     } catch {
       const fallback = await apiGet<{ picked_dish?: Dish; dish?: Dish; item?: Dish }>('/suggestions/spin').catch(() => ({ picked_dish: undefined, dish: undefined, item: undefined }));
       const fb = fallback.picked_dish || fallback.dish || fallback.item || null;
-      if (fb) recordPick(fb);
+      if (fb) {
+        recordPick(fb);
+        setFortuneLine(pickFortuneText({}, fb));
+      }
     } finally {
       setSpinning(false);
     }
@@ -152,7 +182,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
             Chỉ chọn từ món chính an toàn quanh bạn, không bao giờ gợi ý đồ uống hay món chứa chất dị ứng.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => setMode('wheel')}
@@ -165,7 +195,14 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
             onClick={() => setMode('blindbox')}
             className={`px-4 py-2 rounded-full text-[13px] border cursor-pointer ${mode === 'blindbox' ? 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold' : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'}`}
           >
-            Hộp mù & Quẻ bói
+            Hộp mù bất ngờ
+          </button>
+          <button
+            type="button"
+            onClick={() => { setMode('fortune'); openFortune(); }}
+            className={`px-4 py-2 rounded-full text-[13px] border cursor-pointer ${mode === 'fortune' ? 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold' : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'}`}
+          >
+            Quẻ bói món ăn
           </button>
         </div>
       </div>
@@ -200,11 +237,11 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
       {/* Desktop 2-Col (Left Interactive Wheel + Right Picked Dish Showcase) */}
       <div className="mt-8 grid grid-cols-1 lg:grid-cols-[1fr_480px] gap-8 lg:gap-[48px] items-center">
         {/* Interactive Editorial Wheel OR Blind Box / Fortune (M3-S03-BOX) */}
-        {mode === 'blindbox' ? (
+        {mode === 'blindbox' || mode === 'fortune' ? (
           <div className="p-8 rounded-[28px] bg-[var(--tov-espresso)] text-[#FFFFFF] text-center space-y-5">
             <MascotAvatar who="mam" size="w-[100px] h-[100px] mx-auto" />
             <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#E86F3E]">
-              QUẺ ẨM THỰC HÔM NAY · ĐẠI CÁT
+              {mode === 'fortune' ? 'QUẺ BÓI ẨM THỰC HÔM NAY · ĐẠI CÁT' : 'HỘP MÙ KHẨU VỊ · AN TOÀN DỊ ỨNG'}
             </div>
             <div className="font-editorial font-semibold text-[26px] leading-[34px] max-w-[420px] mx-auto">
               “{fortuneLine}”
@@ -212,10 +249,16 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
             <button
               type="button"
               disabled={spinning}
-              onClick={openBlindBox}
+              onClick={mode === 'fortune' ? openFortune : openBlindBox}
               className="px-8 py-3.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[14px] font-semibold cursor-pointer"
             >
-              {spinning ? 'Đang mở Hộp Mù...' : 'Mở Hộp Mù · Gieo Quẻ món khác'}
+              {spinning
+                ? mode === 'fortune'
+                  ? 'Đang gieo quẻ...'
+                  : 'Đang mở Hộp Mù...'
+                : mode === 'fortune'
+                  ? 'Gieo quẻ món khác'
+                  : 'Mở Hộp Mù món khác'}
             </button>
           </div>
         ) : (

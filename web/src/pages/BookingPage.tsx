@@ -339,14 +339,34 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
                 LỊCH ĐẶT BÀN CỦA BẠN ({myBookings.length})
               </div>
               {myBookings.map((b) => (
-                <div key={b.id} className="p-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex items-center justify-between text-[13px]">
-                  <span>
-                    <strong>{b.place_name}</strong> · {b.guests} khách · {b.time}
-                  </span>
+                <div key={b.id} className="p-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-2 text-[13px]">
+                  <div className="min-w-0">
+                    <span>
+                      <strong>{b.place_name}</strong> · {b.guests} khách · {b.time} {b.date ? `(${b.date})` : ''}
+                    </span>
+                    <div className="mt-0.5 flex items-center gap-1.5 text-[11.5px]">
+                      <span
+                        className={`px-2 py-0.5 rounded-full font-semibold ${
+                          b.place_status === 'confirmed'
+                            ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]'
+                            : b.place_status === 'rejected'
+                              ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]'
+                              : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]'
+                        }`}
+                      >
+                        {b.place_status === 'confirmed'
+                          ? '✓ Quán đã xác nhận'
+                          : b.place_status === 'rejected'
+                            ? 'Quán từ chối'
+                            : 'Chờ quán xác nhận'}
+                      </span>
+                      {b.place_reason && <span className="text-[var(--tov-text-muted)]">· {b.place_reason}</span>}
+                    </div>
+                  </div>
                   <button
                     type="button"
                     onClick={() => cancelBooking(b.id)}
-                    className="text-[var(--tov-danger)] font-semibold text-[12px] cursor-pointer"
+                    className="text-[var(--tov-danger)] font-semibold text-[12px] shrink-0 cursor-pointer"
                   >
                     Hủy bàn
                   </button>

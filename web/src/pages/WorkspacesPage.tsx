@@ -15,10 +15,14 @@ export function WorkspacesPage() {
   })();
   const [space, setSpace] = useState<SpaceId>(initialTab);
   const [roleView, setRoleView] = useState<'partner' | 'guest'>('partner');
+  const [authRole, setAuthRole] = useState<string>('guest');
   const [dishCount, setDishCount] = useState(80);
   const [placeCount, setPlaceCount] = useState(7);
 
   useEffect(() => {
+    apiGet<{ role?: string; guest?: boolean }>('/auth/me')
+      .then((me) => setAuthRole(me.guest ? 'guest' : me.role || 'user'))
+      .catch(() => setAuthRole('guest'));
     apiGet<{ total?: number; items?: unknown[] }>('/dishes?limit=5')
       .then((d) => setDishCount(d.total || d.items?.length || 80))
       .catch(() => {});
@@ -34,7 +38,7 @@ export function WorkspacesPage() {
           <div className="inline-flex items-center gap-2 text-[11.5px] font-bold uppercase tracking-[0.06em] text-[var(--tov-brand-primary)]">
             <span>Workspace</span>
             <span className="text-[var(--tov-text-muted)]">·</span>
-            <span className="text-[var(--tov-text-muted)]">Admin CMS · Merchant · Ads · Analytics</span>
+            <span className="text-[var(--tov-text-muted)]">Vai trò hiện tại: {authRole === 'super_admin' ? 'Super Admin' : authRole === 'merchant' || authRole === 'owner' ? 'Chủ quán' : 'Khách / Chưa đăng nhập'}</span>
           </div>
           <h1 className="font-editorial text-[26px] lg:text-[32px] leading-tight text-[var(--tov-text-primary)] mt-1">
             Quản trị & Đối tác

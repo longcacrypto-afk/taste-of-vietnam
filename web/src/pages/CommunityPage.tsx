@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ALLERGY_LABEL, apiDelete, apiGet, apiPost, formatVnd, Place } from '../lib/api';
+import { ALLERGY_LABEL, apiDelete, apiGet, apiPost, apiPut, formatVnd, Place } from '../lib/api';
 import { getDishImage } from '../lib/imageMap';
 import { MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
@@ -116,6 +116,15 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
   const [tipTarget, setTipTarget] = useState<CommunityRecipe | null>(null);
   const [tipDone, setTipDone] = useState<string | null>(null);
 
+  // Author VietQR Payout Account (M20)
+  const [payoutOpen, setPayoutOpen] = useState(false);
+  const [payoutBanks, setPayoutBanks] = useState<Record<string, string>>({});
+  const [payoutCurrent, setPayoutCurrent] = useState<{ bank_name?: string; account_number_masked?: string; account_name?: string } | null>(null);
+  const [payoutBin, setPayoutBin] = useState('970436');
+  const [payoutAcc, setPayoutAcc] = useState('');
+  const [payoutName, setPayoutName] = useState('');
+  const [payoutMsg, setPayoutMsg] = useState<string | null>(null);
+
   // --- TAB 3: GPS-VERIFIED PLACE REVIEWS STATE (M12) ---
   const [places, setPlaces] = useState<PlaceOption[]>([]);
   const [selectedPlaceId, setSelectedPlaceId] = useState<string>('');
@@ -199,6 +208,17 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
   }, [loadRecipes, recipeSearch, recipeFilter]);
 
   useEffect(() => {
+    apiGet<{ payout?: { bank_name?: string; account_number_masked?: string; account_name?: string } | null; banks?: Record<string, string> }>('/community/payout-account')
+      .then((res) => {
+        if (res.banks) {
+          setPayoutBanks(res.banks);
+          const firstBin = Object.keys(res.banks)[0];
+          if (firstBin) setPayoutBin((cur) => (res.banks?.[cur] ? cur : firstBin));
+        }
+        setPayoutCurrent(res.payout || null);
+      })
+      .catch(() => {});
+
     apiGet<{ items?: PlaceOption[]; places?: PlaceOption[] }>('/places?limit=24')
       .then((res) => {
         const list = res.items || res.places || [];
@@ -747,6 +767,92 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
                 {recipeNotice.text}
               </div>
             )}
+
+            {/* M20 Author VietQR Payout Account Settings */}
+            <div className="pt-3 border-t border-[var(--tov-border-hairline)] space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12px] font-semibold text-[var(--tov-text-secondary)]">
+                  Tài khoản nhận thưởng VietQR (Tác giả)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPayoutOpen((v) => !v)}
+                  className="text-[12px] font-semibold text-[var(--tov-brand-primary)] hover:underline cursor-pointer"
+                >
+                  {payoutOpen ? 'Ẩn' : payoutCurrent ? 'Chỉnh sửa' : 'Cài đặt'}
+                </button>
+              </div>
+              {payoutCurrent && (
+                <div className="p-2.5 rounded-[12px] bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] flex items-center justify-between gap-2">
+                  <span className="truncate">
+                    ✓ {payoutCurrent.bank_name} · {payoutCurrent.account_number_masked} ({payoutCurrent.account_name})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await apiDelete('/community/payout-account').catch(() => {});
+                      setPayoutCurrent(null);
+                      setPayoutMsg('Đã gỡ tài khoản nhận thưởng.');
+                    }}
+                    className="font-bold hover:underline shrink-0 cursor-pointer"
+                  >
+                    Gỡ
+                  </button>
+                </div>
+              )}
+              {payoutOpen && (
+                <div className="space-y-2 p-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
+                  <select
+                    value={payoutBin}
+                    onChange={(e) => setPayoutBin(e.target.value)}
+                    className="w-full px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                  >
+                    {Object.entries(payoutBanks).map(([bin, label]) => (
+                      <option key={bin} value={bin}>
+                        {label} ({bin})
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    value={payoutAcc}
+                    onChange={(e) => setPayoutAcc(e.target.value)}
+                    placeholder="Số tài khoản (6–19 chữ số)"
+                    className="w-full px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                  />
+                  <input
+                    type="text"
+                    value={payoutName}
+                    onChange={(e) => setPayoutName(e.target.value)}
+                    placeholder="Tên chủ tài khoản không dấu (vd: NGUYEN VAN A)"
+                    className="w-full px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setPayoutMsg(null);
+                      try {
+                        const res = await apiPut<{ payout?: { bank_name?: string; account_number_masked?: string; account_name?: string } }>('/community/payout-account', {
+                          bank_bin: payoutBin,
+                          account_number: payoutAcc,
+                          account_name: payoutName,
+                        });
+                        setPayoutCurrent(res.payout || null);
+                        setPayoutOpen(false);
+                        setPayoutMsg('Đã lưu tài khoản nhận thưởng VietQR (chuyển thẳng tác giả, không qua ứng dụng).');
+                        toast('Đã lưu tài khoản nhận thưởng VietQR!', 'herb');
+                      } catch (err) {
+                        setPayoutMsg((err as Error).message || 'Thông tin tài khoản chưa hợp lệ.');
+                      }
+                    }}
+                    className="w-full py-2 rounded-full bg-[var(--tov-espresso)] text-white text-[12px] font-semibold cursor-pointer"
+                  >
+                    Lưu tài khoản nhận VietQR
+                  </button>
+                </div>
+              )}
+              {payoutMsg && <div className="text-[11.5px] font-medium text-[var(--tov-herb)]">{payoutMsg}</div>}
+            </div>
           </form>
 
           {/* Right Feed: Search + Filters + Real Community Recipes */}

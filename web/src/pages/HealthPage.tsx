@@ -36,20 +36,54 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
   const [quickSlot, setQuickSlot] = useState('Bữa trưa hôm nay');
   const [savingGoal, setSavingGoal] = useState(false);
 
+  // Real M19 Body Profile (Mifflin-St Jeor BMR/TDEE)
+  const [sex, setSex] = useState<'male' | 'female'>('male');
+  const [age, setAge] = useState('30');
+  const [heightCm, setHeightCm] = useState('170');
+  const [weightKg, setWeightKg] = useState('65');
+  const [bodyGoal, setBodyGoal] = useState<'cut' | 'maintain' | 'bulk'>('maintain');
+  const [bmr, setBmr] = useState<number | null>(null);
+  const [tdee, setTdee] = useState<number | null>(null);
+  const [recommendation, setRecommendation] = useState<string | null>(null);
+  const [lowGiDishes, setLowGiDishes] = useState<Array<{ dish_id: string; name: string; calories?: number; gi_estimate?: number; tip?: string }>>([]);
+
+  const loadNutrition = async () => {
+    try {
+      const h = await apiGet<{
+        target_calories_daily?: number;
+        daily_calorie_target?: number;
+        bmr?: number | null;
+        tdee?: number | null;
+        recommendation?: string;
+        low_gi?: boolean;
+        blood_sugar_support?: boolean;
+        low_gi_dishes?: Array<{ dish_id: string; name: string; calories?: number; gi_estimate?: number; tip?: string }>;
+        body_profile?: { sex?: 'male' | 'female'; age?: number; height_cm?: number; weight_kg?: number; goal?: 'cut' | 'maintain' | 'bulk'; low_gi?: boolean } | null;
+      }>('/health/nutrition-profile');
+      const goalVal = h.target_calories_daily || h.daily_calorie_target;
+      if (goalVal) setTargetKcal(goalVal);
+      setBmr(h.bmr ?? null);
+      setTdee(h.tdee ?? null);
+      if (h.recommendation) setRecommendation(h.recommendation);
+      if (Array.isArray(h.low_gi_dishes)) setLowGiDishes(h.low_gi_dishes);
+      const bp = h.body_profile;
+      if (bp) {
+        if (bp.sex === 'male' || bp.sex === 'female') setSex(bp.sex);
+        if (bp.age) setAge(String(bp.age));
+        if (bp.height_cm) setHeightCm(String(bp.height_cm));
+        if (bp.weight_kg) setWeightKg(String(bp.weight_kg));
+        if (bp.goal) setBodyGoal(bp.goal);
+        if (typeof bp.low_gi === 'boolean') setLowGi(bp.low_gi);
+      } else if (typeof h.blood_sugar_support === 'boolean') {
+        setLowGi(h.blood_sugar_support);
+      }
+    } catch {
+      // keep defaults
+    }
+  };
+
   useEffect(() => {
-    apiGet<{
-      target_calories_daily?: number;
-      daily_calorie_target?: number;
-      low_gi?: boolean;
-      body_profile?: { low_gi?: boolean };
-    }>('/health/nutrition-profile')
-      .then((h) => {
-        const goal = h.target_calories_daily || h.daily_calorie_target;
-        if (goal) setTargetKcal(goal);
-        const lg = typeof h.low_gi === 'boolean' ? h.low_gi : h.body_profile?.low_gi;
-        if (typeof lg === 'boolean') setLowGi(lg);
-      })
-      .catch(() => {});
+    loadNutrition();
     apiGet<{ items?: HistoryEntry[]; history?: HistoryEntry[] }>('/me/eating-history')
       .then((r) => setHistory(r.items || r.history || []))
       .catch(() => {});
@@ -61,6 +95,27 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
       })
       .catch(() => {});
   }, []);
+
+  const saveBodyProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingGoal(true);
+    try {
+      await apiPut('/health/profile', {
+        sex,
+        age: Number(age),
+        height_cm: Number(heightCm),
+        weight_kg: Number(weightKg),
+        goal: bodyGoal,
+        low_gi: lowGi,
+      });
+      await loadNutrition();
+      toast('Đã tính lại BMR & TDEE thực tế theo công thức Mifflin-St Jeor!', 'herb');
+    } catch (err) {
+      toast((err as Error).message || 'Chỉ số cơ thể chưa hợp lệ', 'espresso');
+    } finally {
+      setSavingGoal(false);
+    }
+  };
 
   const displayHistory = history.length ? history : DEMO_HISTORY;
   const usingDemoHistory = history.length === 0;
@@ -227,33 +282,92 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
               </div>
             </div>
 
-            {/* Interactive Kcal Goal Control (M1-S09-C) */}
-            <div className="pt-4 border-t border-[var(--tov-border-hairline)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex-1 space-y-1">
-                <div className="flex items-center justify-between text-[12.5px]">
-                  <span className="font-semibold text-[var(--tov-text-primary)]">Mục tiêu năng lượng mỗi ngày</span>
-                  <strong className="text-[var(--tov-brand-primary)] tabular-nums">{targetKcal} kcal</strong>
+            {/* Interactive Kcal Goal Control (M1-S09-C) + Body Profile BMR/TDEE (M19-S01) */}
+            <div className="pt-4 border-t border-[var(--tov-border-hairline)] space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex-1 space-y-1">
+                  <div className="flex items-center justify-between text-[12.5px]">
+                    <span className="font-semibold text-[var(--tov-text-primary)]">Mục tiêu năng lượng mỗi ngày</span>
+                    <strong className="text-[var(--tov-brand-primary)] tabular-nums">{targetKcal} kcal</strong>
+                  </div>
+                  <input
+                    type="range"
+                    min={1200}
+                    max={3200}
+                    step={50}
+                    value={targetKcal}
+                    onChange={(e) => setTargetKcal(Number(e.target.value))}
+                    className="w-full accent-[var(--tov-brand-primary)] cursor-pointer"
+                  />
                 </div>
-                <input
-                  type="range"
-                  min={1200}
-                  max={3200}
-                  step={50}
-                  value={targetKcal}
-                  onChange={(e) => setTargetKcal(Number(e.target.value))}
-                  className="w-full accent-[var(--tov-brand-primary)] cursor-pointer"
-                />
+                <button
+                  type="button"
+                  disabled={savingGoal}
+                  onClick={() => saveNutritionGoal(targetKcal, lowGi)}
+                  className="px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-white text-[12.5px] font-semibold shrink-0 cursor-pointer disabled:opacity-50"
+                >
+                  {savingGoal ? 'Đang lưu...' : 'Lưu mục tiêu'}
+                </button>
               </div>
-              <button
-                type="button"
-                disabled={savingGoal}
-                onClick={() => saveNutritionGoal(targetKcal, lowGi)}
-                className="px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-white text-[12.5px] font-semibold shrink-0 cursor-pointer disabled:opacity-50"
-              >
-                {savingGoal ? 'Đang lưu...' : 'Lưu mục tiêu'}
-              </button>
+
+              <form onSubmit={saveBodyProfile} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-[var(--tov-herb)]">
+                    Tính BMR & TDEE cá nhân (Mifflin-St Jeor)
+                  </span>
+                  {bmr && tdee && (
+                    <span className="text-[12px] font-bold text-[var(--tov-text-primary)] tabular-nums">
+                      BMR {bmr} · TDEE {tdee} kcal
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                  <select value={sex} onChange={(e) => setSex(e.target.value as 'male' | 'female')} className="px-2.5 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]">
+                    <option value="male">Nam</option>
+                    <option value="female">Nữ</option>
+                  </select>
+                  <input type="number" min={10} max={100} value={age} onChange={(e) => setAge(e.target.value)} placeholder="Tuổi" className="px-2.5 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]" />
+                  <input type="number" min={100} max={230} value={heightCm} onChange={(e) => setHeightCm(e.target.value)} placeholder="Cao (cm)" className="px-2.5 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]" />
+                  <input type="number" min={25} max={300} value={weightKg} onChange={(e) => setWeightKg(e.target.value)} placeholder="Nặng (kg)" className="px-2.5 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]" />
+                  <select value={bodyGoal} onChange={(e) => setBodyGoal(e.target.value as 'cut' | 'maintain' | 'bulk')} className="px-2.5 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]">
+                    <option value="cut">Giảm mỡ</option>
+                    <option value="maintain">Giữ cân</option>
+                    <option value="bulk">Tăng cơ</option>
+                  </select>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  {recommendation && <span className="text-[12px] text-[var(--tov-text-secondary)]">{recommendation}</span>}
+                  <button type="submit" disabled={savingGoal} className="px-3.5 py-1.5 rounded-full bg-[var(--tov-herb)] text-white text-[12px] font-semibold cursor-pointer">
+                    Tính BMR / TDEE
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
+
+          {lowGiDishes.length > 0 && (
+            <div className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
+              <div className="text-[11px] font-bold uppercase tracking-[0.1em] text-[var(--tov-herb)]">
+                Món Low-GI gợi ý an toàn dị ứng ({lowGiDishes.length})
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {lowGiDishes.slice(0, 4).map((d) => (
+                  <button
+                    key={d.dish_id}
+                    type="button"
+                    onClick={() => onNavigate('dish', { dishId: d.dish_id })}
+                    className="p-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-herb)] text-left cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[13.5px] text-[var(--tov-text-primary)] truncate">{d.name}</span>
+                      {d.gi_estimate && <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10.5px] font-bold shrink-0">GI ~{d.gi_estimate}</span>}
+                    </div>
+                    {d.tip && <p className="text-[11.5px] text-[var(--tov-text-muted)] mt-1 line-clamp-2">{d.tip}</p>}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* 7-Day Kcal Bar Trend */}
           <div className="p-5 lg:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
