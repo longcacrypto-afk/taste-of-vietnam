@@ -397,7 +397,7 @@ export function MamAiPage({
             msgs.map((m) => (
               <div key={m.id} className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'} gap-3`}>
                 {m.role === 'user' ? (
-                  <div className="max-w-[85%] lg:max-w-[540px] px-[18px] py-[13px] rounded-[20px] rounded-br-[6px] bg-[#161311] dark:bg-[var(--tov-brand-primary)] text-[#FDFBF7] text-[14px] leading-[21px]">
+                  <div className="max-w-[85%] lg:max-w-[540px] px-[18px] py-[13px] rounded-[20px] rounded-br-[6px] bg-[#0F0F12] dark:bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[14px] leading-[21px]">
                     {m.text}
                   </div>
                 ) : (
@@ -446,7 +446,7 @@ export function MamAiPage({
                                 key={idx}
                                 type="button"
                                 onClick={() => onNavigate('dish', { dishId: vc.dish_id || 'DISH-101' })}
-                                className="px-4 py-2 rounded-full bg-[var(--tov-herb)] text-[#FDFBF7] text-[12.5px] font-semibold cursor-pointer"
+                                className="px-4 py-2 rounded-full bg-[var(--tov-herb)] text-[#FFFFFF] text-[12.5px] font-semibold cursor-pointer"
                               >
                                 ✓ Đúng là {vc.name} — Xem dinh dưỡng & công thức
                               </button>
@@ -473,7 +473,7 @@ export function MamAiPage({
                                 className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform"
                               />
                               {opt.is_sponsored && (
-                                <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-[#161311]/75 text-white text-[9.5px] font-semibold">
+                                <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-[#0F0F12]/75 text-white text-[9.5px] font-semibold">
                                   Tài trợ
                                 </span>
                               )}

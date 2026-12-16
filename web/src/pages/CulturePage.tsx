@@ -159,7 +159,7 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
               onClick={() => setTab(id)}
               className={`px-4 py-2.5 rounded-full text-[13px] border cursor-pointer transition-colors ${
                 tab === id
-                  ? 'bg-[var(--tov-espresso)] text-[#FDFBF7] border-transparent font-semibold'
+                  ? 'bg-[var(--tov-espresso)] text-[#FFFFFF] border-transparent font-semibold'
                   : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)]'
               }`}
             >
@@ -260,7 +260,7 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
             ))}
           </div>
 
-          <aside className="p-6 rounded-[26px] bg-[var(--tov-espresso)] text-[#FDFBF7] space-y-5">
+          <aside className="p-6 rounded-[26px] bg-[var(--tov-espresso)] text-[#FFFFFF] space-y-5">
             <div className="flex items-center gap-3.5">
               <MascotAvatar who="miu" size="w-[64px] h-[64px]" />
               <div>
@@ -336,7 +336,7 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
               type="button"
               disabled={translating}
               onClick={handleTranslate}
-              className="px-5 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FDFBF7] text-[13px] font-semibold cursor-pointer"
+              className="px-5 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13px] font-semibold cursor-pointer"
             >
               {translating ? 'Đang dịch thực đơn...' : 'Dịch & Kiểm tra dị ứng Lá Guard'}
             </button>
@@ -357,7 +357,7 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
           </div>
 
           {/* Traveler Ordering Pronunciation Card */}
-          <div className="p-6 lg:p-8 rounded-[26px] bg-[var(--tov-espresso)] text-[#FDFBF7] space-y-5">
+          <div className="p-6 lg:p-8 rounded-[26px] bg-[var(--tov-espresso)] text-[#FFFFFF] space-y-5">
             <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#E86F3E]">
               THẺ GỌI MÓN · ORDERING CARD
             </div>
@@ -373,7 +373,7 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
             <button
               type="button"
               onClick={speakOrderCard}
-              className="w-full py-3 rounded-full bg-[var(--tov-brand-primary)] text-[#FDFBF7] text-[13.5px] font-semibold cursor-pointer"
+              className="w-full py-3 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13.5px] font-semibold cursor-pointer"
             >
               Phát âm mẫu tiếng Việt (Audio)
             </button>

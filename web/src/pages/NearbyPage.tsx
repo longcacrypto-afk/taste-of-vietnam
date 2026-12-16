@@ -150,7 +150,7 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
                 onClick={() => setFilter(f.id)}
                 className={`px-3.5 py-2 rounded-full text-[12.5px] font-medium border transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[var(--tov-brand-primary)] text-[#FDFBF7] border-transparent font-semibold'
+                    ? 'bg-[var(--tov-brand-primary)] text-[#FFFFFF] border-transparent font-semibold'
                     : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)]'
                 }`}
               >
@@ -295,7 +295,7 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
               title="Vị trí của bạn · Biên Hòa"
             >
               <span className="w-8 h-8 rounded-full bg-[var(--tov-herb)]/20 animate-ping absolute" />
-              <span className="w-3.5 h-3.5 rounded-full bg-[var(--tov-herb)] border-2 border-[#FDFBF7] shadow" />
+              <span className="w-3.5 h-3.5 rounded-full bg-[var(--tov-herb)] border-2 border-[#FFFFFF] shadow" />
             </div>
 
             {/* Interactive Price Pill Pins */}
@@ -312,7 +312,7 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
                   style={{ left: pos.left, top: pos.top }}
                   className={`absolute -translate-x-1/2 -translate-y-1/2 px-3 py-1.5 rounded-full text-[12px] font-semibold shadow-md transition-transform cursor-pointer ${
                     active
-                      ? 'bg-[var(--tov-brand-primary)] text-[#FDFBF7] scale-110 z-20'
+                      ? 'bg-[var(--tov-brand-primary)] text-[#FFFFFF] scale-110 z-20'
                       : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-primary)] border border-[var(--tov-border-hairline)] hover:scale-105 z-10'
                   }`}
                 >
@@ -351,7 +351,7 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
                       href={selected.links.maps}
                       target="_blank"
                       rel="noreferrer"
-                      className="px-4 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FDFBF7] text-[13px] font-semibold hover:opacity-95 transition-opacity"
+                      className="px-4 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13px] font-semibold hover:opacity-95 transition-opacity"
                     >
                       Chỉ đường
                     </a>
@@ -359,7 +359,7 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
                   <button
                     type="button"
                     onClick={() => onNavigate('booking')}
-                    className="px-4 py-2.5 rounded-full bg-[var(--tov-herb)] text-[#FDFBF7] text-[13px] font-semibold cursor-pointer"
+                    className="px-4 py-2.5 rounded-full bg-[var(--tov-herb)] text-[#FFFFFF] text-[13px] font-semibold cursor-pointer"
                   >
                     Đặt bàn
                   </button>
@@ -428,7 +428,7 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
                   <button
                     type="button"
                     onClick={submitPlaceReport}
-                    className="px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-[#FDFBF7] text-[12.5px] font-semibold cursor-pointer"
+                    className="px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-[#FFFFFF] text-[12.5px] font-semibold cursor-pointer"
                   >
                     Gửi báo cáo xác minh
                   </button>

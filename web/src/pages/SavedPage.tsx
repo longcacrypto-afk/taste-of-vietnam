@@ -129,7 +129,7 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
           <button
             type="submit"
             disabled={creating || !newColName.trim()}
-            className="px-4 py-2.5 rounded-full bg-[var(--tov-espresso)] text-[#FDFBF7] text-[13px] font-semibold hover:opacity-95 disabled:opacity-50 shrink-0 cursor-pointer"
+            className="px-4 py-2.5 rounded-full bg-[var(--tov-espresso)] text-[#FFFFFF] text-[13px] font-semibold hover:opacity-95 disabled:opacity-50 shrink-0 cursor-pointer"
           >
             + Tạo bộ
           </button>
@@ -143,7 +143,7 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
           onClick={() => setActiveColId('all')}
           className={`px-4 py-2 rounded-full text-[13px] border shrink-0 cursor-pointer transition-colors ${
             activeColId === 'all'
-              ? 'bg-[var(--tov-brand-primary)] text-[#FDFBF7] border-transparent font-semibold'
+              ? 'bg-[var(--tov-brand-primary)] text-[#FFFFFF] border-transparent font-semibold'
               : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)]'
           }`}
         >
@@ -158,7 +158,7 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
               onClick={() => setActiveColId(c.id)}
               className={`px-4 py-2 rounded-full text-[13px] border shrink-0 cursor-pointer transition-colors ${
                 active
-                  ? 'bg-[var(--tov-brand-primary)] text-[#FDFBF7] border-transparent font-semibold'
+                  ? 'bg-[var(--tov-brand-primary)] text-[#FFFFFF] border-transparent font-semibold'
                   : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)]'
               }`}
             >
@@ -230,7 +230,7 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
           <button
             type="button"
             onClick={() => onNavigate('explore')}
-            className="px-5 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FDFBF7] text-[13px] font-semibold shrink-0 cursor-pointer"
+            className="px-5 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13px] font-semibold shrink-0 cursor-pointer"
           >
             Khám phá kho món
           </button>
@@ -269,7 +269,7 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
                   <button
                     type="button"
                     onClick={() => handleSaveDish(d.id)}
-                    className="absolute bottom-2.5 right-2.5 px-3 py-1.5 rounded-full bg-[var(--tov-bg-surface)]/95 backdrop-blur text-[11.5px] font-semibold text-[var(--tov-text-primary)] hover:bg-[var(--tov-brand-primary)] hover:text-[#FDFBF7] transition-colors shadow cursor-pointer"
+                    className="absolute bottom-2.5 right-2.5 px-3 py-1.5 rounded-full bg-[var(--tov-bg-surface)]/95 backdrop-blur text-[11.5px] font-semibold text-[var(--tov-text-primary)] hover:bg-[var(--tov-brand-primary)] hover:text-[#FFFFFF] transition-colors shadow cursor-pointer"
                   >
                     + Lưu món
                   </button>

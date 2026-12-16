@@ -178,7 +178,7 @@ export function OnboardingPage({ profile, onProfileChange, onNavigate }: Onboard
               <button
                 type="button"
                 onClick={() => (otpSent ? verifyRealOtp() : requestRealOtp())}
-                className="w-full py-3.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FDFBF7] text-[14px] font-semibold hover:opacity-95 cursor-pointer"
+                className="w-full py-3.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[14px] font-semibold hover:opacity-95 cursor-pointer"
               >
                 {otpSent ? 'Xác nhận OTP & Thiết lập khẩu vị' : 'Nhận mã OTP (Dev / Sandbox)'}
               </button>
@@ -277,7 +277,7 @@ export function OnboardingPage({ profile, onProfileChange, onNavigate }: Onboard
                     onClick={() => addAllergy(k)}
                     className={`px-4 py-2.5 rounded-full text-[13px] border inline-flex items-center gap-1.5 cursor-pointer ${
                       on
-                        ? 'bg-[var(--tov-herb)] text-[#FDFBF7] border-transparent font-semibold'
+                        ? 'bg-[var(--tov-herb)] text-[#FFFFFF] border-transparent font-semibold'
                         : 'bg-[var(--tov-bg-canvas)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-herb)]'
                     }`}
                   >
@@ -391,7 +391,7 @@ export function OnboardingPage({ profile, onProfileChange, onNavigate }: Onboard
               <button
                 type="button"
                 onClick={() => setStep((s) => s + 1)}
-                className="px-6 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FDFBF7] text-[13.5px] font-semibold cursor-pointer"
+                className="px-6 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13.5px] font-semibold cursor-pointer"
               >
                 Tiếp tục →
               </button>
@@ -400,7 +400,7 @@ export function OnboardingPage({ profile, onProfileChange, onNavigate }: Onboard
                 type="button"
                 disabled={saving}
                 onClick={finishOnboarding}
-                className="px-6 py-2.5 rounded-full bg-[var(--tov-herb)] text-[#FDFBF7] text-[13.5px] font-semibold cursor-pointer"
+                className="px-6 py-2.5 rounded-full bg-[var(--tov-herb)] text-[#FFFFFF] text-[13.5px] font-semibold cursor-pointer"
               >
                 {saving ? 'Đang lưu khẩu vị...' : 'Hoàn tất & Vào Hôm nay'}
               </button>

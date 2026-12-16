@@ -9,7 +9,7 @@ interface SpinPageProps {
 }
 
 const SLICE_COLORS = [
-  '#C85225',
+  '#E8452C',
   '#1F563C',
   '#1E1A17',
   '#D98A3C',
@@ -136,7 +136,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
       <div className="mt-8 grid grid-cols-1 lg:grid-cols-[1fr_480px] gap-8 lg:gap-[48px] items-center">
         {/* Interactive Editorial Wheel OR Blind Box / Fortune (M3-S03-BOX) */}
         {mode === 'blindbox' ? (
-          <div className="p-8 rounded-[28px] bg-[var(--tov-espresso)] text-[#FDFBF7] text-center space-y-5">
+          <div className="p-8 rounded-[28px] bg-[var(--tov-espresso)] text-[#FFFFFF] text-center space-y-5">
             <MascotAvatar who="mam" size="w-[100px] h-[100px] mx-auto" />
             <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#E86F3E]">
               QUẺ ẨM THỰC HÔM NAY · ĐẠI CÁT
@@ -172,11 +172,11 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
                 const midAngle = i * angleStep + angleStep / 2;
                 return (
                   <g key={label + i}>
-                    <path d={describeArc(i)} fill={SLICE_COLORS[i % SLICE_COLORS.length]} stroke="#FAF7F2" strokeWidth="2" />
+                    <path d={describeArc(i)} fill={SLICE_COLORS[i % SLICE_COLORS.length]} stroke="#FFFFFF" strokeWidth="2" />
                     <text
                       x="200"
                       y="200"
-                      fill="#FDFBF7"
+                      fill="#FFFFFF"
                       fontSize="11.5"
                       fontWeight="600"
                       fontFamily="Be Vietnam Pro, sans-serif"
@@ -206,7 +206,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
             type="button"
             onClick={handleSpin}
             disabled={spinning}
-            className="mt-6 px-8 py-3.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FDFBF7] text-[14.5px] font-semibold shadow-sm hover:opacity-95 disabled:opacity-60 transition-opacity inline-flex items-center gap-2 cursor-pointer"
+            className="mt-6 px-8 py-3.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[14.5px] font-semibold shadow-sm hover:opacity-95 disabled:opacity-60 transition-opacity inline-flex items-center gap-2 cursor-pointer"
           >
             <VnIcon name="sparkles" className="w-4 h-4" />
             <span>{spinning ? 'Đang quay chọn món...' : 'Quay chọn món ngay'}</span>
@@ -250,7 +250,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
                 <button
                   type="button"
                   onClick={() => onNavigate('dish', { dishId: picked.id || picked.dish_id })}
-                  className="flex-1 py-3 px-5 rounded-full bg-[var(--tov-espresso)] text-[#FDFBF7] text-[13.5px] font-semibold hover:opacity-95 transition-opacity cursor-pointer"
+                  className="flex-1 py-3 px-5 rounded-full bg-[var(--tov-espresso)] text-[#FFFFFF] text-[13.5px] font-semibold hover:opacity-95 transition-opacity cursor-pointer"
                 >
                   Xem công thức & cách nấu
                 </button>

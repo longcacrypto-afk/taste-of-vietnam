@@ -115,12 +115,12 @@ export function AppUiProvider({ children }: { children: React.ReactNode }) {
             key={item.id}
             className={`px-4 py-3 rounded-[16px] text-[13px] font-medium shadow-lg pointer-events-auto border ${
               item.tone === 'herb'
-                ? 'bg-[var(--tov-herb)] text-[#FDFBF7] border-transparent'
+                ? 'bg-[var(--tov-herb)] text-[#FFFFFF] border-transparent'
                 : item.tone === 'brand'
-                  ? 'bg-[var(--tov-brand-primary)] text-[#FDFBF7] border-transparent'
+                  ? 'bg-[var(--tov-brand-primary)] text-[#FFFFFF] border-transparent'
                   : item.tone === 'danger'
-                    ? 'bg-[var(--tov-danger)] text-[#FDFBF7] border-transparent'
-                    : 'bg-[var(--tov-espresso)] text-[#FDFBF7] border-white/10'
+                    ? 'bg-[var(--tov-danger)] text-[#FFFFFF] border-transparent'
+                    : 'bg-[var(--tov-espresso)] text-[#FFFFFF] border-white/10'
             }`}
           >
             {item.text}

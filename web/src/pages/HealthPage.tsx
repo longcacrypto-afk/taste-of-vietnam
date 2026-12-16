@@ -62,7 +62,7 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
         <button
           type="button"
           onClick={handleSync}
-          className="self-start sm:self-auto px-5 py-2.5 rounded-full bg-[var(--tov-herb)] text-[#FDFBF7] text-[13px] font-semibold cursor-pointer"
+          className="self-start sm:self-auto px-5 py-2.5 rounded-full bg-[var(--tov-herb)] text-[#FFFFFF] text-[13px] font-semibold cursor-pointer"
         >
           Đồng bộ Apple Health (Sandbox)
         </button>

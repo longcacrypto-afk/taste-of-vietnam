@@ -200,7 +200,7 @@ export function CommunityPage({ onNavigate }: CommunityPageProps) {
               onClick={() => setTab(id)}
               className={`px-4 py-2.5 rounded-full text-[13px] border cursor-pointer transition-colors ${
                 tab === id
-                  ? 'bg-[var(--tov-espresso)] text-[#FDFBF7] border-transparent font-semibold'
+                  ? 'bg-[var(--tov-espresso)] text-[#FFFFFF] border-transparent font-semibold'
                   : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)]'
               }`}
             >
@@ -268,14 +268,14 @@ export function CommunityPage({ onNavigate }: CommunityPageProps) {
               <button
                 type="button"
                 onClick={createRealPoll}
-                className="px-5 py-3 rounded-full bg-[var(--tov-espresso)] text-[#FDFBF7] text-[13.5px] font-semibold cursor-pointer"
+                className="px-5 py-3 rounded-full bg-[var(--tov-espresso)] text-[#FFFFFF] text-[13.5px] font-semibold cursor-pointer"
               >
                 Tạo phòng mới & Lấy mã mời
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate('booking')}
-                className="px-5 py-3 rounded-full bg-[var(--tov-brand-primary)] text-[#FDFBF7] text-[13.5px] font-semibold cursor-pointer"
+                className="px-5 py-3 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13.5px] font-semibold cursor-pointer"
               >
                 Chốt món dẫn đầu & Đặt bàn
               </button>
@@ -342,7 +342,7 @@ export function CommunityPage({ onNavigate }: CommunityPageProps) {
             <button
               type="submit"
               disabled={!newRecipeTitle.trim()}
-              className="px-5 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FDFBF7] text-[13px] font-semibold disabled:opacity-40 cursor-pointer"
+              className="px-5 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13px] font-semibold disabled:opacity-40 cursor-pointer"
             >
               + Đăng công thức
             </button>
@@ -371,7 +371,7 @@ export function CommunityPage({ onNavigate }: CommunityPageProps) {
                     <button
                       type="button"
                       onClick={() => { setTipTarget(r); setTipDone(null); }}
-                      className="px-3.5 py-2 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[12px] font-semibold hover:bg-[var(--tov-brand-primary)] hover:text-[#FDFBF7] transition-colors cursor-pointer"
+                      className="px-3.5 py-2 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[12px] font-semibold hover:bg-[var(--tov-brand-primary)] hover:text-[#FFFFFF] transition-colors cursor-pointer"
                     >
                       Tặng thưởng (Sandbox)
                     </button>
@@ -398,7 +398,7 @@ export function CommunityPage({ onNavigate }: CommunityPageProps) {
                     key={amt}
                     type="button"
                     onClick={() => sendSandboxTip(tipTarget, amt)}
-                    className="px-4 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FDFBF7] text-[13px] font-semibold cursor-pointer"
+                    className="px-4 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13px] font-semibold cursor-pointer"
                   >
                     Tặng {formatVnd(amt)}
                   </button>
@@ -447,7 +447,7 @@ export function CommunityPage({ onNavigate }: CommunityPageProps) {
             />
             <button
               type="submit"
-              className="px-6 py-3 rounded-full bg-[var(--tov-brand-primary)] text-[#FDFBF7] text-[13.5px] font-semibold cursor-pointer"
+              className="px-6 py-3 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13.5px] font-semibold cursor-pointer"
             >
               Gửi đánh giá xác thực GPS
             </button>
@@ -475,7 +475,7 @@ export function CommunityPage({ onNavigate }: CommunityPageProps) {
       {/* TAB 4: COOKING STREAK & BADGES (M12-S02) */}
       {tab === 'streak' && (
         <div className="mt-6 grid grid-cols-1 lg:grid-cols-[420px_1fr] gap-6 items-start">
-          <div className="p-6 rounded-[26px] bg-[var(--tov-espresso)] text-[#FDFBF7] space-y-4">
+          <div className="p-6 rounded-[26px] bg-[var(--tov-espresso)] text-[#FFFFFF] space-y-4">
             <div className="flex items-center gap-4">
               <MascotAvatar who="bep" size="w-[64px] h-[64px]" />
               <div>

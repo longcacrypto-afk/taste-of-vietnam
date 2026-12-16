@@ -28,17 +28,19 @@ export function WorkspacesPage() {
   }, []);
 
   return (
-    <div className="max-w-[1440px] mx-auto px-5 pt-5 pb-12 lg:px-[64px] lg:pt-[32px] lg:pb-[64px]">
+    <div className="max-w-[1440px] mx-auto px-4 pt-5 pb-12 lg:px-10 xl:px-12 lg:py-8">
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-6 border-b border-[var(--tov-border-hairline)]">
         <div>
-          <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tov-brand-primary)]">
-            KHÔNG GIAN ĐỐI TÁC & ĐIỀU HÀNH · 34 MÀN HÌNH TƯƠNG TÁC
+          <div className="inline-flex items-center gap-2 text-[11.5px] font-bold uppercase tracking-[0.06em] text-[var(--tov-brand-primary)]">
+            <span>Workspace</span>
+            <span className="text-[var(--tov-text-muted)]">·</span>
+            <span className="text-[var(--tov-text-muted)]">Admin CMS · Merchant · Ads · Analytics</span>
           </div>
-          <h1 className="font-editorial font-semibold text-[30px] leading-[36px] lg:text-[38px] lg:leading-[44px] text-[var(--tov-text-primary)] mt-1">
-            Cổng Chủ quán, Quảng cáo, CMS & Dữ liệu
+          <h1 className="font-editorial text-[26px] lg:text-[32px] leading-tight text-[var(--tov-text-primary)] mt-1">
+            Quản trị & Đối tác
           </h1>
-          <p className="text-[14px] text-[var(--tov-text-muted)] mt-1">
-            Đầy đủ toàn bộ chức năng vận hành quán ăn, quảng cáo tuân thủ trần 1/3, kiểm duyệt Admin CMS và phân tích dữ liệu B2G.
+          <p className="text-[13.5px] text-[var(--tov-text-muted)] mt-1">
+            Nhập món ăn, quản lý quán xác minh, kiểm duyệt chiến dịch quảng cáo và theo dõi dữ liệu thời gian thực.
           </p>
         </div>
 
@@ -46,32 +48,35 @@ export function WorkspacesPage() {
           <button
             type="button"
             onClick={() => setRoleView((r) => (r === 'partner' ? 'guest' : 'partner'))}
-            className="px-3.5 py-2 rounded-full border border-[var(--tov-border-hairline)] bg-[var(--tov-bg-elevated)] text-[12px] font-semibold cursor-pointer"
+            className="px-3.5 py-2 rounded-[10px] border border-[var(--tov-border-hairline)] bg-[var(--tov-bg-elevated)] text-[12px] font-semibold cursor-pointer hover:border-[var(--tov-border-strong)]"
           >
-            {roleView === 'partner' ? 'Xem thử Cổng chặn 403 (Khách)' : 'Mở lại Chế độ Đối tác / Admin'}
+            {roleView === 'partner' ? 'Xem thử Cổng chặn 403' : 'Mở lại Quản trị'}
           </button>
-          {roleView === 'partner' &&
-            (
-              [
-                ['merchant', 'Cổng Chủ quán (9)'],
-                ['ads', 'Quảng cáo & ROAS (8)'],
-                ['admin', 'Admin CMS (9)'],
-                ['analytics', 'Analytics & B2G (8)'],
-              ] as const
-            ).map(([id, lbl]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setSpace(id)}
-                className={`px-4 py-2.5 rounded-full text-[13px] border cursor-pointer transition-colors ${
-                  space === id
-                    ? 'bg-[var(--tov-espresso)] text-[#FDFBF7] border-transparent font-semibold'
-                    : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)]'
-                }`}
-              >
-                {lbl}
-              </button>
-            ))}
+          {roleView === 'partner' && (
+            <div className="inline-flex flex-wrap p-1 rounded-[12px] bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)] gap-1">
+              {(
+                [
+                  ['admin', 'Admin CMS'],
+                  ['merchant', 'Chủ quán'],
+                  ['ads', 'Quảng cáo'],
+                  ['analytics', 'Analytics'],
+                ] as const
+              ).map(([id, lbl]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setSpace(id)}
+                  className={`px-3.5 py-1.5 rounded-[9px] text-[13px] cursor-pointer transition-all ${
+                    space === id
+                      ? 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-primary)] font-semibold shadow-xs'
+                      : 'text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)] font-medium'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 

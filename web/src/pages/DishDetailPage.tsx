@@ -138,7 +138,7 @@ export function DishDetailPage({
           <p className="text-[16px] leading-[28px] text-[var(--tov-text-secondary)]">{cur.text}</p>
 
           {/* Interactive Live Step Timer (UP-02) */}
-          <div className="p-5 rounded-[18px] bg-[var(--tov-espresso)] text-[#FDFBF7] flex flex-wrap items-center justify-between gap-4">
+          <div className="p-5 rounded-[18px] bg-[var(--tov-espresso)] text-[#FFFFFF] flex flex-wrap items-center justify-between gap-4">
             <div>
               <div className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#6BD095]">
                 BỘ HẸN GIỜ BƯỚC {cookingStep + 1}
@@ -179,7 +179,7 @@ export function DishDetailPage({
             <button
               type="button"
               onClick={() => setCookingStep((s) => (s ?? 0) + 1)}
-              className="px-7 py-3 rounded-full bg-[var(--tov-brand-primary)] text-[#FDFBF7] text-[13.5px] font-semibold cursor-pointer"
+              className="px-7 py-3 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13.5px] font-semibold cursor-pointer"
             >
               Bước tiếp theo →
             </button>
@@ -187,7 +187,7 @@ export function DishDetailPage({
             <button
               type="button"
               onClick={() => setCookingStep(null)}
-              className="px-7 py-3 rounded-full bg-[var(--tov-herb)] text-[#FDFBF7] text-[13.5px] font-semibold cursor-pointer"
+              className="px-7 py-3 rounded-full bg-[var(--tov-herb)] text-[#FFFFFF] text-[13.5px] font-semibold cursor-pointer"
             >
               Hoàn thành món ăn ✓
             </button>
@@ -213,14 +213,14 @@ export function DishDetailPage({
                 type="button"
                 onClick={() => onNavigate('explore')}
                 aria-label="Quay lại"
-                className="w-9 h-9 rounded-full bg-[#161311]/55 backdrop-blur-md text-white flex items-center justify-center"
+                className="w-9 h-9 rounded-full bg-[#0F0F12]/55 backdrop-blur-md text-white flex items-center justify-center"
               >
                 <VnIcon name="arrowLeft" className="w-4 h-4" />
               </button>
               <button
                 type="button"
                 onClick={toggleSave}
-                className="px-4 h-9 rounded-full bg-[#161311]/55 backdrop-blur-md text-white text-[12px] font-semibold inline-flex items-center gap-1.5"
+                className="px-4 h-9 rounded-full bg-[#0F0F12]/55 backdrop-blur-md text-white text-[12px] font-semibold inline-flex items-center gap-1.5"
               >
                 <VnIcon name="bookmark" className="w-3.5 h-3.5" />
                 <span>{saved ? 'Đã lưu' : 'Lưu'}</span>
@@ -385,7 +385,7 @@ export function DishDetailPage({
                 setTimerRunning(false);
                 setCookingStep(0);
               }}
-              className="flex-1 py-3.5 rounded-full bg-[#161311] dark:bg-[var(--tov-brand-primary)] text-[#FDFBF7] text-[14px] font-semibold hover:opacity-90 transition-opacity cursor-pointer"
+              className="flex-1 py-3.5 rounded-full bg-[#0F0F12] dark:bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[14px] font-semibold hover:opacity-90 transition-opacity cursor-pointer"
             >
               Bắt đầu nấu từng bước
             </button>

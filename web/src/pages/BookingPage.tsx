@@ -168,7 +168,7 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
 
           <button
             type="submit"
-            className="w-full py-3.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FDFBF7] text-[14px] font-semibold cursor-pointer"
+            className="w-full py-3.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[14px] font-semibold cursor-pointer"
           >
             Xác nhận giữ bàn (Sandbox)
           </button>
@@ -261,7 +261,7 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
                   onClick={() => setPayChannel(id)}
                   className={`px-4 py-2 rounded-full text-[13px] border cursor-pointer ${
                     payChannel === id
-                      ? 'bg-[var(--tov-espresso)] text-[#FDFBF7] border-transparent font-semibold'
+                      ? 'bg-[var(--tov-espresso)] text-[#FFFFFF] border-transparent font-semibold'
                       : 'bg-[var(--tov-bg-canvas)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)]'
                   }`}
                 >
@@ -276,7 +276,7 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
                   `Mô phỏng thanh toán ${formatVnd(90000)} qua ${payChannel.toUpperCase()} thành công ở chế độ Sandbox — không có tiền nào được chuyển.`
                 )
               }
-              className="w-full py-3 rounded-full bg-[var(--tov-espresso)] text-[#FDFBF7] text-[13.5px] font-semibold cursor-pointer"
+              className="w-full py-3 rounded-full bg-[var(--tov-espresso)] text-[#FFFFFF] text-[13.5px] font-semibold cursor-pointer"
             >
               Chạy thử thanh toán 90.000đ (Sandbox)
             </button>

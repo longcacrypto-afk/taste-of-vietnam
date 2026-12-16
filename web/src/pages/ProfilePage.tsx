@@ -293,7 +293,7 @@ export function ProfilePage({
           <button
             type="button"
             onClick={() => onNavigate('onboarding')}
-            className="px-4 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FDFBF7] text-[13px] font-semibold cursor-pointer"
+            className="px-4 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13px] font-semibold cursor-pointer"
           >
             Đăng nhập OTP / Khẩu vị 5 bước
           </button>
@@ -364,7 +364,7 @@ export function ProfilePage({
                     disabled={active || saving}
                     className={`px-3.5 py-2 rounded-full text-[12.5px] font-medium border inline-flex items-center gap-1.5 ${
                       active
-                        ? 'bg-[var(--tov-herb)] text-[#FDFBF7] border-transparent font-semibold cursor-default'
+                        ? 'bg-[var(--tov-herb)] text-[#FFFFFF] border-transparent font-semibold cursor-default'
                         : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-herb)] cursor-pointer'
                     }`}
                   >

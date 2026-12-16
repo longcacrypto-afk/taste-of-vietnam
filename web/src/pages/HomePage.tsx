@@ -1,15 +1,33 @@
-import React, { useEffect, useState } from 'react';
-import { apiGet, Dish, formatVnd, REGION_LABEL } from '../lib/api';
+import React, { useEffect, useMemo, useState } from 'react';
+import { apiGet, apiPost, Dish, formatVnd, REGION_LABEL } from '../lib/api';
 import { dishImageUrl } from '../lib/imageMap';
-import { MascotAvatar, VnIcon } from '../lib/icons';
+import { IconName, MascotAvatar, VnIcon } from '../lib/icons';
+import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
 
-const MOBILE_TABS = [
-  { id: 'all', label: 'Gợi ý' },
-  { id: 'breakfast', label: 'Bữa sáng' },
-  { id: 'lunch', label: 'Bữa trưa' },
-  { id: 'dinner', label: 'Bữa tối' },
-  { id: 'snack', label: 'Ăn vặt' },
+const CATEGORIES: Array<{ id: string; label: string; imgKey: string }> = [
+  { id: 'all', label: 'Gợi ý hôm nay', imgKey: '298' },
+  { id: 'noodle', label: 'Phở & Bún', imgKey: '304' },
+  { id: 'rice', label: 'Cơm nhà', imgKey: '310' },
+  { id: 'quick', label: 'Nhanh ≤ 20p', imgKey: '470' },
+  { id: 'budget', label: 'Dưới 40k', imgKey: '034' },
+  { id: 'veg', label: 'Thanh đạm', imgKey: '304' },
+];
+
+const QUICK_TOOLS: Array<{ id: RouteId; label: string; sub: string; icon: IconName }> = [
+  { id: 'mam', label: 'Măm AI', sub: 'Hỏi món & ảnh', icon: 'chefHat' },
+  { id: 'nearby', label: 'Quán gần', sub: 'Bản đồ Biên Hòa', icon: 'pin' },
+  { id: 'weekly', label: 'Thực đơn tuần', sub: 'Mâm cơm 3 món', icon: 'calendar' },
+  { id: 'fridge', label: 'Tủ lạnh AI', sub: 'Cứu hạn dùng', icon: 'shield' },
+  { id: 'spin', label: 'Vòng quay', sub: 'Hộp mù & quẻ', icon: 'sparkles' },
+  { id: 'booking', label: 'Đặt bàn', sub: 'Giữ chỗ & ưu đãi', icon: 'utensils' },
+];
+
+const AI_CHIPS = [
+  'Tối nay 4 người, 300k, có bé nhỏ',
+  'Món nước ấm bụng dưới 50k',
+  'Dùng đồ trong tủ lạnh nấu nhanh',
+  'Gợi ý món chay thanh đạm',
 ];
 
 export function HomePage({
@@ -23,11 +41,14 @@ export function HomePage({
   dark: boolean;
   onToggleTheme: () => void;
 }) {
-  const [heroDish, setHeroDish] = useState<Dish | null>(null);
-  const [trio, setTrio] = useState<Dish[]>([]);
+  const { toast } = useAppUi();
+  const [todayList, setTodayList] = useState<Dish[]>([]);
+  const [catalog, setCatalog] = useState<Dish[]>([]);
   const [totalDishes, setTotalDishes] = useState<number>(158);
-  const [activeTab, setActiveTab] = useState('all');
+  const [mode, setMode] = useState<'eat_out' | 'cook'>('eat_out');
+  const [category, setCategory] = useState('all');
   const [conciergePrompt, setConciergePrompt] = useState('');
+  const [savedIds, setSavedIds] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
 
   async function loadSuggestions() {
@@ -35,28 +56,13 @@ export function HomePage({
     try {
       const [todayRes, catRes] = await Promise.all([
         apiGet<{ items?: Dish[] }>('/suggestions/today'),
-        apiGet<{ items?: Dish[]; total?: number }>('/dishes?limit=12'),
+        apiGet<{ items?: Dish[]; total?: number }>('/dishes?limit=24'),
       ]);
-      const todayItems = todayRes.items || [];
-      const catItems = catRes.items || [];
-      setTotalDishes(catRes.total || catItems.length || 158);
-
-      const first = todayItems[0] || catItems[0] || null;
-      setHeroDish(first);
-
-      const usedIds = new Set(first ? [first.dish_id || first.id] : []);
-      const nextCards: Dish[] = [];
-      for (const item of [...todayItems.slice(1), ...catItems]) {
-        const key = item.dish_id || item.id;
-        if (key && !usedIds.has(key)) {
-          usedIds.add(key);
-          nextCards.push(item);
-        }
-        if (nextCards.length === 3) break;
-      }
-      setTrio(nextCards);
+      setTodayList(todayRes.items || []);
+      setCatalog(catRes.items || []);
+      setTotalDishes(catRes.total || catRes.items?.length || 158);
     } catch {
-      // keep existing state on transient error
+      // keep existing state
     } finally {
       setLoading(false);
     }
@@ -66,286 +72,451 @@ export function HomePage({
     loadSuggestions();
   }, []);
 
+  const pool = useMemo(() => {
+    const seen = new Set<string>();
+    const merged: Dish[] = [];
+    for (const d of [...todayList, ...catalog]) {
+      const id = d.dish_id || d.id;
+      if (id && !seen.has(id)) {
+        seen.add(id);
+        merged.push(d);
+      }
+    }
+    const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return merged.filter((d) => {
+      const n = norm(d.dish_name || d.name || '');
+      const price = d.ref_price ?? d.price_vnd ?? 45000;
+      const prep = d.recipe_time_min || d.prep_minutes || 25;
+      if (category === 'noodle') return /(pho|bun|mi|hu tieu|banh canh)/.test(n);
+      if (category === 'rice') return /(com|thit kho|ca kho|canh)/.test(n);
+      if (category === 'quick') return prep <= 20;
+      if (category === 'budget') return price <= 40000;
+      if (category === 'veg') return /(chay|canh|goi|dau hu|rau)/.test(n) || (d.calories || 500) <= 420;
+      return true;
+    });
+  }, [todayList, catalog, category]);
+
+  const heroDish = pool[0] || todayList[0] || catalog[0] || null;
+  const gridDishes = pool.slice(1, 9);
+
   const heroName = heroDish?.dish_name || heroDish?.name || 'Phở Bò Tái Nạm Hà Nội';
   const heroId = heroDish?.dish_id || heroDish?.id || 'DISH-101';
   const heroPrice = formatVnd(heroDish?.ref_price ?? heroDish?.price_vnd);
   const heroKcal = heroDish?.calories || 480;
   const heroPrep = heroDish?.recipe_time_min || heroDish?.prep_minutes || 25;
+  const heroRegion = heroDish?.region ? REGION_LABEL[heroDish.region] || 'Ẩm thực Việt' : 'Ẩm thực Việt';
+
+  async function toggleQuickSave(e: React.MouseEvent, id: string) {
+    e.stopPropagation();
+    setSavedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+    try {
+      await apiPost('/me/collections', { dish_id: id });
+      toast('Đã lưu vào Bộ sưu tập cá nhân', 'herb');
+    } catch {
+      // ignore if demo
+    }
+  }
 
   function submitConcierge(e: React.FormEvent) {
     e.preventDefault();
-    const q = conciergePrompt.trim() || 'Tối nay 4 người, 300k, có bé nhỏ, gần nhà';
+    const q = conciergePrompt.trim() || AI_CHIPS[0];
     onNavigate('mam', { prompt: q });
   }
 
   return (
-    <div className="max-w-[1440px] mx-auto px-5 pt-4 pb-8 lg:px-[64px] lg:pt-[44px] lg:pb-[56px] space-y-6 lg:space-y-[52px]">
-      {/* Mobile Editorial Header — Exact 1:1 figma_mobile_home.png */}
-      <div className="lg:hidden space-y-4">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <div className="text-[10.5px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
-              BIÊN HÒA · 26°C DỊU MÁT
-            </div>
-            <h1 className="font-editorial font-medium text-[30px] leading-[1.12] text-[var(--tov-text-primary)] mt-0.5">
-              Hôm nay ăn gì?
-            </h1>
-          </div>
-          <div className="flex items-center gap-2 shrink-0 pt-1">
-            <button
-              type="button"
-              onClick={() => onNavigate('explore')}
-              aria-label="Tìm kiếm món ăn"
-              className="w-9 h-9 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex items-center justify-center text-[var(--tov-text-primary)]"
-            >
-              <VnIcon name="search" className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              aria-label="Đổi chế độ sáng tối"
-              className="w-9 h-9 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex items-center justify-center text-[var(--tov-text-primary)]"
-            >
-              <VnIcon name={dark ? 'sun' : 'moon'} className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('profile')}
-              aria-label="Hồ sơ cá nhân"
-              className="w-9 h-9 rounded-full bg-[#161311] text-[#FDFBF7] text-[11px] font-semibold flex items-center justify-center overflow-hidden border border-[var(--tov-border-hairline)]"
-            >
-              {(userName || 'AL').slice(0, 2).toUpperCase()}
-            </button>
-          </div>
+    <div className="max-w-[1440px] mx-auto px-4 pt-3 pb-10 lg:px-10 xl:px-12 lg:pt-6 lg:pb-14 space-y-6 lg:space-y-8">
+      {/* Top Location + Mode Switch Bar (DoorDash / Grubhub / Wolt Pattern) */}
+      <div className="flex items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2 min-w-0">
+          <button
+            type="button"
+            onClick={() => onNavigate('nearby')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] transition-colors cursor-pointer"
+          >
+            <VnIcon name="pin" className="w-4 h-4 text-[var(--tov-brand-primary)] shrink-0" />
+            <span className="text-[13px] font-semibold text-[var(--tov-text-primary)] truncate">
+              Biên Hòa · 26°C
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('profile')}
+            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold cursor-pointer"
+          >
+            <VnIcon name="shield" className="w-3.5 h-3.5" />
+            <span>Lá Guard đang lọc cứng dị ứng</span>
+          </button>
         </div>
 
-        {/* Mobile Clean Underline Tabs */}
-        <div className="flex items-center justify-between gap-3 border-b border-[var(--tov-border-hairline)] overflow-x-auto no-scrollbar">
-          {MOBILE_TABS.map((t) => {
-            const on = activeTab === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => {
-                  setActiveTab(t.id);
-                  if (t.id !== 'all') onNavigate('explore');
-                }}
-                className={`shrink-0 pb-2.5 text-[13px] border-b-2 transition-colors ${
-                  on
-                    ? 'border-[var(--tov-brand-primary)] text-[var(--tov-text-primary)] font-semibold'
-                    : 'border-transparent text-[var(--tov-text-muted)] font-medium'
-                }`}
-              >
-                {t.label}
-              </button>
-            );
-          })}
+        <div className="flex items-center gap-2 shrink-0">
+          {/* Desktop Segmented Mode Pill: Đi ăn quán | Tự nấu */}
+          <div className="hidden sm:inline-flex p-1 rounded-full bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)]">
+            <button
+              type="button"
+              onClick={() => setMode('eat_out')}
+              className={`px-3.5 py-1.5 rounded-full text-[12.5px] font-semibold transition-all cursor-pointer ${
+                mode === 'eat_out'
+                  ? 'bg-[var(--tov-espresso)] text-white shadow-xs'
+                  : 'text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)]'
+              }`}
+            >
+              Đi ăn quán
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('cook')}
+              className={`px-3.5 py-1.5 rounded-full text-[12.5px] font-semibold transition-all cursor-pointer ${
+                mode === 'cook'
+                  ? 'bg-[var(--tov-espresso)] text-white shadow-xs'
+                  : 'text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)]'
+              }`}
+            >
+              Tự nấu
+            </button>
+          </div>
+
+          {/* Mobile compact theme & profile buttons */}
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            aria-label="Đổi chế độ sáng tối"
+            className="lg:hidden w-9 h-9 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] flex items-center justify-center"
+          >
+            <VnIcon name={dark ? 'sun' : 'moon'} className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('profile')}
+            aria-label="Hồ sơ cá nhân"
+            className="lg:hidden w-9 h-9 rounded-full bg-[var(--tov-espresso)] text-white text-[11px] font-bold flex items-center justify-center"
+          >
+            {(userName || 'VN').slice(0, 2).toUpperCase()}
+          </button>
         </div>
       </div>
 
-      {/* Magazine Hero — Mobile Full-Bleed Overlay · Desktop 1440px Exact 736px + 520px Split */}
+      {/* Mobile Compact Greeting + Mode Toggle + Search Pill (DoorDash / Grubhub pattern) */}
+      <div className="lg:hidden space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="font-editorial text-[24px] leading-tight text-[var(--tov-text-primary)]">
+            Hôm nay ăn gì?
+          </h1>
+          <div className="inline-flex sm:hidden p-0.5 rounded-full bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)]">
+            <button
+              type="button"
+              onClick={() => setMode('eat_out')}
+              className={`px-3 py-1 rounded-full text-[11.5px] font-semibold ${
+                mode === 'eat_out' ? 'bg-[var(--tov-espresso)] text-white' : 'text-[var(--tov-text-secondary)]'
+              }`}
+            >
+              Đi ăn
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('cook')}
+              className={`px-3 py-1 rounded-full text-[11.5px] font-semibold ${
+                mode === 'cook' ? 'bg-[var(--tov-espresso)] text-white' : 'text-[var(--tov-text-secondary)]'
+              }`}
+            >
+              Tự nấu
+            </button>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => onNavigate('explore')}
+          className="w-full flex items-center gap-2.5 px-4 py-3 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)] text-[13.5px]"
+        >
+          <VnIcon name="search" className="w-4 h-4 shrink-0" />
+          <span>Tìm phở, cơm tấm, quán gần Biên Hòa...</span>
+        </button>
+      </div>
+
+      {/* CREME + DoorDash Visual Category Story Strip */}
+      <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar pb-0.5">
+        {CATEGORIES.map((c) => {
+          const active = category === c.id;
+          return (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => setCategory(c.id)}
+              className={`shrink-0 inline-flex items-center gap-2 pl-1.5 pr-4 py-1.5 rounded-full border text-[13px] transition-all cursor-pointer ${
+                active
+                  ? 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold shadow-xs'
+                  : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-primary)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-border-strong)] font-medium'
+              }`}
+            >
+              <img
+                src={dishImageUrl(c.imgKey)}
+                alt=""
+                className="w-7 h-7 rounded-full object-cover shrink-0"
+              />
+              <span>{c.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Modern Crisp Hero Card (Zero Serif Wall-of-Text — Appetizing Photo + Clear CTA) */}
       {loading && !heroDish ? (
-        <div className="h-[360px] lg:h-[460px] rounded-[24px] bg-[var(--tov-bg-elevated)] animate-pulse" />
+        <div className="h-[340px] lg:h-[380px] rounded-[24px] bg-[var(--tov-bg-elevated)] animate-pulse" />
       ) : (
-        <section className="relative lg:grid lg:grid-cols-[minmax(0,736fr)_minmax(0,520fr)] lg:gap-[56px] lg:items-center">
-          {/* Editorial Dish Photograph */}
-          <div className="relative h-[360px] lg:h-[460px] rounded-[24px] overflow-hidden shadow-md bg-[var(--tov-bg-elevated)]">
+        <section
+          className="rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] overflow-hidden lg:grid lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]"
+          style={{ boxShadow: 'var(--tov-shadow-card)' }}
+        >
+          {/* Full-Bleed Crisp Food Photo */}
+          <div
+            onClick={() => onNavigate('dish', { dishId: heroId })}
+            className="relative h-[260px] sm:h-[320px] lg:h-[380px] bg-[var(--tov-bg-elevated)] overflow-hidden cursor-pointer group"
+          >
             <img
               src={dishImageUrl(heroDish?.img_key)}
               alt={heroName}
-              className="w-full h-full object-cover"
+              className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#161311]/90 via-[#161311]/20 to-[#161311]/15 lg:bg-gradient-to-b lg:from-[#161311]/20 lg:via-transparent lg:to-transparent pointer-events-none" />
-            <span className="absolute top-[18px] left-[18px] lg:top-[22px] lg:left-[22px] px-[14px] py-[7px] rounded-full bg-[#161311]/60 backdrop-blur-md text-[#FDFBF7] text-[10.5px] font-semibold uppercase tracking-[0.08em]">
-              LỰA CHỌN HÔM NAY · ĐÃ LỌC DỊ ỨNG
-            </span>
-
-            {/* Mobile Overlay Story */}
-            <div className="lg:hidden absolute inset-x-0 bottom-0 p-5 text-[#FDFBF7] space-y-2.5">
-              <h2 className="font-editorial font-medium text-[28px] leading-[1.15]">{heroName}</h2>
-              <p className="text-[12.5px] text-[#FDFBF7]/85 leading-relaxed">
-                {heroPrice} · {heroKcal} kcal · {heroDish?.reason || 'Phù hợp khẩu vị & ngân sách hôm nay'}
-              </p>
-              <div className="flex items-center gap-2.5 pt-1">
-                <button
-                  type="button"
-                  onClick={() => onNavigate('nearby')}
-                  className="px-5 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FDFBF7] text-[12.5px] font-semibold shadow-sm"
-                >
-                  Đi ăn · Quán gần
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('dish', { dishId: heroId })}
-                  className="px-5 py-2.5 rounded-full bg-[#161311]/45 backdrop-blur-md border border-white/25 text-[#FDFBF7] text-[12.5px] font-semibold"
-                >
-                  Tự nấu · {heroPrep} phút
-                </button>
-              </div>
+            <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/15 pointer-events-none" />
+            <div className="absolute top-4 left-4 flex items-center gap-2">
+              <span className="px-3 py-1 rounded-full bg-black/65 backdrop-blur-md text-white text-[11.5px] font-semibold">
+                Gợi ý hàng đầu
+              </span>
+              <span className="px-2.5 py-1 rounded-full bg-[var(--tov-herb)] text-white text-[11px] font-semibold">
+                An toàn dị ứng
+              </span>
             </div>
+            <button
+              type="button"
+              onClick={(e) => toggleQuickSave(e, heroId)}
+              aria-label="Lưu món"
+              className="absolute top-4 right-4 w-9 h-9 rounded-full bg-white/90 text-[#0F0F12] flex items-center justify-center shadow-sm hover:scale-105 transition-transform cursor-pointer"
+            >
+              <VnIcon
+                name="bookmark"
+                className={`w-4 h-4 ${savedIds[heroId] ? 'text-[var(--tov-brand-primary)]' : ''}`}
+              />
+            </button>
           </div>
 
-          {/* Desktop Editorial Story Column — Exact 1:1 figma_desktop_home.png */}
-          <div className="hidden lg:flex flex-col items-start gap-[22px]">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--tov-brand-primary)]">
-              GỢI Ý HÔM NAY · {heroName.toUpperCase()}
-            </div>
-            <h1 className="font-editorial font-medium text-[46px] leading-[52px] tracking-[-0.92px] text-[var(--tov-text-primary)]">
-              {heroName} cho bữa ngon chuẩn vị
-            </h1>
-            <p className="text-[15.5px] leading-[25px] text-[var(--tov-text-secondary)] max-w-[500px]">
-              {heroDish?.description ||
-                heroDish?.reason ||
-                'Hương vị truyền thống hài hòa, phù hợp hoàn hảo với khẩu vị, thời tiết hôm nay và ngân sách mỗi bữa của bạn.'}
-            </p>
+          {/* Crisp App Action Panel */}
+          <div className="p-5 lg:p-8 flex flex-col justify-between gap-5">
+            <div className="space-y-3">
+              <div className="flex items-center gap-2 text-[12px] font-semibold text-[var(--tov-brand-primary)]">
+                <span>{heroRegion}</span>
+                <span className="text-[var(--tov-text-muted)]">·</span>
+                <span className="text-[var(--tov-text-muted)] font-medium">
+                  {mode === 'eat_out' ? 'Quán xác minh đang mở' : 'Công thức chuẩn vị tại nhà'}
+                </span>
+              </div>
 
-            <div className="w-full py-[14px] border-y border-[var(--tov-border-hairline)] flex items-start gap-[32px]">
-              <div>
-                <div className="text-[11.5px] text-[var(--tov-text-muted)]">Giá tham khảo</div>
-                <div className="text-[14px] font-semibold text-[var(--tov-text-primary)] tabular-nums mt-0.5">
+              <h1 className="font-editorial text-[26px] lg:text-[34px] leading-[1.15] text-[var(--tov-text-primary)]">
+                {heroName}
+              </h1>
+
+              <p className="text-[14px] leading-relaxed text-[var(--tov-text-secondary)] line-clamp-2">
+                {heroDish?.description ||
+                  heroDish?.reason ||
+                  'Hương vị đậm đà chuẩn vị Việt, đã lọc cứng dị ứng và khớp ngân sách bữa ăn hôm nay.'}
+              </p>
+
+              {/* Crisp Stat Pills */}
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <span className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-elevated)] text-[13px] font-bold text-[var(--tov-text-primary)] tabular-nums">
                   {heroPrice}
-                </div>
-              </div>
-              <div>
-                <div className="text-[11.5px] text-[var(--tov-text-muted)]">Vùng miền</div>
-                <div className="text-[14px] font-semibold text-[var(--tov-text-primary)] mt-0.5">
-                  {heroDish?.region ? (REGION_LABEL[heroDish.region] || 'Ẩm thực Việt') : 'Ẩm thực Việt'}
-                </div>
-              </div>
-              <div>
-                <div className="text-[11.5px] text-[var(--tov-text-muted)]">Tự nấu tại nhà</div>
-                <div className="text-[14px] font-semibold text-[var(--tov-text-primary)] tabular-nums mt-0.5">
-                  {heroPrep} phút · {heroKcal} kcal
-                </div>
+                </span>
+                <span className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-elevated)] text-[13px] font-semibold text-[var(--tov-text-secondary)] tabular-nums">
+                  {heroPrep} phút
+                </span>
+                <span className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-elevated)] text-[13px] font-semibold text-[var(--tov-text-secondary)] tabular-nums">
+                  {heroKcal} kcal
+                </span>
               </div>
             </div>
 
-            <div className="flex items-center gap-[12px]">
+            <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-[var(--tov-border-hairline)]">
               <button
                 type="button"
-                onClick={() => onNavigate('nearby')}
-                className="px-[26px] py-[14px] rounded-full bg-[var(--tov-brand-primary)] hover:bg-[var(--tov-brand-hover)] text-[#FDFBF7] text-[14px] font-semibold transition-colors cursor-pointer"
+                onClick={() =>
+                  mode === 'eat_out' ? onNavigate('nearby') : onNavigate('dish', { dishId: heroId })
+                }
+                className="flex-1 min-w-[160px] h-[44px] px-5 rounded-[12px] bg-[var(--tov-brand-primary)] hover:bg-[var(--tov-brand-hover)] text-white text-[14px] font-semibold transition-colors cursor-pointer"
               >
-                Đi ăn · Quán đang mở
+                {mode === 'eat_out' ? 'Đi ăn · Quán đang mở' : `Bắt đầu nấu · ${heroPrep} phút`}
               </button>
               <button
                 type="button"
-                onClick={() => onNavigate('dish', { dishId: heroId })}
-                className="px-[26px] py-[14px] rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-[var(--tov-text-primary)] text-[14px] font-semibold transition-colors cursor-pointer"
+                onClick={() =>
+                  mode === 'eat_out' ? onNavigate('dish', { dishId: heroId }) : onNavigate('nearby')
+                }
+                className="h-[44px] px-5 rounded-[12px] bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[var(--tov-text-primary)] text-[13.5px] font-semibold transition-colors cursor-pointer"
               >
-                Xem công thức {heroPrep} phút
+                {mode === 'eat_out' ? 'Xem công thức' : 'Tìm quán gần'}
               </button>
             </div>
-
-            <p className="text-[12px] font-medium text-[var(--tov-herb)]">
-              Đã lọc cứng dị ứng thực phẩm theo hồ sơ khẩu vị cá nhân.
-            </p>
           </div>
         </section>
       )}
 
-      {/* Curated Trio Section — Exact 1:1 Figma 3-Col Desktop / 2-Col Mobile Borderless Grid */}
-      <section className="space-y-4 lg:space-y-[22px]">
-        <div className="flex items-baseline justify-between gap-4">
-          <h2 className="font-editorial font-medium text-[22px] lg:text-[28px] leading-tight text-[var(--tov-text-primary)]">
-            Gợi ý tiếp theo cho hôm nay
-          </h2>
-          <div className="flex items-center gap-6 text-[13px] lg:text-[13.5px]">
+      {/* Quick Tools Row (N26 / Wolt Modern Action Tiles) */}
+      <section className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+        {QUICK_TOOLS.map((tool) => (
+          <button
+            key={tool.id}
+            type="button"
+            onClick={() => onNavigate(tool.id)}
+            className="p-3 rounded-[16px] bg-[var(--tov-bg-subtle)] hover:bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)] text-left transition-colors cursor-pointer group"
+          >
+            <div className="w-9 h-9 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex items-center justify-center text-[var(--tov-text-primary)] group-hover:text-[var(--tov-brand-primary)] transition-colors mb-2">
+              <VnIcon name={tool.icon} className="w-4 h-4" />
+            </div>
+            <div className="text-[13px] font-semibold text-[var(--tov-text-primary)] truncate">
+              {tool.label}
+            </div>
+            <div className="text-[11px] text-[var(--tov-text-muted)] truncate mt-0.5">{tool.sub}</div>
+          </button>
+        ))}
+      </section>
+
+      {/* Scannable 4-Col Desktop / 2-Col Mobile Dish Grid (Swiggy / Wolt / DoorDash Pattern) */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5">
+            <h2 className="font-editorial text-[20px] lg:text-[22px] text-[var(--tov-text-primary)]">
+              Gợi ý tiếp theo cho bạn
+            </h2>
+            <span className="hidden sm:inline-block px-2.5 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[11.5px] font-semibold text-[var(--tov-text-muted)] tabular-nums">
+              {totalDishes} món
+            </span>
+          </div>
+          <div className="flex items-center gap-3 text-[13px]">
             <button
               type="button"
               onClick={loadSuggestions}
-              className="font-semibold text-[var(--tov-brand-primary)] hover:opacity-80 cursor-pointer"
+              className="px-3 py-1.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] font-semibold hover:opacity-85 cursor-pointer"
             >
-              Đổi 3 món khác
+              Đổi gợi ý
             </button>
             <button
               type="button"
               onClick={() => onNavigate('explore')}
-              className="hidden sm:inline font-medium text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)] cursor-pointer"
+              className="font-semibold text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)] cursor-pointer"
             >
-              Xem toàn bộ {totalDishes} món →
+              Xem tất cả →
             </button>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 lg:gap-[32px]">
-          {trio.map((d, i) => {
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 lg:gap-5">
+          {gridDishes.map((d, i) => {
             const id = d.dish_id || d.id;
             const name = d.dish_name || d.name;
             const price = formatVnd(d.ref_price ?? d.price_vnd);
             const region = REGION_LABEL[d.region || ''] || 'Món Việt';
+            const prep = d.recipe_time_min || d.prep_minutes || 25;
             return (
-              <button
+              <div
                 key={id || i}
-                type="button"
                 onClick={() => onNavigate('dish', { dishId: id })}
-                className={`group text-left flex flex-col gap-2.5 cursor-pointer ${
-                  i === 2 ? 'col-span-2 lg:col-span-1' : ''
-                }`}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') onNavigate('dish', { dishId: id });
+                }}
+                className="group text-left flex flex-col gap-2.5 cursor-pointer"
               >
-                <div className="relative w-full h-[140px] lg:h-[224px] rounded-[18px] overflow-hidden bg-[var(--tov-bg-elevated)]">
+                <div className="relative w-full aspect-[4/3] rounded-[16px] overflow-hidden bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)]">
                   <img
                     src={dishImageUrl(d.img_key)}
                     alt={name}
+                    loading="lazy"
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
                   {d.is_sponsored && (
-                    <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-[#161311]/70 backdrop-blur-md text-[#FDFBF7] text-[10px] font-semibold">
+                    <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-[8px] bg-black/70 backdrop-blur-md text-white text-[10.5px] font-semibold">
                       Tài trợ
                     </span>
                   )}
+                  <button
+                    type="button"
+                    onClick={(e) => toggleQuickSave(e, id)}
+                    aria-label={`Lưu ${name}`}
+                    className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-white/90 text-[#0F0F12] flex items-center justify-center opacity-90 hover:opacity-100 shadow-xs cursor-pointer"
+                  >
+                    <VnIcon
+                      name="bookmark"
+                      className={`w-3.5 h-3.5 ${savedIds[id] ? 'text-[var(--tov-brand-primary)]' : ''}`}
+                    />
+                  </button>
+                  <span className="absolute bottom-2.5 left-2.5 px-2 py-0.5 rounded-[8px] bg-white/92 text-[#0F0F12] text-[11px] font-bold tabular-nums shadow-xs">
+                    {prep} phút
+                  </span>
                 </div>
-                <div className="space-y-1">
+
+                <div className="space-y-0.5 px-0.5">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="font-semibold text-[14.5px] lg:text-[16px] text-[var(--tov-text-primary)] truncate">
+                    <span className="font-semibold text-[14.5px] text-[var(--tov-text-primary)] truncate group-hover:text-[var(--tov-brand-primary)] transition-colors">
                       {name}
                     </span>
-                    <span className="font-semibold text-[13.5px] lg:text-[15px] text-[var(--tov-brand-primary)] tabular-nums shrink-0">
+                    <span className="font-bold text-[13.5px] text-[var(--tov-text-primary)] tabular-nums shrink-0">
                       {price}
                     </span>
                   </div>
-                  <div className="text-[12px] lg:text-[12.5px] text-[var(--tov-text-muted)] truncate">
-                    {region} · {d.calories || 480} kcal · {d.reason || 'Phù hợp khẩu vị hôm nay'}
+                  <div className="text-[12px] text-[var(--tov-text-muted)] truncate">
+                    {region} · {d.calories || 480} kcal
                   </div>
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>
       </section>
 
-      {/* Espresso Măm AI Concierge Bar — Exact 1:1 figma_desktop_home.png */}
+      {/* Google Gemini-Style Sleek Măm AI Prompt Card */}
       <form
         onSubmit={submitConcierge}
-        className="rounded-[20px] bg-[#161311] border border-white/10 px-5 py-5 lg:px-[36px] lg:py-[24px] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-lg"
+        className="p-5 lg:p-6 rounded-[22px] bg-[var(--tov-bg-subtle)] border border-[var(--tov-border-hairline)] space-y-4"
       >
-        <div className="flex items-center gap-3.5 min-w-0">
-          <MascotAvatar who="mam" size="w-12 h-12" className="border-white/15" />
-          <div className="min-w-0">
-            <div className="text-[10px] font-semibold uppercase tracking-[0.11em] text-[#E88253]">
-              MĂM AI CONCIERGE · GỢI Ý THEO NGỮ CẢNH THỰC TẾ
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <MascotAvatar who="mam" size="w-11 h-11" />
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold uppercase tracking-[0.06em] text-[var(--tov-brand-primary)]">
+                Măm AI · Trợ lý bữa ăn thông minh
+              </div>
+              <div className="font-editorial text-[19px] lg:text-[21px] text-[var(--tov-text-primary)]">
+                Chưa biết tối nay ăn gì? Hỏi Măm ngay
+              </div>
             </div>
-            <div className="font-editorial font-medium text-[20px] lg:text-[26px] text-[#FDFBF7] leading-snug">
-              Chưa biết tối nay cả nhà ăn gì?
-            </div>
+          </div>
+
+          <div className="flex items-center gap-2 bg-[var(--tov-bg-surface)] border border-[var(--tov-border-strong)] focus-within:border-[var(--tov-brand-primary)] rounded-full pl-4 pr-1.5 py-1.5 w-full lg:w-[500px] shrink-0 transition-colors">
+            <input
+              type="text"
+              value={conciergePrompt}
+              onChange={(e) => setConciergePrompt(e.target.value)}
+              placeholder='Hỏi Măm: "Tối nay 4 người, 300k, không cay..."'
+              className="flex-1 min-w-0 bg-transparent border-0 text-[13.5px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] focus:outline-none"
+            />
+            <button
+              type="submit"
+              className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] hover:bg-[var(--tov-brand-hover)] text-white text-[13px] font-semibold shrink-0 transition-colors cursor-pointer"
+            >
+              Hỏi Măm
+            </button>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 bg-white/10 border border-white/15 rounded-full pl-5 pr-1.5 py-1.5 w-full lg:w-[540px] shrink-0">
-          <input
-            type="text"
-            value={conciergePrompt}
-            onChange={(e) => setConciergePrompt(e.target.value)}
-            placeholder='Thử hỏi: "Tối nay 4 người, 300k, có bé nhỏ, gần nhà..."'
-            className="flex-1 min-w-0 bg-transparent border-0 text-[13px] text-[#FDFBF7] placeholder:text-[#FDFBF7]/55 focus:outline-none"
-          />
-          <button
-            type="submit"
-            className="px-5 py-2 rounded-full bg-[var(--tov-brand-primary)] hover:bg-[var(--tov-brand-hover)] text-[#FDFBF7] text-[13px] font-semibold shrink-0 transition-colors cursor-pointer"
-          >
-            Hỏi Măm
-          </button>
+        <div className="flex flex-wrap gap-2">
+          {AI_CHIPS.map((chip) => (
+            <button
+              key={chip}
+              type="button"
+              onClick={() => onNavigate('mam', { prompt: chip })}
+              className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-[12px] font-medium text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)] transition-colors cursor-pointer"
+            >
+              {chip}
+            </button>
+          ))}
         </div>
       </form>
     </div>

@@ -542,7 +542,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
                 type="button"
                 disabled={busy}
                 onClick={handleRequestAdminOtp}
-                className="px-5 py-2.5 rounded-full bg-[var(--tov-espresso)] text-[#FDFBF7] text-[13px] font-semibold cursor-pointer disabled:opacity-50"
+                className="px-5 py-2.5 rounded-full bg-[var(--tov-espresso)] text-[#FFFFFF] text-[13px] font-semibold cursor-pointer disabled:opacity-50"
               >
                 Lấy mã OTP
               </button>
@@ -638,7 +638,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
                 <button type="button" onClick={() => setView('dishes')} className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13px] font-semibold cursor-pointer">
                   + Nhập món mới
                 </button>
-                <button type="button" onClick={() => setView('places')} className="px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-[#FDFBF7] text-[13px] font-semibold cursor-pointer">
+                <button type="button" onClick={() => setView('places')} className="px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-[#FFFFFF] text-[13px] font-semibold cursor-pointer">
                   + Nhập quán / CSV
                 </button>
               </div>
@@ -857,7 +857,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
               </div>
               <textarea rows={4} value={csvText} onChange={(e) => setCsvText(e.target.value)} className="w-full p-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] font-mono text-[11.5px]" />
               <div className="flex flex-wrap gap-2">
-                <button type="button" disabled={busy} onClick={() => handleImportCsv(true)} className="px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-[#FDFBF7] text-[12.5px] font-semibold cursor-pointer">
+                <button type="button" disabled={busy} onClick={() => handleImportCsv(true)} className="px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-[#FFFFFF] text-[12.5px] font-semibold cursor-pointer">
                   1. Chạy thử CSV (Dry-Run)
                 </button>
                 <button

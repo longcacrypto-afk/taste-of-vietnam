@@ -244,7 +244,7 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
             type="button"
             onClick={handleRegenerate}
             disabled={regenerating}
-            className="px-4 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FDFBF7] text-[13px] font-semibold hover:opacity-95 disabled:opacity-60 transition-opacity inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-4 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13px] font-semibold hover:opacity-95 disabled:opacity-60 transition-opacity inline-flex items-center gap-1.5 cursor-pointer"
           >
             <VnIcon name="sparkles" className="w-4 h-4" />
             <span>{regenerating ? 'Đang tạo thực đơn...' : 'Đổi thực đơn mới'}</span>
@@ -270,7 +270,7 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
               onClick={() => setDayIdx(i)}
               className={`px-4 py-2.5 rounded-[16px] border text-left min-w-[104px] transition-all cursor-pointer shrink-0 ${
                 active
-                  ? 'bg-[var(--tov-espresso)] text-[#FDFBF7] border-transparent'
+                  ? 'bg-[var(--tov-espresso)] text-[#FFFFFF] border-transparent'
                   : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-primary)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)]'
               }`}
             >
@@ -504,7 +504,7 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
             <button
               type="submit"
               disabled={!extraName.trim()}
-              className="px-3.5 py-2 rounded-full bg-[var(--tov-espresso)] text-[#FDFBF7] text-[12px] font-semibold disabled:opacity-40 cursor-pointer"
+              className="px-3.5 py-2 rounded-full bg-[var(--tov-espresso)] text-[#FFFFFF] text-[12px] font-semibold disabled:opacity-40 cursor-pointer"
             >
               + Thêm
             </button>

@@ -191,7 +191,7 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
             <button
               type="button"
               onClick={saveSchedule}
-              className="mt-4 w-full py-3 rounded-full bg-[var(--tov-brand-primary)] text-[#FDFBF7] text-[13.5px] font-semibold cursor-pointer"
+              className="mt-4 w-full py-3 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13.5px] font-semibold cursor-pointer"
             >
               Lưu lịch nhắc bữa ăn
             </button>

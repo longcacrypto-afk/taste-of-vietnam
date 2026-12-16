@@ -67,7 +67,7 @@ export function QuickSearchModal({ open, onClose, onNavigate }: QuickSearchModal
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#161311]/55 backdrop-blur-sm flex items-start justify-center pt-[10vh] px-4"
+      className="fixed inset-0 z-50 bg-[#0F0F12]/55 backdrop-blur-sm flex items-start justify-center pt-[10vh] px-4"
       onClick={onClose}
     >
       <div

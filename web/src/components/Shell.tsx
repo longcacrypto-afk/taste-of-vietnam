@@ -31,16 +31,8 @@ export interface ShellProps {
   children: React.ReactNode;
 }
 
-const DESKTOP_MAIN: Array<{ id: RouteId; label: string }> = [
-  { id: 'home', label: 'Hôm nay' },
-  { id: 'explore', label: 'Khám phá' },
-  { id: 'mam', label: 'Măm AI' },
-  { id: 'nearby', label: 'Quán gần' },
-  { id: 'weekly', label: 'Thực đơn tuần' },
-];
-
 const UTILITIES: Array<{ id: RouteId; label: string; icon: IconName; desc: string }> = [
-  { id: 'spin', label: 'Vòng quay món', icon: 'sparkles', desc: 'Quay món hợp khẩu vị' },
+  { id: 'spin', label: 'Vòng quay & Hộp mù', icon: 'sparkles', desc: 'Quay ngẫu nhiên hợp khẩu vị' },
   { id: 'fridge', label: 'Tủ lạnh AI', icon: 'shield', desc: 'Quét mã vạch & cứu hạn dùng' },
   { id: 'saved', label: 'Món đã lưu', icon: 'bookmark', desc: 'Bộ sưu tập cá nhân' },
   { id: 'community', label: 'Ăn nhóm & Cộng đồng', icon: 'users', desc: 'Vote nhóm, Streak & Bếp sáng tạo' },
@@ -48,16 +40,8 @@ const UTILITIES: Array<{ id: RouteId; label: string; icon: IconName; desc: strin
   { id: 'booking', label: 'Đặt bàn & Voucher', icon: 'utensils', desc: 'Giữ chỗ & Thanh toán Sandbox' },
   { id: 'health', label: 'Dinh dưỡng & Low-GI', icon: 'heart', desc: 'Macro Ring & Lịch sử bữa ăn' },
   { id: 'alerts', label: 'Thông báo & Lịch nhắc', icon: 'bell', desc: 'Nhắc trưa/tối thông minh' },
-  { id: 'onboarding', label: 'Thiết lập khẩu vị', icon: 'sliders', desc: 'OTP & Onboarding 5 bước' },
-  { id: 'workspaces', label: 'Đối tác & Quản trị', icon: 'store', desc: 'Chủ quán, Ads, CMS & Analytics' },
-];
-
-const MOBILE_TABS: Array<{ id: RouteId; label: string; icon: IconName }> = [
-  { id: 'home', label: 'Hôm nay', icon: 'home' },
-  { id: 'explore', label: 'Khám phá', icon: 'compass' },
-  { id: 'mam', label: 'Măm AI', icon: 'chefHat' },
-  { id: 'saved', label: 'Đã lưu', icon: 'bookmark' },
-  { id: 'profile', label: 'Hồ sơ', icon: 'user' },
+  { id: 'onboarding', label: 'Đăng nhập & Khẩu vị', icon: 'sliders', desc: 'OTP & Onboarding 5 bước' },
+  { id: 'workspaces', label: 'Admin CMS & Đối tác', icon: 'store', desc: 'Nhập món/quán, Ads & Analytics' },
 ];
 
 export function Shell({ route, onNavigate, dark, onToggleTheme, userName, children }: ShellProps) {
@@ -92,12 +76,12 @@ export function Shell({ route, onNavigate, dark, onToggleTheme, userName, childr
     { id: 'profile', label: t('nav.profile'), icon: 'user' },
   ];
 
-  const initials = (userName || 'AL')
+  const initials = (userName || 'VN')
     .split(/\s+/)
     .filter(Boolean)
     .slice(-2)
     .map((w) => w[0]?.toUpperCase() || '')
-    .join('') || 'AL';
+    .join('') || 'VN';
 
   const utilActive = [
     'spin', 'fridge', 'saved', 'community', 'culture', 'booking', 'health', 'alerts', 'onboarding', 'workspaces',
@@ -105,110 +89,127 @@ export function Shell({ route, onNavigate, dark, onToggleTheme, userName, childr
 
   return (
     <div className="min-h-screen bg-[var(--tov-bg-canvas)] text-[var(--tov-text-primary)] flex flex-col">
-      {/* Desktop Top Navigation Bar — Exact 1:1 Figma (h-72px, px-64px, border-b hairline) */}
-      <header className="hidden lg:block sticky top-0 z-40 h-[72px] bg-[var(--tov-glass-nav)] backdrop-blur-lg border-b border-[var(--tov-border-hairline)]">
-        <div className="max-w-[1440px] mx-auto h-full px-[64px] flex items-center justify-between gap-6">
-          <button
-            type="button"
-            onClick={() => { setUtilOpen(false); onNavigate('home'); }}
-            className="flex items-center gap-[10px] shrink-0 cursor-pointer"
-          >
-            <span className="w-[10px] h-[10px] rounded-full bg-[var(--tov-brand-primary)] shrink-0" />
-            <span className="font-editorial font-semibold text-[22px] leading-[26px] tracking-[-0.22px] text-[var(--tov-text-primary)]">
-              Taste of Vietnam
-            </span>
-          </button>
+      {/* Mobbin-Grade 64px Crisp Desktop Top Bar with Centered Search Pill */}
+      <header className="hidden lg:block sticky top-0 z-40 h-[64px] bg-[var(--tov-glass-nav)] backdrop-blur-xl border-b border-[var(--tov-border-hairline)]">
+        <div className="max-w-[1440px] mx-auto h-full px-8 xl:px-12 flex items-center justify-between gap-6">
+          {/* Left: Crisp Brand + Compact Nav */}
+          <div className="flex items-center gap-7 min-w-0">
+            <button
+              type="button"
+              onClick={() => { setUtilOpen(false); onNavigate('home'); }}
+              className="flex items-center gap-2.5 shrink-0 cursor-pointer group"
+            >
+              <span className="w-8 h-8 rounded-[10px] bg-[var(--tov-brand-primary)] text-white flex items-center justify-center shadow-xs group-hover:scale-[1.03] transition-transform">
+                <VnIcon name="home" className="w-[18px] h-[18px]" />
+              </span>
+              <span className="font-editorial font-extrabold text-[17px] tracking-[-0.03em] text-[var(--tov-text-primary)]">
+                Taste of VN
+              </span>
+            </button>
 
-          <nav className="flex items-center gap-[32px]" aria-label="Điều hướng chính">
-            {desktopMain.map((item) => {
-              const active = route === item.id || (route === 'dish' && item.id === 'explore');
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => { setUtilOpen(false); onNavigate(item.id); }}
-                  className="flex flex-col items-center gap-[5px] py-1 cursor-pointer group"
-                >
-                  <span
-                    className={`text-[14px] leading-[18px] transition-colors ${
+            <nav className="flex items-center gap-1" aria-label="Điều hướng chính">
+              {desktopMain.map((item) => {
+                const active = route === item.id || (route === 'dish' && item.id === 'explore');
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => { setUtilOpen(false); onNavigate(item.id); }}
+                    className={`px-3.5 py-2 rounded-full text-[13.5px] transition-colors cursor-pointer whitespace-nowrap ${
                       active
-                        ? 'font-semibold text-[var(--tov-text-primary)]'
-                        : 'font-medium text-[var(--tov-text-muted)] group-hover:text-[var(--tov-text-primary)]'
+                        ? 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] font-semibold'
+                        : 'text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)] hover:bg-[var(--tov-bg-elevated)]/60 font-medium'
                     }`}
                   >
                     {item.label}
-                  </span>
-                  <span
-                    className={`h-[2px] w-[28px] rounded-[2px] transition-colors ${
-                      active ? 'bg-[var(--tov-brand-primary)]' : 'bg-transparent'
-                    }`}
-                  />
-                </button>
-              );
-            })}
+                  </button>
+                );
+              })}
 
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setUtilOpen((v) => !v)}
-                className="flex flex-col items-center gap-[5px] py-1 cursor-pointer group"
-              >
-                <span
-                  className={`text-[14px] leading-[18px] inline-flex items-center gap-1 transition-colors ${
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setUtilOpen((v) => !v)}
+                  className={`px-3.5 py-2 rounded-full text-[13.5px] inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
                     utilActive || utilOpen
-                      ? 'font-semibold text-[var(--tov-text-primary)]'
-                      : 'font-medium text-[var(--tov-text-muted)] group-hover:text-[var(--tov-text-primary)]'
+                      ? 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] font-semibold'
+                      : 'text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)] hover:bg-[var(--tov-bg-elevated)]/60 font-medium'
                   }`}
                 >
                   <span>{t('nav.more')}</span>
-                  <span className="text-[11px] opacity-75">{utilOpen ? '▴' : '▾'}</span>
-                </span>
-                <span
-                  className={`h-[2px] w-[28px] rounded-[2px] transition-colors ${
-                    utilActive || utilOpen ? 'bg-[var(--tov-brand-primary)]' : 'bg-transparent'
-                  }`}
-                />
-              </button>
+                  <span className="text-[10px] opacity-65">{utilOpen ? '▴' : '▾'}</span>
+                </button>
 
-              {utilOpen && (
-                <div className="absolute right-0 top-full mt-3 w-[480px] p-3.5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] shadow-xl z-50">
-                  <div className="px-2.5 pb-2 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-text-muted)]">
-                    {t('nav.ecosystem')}
+                {utilOpen && (
+                  <div
+                    className="absolute left-0 top-full mt-2.5 w-[500px] p-3 rounded-[20px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] z-50"
+                    style={{ boxShadow: 'var(--tov-shadow-float)' }}
+                  >
+                    <div className="px-2.5 pb-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--tov-text-muted)]">
+                      {t('nav.ecosystem')}
+                    </div>
+                    <div className="grid grid-cols-2 gap-1">
+                      {UTILITIES.map((u) => {
+                        const isCur = route === u.id;
+                        return (
+                          <button
+                            key={u.id + u.label}
+                            type="button"
+                            onClick={() => { setUtilOpen(false); onNavigate(u.id); }}
+                            className={`flex items-start gap-2.5 p-2.5 rounded-[12px] text-left transition-colors cursor-pointer ${
+                              isCur ? 'bg-[var(--tov-brand-soft)]' : 'hover:bg-[var(--tov-bg-elevated)]'
+                            }`}
+                          >
+                            <span
+                              className={`w-8 h-8 rounded-[9px] flex items-center justify-center shrink-0 ${
+                                isCur
+                                  ? 'bg-[var(--tov-brand-primary)] text-white'
+                                  : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)]'
+                              }`}
+                            >
+                              <VnIcon name={u.icon} className="w-4 h-4" />
+                            </span>
+                            <span className="min-w-0">
+                              <span className="block text-[13px] font-semibold text-[var(--tov-text-primary)] truncate">
+                                {u.label}
+                              </span>
+                              <span className="block text-[11px] text-[var(--tov-text-muted)] truncate">
+                                {u.desc}
+                              </span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {UTILITIES.map((u) => (
-                      <button
-                        key={u.id + u.label}
-                        type="button"
-                        onClick={() => { setUtilOpen(false); onNavigate(u.id); }}
-                        className="flex items-start gap-2.5 p-2.5 rounded-[14px] text-left hover:bg-[var(--tov-bg-elevated)] transition-colors cursor-pointer"
-                      >
-                        <span className="w-8 h-8 rounded-[10px] bg-[var(--tov-bg-elevated)] flex items-center justify-center shrink-0 text-[var(--tov-text-primary)]">
-                          <VnIcon name={u.icon} className="w-4 h-4" />
-                        </span>
-                        <span className="min-w-0">
-                          <span className="block text-[12.5px] font-semibold text-[var(--tov-text-primary)] truncate">
-                            {u.label}
-                          </span>
-                          <span className="block text-[10.5px] text-[var(--tov-text-muted)] truncate">
-                            {u.desc}
-                          </span>
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          </nav>
+                )}
+              </div>
+            </nav>
+          </div>
 
-          <div className="flex items-center gap-[10px] shrink-0">
+          {/* Center: Mobbin-Style Rounded Search Pill */}
+          <button
+            type="button"
+            onClick={() => setSearchOpen(true)}
+            aria-label="Tìm kiếm nhanh (Ctrl+K)"
+            className="hidden xl:flex items-center justify-between gap-3 w-[320px] h-[40px] px-4 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)]/80 text-[var(--tov-text-muted)] text-[13px] transition-colors cursor-pointer shrink-0"
+          >
+            <span className="inline-flex items-center gap-2 truncate">
+              <VnIcon name="search" className="w-4 h-4 shrink-0" />
+              <span className="truncate">{lang === 'en' ? 'Search dishes, places, tools...' : 'Tìm món ngon, quán gần...'}</span>
+            </span>
+            <kbd className="px-1.5 py-0.5 rounded-[6px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[10.5px] font-semibold text-[var(--tov-text-muted)]">
+              Ctrl K
+            </kbd>
+          </button>
+
+          {/* Right: Minimal Utility Controls */}
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-label="Tìm kiếm nhanh (Ctrl+K)"
-              title={t('nav.search')}
-              className="w-[36px] h-[36px] rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)] hover:border-[var(--tov-brand-primary)] flex items-center justify-center cursor-pointer transition-colors"
+              className="xl:hidden w-9 h-9 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] flex items-center justify-center cursor-pointer"
             >
               <VnIcon name="search" className="w-4 h-4" />
             </button>
@@ -217,7 +218,7 @@ export function Shell({ route, onNavigate, dark, onToggleTheme, userName, childr
               onClick={() => setLang(lang === 'vi' ? 'en' : 'vi')}
               aria-label="Đổi ngôn ngữ giao diện VI / EN"
               title="Song ngữ VI / EN"
-              className="px-2.5 h-[36px] rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[11.5px] font-bold tracking-wide text-[var(--tov-text-secondary)] hover:border-[var(--tov-brand-primary)] cursor-pointer transition-colors"
+              className="h-9 px-3 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[12px] font-bold text-[var(--tov-text-primary)] cursor-pointer transition-colors"
             >
               {lang === 'vi' ? 'VI' : 'EN'}
             </button>
@@ -225,22 +226,29 @@ export function Shell({ route, onNavigate, dark, onToggleTheme, userName, childr
               type="button"
               onClick={onToggleTheme}
               aria-label="Đổi chế độ sáng tối"
-              className="px-[14px] py-[7px] rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] font-medium text-[var(--tov-text-secondary)] hover:border-[var(--tov-brand-primary)] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+              title={dark ? 'Chế độ sáng' : 'Chế độ tối'}
+              className="w-9 h-9 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[var(--tov-text-primary)] flex items-center justify-center cursor-pointer transition-colors"
             >
-              <VnIcon name={dark ? 'sun' : 'moon'} className="w-3.5 h-3.5" />
-              <span>{dark ? t('nav.themeLight') : t('nav.weather')}</span>
+              <VnIcon name={dark ? 'sun' : 'moon'} className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => { setUtilOpen(false); onNavigate('workspaces'); }}
+              className="px-3.5 h-9 rounded-full bg-[var(--tov-espresso)] text-white text-[12.5px] font-semibold hover:opacity-90 transition-opacity cursor-pointer"
+            >
+              {lang === 'en' ? 'Admin' : 'Quản trị'}
             </button>
             <button
               type="button"
               onClick={() => { setUtilOpen(false); onNavigate('profile'); }}
               aria-label="Hồ sơ cá nhân"
               title="Hồ sơ & Lá Guard"
-              className="w-[36px] h-[36px] rounded-full overflow-hidden border border-[var(--tov-border-hairline)] bg-[#161311] text-[#FDFBF7] text-[12px] font-semibold flex items-center justify-center cursor-pointer hover:border-[var(--tov-brand-primary)] transition-colors"
+              className="w-9 h-9 rounded-full overflow-hidden border border-[var(--tov-border-hairline)] bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] text-[12px] font-bold flex items-center justify-center cursor-pointer hover:ring-2 hover:ring-[var(--tov-brand-primary)]/30 transition-all"
             >
               {route === 'profile' ? (
                 <span>{initials}</span>
               ) : (
-                <MascotAvatar who="mam" size="w-[36px] h-[36px]" className="border-0" />
+                <MascotAvatar who="mam" size="w-9 h-9" className="border-0" />
               )}
             </button>
           </div>
@@ -248,35 +256,35 @@ export function Shell({ route, onNavigate, dark, onToggleTheme, userName, childr
       </header>
 
       {/* Main Page Content */}
-      <main className="flex-1 w-full pb-[84px] lg:pb-0">{children}</main>
+      <main className="flex-1 w-full pb-[82px] lg:pb-0">{children}</main>
 
-      {/* Mobile Frosted 5-Tab Bottom Bar — Exact 1:1 Figma */}
+      {/* Crisp iOS-Style 5-Tab Bottom Bar (sweetgreen / Grubhub / Wolt pattern) */}
       <nav
         aria-label="Điều hướng di động"
         className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[var(--tov-glass-nav)] backdrop-blur-xl border-t border-[var(--tov-border-hairline)] px-2 pt-2 pb-[max(10px,env(safe-area-inset-bottom))] grid grid-cols-5 items-center"
       >
-        {mobileTabs.map((t) => {
+        {mobileTabs.map((item) => {
           const active =
-            route === t.id ||
-            (t.id === 'home' && (route === 'nearby' || route === 'spin' || route === 'weekly' || route === 'fridge')) ||
-            (t.id === 'explore' && route === 'dish');
+            route === item.id ||
+            (item.id === 'home' && (route === 'nearby' || route === 'spin' || route === 'weekly' || route === 'fridge')) ||
+            (item.id === 'explore' && route === 'dish');
           return (
             <button
-              key={t.id}
+              key={item.id}
               type="button"
-              onClick={() => onNavigate(t.id)}
+              onClick={() => onNavigate(item.id)}
               className={`flex flex-col items-center gap-1 py-0.5 cursor-pointer transition-colors ${
                 active ? 'text-[var(--tov-brand-primary)] font-semibold' : 'text-[var(--tov-text-muted)] font-medium'
               }`}
             >
               <span
-                className={`w-[44px] h-[28px] rounded-full flex items-center justify-center transition-colors ${
+                className={`w-11 h-7 rounded-full flex items-center justify-center transition-colors ${
                   active ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]' : ''
                 }`}
               >
-                <VnIcon name={t.icon} className="w-[19px] h-[19px]" />
+                <VnIcon name={item.icon} className="w-[19px] h-[19px]" />
               </span>
-              <span className="text-[10px] leading-none">{t.label}</span>
+              <span className="text-[10.5px] leading-none tracking-[-0.01em]">{item.label}</span>
             </button>
           );
         })}

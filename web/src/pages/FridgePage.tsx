@@ -230,11 +230,11 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
             <button
               type="submit"
               disabled={adding || !newName.trim()}
-              className="px-4 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FDFBF7] text-[13px] font-semibold hover:opacity-95 disabled:opacity-50 shrink-0 cursor-pointer"
+              className="px-4 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13px] font-semibold hover:opacity-95 disabled:opacity-50 shrink-0 cursor-pointer"
             >
               + Thêm
             </button>
-            <label className="px-4 py-2.5 rounded-full bg-[var(--tov-herb)] text-[#FDFBF7] text-[13px] font-semibold shrink-0 cursor-pointer">
+            <label className="px-4 py-2.5 rounded-full bg-[var(--tov-herb)] text-[#FFFFFF] text-[13px] font-semibold shrink-0 cursor-pointer">
               {photoBusy ? 'Đang đọc ảnh...' : 'Chụp ảnh tủ lạnh'}
               <input type="file" accept="image/*" multiple onChange={handleFridgePhotos} className="hidden" />
             </label>
@@ -302,7 +302,7 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
                   onClick={() => setComp(c.id)}
                   className={`px-3.5 py-2 rounded-full text-[12.5px] font-medium border shrink-0 cursor-pointer transition-colors ${
                     active
-                      ? 'bg-[var(--tov-espresso)] text-[#FDFBF7] border-transparent font-semibold'
+                      ? 'bg-[var(--tov-espresso)] text-[#FFFFFF] border-transparent font-semibold'
                       : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)]'
                   }`}
                 >
@@ -409,7 +409,7 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
                   prompt: `Tủ lạnh còn ${expiring.map((e) => e.name).join(', ') || 'đậu hũ và trứng'}, nấu món gì ngon tối nay?`,
                 })
               }
-              className="mt-4 w-full py-3 rounded-full bg-[var(--tov-brand-primary)] text-[#FDFBF7] text-[13.5px] font-semibold hover:opacity-95 transition-opacity cursor-pointer"
+              className="mt-4 w-full py-3 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13.5px] font-semibold hover:opacity-95 transition-opacity cursor-pointer"
             >
               Nhờ Măm AI lên món giải cứu ngay
             </button>
@@ -418,7 +418,7 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
           {/* GS1 EAN-13 Barcode Scanner Card (M18-S02) */}
           <form
             onSubmit={handleBarcodeScan}
-            className="p-5 rounded-[22px] bg-[var(--tov-espresso)] text-[#FDFBF7] space-y-3"
+            className="p-5 rounded-[22px] bg-[var(--tov-espresso)] text-[#FFFFFF] space-y-3"
           >
             <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6BD095]">
               QUÉT MÃ VẠCH GS1 EAN-13 · TỦ LẠNH AI
