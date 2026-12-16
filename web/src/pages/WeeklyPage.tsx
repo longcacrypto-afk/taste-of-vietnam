@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { apiGet, apiPatch, apiPost, formatVnd } from '../lib/api';
 import { getDishImage } from '../lib/imageMap';
 import { VnIcon } from '../lib/icons';
+import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
 
 interface WeeklyPageProps {
@@ -92,9 +93,11 @@ const SLOT_LABEL: Record<string, string> = {
 };
 
 export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
+  const { toast } = useAppUi();
   const [plan, setPlan] = useState<WeeklyPlanRes | null>(null);
   const [groceries, setGroceries] = useState<GroceryItem[]>([]);
   const [dayIdx, setDayIdx] = useState(0);
+  const [servings, setServings] = useState<number>(2);
   const [loading, setLoading] = useState(true);
   const [regenerating, setRegenerating] = useState(false);
   const [extraName, setExtraName] = useState('');
@@ -105,16 +108,48 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
   const [pickerQuery, setPickerQuery] = useState('');
   const [pickerOptions, setPickerOptions] = useState<PlanDish[]>([]);
 
+  const ensurePickerOptions = async (): Promise<PlanDish[]> => {
+    if (pickerOptions.length > 0) return pickerOptions;
+    try {
+      const res = await apiGet<{ items?: PlanDish[]; options?: PlanDish[] }>('/meal-plans/weekly/options');
+      const list = res.items || res.options || [];
+      if (list.length) {
+        setPickerOptions(list);
+        return list;
+      }
+    } catch {
+      // fallback
+    }
+    const dRes = await apiGet<{ items?: PlanDish[] }>('/dishes?limit=30').catch(() => ({ items: [] as PlanDish[] }));
+    const list = dRes.items || [];
+    setPickerOptions(list);
+    return list;
+  };
+
   const openDishPicker = async (posKey: string) => {
     setPickerTarget(posKey);
-    if (pickerOptions.length === 0) {
-      try {
-        const res = await apiGet<{ items?: PlanDish[]; options?: PlanDish[] }>('/meal-plans/weekly/options');
-        setPickerOptions(res.items || res.options || []);
-      } catch {
-        const dRes = await apiGet<{ items?: PlanDish[] }>('/dishes?limit=30').catch(() => ({ items: [] as PlanDish[] }));
-        setPickerOptions(dRes.items || []);
-      }
+    await ensurePickerOptions();
+  };
+
+  const randomSwapPosition = async (posKey: string, currentId: string) => {
+    const opts = await ensurePickerOptions();
+    const candidates = opts.filter((o) => (o.dish_id || o.id) !== currentId);
+    if (!candidates.length) return;
+    const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+    setSwappedDishes((prev) => ({ ...prev, [posKey]: chosen }));
+    toast(`Đã đổi ngẫu nhiên sang "${chosen.name}"`, 'herb');
+  };
+
+  const copyGroceryList = async () => {
+    const remaining = groceries.filter((g) => !(g.checked || g.bought));
+    const text = remaining
+      .map((g) => `- ${g.name}: ${g.to_buy_amount ?? g.amount ?? 1} ${g.to_buy_unit ?? g.unit ?? ''}`.trim())
+      .join('\n');
+    try {
+      await navigator.clipboard.writeText(`Danh sách đi chợ tuần (${servings} người):\n${text}`);
+      toast(`Đã sao chép ${remaining.length} nguyên liệu cần mua!`, 'herb');
+    } catch {
+      toast(`Có ${remaining.length} nguyên liệu cần mua trong danh sách.`, 'espresso');
     }
   };
 
@@ -139,6 +174,7 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
         apiGet<{ items?: GroceryItem[] }>('/groceries/consolidated').catch(() => ({ items: [] })),
       ]);
       setPlan(p);
+      if (p.servings) setServings(p.servings);
       setGroceries(g.items || []);
     } catch {
       // keep previous state
@@ -151,11 +187,14 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
     loadData();
   }, []);
 
-  const handleRegenerate = async () => {
+  const handleRegenerate = async (nextServings?: number) => {
+    const targetServings = nextServings ?? servings;
     setRegenerating(true);
     try {
-      await apiPost('/meal-plans/weekly', { servings: plan?.servings || 2, meals_per_day: 2 });
+      await apiPost('/meal-plans/weekly', { servings: targetServings, meals_per_day: 2 });
+      setSwappedDishes({});
       await loadData();
+      toast(`Đã tạo thực đơn 7 ngày cho ${targetServings} người`, 'herb');
     } catch {
       // ignore
     } finally {
@@ -239,10 +278,29 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex p-1 rounded-full bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)]">
+            {[2, 4, 6].map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => {
+                  setServings(n);
+                  handleRegenerate(n);
+                }}
+                className={`px-3 py-1 rounded-full text-[12px] font-semibold cursor-pointer transition-colors ${
+                  servings === n
+                    ? 'bg-[var(--tov-espresso)] text-white'
+                    : 'text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)]'
+                }`}
+              >
+                {n} người
+              </button>
+            ))}
+          </div>
           <button
             type="button"
-            onClick={handleRegenerate}
+            onClick={() => handleRegenerate()}
             disabled={regenerating}
             className="px-4 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13px] font-semibold hover:opacity-95 disabled:opacity-60 transition-opacity inline-flex items-center gap-1.5 cursor-pointer"
           >
@@ -395,14 +453,22 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                             {d.price_vnd || d.ref_price ? formatVnd(d.price_vnd || d.ref_price) : 'chưa có giá đi chợ'}
                           </div>
                         </button>
-                        {/* 4 Tray Controls: Đổi món | 🎲 Khác | 📌 Ghim | ✕ Tắt (M11-S01-TRAY) */}
-                        <div className="mt-2 flex items-center gap-1.5 text-[11px] font-semibold">
+                        {/* 4 Tray Controls: Đổi món | Ngẫu nhiên | Ghim | Bỏ (M11-S01-TRAY) */}
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
                           <button
                             type="button"
                             onClick={() => openDishPicker(posKey)}
                             className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] cursor-pointer"
                           >
                             Đổi món
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => randomSwapPosition(posKey, did)}
+                            className="px-2 py-1 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-[var(--tov-text-secondary)] cursor-pointer"
+                            title="Đổi ngẫu nhiên món an toàn"
+                          >
+                            Ngẫu nhiên
                           </button>
                           <button
                             type="button"
@@ -488,9 +554,18 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                 Cần mua tuần này
               </h2>
             </div>
-            <span className="px-2.5 py-1 rounded-full text-[11.5px] font-semibold bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)]">
-              {boughtCount}/{groceries.length}
-            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={copyGroceryList}
+                className="px-3 py-1 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11.5px] font-semibold cursor-pointer hover:opacity-85"
+              >
+                Sao chép
+              </button>
+              <span className="px-2.5 py-1 rounded-full text-[11.5px] font-semibold bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)]">
+                {boughtCount}/{groceries.length}
+              </span>
+            </div>
           </div>
 
           <form onSubmit={addExtraGrocery} className="mt-3 flex gap-2">

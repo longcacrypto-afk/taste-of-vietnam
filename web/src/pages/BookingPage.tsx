@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { apiGet, apiPost, formatVnd, Place } from '../lib/api';
+import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
 
 interface BookingPageProps {
@@ -17,6 +18,7 @@ interface VoucherItem {
 }
 
 export function BookingPage({ onNavigate }: BookingPageProps) {
+  const { toast } = useAppUi();
   const [places, setPlaces] = useState<Place[]>([]);
   const [vouchers, setVouchers] = useState<VoucherItem[]>([]);
   const [placeId, setPlaceId] = useState('');
@@ -236,9 +238,23 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
                   <div className="font-semibold text-[14.5px] text-[var(--tov-text-primary)] mt-0.5">{v.title}</div>
                   <div className="text-[12px] text-[var(--tov-text-muted)]">HSD: {v.expires_label || '31/12/2026'}</div>
                 </div>
-                <span className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold shrink-0">
-                  -{formatVnd(v.discount_vnd || 15000)}
-                </span>
+                <div className="flex flex-col items-end gap-1.5 shrink-0">
+                  <span className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold">
+                    -{formatVnd(v.discount_vnd || 15000)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const code = v.code || 'BIENHOA15';
+                      setVoucherCode(code);
+                      navigator.clipboard?.writeText(code).catch(() => {});
+                      toast(`Đã chép & điền mã "${code}" vào ô đổi ưu đãi`, 'herb');
+                    }}
+                    className="text-[11.5px] font-semibold text-[var(--tov-brand-primary)] hover:underline cursor-pointer"
+                  >
+                    Dùng mã ngay
+                  </button>
+                </div>
               </div>
             ))}
           </section>

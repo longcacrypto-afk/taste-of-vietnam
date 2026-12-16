@@ -84,6 +84,12 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
     }
   };
 
+  const markOneRead = (id: string) => {
+    setNotifs((prev) => prev.map((n) => (n.id === id ? { ...n, read: true, is_read: true } : n)));
+  };
+
+  const unreadCount = notifs.filter((n) => !(n.read || n.is_read)).length;
+
   const saveSchedule = async () => {
     try {
       await apiPut('/me/meal-schedule', { lunch, dinner, max_per_day: 2 });
@@ -100,8 +106,13 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
           <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tov-brand-primary)]">
             THÔNG BÁO & LỊCH NHẮC BỮA ĂN · SANDBOX
           </div>
-          <h1 className="font-editorial font-semibold text-[30px] leading-[36px] lg:text-[38px] lg:leading-[44px] text-[var(--tov-text-primary)] mt-1">
-            Trung tâm Thông báo
+          <h1 className="font-editorial font-semibold text-[30px] leading-[36px] lg:text-[38px] lg:leading-[44px] text-[var(--tov-text-primary)] mt-1 flex items-center gap-3">
+            <span>Trung tâm Thông báo</span>
+            {unreadCount > 0 && (
+              <span className="px-2.5 py-0.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[13px] font-bold">
+                {unreadCount} chưa đọc
+              </span>
+            )}
           </h1>
           <p className="text-[14px] text-[var(--tov-text-muted)] mt-1">
             Chỉ gửi tối đa 2 nhắc bữa hữu ích mỗi ngày — tôn trọng thời gian của bạn, không gửi spam.
@@ -124,9 +135,10 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
             return (
               <div
                 key={n.id}
+                onClick={() => unread && markOneRead(n.id)}
                 className={`p-5 rounded-[22px] border transition-colors ${
                   unread
-                    ? 'bg-[var(--tov-bg-surface)] border-[var(--tov-brand-primary)]/40'
+                    ? 'bg-[var(--tov-bg-surface)] border-[var(--tov-brand-primary)]/40 cursor-pointer'
                     : 'bg-[var(--tov-bg-surface)]/70 border-[var(--tov-border-hairline)]'
                 }`}
               >

@@ -145,8 +145,32 @@ export function OnboardingPage({ profile, onProfileChange, onNavigate }: Onboard
                 Hôm nay ăn gì, để Măm lo trọn vẹn.
               </h1>
               <p className="text-[14px] text-[var(--tov-text-secondary)]">
-                Đăng nhập nhanh bằng số điện thoại (chế độ mô phỏng Sandbox, mã OTP 123456) hoặc trải nghiệm ngay với tư cách Khách.
+                Đăng nhập nhanh bằng số điện thoại (chế độ mô phỏng Sandbox — mã OTP 6 số hiển thị & tự điền ngay sau khi nhấn) hoặc trải nghiệm ngay với tư cách Khách.
               </p>
+              <div className="flex flex-wrap gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPhone('0900000002');
+                    setOtpSent(false);
+                    setOtp('');
+                  }}
+                  className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)] cursor-pointer"
+                >
+                  SĐT Thành viên: 0900000002
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPhone('0900000001');
+                    setOtpSent(false);
+                    setOtp('');
+                  }}
+                  className="px-3 py-1.5 rounded-full bg-[var(--tov-brand-soft)] text-[12px] font-semibold text-[var(--tov-brand-primary)] cursor-pointer"
+                >
+                  SĐT Quản trị: 0900000001
+                </button>
+              </div>
             </div>
 
             <div className="space-y-3.5">

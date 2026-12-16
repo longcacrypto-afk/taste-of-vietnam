@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { apiDelete, apiGet, apiPost } from '../lib/api';
 import { getDishImage } from '../lib/imageMap';
 import { MascotAvatar, VnIcon } from '../lib/icons';
+import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
 
 interface FridgePageProps {
@@ -43,6 +44,7 @@ const COMPARTMENTS = [
 ];
 
 export function FridgePage({ onNavigate }: FridgePageProps) {
+  const { toast } = useAppUi();
   const [items, setItems] = useState<FridgeItem[]>([]);
   const [suggestions, setSuggestions] = useState<FridgeSuggestion[]>([]);
   const [comp, setComp] = useState('all');
@@ -116,6 +118,7 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
     }
     setPhotoDrafts([]);
     setScanMsg(`Đã xác nhận và lưu ${chosen.length} nguyên liệu từ ảnh vào Tủ lạnh (ảnh không lưu lên máy chủ).`);
+    toast(`Đã lưu ${chosen.length} nguyên liệu từ ảnh vào Tủ lạnh`, 'herb');
     await loadFridge();
   };
 
@@ -138,6 +141,7 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
 
   const handleRemoveItem = async (id: string) => {
     setItems((prev) => prev.filter((x) => x.id !== id));
+    toast('Đã đánh dấu dùng hết nguyên liệu', 'espresso');
     try {
       await apiDelete(`/fridge/inventory/${encodeURIComponent(id)}`);
     } catch {
@@ -187,6 +191,7 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
         compartment: comp === 'all' ? 'chill' : comp,
       });
       setNewName('');
+      toast(`Đã thêm "${newName.trim()}" vào tủ lạnh`, 'herb');
       await loadFridge();
     } catch {
       // ignore
@@ -211,35 +216,64 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
           </p>
         </div>
 
-        {/* Inline Quick-Add Ingredient Bar */}
-        <form onSubmit={handleAdd} className="flex items-center gap-2">
+        {/* Inline Quick-Add Ingredient Bar (Mobile-safe wrap) */}
+        <form onSubmit={handleAdd} className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
           <input
             type="text"
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             placeholder="Thêm nguyên liệu (vd: Cá lóc, Cà chua)..."
-            className="w-full sm:w-[260px] px-4 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] focus:outline-none focus:border-[var(--tov-brand-primary)]"
+            className="flex-1 min-w-[200px] sm:w-[250px] px-4 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] focus:outline-none focus:border-[var(--tov-brand-primary)]"
           />
           <input
             type="text"
             value={newQty}
             onChange={(e) => setNewQty(e.target.value)}
             aria-label="Định lượng"
-            className="w-[76px] px-3 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] text-[var(--tov-text-primary)] text-center focus:outline-none focus:border-[var(--tov-brand-primary)]"
+            className="w-[78px] px-3 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] text-[var(--tov-text-primary)] text-center focus:outline-none focus:border-[var(--tov-brand-primary)]"
           />
-            <button
-              type="submit"
-              disabled={adding || !newName.trim()}
-              className="px-4 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13px] font-semibold hover:opacity-95 disabled:opacity-50 shrink-0 cursor-pointer"
-            >
-              + Thêm
-            </button>
-            <label className="px-4 py-2.5 rounded-full bg-[var(--tov-herb)] text-[#FFFFFF] text-[13px] font-semibold shrink-0 cursor-pointer">
-              {photoBusy ? 'Đang đọc ảnh...' : 'Chụp ảnh tủ lạnh'}
-              <input type="file" accept="image/*" multiple onChange={handleFridgePhotos} className="hidden" />
-            </label>
-          </form>
+          <button
+            type="submit"
+            disabled={adding || !newName.trim()}
+            className="px-4 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13px] font-semibold hover:opacity-95 disabled:opacity-50 shrink-0 cursor-pointer"
+          >
+            + Thêm
+          </button>
+          <label className="px-4 py-2.5 rounded-full bg-[var(--tov-herb)] text-[#FFFFFF] text-[13px] font-semibold shrink-0 cursor-pointer">
+            {photoBusy ? 'Đang đọc ảnh...' : 'Chụp ảnh tủ lạnh'}
+            <input type="file" accept="image/*" multiple onChange={handleFridgePhotos} className="hidden" />
+          </label>
+        </form>
+      </div>
+
+      {/* Priority Rescue Banner for Expiring Ingredients (Backlog-1) */}
+      {expiring.length > 0 && (
+        <div className="mt-5 p-4 lg:p-5 rounded-[20px] bg-[var(--tov-brand-soft)] border border-[var(--tov-brand-primary)]/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-[11px] font-bold uppercase tracking-[0.1em] text-[var(--tov-brand-primary)]">
+              SẮP HẾT HẠN — ƯU TIÊN NẤU NGAY ({expiring.length} MÓN)
+            </div>
+            <div className="text-[13.5px] font-semibold text-[var(--tov-text-primary)] mt-0.5">
+              {expiring.slice(0, 4).map((x) => x.name).join(', ')}
+              {expiring.length > 4 ? ` và ${expiring.length - 4} món khác` : ''} sắp đến hạn sử dụng.
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              onNavigate('mam', {
+                prompt: `Dùng nguyên liệu sắp hết hạn trong tủ lạnh (${expiring
+                  .slice(0, 3)
+                  .map((x) => x.name)
+                  .join(', ')}) để nấu nhanh hôm nay`,
+              })
+            }
+            className="px-4 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12.5px] font-semibold shrink-0 cursor-pointer hover:opacity-95 transition-opacity"
+          >
+            Hỏi Măm nấu món cứu tủ →
+          </button>
         </div>
+      )}
 
         {/* Fridge Photo AI Review Table (M18-S01-CAM: Review & Edit before saving) */}
         {photoDrafts.length > 0 && (
