@@ -26,7 +26,7 @@ export function ExplorePage({
   onNavigate,
   initialRegion,
 }: {
-  onNavigate: (r: RouteId, extra?: { dishId?: string }) => void;
+  onNavigate: (r: RouteId, extra?: { dishId?: string; tab?: string }) => void;
   initialRegion?: string;
 }) {
   const { toast } = useAppUi();
@@ -170,10 +170,10 @@ export function ExplorePage({
           )}
           <button
             type="button"
-            onClick={() => onNavigate('community')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-[12.5px] font-semibold text-[var(--tov-text-primary)] cursor-pointer transition-colors"
+            onClick={() => onNavigate('community', { tab: 'kitchen' })}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[var(--tov-brand-primary)] text-white hover:opacity-92 text-[12.5px] font-semibold cursor-pointer transition-opacity"
           >
-            <span>+ Góp công thức</span>
+            <span>+ Đóng góp công thức</span>
           </button>
         </div>
       </div>

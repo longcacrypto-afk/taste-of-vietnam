@@ -26,6 +26,7 @@ interface NavState {
   dishId?: string;
   prompt?: string;
   region?: string;
+  tab?: string;
 }
 
 const PATH_TO_ROUTE: Record<string, RouteId> = {
@@ -206,10 +207,22 @@ export function App() {
   }, []);
 
   const handleNavigate = useCallback(
-    (route: RouteId, extra?: { dishId?: string; prompt?: string; region?: string }) => {
-      const next: NavState = { route, dishId: extra?.dishId, prompt: extra?.prompt, region: extra?.region };
+    (route: RouteId, extra?: { dishId?: string; prompt?: string; region?: string; tab?: string }) => {
+      const next: NavState = {
+        route,
+        dishId: extra?.dishId,
+        prompt: extra?.prompt,
+        region: extra?.region,
+        tab: extra?.tab,
+      };
       setNav((cur) => {
-        if (cur.route === next.route && cur.dishId === next.dishId && !next.prompt && cur.region === next.region) {
+        if (
+          cur.route === next.route &&
+          cur.dishId === next.dishId &&
+          !next.prompt &&
+          cur.region === next.region &&
+          cur.tab === next.tab
+        ) {
           window.scrollTo({ top: 0, behavior: 'smooth' });
           return cur;
         }
@@ -308,7 +321,12 @@ export function App() {
           />
         )}
         {nav.route === 'alerts' && <AlertsPage onNavigate={handleNavigate} />}
-        {nav.route === 'community' && <CommunityPage onNavigate={handleNavigate} />}
+        {nav.route === 'community' && (
+          <CommunityPage
+            onNavigate={handleNavigate}
+            initialTab={nav.tab as 'poll' | 'kitchen' | 'reviews' | 'streak' | undefined}
+          />
+        )}
         {nav.route === 'culture' && <CulturePage onNavigate={handleNavigate} />}
         {nav.route === 'booking' && <BookingPage onNavigate={handleNavigate} />}
         {nav.route === 'health' && <HealthPage onNavigate={handleNavigate} />}

@@ -8,10 +8,10 @@ import { RouteId } from './Shell';
 interface QuickSearchModalProps {
   open: boolean;
   onClose: () => void;
-  onNavigate: (r: RouteId, extra?: { dishId?: string; prompt?: string }) => void;
+  onNavigate: (r: RouteId, extra?: { dishId?: string; prompt?: string; tab?: string }) => void;
 }
 
-const FEATURES: Array<{ id: RouteId; label: string; keywords: string }> = [
+const FEATURES: Array<{ id: RouteId; tab?: string; label: string; keywords: string }> = [
   { id: 'home', label: 'Hôm nay ăn gì · Today', keywords: 'home hom nay goi y today' },
   { id: 'explore', label: 'Khám phá món Việt · Explore', keywords: 'explore kham pha tim mon' },
   { id: 'mam', label: 'Măm AI Chef · Chat & Vision', keywords: 'mam ai chat anh vision tro ly' },
@@ -20,7 +20,9 @@ const FEATURES: Array<{ id: RouteId; label: string; keywords: string }> = [
   { id: 'fridge', label: 'Tủ lạnh AI & Quét GS1 · Smart Fridge', keywords: 'tu lanh barcode gs1 fridge het han' },
   { id: 'spin', label: 'Vòng quay & Hộp mù · Spin & Blind Box', keywords: 'quay mon vong quay hop mu blind box spin' },
   { id: 'saved', label: 'Món đã lưu · Saved Collections', keywords: 'da luu bo suu tap saved' },
-  { id: 'community', label: 'Ăn nhóm & Bếp Sáng Tạo · Community', keywords: 'vote nhom cong dong bep sang tao poll' },
+  { id: 'community', tab: 'kitchen', label: 'Đóng góp công thức · Bếp Sáng Tạo', keywords: 'dong gop cong thuc dang mon bep sang tao contribute recipe' },
+  { id: 'community', tab: 'reviews', label: 'Đánh giá quán xác thực GPS · Reviews', keywords: 'danh gia quan review gps xac thuc sao rating' },
+  { id: 'community', tab: 'poll', label: 'Ăn nhóm & Phòng bình chọn · Group Poll', keywords: 'vote nhom cong dong poll an nhom' },
   { id: 'culture', label: 'Di sản, Food Trail & Dịch menu · Culture', keywords: 'di san food trail dich menu translator culture' },
   { id: 'booking', label: 'Đặt bàn & Ví Voucher · Booking', keywords: 'dat ban voucher thanh toan sandbox booking' },
   { id: 'health', label: 'Dinh dưỡng & Low-GI · Nutrition', keywords: 'dinh duong calo macro low gi nutrition health' },
@@ -85,7 +87,9 @@ export function QuickSearchModal({ open, onClose, onNavigate }: QuickSearchModal
     }
     matchedDishes.forEach((dish) => list.push({ kind: 'dish', key: 'd-' + (dish.id || dish.dish_id), dish }));
     matchedPlaces.forEach((place) => list.push({ kind: 'place', key: 'p-' + (place.id || place.place_id), place }));
-    matchedFeatures.forEach((feature) => list.push({ kind: 'feature', key: 'f-' + feature.id, feature }));
+    matchedFeatures.forEach((feature) =>
+      list.push({ kind: 'feature', key: 'f-' + feature.id + (feature.tab || ''), feature })
+    );
     return list;
   }, [query, matchedDishes, matchedPlaces, matchedFeatures]);
 
@@ -97,7 +101,7 @@ export function QuickSearchModal({ open, onClose, onNavigate }: QuickSearchModal
     } else if (entry.kind === 'place') {
       onNavigate('nearby');
     } else {
-      onNavigate(entry.feature.id);
+      onNavigate(entry.feature.id, entry.feature.tab ? { tab: entry.feature.tab } : undefined);
     }
     onClose();
   };
@@ -281,11 +285,11 @@ export function QuickSearchModal({ open, onClose, onNavigate }: QuickSearchModal
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                 {matchedFeatures.map((f) => {
-                  const key = 'f-' + f.id;
+                  const key = 'f-' + f.id + (f.tab || '');
                   const isAct = activeIdx === indexOfKey(key);
                   return (
                     <button
-                      key={f.id}
+                      key={key}
                       type="button"
                       onClick={() => activateEntry({ kind: 'feature', key, feature: f })}
                       className={`px-3.5 py-2.5 rounded-[12px] border text-left text-[13px] font-medium text-[var(--tov-text-primary)] cursor-pointer truncate transition-colors ${

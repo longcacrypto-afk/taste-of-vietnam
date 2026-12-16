@@ -1,11 +1,23 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiGet, apiPost, formatDistance, formatVnd, Place } from '../lib/api';
 import { getDishImage } from '../lib/imageMap';
 import { VnIcon } from '../lib/icons';
+import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
 
 interface NearbyPageProps {
-  onNavigate: (r: RouteId, extra?: { dishId?: string; prompt?: string }) => void;
+  onNavigate: (r: RouteId, extra?: { dishId?: string; prompt?: string; tab?: string }) => void;
+}
+
+interface PlaceReview {
+  id: string;
+  author_name: string;
+  rating: number;
+  text: string;
+  badge?: string;
+  is_demo?: boolean;
+  is_mine?: boolean;
+  reply?: { text: string; label?: string } | null;
 }
 
 interface PlaceItem extends Place {
@@ -27,6 +39,7 @@ const FILTERS = [
 ] as const;
 
 export function NearbyPage({ onNavigate }: NearbyPageProps) {
+  const { toast } = useAppUi();
   const [places, setPlaces] = useState<PlaceItem[]>([]);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]['id']>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -35,6 +48,15 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
   const [reportOpen, setReportOpen] = useState(false);
   const [reportReason, setReportReason] = useState('Quán tạm đóng cửa hôm nay');
   const [reportMsg, setReportMsg] = useState<string | null>(null);
+
+  const [placeReviews, setPlaceReviews] = useState<PlaceReview[]>([]);
+  const [placeAvgRating, setPlaceAvgRating] = useState<number | null>(null);
+  const [reviewsLoading, setReviewsLoading] = useState(false);
+  const [reviewFormOpen, setReviewFormOpen] = useState(false);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewText, setReviewText] = useState('');
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewFeedback, setReviewFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const submitPlaceReport = async () => {
     if (!selected) return;
@@ -86,6 +108,58 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
     () => filtered.find((p) => (p.id || p.place_id) === selectedId) || filtered[0] || null,
     [filtered, selectedId]
   );
+
+  const loadSelectedReviews = useCallback(async (pid: string) => {
+    setReviewsLoading(true);
+    try {
+      const res = await apiGet<{ items?: PlaceReview[]; avg_rating?: number | null }>(
+        `/places/${encodeURIComponent(pid)}/reviews`
+      );
+      setPlaceReviews(res.items || []);
+      setPlaceAvgRating(res.avg_rating ?? null);
+    } catch {
+      setPlaceReviews([]);
+      setPlaceAvgRating(null);
+    } finally {
+      setReviewsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const pid = selected?.id || selected?.place_id;
+    setReviewFeedback(null);
+    setReviewFormOpen(false);
+    if (pid) loadSelectedReviews(pid);
+  }, [selected?.id, selected?.place_id, loadSelectedReviews]);
+
+  const submitInlineReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selected) return;
+    const pid = selected.id || selected.place_id || '';
+    if (reviewText.trim().length < 3) {
+      setReviewFeedback({ type: 'err', text: 'Nội dung đánh giá tối thiểu 3 ký tự.' });
+      return;
+    }
+    setReviewBusy(true);
+    setReviewFeedback(null);
+    try {
+      await apiPost(`/places/${encodeURIComponent(pid)}/reviews`, {
+        lat: Number(selected.lat ?? 10.9574),
+        lng: Number(selected.lng ?? 106.8426),
+        rating: reviewRating,
+        text: reviewText.trim(),
+      });
+      setReviewText('');
+      setReviewFormOpen(false);
+      setReviewFeedback({ type: 'ok', text: `Đã đăng đánh giá ${reviewRating} ★ xác thực GPS cho ${selected.name}!` });
+      toast(`Đã gửi đánh giá ${reviewRating} ★ cho ${selected.name}`, 'herb');
+      await loadSelectedReviews(pid);
+    } catch (err) {
+      setReviewFeedback({ type: 'err', text: (err as Error).message || 'Không thể gửi đánh giá lúc này.' });
+    } finally {
+      setReviewBusy(false);
+    }
+  };
 
   // Deterministic pin coordinates inside the stylized Bien Hoa map canvas
   const mapBounds = useMemo(() => {
@@ -378,7 +452,7 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
                   <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--tov-herb)]">
                     <span>Quán đã xác minh</span>
                     {selected.has_ac && <span>· Có máy lạnh</span>}
-                    <span>· {selected.review_count || 64} đánh giá</span>
+                    <span>· {placeReviews.length || selected.review_count || 0} đánh giá</span>
                   </div>
                   <h2 className="font-editorial font-semibold text-[24px] leading-[30px] text-[var(--tov-text-primary)] mt-1">
                     {selected.name}
@@ -502,6 +576,128 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
                   </div>
                 </div>
               )}
+
+              {/* Live GPS-Verified Reviews Section (M12-S03) */}
+              <div className="mt-5 pt-4 border-t border-[var(--tov-border-hairline)] space-y-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--tov-text-muted)]">
+                      Đánh giá xác thực GPS
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11.5px] font-bold tabular-nums">
+                      ★ {(placeAvgRating ?? selected.rating ?? 4.7).toFixed(1)} ({placeReviews.length})
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => { setReviewFormOpen((v) => !v); setReviewFeedback(null); }}
+                      className="px-3 py-1.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12px] font-semibold cursor-pointer"
+                    >
+                      {reviewFormOpen ? 'Đóng form' : '+ Viết đánh giá'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('community', { tab: 'reviews' })}
+                      className="text-[12px] font-semibold text-[var(--tov-brand-primary)] hover:underline cursor-pointer"
+                    >
+                      Tất cả →
+                    </button>
+                  </div>
+                </div>
+
+                {reviewFormOpen && (
+                  <form
+                    onSubmit={submitInlineReview}
+                    className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-3"
+                  >
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-[11.5px] font-semibold text-[var(--tov-herb)]">
+                        ✔ Check-in GPS tại quán (Sandbox)
+                      </span>
+                      <div className="flex gap-1">
+                        {[1, 2, 3, 4, 5].map((s) => (
+                          <button
+                            key={s}
+                            type="button"
+                            onClick={() => setReviewRating(s)}
+                            className={`px-2.5 py-1 rounded-full text-[11.5px] font-semibold border cursor-pointer ${
+                              reviewRating >= s
+                                ? 'bg-[var(--tov-brand-soft)] border-[var(--tov-brand-primary)] text-[var(--tov-brand-primary)]'
+                                : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)] text-[var(--tov-text-muted)]'
+                            }`}
+                          >
+                            {s} ★
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <textarea
+                      rows={2}
+                      required
+                      value={reviewText}
+                      onChange={(e) => setReviewText(e.target.value)}
+                      placeholder={`Cảm nhận thực tế của bạn về ${selected.name}...`}
+                      className="w-full p-3 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] focus:border-[var(--tov-brand-primary)] focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={reviewBusy}
+                      className="px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-white text-[12.5px] font-semibold disabled:opacity-45 cursor-pointer"
+                    >
+                      {reviewBusy ? 'Đang gửi...' : 'Gửi đánh giá xác thực'}
+                    </button>
+                  </form>
+                )}
+
+                {reviewFeedback && (
+                  <div
+                    className={`p-3 rounded-[12px] text-[12.5px] font-medium ${
+                      reviewFeedback.type === 'ok'
+                        ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]'
+                        : 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]'
+                    }`}
+                  >
+                    {reviewFeedback.text}
+                  </div>
+                )}
+
+                {reviewsLoading ? (
+                  <div className="h-[68px] rounded-[14px] bg-[var(--tov-bg-elevated)] animate-pulse" />
+                ) : placeReviews.length === 0 ? (
+                  <p className="text-[12.5px] text-[var(--tov-text-muted)]">
+                    Chưa có đánh giá GPS cho quán này — bấm "+ Viết đánh giá" để chia sẻ trải nghiệm đầu tiên.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {placeReviews.slice(0, 3).map((rv) => (
+                      <div
+                        key={rv.id}
+                        className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-1"
+                      >
+                        <div className="flex items-center gap-2 flex-wrap text-[11.5px]">
+                          <span className="font-semibold text-[var(--tov-text-primary)]">{rv.author_name}</span>
+                          <span className="font-bold text-[var(--tov-brand-primary)]">{rv.rating} ★</span>
+                          <span className="text-[var(--tov-herb)] font-medium">
+                            {rv.badge || '✔ Đã ghé quán (GPS)'}
+                          </span>
+                          {rv.is_demo && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)] text-[10px]">
+                              Dữ liệu demo
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[12.5px] text-[var(--tov-text-secondary)] leading-relaxed">{rv.text}</p>
+                        {rv.reply && (
+                          <div className="text-[11.5px] text-[var(--tov-herb)] pt-1">
+                            <strong>{rv.reply.label || 'Phản hồi của quán'}:</strong> {rv.reply.text}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>

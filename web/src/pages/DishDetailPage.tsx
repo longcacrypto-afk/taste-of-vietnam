@@ -11,7 +11,7 @@ export function DishDetailPage({
   onBack,
 }: {
   dishId: string;
-  onNavigate: (r: RouteId) => void;
+  onNavigate: (r: RouteId, extra?: { dishId?: string; tab?: string }) => void;
   onBack?: () => void;
 }) {
   const { toast } = useAppUi();
@@ -19,6 +19,24 @@ export function DishDetailPage({
   const [servings, setServings] = useState(2);
   const [saved, setSaved] = useState(false);
   const [loggedMeal, setLoggedMeal] = useState(false);
+  const [dishRating, setDishRating] = useState<number>(5);
+  const [dishFeedbackTags, setDishFeedbackTags] = useState<string[]>(['Chuẩn vị']);
+  const [dishRated, setDishRated] = useState(false);
+
+  async function submitDishRating() {
+    setDishRated(true);
+    try {
+      await apiPost('/suggestions/feedback', {
+        dish_id: dish?.id || dishId,
+        action: dishRating >= 4 ? 'liked' : 'disliked',
+        rating: dishRating,
+        tags: dishFeedbackTags,
+      });
+    } catch {
+      // ignore if offline
+    }
+    toast(`Đã lưu đánh giá ${dishRating} ★ cho ${dish?.name || 'món ăn này'}!`, 'herb');
+  }
 
   async function logEatenOrCooked() {
     setLoggedMeal(true);
@@ -683,6 +701,91 @@ export function DishDetailPage({
                 {askReply}
               </div>
             )}
+          </div>
+
+          {/* Đánh giá món ăn & Đóng góp biến tấu công thức */}
+          <div className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="text-[10.5px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
+                  ĐÁNH GIÁ MÓN & ĐÓNG GÓP CỘNG ĐỒNG
+                </div>
+                <div className="text-[14px] font-semibold text-[var(--tov-text-primary)] mt-0.5">
+                  Bạn thấy công thức này thế nào?
+                </div>
+              </div>
+              {dishRated && (
+                <span className="px-2.5 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11px] font-bold">
+                  ✓ Đã gửi {dishRating} ★
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[1, 2, 3, 4, 5].map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => { setDishRating(s); setDishRated(false); }}
+                  className={`px-3 py-1.5 rounded-full text-[12.5px] font-semibold border cursor-pointer transition-colors ${
+                    dishRating >= s
+                      ? 'bg-[var(--tov-brand-soft)] border-[var(--tov-brand-primary)] text-[var(--tov-brand-primary)]'
+                      : 'bg-[var(--tov-bg-canvas)] border-[var(--tov-border-hairline)] text-[var(--tov-text-muted)]'
+                  }`}
+                >
+                  {s} ★
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {['Chuẩn vị', 'Dễ nấu', 'Vừa túi tiền', 'Cần chỉnh định lượng'].map((tag) => {
+                const active = dishFeedbackTags.includes(tag);
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => {
+                      setDishRated(false);
+                      setDishFeedbackTags((prev) =>
+                        prev.includes(tag) ? prev.filter((x) => x !== tag) : [...prev, tag]
+                      );
+                    }}
+                    className={`px-3 py-1 rounded-full text-[12px] border cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold'
+                        : 'bg-[var(--tov-bg-canvas)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)]'
+                    }`}
+                  >
+                    {tag}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={submitDishRating}
+                className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] hover:bg-[var(--tov-brand-hover)] text-white text-[12.5px] font-semibold cursor-pointer transition-colors"
+              >
+                {dishRated ? 'Cập nhật đánh giá' : 'Gửi đánh giá món'}
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('community', { tab: 'kitchen' })}
+                className="px-4 py-2 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12.5px] font-semibold hover:opacity-90 cursor-pointer transition-opacity"
+              >
+                + Đóng góp biến tấu món này
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('community', { tab: 'reviews' })}
+                className="px-3.5 py-2 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] text-[12px] font-semibold cursor-pointer"
+              >
+                Đánh giá quán →
+              </button>
+            </div>
           </div>
         </div>
       </div>

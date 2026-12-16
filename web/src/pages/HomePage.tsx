@@ -66,7 +66,7 @@ export function HomePage({
   dark,
   onToggleTheme,
 }: {
-  onNavigate: (r: RouteId, extra?: { dishId?: string; prompt?: string; region?: string }) => void;
+  onNavigate: (r: RouteId, extra?: { dishId?: string; prompt?: string; region?: string; tab?: string }) => void;
   userName: string;
   dark: boolean;
   onToggleTheme: () => void;
@@ -712,6 +712,51 @@ export function HomePage({
           ))}
         </div>
       </form>
+
+      {/* Community Actions: Contribute Recipe & GPS-Verified Place Reviews */}
+      <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="p-5 lg:p-6 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--tov-brand-primary)]">
+              Bếp Sáng Tạo · Cộng đồng
+            </div>
+            <h3 className="font-editorial text-[20px] text-[var(--tov-text-primary)] leading-snug">
+              Đóng góp công thức gia đình
+            </h3>
+            <p className="text-[13px] text-[var(--tov-text-muted)]">
+              Chia sẻ món ngon của bạn — Lá Guard tự động quét dị ứng từ nguyên liệu.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('community', { tab: 'kitchen' })}
+            className="px-4 py-2.5 rounded-full bg-[var(--tov-brand-primary)] hover:bg-[var(--tov-brand-hover)] text-white text-[13px] font-semibold shrink-0 cursor-pointer transition-colors"
+          >
+            + Đóng góp món
+          </button>
+        </div>
+
+        <div className="p-5 lg:p-6 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--tov-herb)]">
+              Xác thực GPS · Quán Biên Hòa
+            </div>
+            <h3 className="font-editorial text-[20px] text-[var(--tov-text-primary)] leading-snug">
+              Đánh giá quán bạn vừa ghé
+            </h3>
+            <p className="text-[13px] text-[var(--tov-text-muted)]">
+              Đọc và viết đánh giá thật có huy hiệu ✔ Đã ghé quán (GPS) và phản hồi chủ quán.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('community', { tab: 'reviews' })}
+            className="px-4 py-2.5 rounded-full bg-[var(--tov-espresso)] text-white text-[13px] font-semibold shrink-0 cursor-pointer hover:opacity-90 transition-opacity"
+          >
+            Viết đánh giá ★
+          </button>
+        </div>
+      </section>
     </div>
   );
 }

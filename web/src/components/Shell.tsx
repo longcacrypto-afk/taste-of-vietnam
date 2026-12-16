@@ -24,7 +24,7 @@ export type RouteId =
 
 export interface ShellProps {
   route: RouteId;
-  onNavigate: (r: RouteId, extra?: { dishId?: string; prompt?: string }) => void;
+  onNavigate: (r: RouteId, extra?: { dishId?: string; prompt?: string; tab?: string }) => void;
   onBack: () => void;
   dark: boolean;
   onToggleTheme: () => void;
@@ -47,11 +47,13 @@ const MOBILE_SUBPAGE_TITLE: Partial<Record<RouteId, { vi: string; en: string }>>
   workspaces: { vi: 'Quản trị & Đối tác', en: 'Admin & Partners' },
 };
 
-const UTILITIES: Array<{ id: RouteId; label: string; icon: IconName; desc: string }> = [
+const UTILITIES: Array<{ id: RouteId; tab?: string; label: string; icon: IconName; desc: string }> = [
   { id: 'spin', label: 'Vòng quay & Hộp mù', icon: 'sparkles', desc: 'Quay ngẫu nhiên hợp khẩu vị' },
   { id: 'fridge', label: 'Tủ lạnh AI', icon: 'shield', desc: 'Quét mã vạch & cứu hạn dùng' },
   { id: 'saved', label: 'Món đã lưu', icon: 'bookmark', desc: 'Bộ sưu tập cá nhân' },
-  { id: 'community', label: 'Ăn nhóm & Cộng đồng', icon: 'users', desc: 'Vote nhóm, Streak & Bếp sáng tạo' },
+  { id: 'community', tab: 'kitchen', label: 'Đóng góp công thức', icon: 'chefHat', desc: 'Đăng món gia đình & Bếp Sáng Tạo' },
+  { id: 'community', tab: 'reviews', label: 'Đánh giá quán (GPS)', icon: 'star', desc: 'Đọc & viết đánh giá xác thực quán' },
+  { id: 'community', tab: 'poll', label: 'Ăn nhóm & Bình chọn', icon: 'users', desc: 'Phòng Vote nhóm & Chuỗi ngày' },
   { id: 'culture', label: 'Di sản & Dịch menu AI', icon: 'globe', desc: 'Food Trail, Hộ chiếu & Translator' },
   { id: 'booking', label: 'Đặt bàn & Voucher', icon: 'utensils', desc: 'Giữ chỗ & Thanh toán Sandbox' },
   { id: 'health', label: 'Dinh dưỡng & Low-GI', icon: 'heart', desc: 'Macro Ring & Lịch sử bữa ăn' },
@@ -183,7 +185,7 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
                           <button
                             key={u.id + u.label}
                             type="button"
-                            onClick={() => { setUtilOpen(false); onNavigate(u.id); }}
+                            onClick={() => { setUtilOpen(false); onNavigate(u.id, u.tab ? { tab: u.tab } : undefined); }}
                             className={`flex items-start gap-2.5 p-2.5 rounded-[12px] text-left transition-colors cursor-pointer ${
                               isCur ? 'bg-[var(--tov-brand-soft)]' : 'hover:bg-[var(--tov-bg-elevated)]'
                             }`}
@@ -434,11 +436,11 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
               </button>
               {UTILITIES.map((u) => (
                 <button
-                  key={u.id}
+                  key={u.id + u.label}
                   type="button"
-                  onClick={() => { setMobileMenuOpen(false); onNavigate(u.id); }}
+                  onClick={() => { setMobileMenuOpen(false); onNavigate(u.id, u.tab ? { tab: u.tab } : undefined); }}
                   className={`flex items-center gap-2.5 p-3 rounded-[14px] text-left ${
-                    route === u.id ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]' : 'bg-[var(--tov-bg-elevated)]'
+                    route === u.id && !u.tab ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]' : 'bg-[var(--tov-bg-elevated)]'
                   }`}
                 >
                   <VnIcon name={u.icon} className="w-4 h-4 shrink-0" />
