@@ -28,7 +28,7 @@ const hourToTime = (h, fallback) => `${String(Number.isFinite(Number(h)) ? Math.
 // ── row <-> API object mappers ───────────────────────────────────────────────
 function userFromRow(r) {
   if (!r) return null;
-  return { id: r.id, role: r.role, phone: r.phone, guest: r.is_guest, created_at: iso(r.created_at), identity_verified: r.identity_verified, email:r.email,google_sub:r.google_sub,profile: r.profile,
+  return { id: r.id, role: r.role, phone: r.phone, guest: r.is_guest, created_at: iso(r.created_at), identity_verified: r.identity_verified, email:r.email,google_sub:r.google_sub,password_hash:r.password_hash || null,profile: r.profile,
     // admin (migration 021): a locked account is refused on every API call (router.js).
     ...(r.locked_at ? { locked_at: iso(r.locked_at), locked_reason: r.locked_reason || null, locked_by: r.locked_by || null } : {}) };
 }
@@ -298,11 +298,67 @@ export class PostgresRepository {
     return userFromRow((await this.q('SELECT * FROM users WHERE phone = $1 AND NOT is_guest', [phone])).rows[0]);
   }
 
+  async findUserByEmail(email) {
+    if (typeof email !== 'string' || !email.trim()) return null;
+    return userFromRow((await this.q('SELECT * FROM users WHERE LOWER(email) = LOWER($1) AND NOT is_guest', [email.trim()])).rows[0]);
+  }
+
+  async hasSuperAdmin() {
+    const r = await this.q("SELECT 1 FROM users WHERE role = 'super_admin' AND NOT is_guest LIMIT 1");
+    return r.rowCount > 0;
+  }
+
+  async setUserPassword(id, passwordHash) {
+    const r = await this.q('UPDATE users SET password_hash = $2, updated_at = NOW() WHERE id = $1 RETURNING *', [id, passwordHash]);
+    return userFromRow(r.rows[0]);
+  }
+
+  async registerPasswordUser({ id, role, email = null, phone = null, password_hash, profile, savedCollections = [], guestId = null }) {
+    return this.tx(async c => {
+      await c.query("SELECT pg_advisory_xact_lock_shared(hashtext('m2-collections-catalogue'))");
+      if (role === 'super_admin') {
+        await c.query("SELECT pg_advisory_xact_lock(hashtext('tov-super-admin-bootstrap'))");
+      }
+      const r = await c.query(
+        `INSERT INTO users (id, role, phone, email, password_hash, is_guest, profile, created_at, identity_verified)
+         VALUES ($1, $2, $3, $4, $5, FALSE, $6, NOW(), TRUE) RETURNING *`,
+        [id, role, phone || null, email ? email.toLowerCase() : null, password_hash, JSON.stringify(profile || {})]
+      );
+      const guest = guestId ? (await c.query('SELECT * FROM users WHERE id = $1 AND is_guest FOR UPDATE', [guestId])).rows[0] : null;
+      const getCols = async uid => (await c.query('SELECT id,name,dish_ids FROM saved_collections WHERE user_id=$1 ORDER BY position,id FOR UPDATE', [uid])).rows;
+      let cols = savedCollections;
+      let finalProfile = profile || {};
+      if (guest) {
+        finalProfile = mergeProfile(finalProfile, guest.profile, true);
+        if (profile?.name) finalProfile.name = profile.name;
+        if (phone) finalProfile.phone = phone;
+        cols = mergeCollections(cols, await getCols(guestId));
+      }
+      const valid = new Set((await c.query('SELECT id FROM dishes')).rows.map(d => d.id));
+      cols = cols.map(col => ({ ...col, dish_ids: (col.dish_ids || []).filter(did => valid.has(did)) }));
+      for (let i = 0; i < cols.length; i++) {
+        await c.query('INSERT INTO saved_collections (user_id, id, name, dish_ids, position) VALUES ($1,$2,$3,$4,$5)',
+          [id, cols[i].id, cols[i].name, cols[i].dish_ids || [], i]);
+      }
+      if (guest) {
+        await c.query('UPDATE suggestion_history SET user_id=$1 WHERE user_id=$2', [id, guestId]);
+        await c.query('UPDATE order_redirects SET user_id=$1 WHERE user_id=$2', [id, guestId]);
+        await c.query('UPDATE place_reports SET user_id=$1 WHERE user_id=$2', [id, guestId]);
+        await c.query('UPDATE community_recipes SET author_id=$1 WHERE author_id=$2', [id, guestId]);
+        await c.query('UPDATE ad_clicks SET user_id=$1 WHERE user_id=$2', [id, guestId]);
+        await c.query('DELETE FROM users WHERE id=$1', [guestId]);
+        const updated = await c.query('UPDATE users SET profile=$2, updated_at=NOW() WHERE id=$1 RETURNING *', [id, JSON.stringify(finalProfile)]);
+        return userFromRow(updated.rows[0]);
+      }
+      return userFromRow(r.rows[0]);
+    });
+  }
+
   async createUser(user) {
     return this.tx(async (c) => {
       const r = await c.query(
-        `INSERT INTO users (id, role, phone, is_guest, profile, created_at, identity_verified) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
-        [user.id, user.role, user.phone, user.guest, JSON.stringify(user.profile || {}), user.created_at || new Date().toISOString(), Boolean(!user.guest && (user.phone || user.identity_verified))]
+        `INSERT INTO users (id, role, phone, email, password_hash, is_guest, profile, created_at, identity_verified) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
+        [user.id, user.role, user.phone || null, user.email ? user.email.toLowerCase() : null, user.password_hash || null, user.guest, JSON.stringify(user.profile || {}), user.created_at || new Date().toISOString(), Boolean(!user.guest && (user.phone || user.email || user.identity_verified))]
       );
       let pos = 0;
       for (const col of user.savedCollections || []) {

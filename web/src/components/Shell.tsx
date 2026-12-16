@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { IconName, MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
 import { QuickSearchModal } from './QuickSearchModal';
+import type { AuthMe } from './AuthModal';
 
 export type RouteId =
   | 'home'
@@ -29,6 +30,9 @@ export interface ShellProps {
   dark: boolean;
   onToggleTheme: () => void;
   userName: string;
+  authMe?: AuthMe | null;
+  onOpenAuth?: (mode: 'login' | 'register') => void;
+  onLogout?: () => void;
   children: React.ReactNode;
 }
 
@@ -62,11 +66,13 @@ const UTILITIES: Array<{ id: RouteId; tab?: string; label: string; labelEn: stri
   { id: 'workspaces', label: 'Admin CMS & Đối tác', labelEn: 'Admin & Partners', icon: 'store', desc: 'Nhập món/quán, Ads & Analytics', descEn: 'CMS, Merchant, Ads & B2G' },
 ];
 
-export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName, children }: ShellProps) {
+export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName, authMe, onOpenAuth, onLogout, children }: ShellProps) {
   const { lang, setLang, t } = useAppUi();
   const [utilOpen, setUtilOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const isLoggedIn = Boolean(authMe && !authMe.guest);
 
   const mobileSubTitle = MOBILE_SUBPAGE_TITLE[route]?.[lang] || null;
 
@@ -115,9 +121,9 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
     <div className="min-h-screen bg-[var(--tov-bg-canvas)] text-[var(--tov-text-primary)] flex flex-col">
       {/* Mobbin-Grade 64px Crisp Desktop Top Bar with Centered Search Pill */}
       <header className="hidden lg:block sticky top-0 z-40 h-[64px] bg-[var(--tov-glass-nav)] backdrop-blur-xl border-b border-[var(--tov-border-hairline)]">
-        <div className="max-w-[1440px] mx-auto h-full px-8 xl:px-12 flex items-center justify-between gap-6">
+        <div className="max-w-[1440px] mx-auto h-full px-6 xl:px-10 flex items-center justify-between gap-3">
           {/* Left: Crisp Brand + Compact Nav */}
-          <div className="flex items-center gap-7 min-w-0">
+          <div className="flex items-center gap-4 shrink-0">
             <button
               type="button"
               onClick={() => { setUtilOpen(false); onNavigate('home'); }}
@@ -139,7 +145,7 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
                     key={item.id}
                     type="button"
                     onClick={() => { setUtilOpen(false); onNavigate(item.id); }}
-                    className={`px-3.5 py-2 rounded-full text-[13.5px] transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`px-3 py-2 rounded-full text-[13px] transition-colors cursor-pointer whitespace-nowrap ${
                       active
                         ? 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] font-semibold'
                         : 'text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)] hover:bg-[var(--tov-bg-elevated)]/60 font-medium'
@@ -154,7 +160,7 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
                 <button
                   type="button"
                   onClick={() => setUtilOpen((v) => !v)}
-                  className={`px-3.5 py-2 rounded-full text-[13.5px] inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`px-3 py-2 rounded-full text-[13px] inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
                     utilActive || utilOpen
                       ? 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] font-semibold'
                       : 'text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)] hover:bg-[var(--tov-bg-elevated)]/60 font-medium'
@@ -223,13 +229,13 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
             type="button"
             onClick={() => setSearchOpen(true)}
             aria-label="Tìm kiếm nhanh (Ctrl+K)"
-            className="hidden xl:flex items-center justify-between gap-3 w-[320px] h-[40px] px-4 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)]/80 text-[var(--tov-text-muted)] text-[13px] transition-colors cursor-pointer shrink-0"
+            className="hidden xl:flex items-center justify-between gap-2 w-[210px] 2xl:w-[280px] h-[38px] px-3.5 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)]/80 text-[var(--tov-text-muted)] text-[12.5px] transition-colors cursor-pointer shrink-0"
           >
             <span className="inline-flex items-center gap-2 truncate">
               <VnIcon name="search" className="w-4 h-4 shrink-0" />
               <span className="truncate">{lang === 'en' ? 'Search dishes, places, tools...' : 'Tìm món ngon, quán gần...'}</span>
             </span>
-            <kbd className="px-1.5 py-0.5 rounded-[6px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[10.5px] font-semibold text-[var(--tov-text-muted)]">
+            <kbd className="px-1.5 py-0.5 rounded-[6px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[10.5px] font-semibold text-[var(--tov-text-muted)] whitespace-nowrap shrink-0">
               Ctrl K
             </kbd>
           </button>
@@ -283,19 +289,76 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
             >
               {lang === 'en' ? 'Admin' : 'Quản trị'}
             </button>
-            <button
-              type="button"
-              onClick={() => { setUtilOpen(false); onNavigate('profile'); }}
-              aria-label="Hồ sơ cá nhân"
-              title="Hồ sơ & Lá Guard"
-              className="w-9 h-9 rounded-full overflow-hidden border border-[var(--tov-border-hairline)] bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] text-[12px] font-bold flex items-center justify-center cursor-pointer hover:ring-2 hover:ring-[var(--tov-brand-primary)]/30 transition-all"
-            >
-              {route === 'profile' ? (
-                <span>{initials}</span>
-              ) : (
-                <MascotAvatar who="mam" size="w-9 h-9" className="border-0" />
-              )}
-            </button>
+            {isLoggedIn ? (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setAccountOpen((v) => !v)}
+                  aria-label="Tài khoản của tôi"
+                  className="h-9 pl-1.5 pr-3 rounded-full border border-[var(--tov-border-hairline)] bg-[var(--tov-bg-elevated)] hover:border-[var(--tov-brand-primary)] text-[var(--tov-text-primary)] text-[12.5px] font-semibold inline-flex items-center gap-2 cursor-pointer transition-all"
+                >
+                  <span className="w-6 h-6 rounded-full bg-[var(--tov-brand-primary)] text-white text-[11px] font-bold flex items-center justify-center">
+                    {initials}
+                  </span>
+                  <span className="max-w-[110px] truncate">{authMe?.name || userName || authMe?.email || 'Tài khoản'}</span>
+                </button>
+                {accountOpen && (
+                  <>
+                    <div className="fixed inset-0 z-40" aria-hidden="true" onClick={() => setAccountOpen(false)} />
+                    <div
+                      className="absolute right-0 top-full mt-2 w-[240px] p-2 rounded-[18px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] z-50 space-y-1"
+                      style={{ boxShadow: 'var(--tov-shadow-float)' }}
+                    >
+                      <div className="px-3 py-2 border-b border-[var(--tov-border-hairline)]">
+                        <div className="text-[13px] font-semibold truncate">{authMe?.name || userName}</div>
+                        <div className="text-[11.5px] text-[var(--tov-text-muted)] truncate">{authMe?.email || authMe?.phone}</div>
+                        <div className="mt-1 inline-block px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10px] font-bold uppercase">
+                          {authMe?.role}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => { setAccountOpen(false); onNavigate('profile'); }}
+                        className="w-full px-3 py-2 rounded-[10px] text-left text-[13px] font-medium hover:bg-[var(--tov-bg-elevated)] cursor-pointer"
+                      >
+                        Hồ sơ & Bảo mật
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setAccountOpen(false); onNavigate('workspaces'); }}
+                        className="w-full px-3 py-2 rounded-[10px] text-left text-[13px] font-medium hover:bg-[var(--tov-bg-elevated)] cursor-pointer"
+                      >
+                        Quản trị & Cổng Đối tác
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setAccountOpen(false); onLogout?.(); }}
+                        className="w-full px-3 py-2 rounded-[10px] text-left text-[13px] font-semibold text-[var(--tov-danger)] hover:bg-[var(--tov-danger-soft)] cursor-pointer"
+                      >
+                        Đăng xuất
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            ) : (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onOpenAuth?.('login')}
+                  className="px-3.5 h-9 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[var(--tov-text-primary)] text-[12.5px] font-semibold cursor-pointer transition-colors"
+                >
+                  {lang === 'en' ? 'Sign in' : 'Đăng nhập'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenAuth?.('register')}
+                  className="px-3.5 h-9 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12.5px] font-semibold hover:opacity-90 cursor-pointer transition-opacity"
+                >
+                  {lang === 'en' ? 'Sign up' : 'Đăng ký'}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </header>

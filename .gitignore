@@ -4,3 +4,4 @@ node_modules/
 .DS_Store
 ui-design/assets/chatgpt/
 scripts/.cache/
+data/

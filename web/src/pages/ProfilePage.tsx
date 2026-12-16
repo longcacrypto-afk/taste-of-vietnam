@@ -2,10 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { ALLERGY_LABEL, apiDelete, apiGet, apiPatch, apiPost, apiPut, Profile, REGION_LABEL } from '../lib/api';
 import { IconName, MascotAvatar, VnIcon } from '../lib/icons';
 import { RouteId } from '../components/Shell';
+import type { AuthMe } from '../components/AuthModal';
 
 interface ProfilePageProps {
   profile: Profile | null;
   onProfileChange: (p: Profile) => void;
+  authMe?: AuthMe | null;
+  onOpenAuth?: (mode: 'login' | 'register') => void;
+  onLogout?: () => void;
   dark: boolean;
   onToggleTheme: () => void;
   onNavigate: (r: RouteId, extra?: { dishId?: string; prompt?: string }) => void;
@@ -65,10 +69,18 @@ const UTILITY_SHORTCUTS: Array<{ id: RouteId; label: string; icon: IconName }> =
 export function ProfilePage({
   profile,
   onProfileChange,
+  authMe,
+  onOpenAuth,
+  onLogout,
   dark,
   onToggleTheme,
   onNavigate,
 }: ProfilePageProps) {
+  const [pwOpen, setPwOpen] = useState(false);
+  const [curPw, setCurPw] = useState('');
+  const [newPw, setNewPw] = useState('');
+  const [pwMsg, setPwMsg] = useState<string | null>(null);
+  const isRealAccount = Boolean(authMe && !authMe.guest);
   const [stats, setStats] = useState<StatsRes | null>(null);
   const [sessions, setSessions] = useState<SessionItem[]>([]);
   const [completeness, setCompleteness] = useState<number>(85);
@@ -330,12 +342,47 @@ export function ProfilePage({
         </div>
 
         <div className="flex flex-wrap gap-2">
+          {isRealAccount ? (
+            <>
+              <button
+                type="button"
+                onClick={() => { setPwOpen((v) => !v); setPwMsg(null); }}
+                className="px-4 py-2.5 rounded-full bg-[var(--tov-espresso)] text-[#FFFFFF] text-[13px] font-semibold cursor-pointer"
+              >
+                {pwOpen ? 'Đóng đổi mật khẩu' : 'Đổi mật khẩu'}
+              </button>
+              <button
+                type="button"
+                onClick={() => onLogout?.()}
+                className="px-4 py-2.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[13px] font-semibold cursor-pointer"
+              >
+                Đăng xuất
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => onOpenAuth?.('login')}
+                className="px-4 py-2.5 rounded-full bg-[var(--tov-espresso)] text-[#FFFFFF] text-[13px] font-semibold cursor-pointer"
+              >
+                Đăng nhập
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenAuth?.('register')}
+                className="px-4 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13px] font-semibold cursor-pointer"
+              >
+                Đăng ký tài khoản thật
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={() => onNavigate('onboarding')}
-            className="px-4 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13px] font-semibold cursor-pointer"
+            className="px-4 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] font-medium text-[var(--tov-text-primary)] hover:border-[var(--tov-brand-primary)] cursor-pointer"
           >
-            Đăng nhập OTP / Khẩu vị 5 bước
+            Khẩu vị 5 bước
           </button>
           <button
             type="button"
@@ -346,6 +393,97 @@ export function ProfilePage({
             <span>{dark ? 'Chế độ Sáng' : 'Chế độ Tối'}</span>
           </button>
         </div>
+      </div>
+
+      {/* Real Account Identity & Password Security Card */}
+      <div className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-[0.11em] text-[var(--tov-herb)]">
+                {isRealAccount ? 'TÀI KHOẢN ĐÃ XÁC THỰC' : 'ĐANG DÙNG CHẾ ĐỘ KHÁCH'}
+              </span>
+              {authMe?.role && (
+                <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px] font-bold uppercase text-[var(--tov-text-secondary)]">
+                  {authMe.role}
+                </span>
+              )}
+              {authMe?.storage && (
+                <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10.5px] font-semibold">
+                  {authMe.postgres_connected ? 'PostgreSQL + PostGIS' : authMe.storage === 'local_file' ? 'Local Persistent DB' : 'DB Active'}
+                </span>
+              )}
+            </div>
+            <div className="text-[13.5px] text-[var(--tov-text-secondary)]">
+              {isRealAccount ? (
+                <>
+                  <strong>{authMe?.email || authMe?.phone}</strong>
+                  {authMe?.email && authMe?.phone ? ` · ${authMe.phone}` : ''} · Mọi dữ liệu cá nhân, dị ứng Lá Guard và thực đơn được đồng bộ trực tiếp trên cơ sở dữ liệu.
+                </>
+              ) : (
+                'Đăng ký tài khoản miễn phí để lưu vĩnh viễn hồ sơ dị ứng, món đã lưu, thực đơn tuần và lịch sử ăn trên mọi thiết bị.'
+              )}
+            </div>
+          </div>
+          {!isRealAccount && (
+            <button
+              type="button"
+              onClick={() => onOpenAuth?.('register')}
+              className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12.5px] font-semibold cursor-pointer shrink-0"
+            >
+              Tạo tài khoản ngay
+            </button>
+          )}
+        </div>
+
+        {isRealAccount && pwOpen && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setPwMsg(null);
+              if (newPw.length < 8) {
+                setPwMsg('Mật khẩu mới phải từ 8 ký tự trở lên.');
+                return;
+              }
+              try {
+                await apiPost('/auth/change-password', { current_password: curPw, new_password: newPw });
+                setCurPw('');
+                setNewPw('');
+                setPwMsg('Đã đổi mật khẩu thành công!');
+              } catch (err) {
+                setPwMsg((err as Error).message || 'Không thể đổi mật khẩu');
+              }
+            }}
+            className="pt-3 border-t border-[var(--tov-border-hairline)] grid grid-cols-1 sm:grid-cols-3 gap-2.5"
+          >
+            {authMe?.has_password && (
+              <input
+                type="password"
+                required
+                value={curPw}
+                onChange={(e) => setCurPw(e.target.value)}
+                placeholder="Mật khẩu hiện tại"
+                className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+              />
+            )}
+            <input
+              type="password"
+              required
+              minLength={8}
+              value={newPw}
+              onChange={(e) => setNewPw(e.target.value)}
+              placeholder="Mật khẩu mới (≥ 8 ký tự)"
+              className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+            />
+            <button
+              type="submit"
+              className="px-4 py-2 rounded-full bg-[var(--tov-herb)] text-white text-[13px] font-semibold cursor-pointer"
+            >
+              Lưu mật khẩu mới
+            </button>
+            {pwMsg && <div className="sm:col-span-3 text-[12.5px] font-medium text-[var(--tov-brand-primary)]">{pwMsg}</div>}
+          </form>
+        )}
       </div>
 
       {/* Inline 4-Mascot Ceramic Avatar Picker (STATE-04) */}

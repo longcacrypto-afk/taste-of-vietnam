@@ -19,6 +19,7 @@ import { MemoryRepository } from './memoryRepository.js';
 import { PostgresRepository } from './postgresRepository.js';
 import { migrationStatus, runMigrations } from './migrate.js';
 import { seedCatalog } from './seedCatalog.js';
+import { attachLocalFilePersistence, ensurePersistentJwtSecret, isTestRuntime } from './localFileStore.js';
 
 export { MemoryRepository, PostgresRepository };
 
@@ -45,9 +46,17 @@ export function getRepository(store) {
 export async function initRepository(store, {
   databaseUrl = process.env.DATABASE_URL,
   autoMigrate = process.env.DB_AUTO_MIGRATE === 'true',
+  persistLocal = process.env.PERSIST_LOCAL_DB !== 'false' && !isTestRuntime(),
   log = console.log
 } = {}) {
   if (!databaseUrl) {
+    if (persistLocal) {
+      ensurePersistentJwtSecret();
+      const baseRepo = new MemoryRepository(store);
+      const fileRepo = attachLocalFilePersistence(store, baseRepo, undefined, log);
+      store.repo = fileRepo;
+      return fileRepo;
+    }
     log(process.env.NODE_ENV === 'production'
       ? '⚠️  DATABASE_URL not set — IN-MEMORY mode: every account, profile and order is lost on restart.'
       : 'ℹ️  DATABASE_URL not set — in-memory store (dev/test mode, data is lost on restart).');

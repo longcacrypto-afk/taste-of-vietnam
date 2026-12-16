@@ -19,6 +19,11 @@ import { getJwtSecret } from './src/services/authService.js';
 import { llmHealth } from './src/services/llmClient.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+// Auto-load .env when present (Node 20.12+ / 22 native support)
+const envFilePath = path.join(__dirname, '.env');
+if (fs.existsSync(envFilePath) && typeof process.loadEnvFile === 'function') {
+  try { process.loadEnvFile(envFilePath); } catch {}
+}
 export const store = createInitialStore();
 
 // Request body limits (bytes). JSON API bodies are small; only the photo routes carry base64
@@ -84,8 +89,10 @@ export function createAppServer() {
         modules_loaded: 20,
         ui_mode: process.env.UI_MODE === 'v2' ? 'v2' : 'classic',
         web_v2_ready: reactAppReady(),
-        postgres_connected: Boolean(store.repo),
-        storage: store.repo ? 'postgres' : 'memory',
+        postgres_connected: store.repo?.kind === 'postgres',
+        storage: store.repo?.kind || 'memory',
+        otp_sandbox: String(process.env.OTP_SANDBOX || '').trim().toLowerCase() === 'true',
+        auth_modes: ['password', ...(process.env.SMS_API_KEY && process.env.SMS_SECRET_KEY ? ['sms_otp'] : []), ...(process.env.GOOGLE_CLIENT_ID ? ['google'] : [])],
         gemini_active: Boolean(process.env.GEMINI_API_KEY),
         // Măm AI chat provider (src/services/llmClient.js): status only, never the key.
         llm: llmHealth(),
@@ -201,8 +208,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   startDeletionJob(getRepository(store));
   const shutdown = (signal) => {
     console.log(`${signal} received, closing…`);
+    if (store.repo?.flushNow) store.repo.flushNow();
     server.close(() => {
-      Promise.resolve(store.repo && store.repo.pool.end()).finally(() => process.exit(0));
+      Promise.resolve(store.repo?.pool && store.repo.pool.end()).finally(() => process.exit(0));
     });
     setTimeout(() => process.exit(0), 5000).unref();
   };

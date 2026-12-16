@@ -1,7 +1,8 @@
 import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
-import { apiGet, Profile, trackEvent } from './lib/api';
+import { apiGet, apiPost, clearAuthSession, Profile, trackEvent } from './lib/api';
 import { AppUiProvider } from './lib/i18n';
 import { RouteId, Shell } from './components/Shell';
+import { AuthMe, AuthModal } from './components/AuthModal';
 import { HomePage } from './pages/HomePage';
 import { ExplorePage } from './pages/ExplorePage';
 import { DishDetailPage } from './pages/DishDetailPage';
@@ -161,6 +162,8 @@ export function App() {
   const [nav, setNav] = useState<NavState>(() => parseLocation());
   const [historyStack, setHistoryStack] = useState<NavState[]>(() => [parseLocation()]);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [authMe, setAuthMe] = useState<AuthMe | null>(null);
+  const [authModal, setAuthModal] = useState<{ open: boolean; mode: 'login' | 'register' }>({ open: false, mode: 'login' });
   const [dark, setDark] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem('tov_theme') === 'dark';
@@ -188,13 +191,38 @@ export function App() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
-  useEffect(() => {
-    trackEvent('app_open', { source: 'organic', route: nav.route });
+  const refreshSession = useCallback(() => {
+    apiGet<AuthMe>('/auth/me')
+      .then((m) => setAuthMe(m))
+      .catch(() => setAuthMe(null));
     apiGet<Profile>('/me/profile')
       .then((p) => setProfile(p))
       .catch(() => {});
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    trackEvent('app_open', { source: 'organic', route: nav.route });
+    refreshSession();
+    const onAuthChanged = () => refreshSession();
+    window.addEventListener('tov-auth-changed', onAuthChanged);
+    return () => window.removeEventListener('tov-auth-changed', onAuthChanged);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshSession]);
+
+  const handleLogout = useCallback(async () => {
+    try {
+      await apiPost('/auth/logout', {});
+    } catch {
+      // ignore if token already expired
+    }
+    clearAuthSession();
+    setAuthMe(null);
+    setProfile(null);
+    try {
+      window.dispatchEvent(new Event('tov-auth-changed'));
+    } catch {}
+    refreshSession();
+  }, [refreshSession]);
 
   const pushPath = useCallback((next: NavState) => {
     const prefix = getBasePrefix();
@@ -269,7 +297,10 @@ export function App() {
         onBack={handleBack}
         dark={dark}
         onToggleTheme={toggleTheme}
-        userName={profile?.name || ''}
+        userName={authMe?.name || profile?.name || ''}
+        authMe={authMe}
+        onOpenAuth={(mode) => setAuthModal({ open: true, mode })}
+        onLogout={handleLogout}
       >
       {nav.route === 'home' && (
         <HomePage
@@ -303,6 +334,9 @@ export function App() {
         <ProfilePage
           profile={profile}
           onProfileChange={setProfile}
+          authMe={authMe}
+          onOpenAuth={(mode) => setAuthModal({ open: true, mode })}
+          onLogout={handleLogout}
           dark={dark}
           onToggleTheme={toggleTheme}
           onNavigate={handleNavigate}
@@ -335,6 +369,12 @@ export function App() {
         {nav.route === 'workspaces' && <WorkspacesPage />}
       </Suspense>
         </Shell>
+        <AuthModal
+          open={authModal.open}
+          mode={authModal.mode}
+          onClose={() => setAuthModal((m) => ({ ...m, open: false }))}
+          onSuccess={() => refreshSession()}
+        />
       </AppUiProvider>
     </AppErrorBoundary>
   );

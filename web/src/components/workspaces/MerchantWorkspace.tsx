@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ALLERGY_LABEL, apiDelete, apiGet, apiPatch, apiPost, apiPut, formatVnd, setAuthToken } from '../../lib/api';
 import { useAppUi } from '../../lib/i18n';
+import { AuthConfig, AuthPanel } from '../AuthModal';
 
 type MerchantView =
   | 'overview'
@@ -55,7 +56,8 @@ export function MerchantWorkspace() {
   const [view, setView] = useState<MerchantView>('overview');
 
   // Auth & Merchant identity
-  const [authMe, setAuthMe] = useState<{ id?: string; role?: string; phone?: string; guest?: boolean } | null>(null);
+  const [authMe, setAuthMe] = useState<{ id?: string; role?: string; phone?: string; email?: string; guest?: boolean } | null>(null);
+  const [authConfig, setAuthConfig] = useState<AuthConfig | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [loginPhone, setLoginPhone] = useState('0900000002');
   const [loginCode, setLoginCode] = useState('');
@@ -190,8 +192,12 @@ export function MerchantWorkspace() {
   const loadIdentity = useCallback(async () => {
     setAuthLoading(true);
     try {
-      const me = await apiGet<{ id?: string; role?: string; phone?: string; guest?: boolean }>('/auth/me');
+      const [me, cfg] = await Promise.all([
+        apiGet<{ id?: string; role?: string; phone?: string; email?: string; guest?: boolean }>('/auth/me').catch(() => null),
+        apiGet<AuthConfig>('/auth/config').catch(() => null),
+      ]);
       setAuthMe(me);
+      if (cfg) setAuthConfig(cfg);
       if (me && !me.guest) {
         const m = await apiGet<any>('/merchant/me').catch(() => null);
         setMerchantMe(m);
@@ -629,68 +635,69 @@ export function MerchantWorkspace() {
   // Gate when Guest (M6 rejects anonymous/guest sessions with 403)
   if (!isSignedIn) {
     return (
-      <div className="max-w-[600px] mx-auto p-7 rounded-[26px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-5">
-        <div>
-          <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tov-brand-primary)]">
-            CỔNG CHỦ QUÁN · XÁC THỰC CHỦ SỞ HỮU (M6 LIVE API)
-          </div>
-          <h2 className="font-editorial font-semibold text-[28px] mt-1">Đăng nhập Chủ quán để quản lý thực đơn & đặt bàn</h2>
-          <p className="text-[13.5px] text-[var(--tov-text-secondary)] mt-1">
-            Chế độ khách không thể thao tác trên dữ liệu quán. Đăng nhập bằng SĐT chủ quán mẫu <strong>0900000002</strong> (Nguyễn Văn Tài · 2 cơ sở Biên Hòa) hoặc số điện thoại cá nhân để gửi hồ sơ nhận quán.
-          </p>
-        </div>
+      <div className="max-w-[580px] mx-auto p-7 rounded-[26px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-5">
+        <AuthPanel
+          defaultTab="login"
+          defaultAccountType="merchant"
+          title="Đăng nhập / Đăng ký Cổng Chủ quán"
+          subtitle="Sử dụng tài khoản thật (Email hoặc SĐT + Mật khẩu) để nhận quán, cập nhật thực đơn, duyệt đặt bàn và trả lời đánh giá khách hàng."
+          onSuccess={() => { loadIdentity(); }}
+        />
 
-        <button
-          type="button"
-          disabled={busy}
-          onClick={handleQuickDemoMerchant}
-          className="w-full py-3 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13.5px] font-semibold cursor-pointer disabled:opacity-50"
-        >
-          ⚡ Đăng nhập nhanh Chủ quán Sandbox (0900000002 · 2 cơ sở)
-        </button>
-
-        <div className="pt-3 border-t border-[var(--tov-border-hairline)] space-y-3">
-          <div className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Hoặc nhập SĐT bất kỳ (OTP Sandbox)</div>
-          <div className="flex gap-2">
-            <input
-              value={loginPhone}
-              onChange={(e) => setLoginPhone(e.target.value)}
-              placeholder="0900000002"
-              className="flex-1 px-4 py-2.5 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[14px]"
-            />
+        {authConfig?.otp_sandbox && (
+          <div className="pt-4 border-t border-[var(--tov-border-hairline)] space-y-3">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-text-muted)]">
+              CHẾ ĐỘ SANDBOX OTP ĐANG BẬT (OTP_SANDBOX=true)
+            </div>
             <button
               type="button"
               disabled={busy}
-              onClick={() => handleRequestOtp()}
-              className="px-5 py-2.5 rounded-full bg-[var(--tov-espresso)] text-white text-[13px] font-semibold cursor-pointer"
+              onClick={handleQuickDemoMerchant}
+              className="w-full py-2.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] text-[13px] font-semibold cursor-pointer disabled:opacity-50"
             >
-              Lấy mã OTP
+              ⚡ Đăng nhập nhanh Chủ quán Sandbox (0900000002 · 2 cơ sở)
             </button>
-          </div>
-          {otpHint && (
-            <div className="px-4 py-2.5 rounded-[14px] bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[13px] font-medium">
-              {otpHint}
-            </div>
-          )}
-          {otpSent && (
             <div className="flex gap-2">
               <input
-                value={loginCode}
-                onChange={(e) => setLoginCode(e.target.value)}
-                placeholder="Nhập mã OTP 6 số..."
-                className="flex-1 px-4 py-2.5 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[14px] tracking-[0.2em] font-semibold"
+                value={loginPhone}
+                onChange={(e) => setLoginPhone(e.target.value)}
+                placeholder="0900000002"
+                className="flex-1 px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]"
               />
               <button
                 type="button"
-                disabled={busy || loginCode.trim().length < 6}
-                onClick={handleVerifyOtp}
-                className="px-5 py-2.5 rounded-full bg-[var(--tov-herb)] text-white text-[13px] font-semibold cursor-pointer disabled:opacity-50"
+                disabled={busy}
+                onClick={() => handleRequestOtp()}
+                className="px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-white text-[12.5px] font-semibold cursor-pointer"
               >
-                Xác thực
+                Lấy mã OTP
               </button>
             </div>
-          )}
-        </div>
+            {otpHint && (
+              <div className="px-4 py-2 rounded-[12px] bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12.5px] font-medium">
+                {otpHint}
+              </div>
+            )}
+            {otpSent && (
+              <div className="flex gap-2">
+                <input
+                  value={loginCode}
+                  onChange={(e) => setLoginCode(e.target.value)}
+                  placeholder="Nhập mã OTP 6 số..."
+                  className="flex-1 px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px] tracking-[0.2em] font-semibold"
+                />
+                <button
+                  type="button"
+                  disabled={busy || loginCode.trim().length < 6}
+                  onClick={handleVerifyOtp}
+                  className="px-5 py-2 rounded-full bg-[var(--tov-herb)] text-white text-[12.5px] font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  Xác thực
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     );
   }
@@ -752,15 +759,17 @@ export function MerchantWorkspace() {
       <div className="space-y-5 min-w-0">
         {!hasPlaceAccess && (
           <div className="p-4 rounded-[18px] bg-[#FEF3C7] text-[#92400E] dark:bg-amber-950/70 dark:text-amber-200 text-[13px] flex flex-wrap items-center justify-between gap-2">
-            <span>Tài khoản hiện tại chưa được gán quán nào. Hãy gửi yêu cầu nhận quán bên dưới hoặc chuyển sang tài khoản chủ quán mẫu (0900000002).</span>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleQuickDemoMerchant}
-              className="px-3.5 py-1.5 rounded-full bg-[#92400E] text-white text-[12px] font-semibold cursor-pointer"
-            >
-              Dùng Chủ quán mẫu (0900000002)
-            </button>
+            <span>Tài khoản hiện tại chưa được gán quán nào. Hãy gửi yêu cầu xác minh nhận quán bên dưới để Admin duyệt quyền quản lý quán thật của bạn.</span>
+            {authConfig?.otp_sandbox && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleQuickDemoMerchant}
+                className="px-3.5 py-1.5 rounded-full bg-[#92400E] text-white text-[12px] font-semibold cursor-pointer"
+              >
+                Dùng Chủ quán mẫu (0900000002)
+              </button>
+            )}
           </div>
         )}
 

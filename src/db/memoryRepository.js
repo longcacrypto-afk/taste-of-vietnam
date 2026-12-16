@@ -76,9 +76,65 @@ export class MemoryRepository {
     return Object.values(this.store.users || {}).find(u => u.phone === phone && !u.guest) || null;
   }
 
+  async findUserByEmail(email) {
+    if (typeof email !== 'string' || !email.trim()) return null;
+    const target = email.trim().toLowerCase();
+    return Object.values(this.store.users || {}).find(u => typeof u.email === 'string' && u.email.toLowerCase() === target && !u.guest) || null;
+  }
+
+  async hasSuperAdmin() {
+    return Object.values(this.store.users || {}).some(u => !u.guest && u.role === 'super_admin');
+  }
+
+  async setUserPassword(id, passwordHash) {
+    const u = await this.getUser(id);
+    if (!u) return null;
+    u.password_hash = passwordHash;
+    return u;
+  }
+
+  async registerPasswordUser({ id, role, email = null, phone = null, password_hash, profile, savedCollections = [], guestId = null }) {
+    const users = this.store.users ||= {};
+    const guest = guestId && users[guestId]?.guest ? users[guestId] : null;
+    let finalProfile = structuredClone(profile || {});
+    let cols = structuredClone(savedCollections || []);
+    let history = [];
+    if (guest) {
+      finalProfile = mergeProfile(finalProfile, guest.profile, true);
+      if (profile?.name) finalProfile.name = profile.name;
+      if (phone) finalProfile.phone = phone;
+      cols = mergeCollections(cols, guest.savedCollections || []);
+      history = [...(guest.suggestionHistory || [])].sort((a, b) => b.created_at.localeCompare(a.created_at));
+    }
+    const valid = new Set((this.store.dishes || []).map(d => d.id));
+    cols = cols.map(col => ({ ...col, dish_ids: (col.dish_ids || []).filter(did => valid.has(did)) }));
+    const created = {
+      id,
+      role,
+      phone: phone || null,
+      email: email ? email.toLowerCase() : null,
+      password_hash,
+      guest: false,
+      identity_verified: true,
+      created_at: new Date().toISOString(),
+      profile: finalProfile,
+      savedCollections: cols,
+      suggestionHistory: history
+    };
+    users[id] = created;
+    if (guest) {
+      for (const key of ['orderRedirects', 'userReports']) {
+        for (const row of this.store[key] || []) if (row.user_id === guestId) row.user_id = id;
+      }
+      for (const row of this.store.communityRecipes || []) if (row.author_id === guestId) row.author_id = id;
+      delete users[guestId];
+    }
+    return created;
+  }
+
   async createUser(user) {
     this.store.users = this.store.users || {};
-    const full = { ...user, suggestionHistory: [], savedCollections: user.savedCollections || [] };
+    const full = { ...user, email: user.email ? user.email.toLowerCase() : (user.email ?? null), password_hash: user.password_hash ?? null, suggestionHistory: [], savedCollections: user.savedCollections || [] };
     this.store.users[user.id] = full;
     if (user.guest) this.#evictOldGuests();
     return full;

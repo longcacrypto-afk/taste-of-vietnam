@@ -256,6 +256,185 @@ export async function deleteUser(repo, userId) {
   });
 }
 
+// =============================================================================
+// REAL EMAIL / PHONE + PASSWORD AUTHENTICATION (scrypt + timingSafeEqual)
+// =============================================================================
+
+export function normalizeEmail(raw) {
+  if (typeof raw !== 'string') return null;
+  const e = raw.trim().toLowerCase();
+  if (e.length < 5 || e.length > 254) return null;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e)) return null;
+  return e;
+}
+
+function emailList(envName) {
+  return (process.env[envName] || '').split(',').map(s => normalizeEmail(s)).filter(Boolean);
+}
+
+export function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(String(password), salt, 64, { N: 16384, r: 8, p: 1 }).toString('hex');
+  return `scrypt$${salt}$${derived}`;
+}
+
+export function verifyPassword(password, stored) {
+  if (typeof password !== 'string' || typeof stored !== 'string') return false;
+  const parts = stored.split('$');
+  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+  const [, salt, hashHex] = parts;
+  try {
+    const expected = Buffer.from(hashHex, 'hex');
+    const actual = crypto.scryptSync(password, salt, expected.length, { N: 16384, r: 8, p: 1 });
+    return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+  } catch {
+    return false;
+  }
+}
+
+export async function getAuthConfig(repo) {
+  const otpSandbox = String(process.env.OTP_SANDBOX || '').trim().toLowerCase() === 'true';
+  return {
+    password: true,
+    otp_sms: smsConfigured(),
+    otp_sandbox: otpSandbox,
+    google: Boolean(process.env.GOOGLE_CLIENT_ID),
+    has_super_admin: typeof repo.hasSuperAdmin === 'function' ? await repo.hasSuperAdmin() : false,
+    storage: repo.kind || 'memory',
+    postgres_connected: repo.kind === 'postgres'
+  };
+}
+
+/** POST /auth/register — create a real persistent account with Email/Phone + Password. */
+export async function registerWithPassword(repo, body = {}, currentUser = null) {
+  const rawName = typeof body.name === 'string' ? body.name.replace(/[<>&"'`]/g, '').trim().slice(0, 80) : '';
+  if (rawName.length < 2) {
+    return { status: 400, data: { error: 'Vui lòng nhập họ tên (tối thiểu 2 ký tự)' } };
+  }
+  const email = body.email ? normalizeEmail(body.email) : null;
+  if (body.email && !email) {
+    return { status: 400, data: { error: 'Địa chỉ email không hợp lệ' } };
+  }
+  const phone = body.phone ? normalizePhone(body.phone) : null;
+  if (body.phone && !phone) {
+    return { status: 400, data: { error: 'Số điện thoại Việt Nam không hợp lệ (vd: 0912345678)' } };
+  }
+  if (!email && !phone) {
+    return { status: 400, data: { error: 'Cần nhập Email hoặc Số điện thoại để đăng ký' } };
+  }
+  const password = typeof body.password === 'string' ? body.password : '';
+  if (password.length < 8 || password.length > 128) {
+    return { status: 400, data: { error: 'Mật khẩu phải từ 8 đến 128 ký tự' } };
+  }
+
+  if (email && await repo.findUserByEmail(email)) {
+    return { status: 409, data: { error: 'Email này đã được đăng ký. Vui lòng đăng nhập hoặc dùng email khác.' } };
+  }
+  if (phone && await repo.findUserByPhone(phone)) {
+    return { status: 409, data: { error: 'Số điện thoại này đã được đăng ký. Vui lòng đăng nhập hoặc dùng số khác.' } };
+  }
+
+  const intent = String(body.account_type || body.role_intent || 'user').trim().toLowerCase();
+  const isEnvAdmin = (email && emailList('ADMIN_EMAILS').includes(email)) || (phone && phoneList('ADMIN_PHONES').includes(phone));
+  let role = 'user';
+  if (intent === 'admin' || intent === 'super_admin') {
+    const alreadyHasAdmin = typeof repo.hasSuperAdmin === 'function' ? await repo.hasSuperAdmin() : false;
+    if (!alreadyHasAdmin || isEnvAdmin) {
+      role = 'super_admin';
+    } else {
+      return { status: 403, data: { error: 'Hệ thống đã có Quản trị viên cấp cao. Hãy đăng ký tài khoản thường rồi nhờ Admin hiện tại cấp quyền trong RBAC.' } };
+    }
+  } else if (isEnvAdmin) {
+    role = 'super_admin';
+  } else if (intent === 'merchant' || (phone && phoneList('MERCHANT_PHONES').includes(phone))) {
+    role = 'merchant';
+  }
+
+  const id = `usr-${crypto.randomBytes(8).toString('hex')}`;
+  const profile = defaultProfile(id, rawName, phone);
+  const password_hash = hashPassword(password);
+  const user = await repo.registerPasswordUser({
+    id,
+    role,
+    email,
+    phone,
+    password_hash,
+    profile,
+    savedCollections: [{ id: 'col-1', name: 'Món yêu thích', dish_ids: [] }],
+    guestId: currentUser?.guest ? currentUser.id : null
+  });
+
+  return {
+    status: 201,
+    data: {
+      registered: true,
+      access_token: issue(user),
+      token_type: 'Bearer',
+      expires_in_s: TOKEN_TTL_S,
+      role: user.role,
+      email: user.email,
+      phone: user.phone,
+      user: user.profile
+    }
+  };
+}
+
+/** POST /auth/login/password (and /auth/login when password is sent). */
+export async function loginWithPassword(repo, body = {}) {
+  const rawIdent = String(body.identifier || body.email || body.phone || '').trim();
+  const password = typeof body.password === 'string' ? body.password : '';
+  if (!rawIdent || !password) {
+    return { status: 400, data: { error: 'Vui lòng nhập Email/Số điện thoại và mật khẩu' } };
+  }
+
+  let user = null;
+  if (rawIdent.includes('@')) {
+    const email = normalizeEmail(rawIdent);
+    if (email) user = await repo.findUserByEmail(email);
+  } else {
+    const phone = normalizePhone(rawIdent);
+    if (phone) user = await repo.findUserByPhone(phone);
+  }
+
+  if (!user || !user.password_hash || !verifyPassword(password, user.password_hash)) {
+    return { status: 401, data: { authenticated: false, error: 'Email/Số điện thoại hoặc mật khẩu không đúng' } };
+  }
+  if (user.locked_at) {
+    return { status: 403, data: { authenticated: false, error: 'Tài khoản của bạn đang bị khóa', reason: user.locked_reason || null } };
+  }
+
+  return {
+    status: 200,
+    data: {
+      authenticated: true,
+      access_token: issue(user),
+      token_type: 'Bearer',
+      expires_in_s: TOKEN_TTL_S,
+      role: user.role,
+      email: user.email,
+      phone: user.phone,
+      user: user.profile
+    }
+  };
+}
+
+/** POST /auth/change-password — authenticated non-guest account sets or changes password. */
+export async function changeUserPassword(repo, user, body = {}) {
+  if (!user || user.guest) {
+    return { status: 400, data: { error: 'Tài khoản khách không thể đổi mật khẩu — vui lòng đăng ký tài khoản thật' } };
+  }
+  const currentPw = typeof body.current_password === 'string' ? body.current_password : '';
+  const newPw = typeof body.new_password === 'string' ? body.new_password : '';
+  if (newPw.length < 8 || newPw.length > 128) {
+    return { status: 400, data: { error: 'Mật khẩu mới phải từ 8 đến 128 ký tự' } };
+  }
+  if (user.password_hash && !verifyPassword(currentPw, user.password_hash)) {
+    return { status: 401, data: { error: 'Mật khẩu hiện tại không đúng' } };
+  }
+  await repo.setUserPassword(user.id, hashPassword(newPw));
+  return { status: 200, data: { updated: true, message: 'Đã cập nhật mật khẩu thành công' } };
+}
+
 /**
  * Memory mode: a view of the store where userProfile / suggestionHistory / savedCollections
  * belong to `user`; everything else (dishes, places, campaigns...) is shared.

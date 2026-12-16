@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ALLERGY_LABEL, apiDelete, apiGet, apiPatch, apiPost, formatVnd, setAuthToken } from '../../lib/api';
 import { useAppUi } from '../../lib/i18n';
+import { AuthConfig, AuthPanel } from '../AuthModal';
 
 type AdminView = 'overview' | 'ai_copilot' | 'dishes' | 'scaler' | 'places' | 'ocr' | 'reports' | 'ads' | 'rbac' | 'audit';
 
@@ -76,7 +77,8 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
   const [view, setView] = useState<AdminView>('overview');
 
   // Real auth session check
-  const [authMe, setAuthMe] = useState<{ id?: string; role?: string; phone?: string; guest?: boolean } | null>(null);
+  const [authMe, setAuthMe] = useState<{ id?: string; role?: string; phone?: string; email?: string; guest?: boolean } | null>(null);
+  const [authConfig, setAuthConfig] = useState<AuthConfig | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [loginPhone, setLoginPhone] = useState('0900000001');
   const [loginCode, setLoginCode] = useState('');
@@ -217,10 +219,12 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
   const loadMe = useCallback(async () => {
     setAuthLoading(true);
     try {
-      const me = await apiGet<{ id?: string; role?: string; phone?: string; guest?: boolean }>('/auth/me');
+      const [me, cfg] = await Promise.all([
+        apiGet<{ id?: string; role?: string; phone?: string; email?: string; guest?: boolean }>('/auth/me').catch(() => null),
+        apiGet<AuthConfig>('/auth/config').catch(() => null),
+      ]);
       setAuthMe(me);
-    } catch {
-      setAuthMe(null);
+      if (cfg) setAuthConfig(cfg);
     } finally {
       setAuthLoading(false);
     }
@@ -1070,74 +1074,76 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
   if (!isAdmin) {
     return (
       <div className="max-w-[580px] mx-auto p-7 rounded-[26px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-5">
-        <div>
-          <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tov-herb)]">
-            XÁC THỰC QUẢN TRỊ VIÊN THẬT (RBAC · SUPER ADMIN)
-          </div>
-          <h2 className="font-editorial font-semibold text-[28px] mt-1">Đăng nhập Admin CMS để nhập & sửa dữ liệu</h2>
-          <p className="text-[13.5px] text-[var(--tov-text-secondary)] mt-1">
-            Phiên hiện tại đang là <strong>{authMe?.role || 'guest'}</strong> (bị backend chặn 403 trên mọi API <code>/api/v1/admin/*</code>). Đăng nhập bằng số điện thoại Admin đã cấu hình trong <code>ADMIN_PHONES</code> (mặc định bản test: <strong>0900000001</strong>).
-          </p>
-        </div>
+        <AuthPanel
+          defaultTab={authConfig && !authConfig.has_super_admin ? 'register' : 'login'}
+          defaultAccountType="admin"
+          title={
+            authConfig && !authConfig.has_super_admin
+              ? 'Khởi tạo tài khoản Super Admin đầu tiên'
+              : 'Đăng nhập Admin CMS (Tài khoản Quản trị)'
+          }
+          subtitle={
+            authConfig && !authConfig.has_super_admin
+              ? 'Hệ thống chưa có Quản trị viên cấp cao. Hãy tạo tài khoản Admin thật bằng Email & Mật khẩu để quản lý kho món, quán ăn, Agent AI và phân quyền.'
+              : `Phiên hiện tại đang là ${authMe?.role || 'guest'}. Vui lòng đăng nhập bằng Email hoặc Số điện thoại Quản trị viên đã được cấp quyền.`
+          }
+          onSuccess={() => loadMe()}
+        />
 
-        <button
-          type="button"
-          disabled={busy}
-          onClick={handleQuickAdminLogin}
-          className="w-full py-3 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13.5px] font-semibold cursor-pointer disabled:opacity-50"
-        >
-          ⚡ Đăng nhập nhanh Super Admin Sandbox (0900000001)
-        </button>
-
-        <div className="space-y-3 pt-2 border-t border-[var(--tov-border-hairline)]">
-          <div>
-            <label className="block text-[12px] font-semibold text-[var(--tov-text-muted)] mb-1">Số điện thoại Quản trị viên</label>
+        {authConfig?.otp_sandbox && (
+          <div className="space-y-3 pt-4 border-t border-[var(--tov-border-hairline)]">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-text-muted)]">
+              CHẾ ĐỘ SANDBOX OTP ĐANG BẬT (OTP_SANDBOX=true)
+            </div>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleQuickAdminLogin}
+              className="w-full py-2.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] text-[13px] font-semibold cursor-pointer disabled:opacity-50"
+            >
+              ⚡ Đăng nhập nhanh Super Admin Sandbox (0900000001)
+            </button>
             <div className="flex gap-2">
               <input
                 value={loginPhone}
                 onChange={(e) => setLoginPhone(e.target.value)}
                 placeholder="0900000001"
-                className="flex-1 px-4 py-2.5 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[14px]"
+                className="flex-1 px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]"
               />
               <button
                 type="button"
                 disabled={busy}
                 onClick={handleRequestAdminOtp}
-                className="px-5 py-2.5 rounded-full bg-[var(--tov-espresso)] text-[#FFFFFF] text-[13px] font-semibold cursor-pointer disabled:opacity-50"
+                className="px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-[#FFFFFF] text-[12.5px] font-semibold cursor-pointer disabled:opacity-50"
               >
                 Lấy mã OTP
               </button>
             </div>
-          </div>
-
-          {otpHint && (
-            <div className="px-4 py-2.5 rounded-[14px] bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[13px] font-medium">
-              {otpHint}
-            </div>
-          )}
-
-          {otpSent && (
-            <div>
-              <label className="block text-[12px] font-semibold text-[var(--tov-text-muted)] mb-1">Mã OTP 6 số</label>
+            {otpHint && (
+              <div className="px-4 py-2 rounded-[12px] bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12.5px] font-medium">
+                {otpHint}
+              </div>
+            )}
+            {otpSent && (
               <div className="flex gap-2">
                 <input
                   value={loginCode}
                   onChange={(e) => setLoginCode(e.target.value)}
                   placeholder="Nhập mã 6 số..."
-                  className="flex-1 px-4 py-2.5 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[14px] tracking-[0.2em] font-semibold"
+                  className="flex-1 px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px] tracking-[0.2em] font-semibold"
                 />
                 <button
                   type="button"
                   disabled={busy || loginCode.trim().length < 6}
                   onClick={handleVerifyAdminOtp}
-                  className="px-6 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13px] font-semibold cursor-pointer disabled:opacity-50"
+                  className="px-5 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12.5px] font-semibold cursor-pointer disabled:opacity-50"
                 >
-                  Xác thực & Mở Admin CMS
+                  Xác thực
                 </button>
               </div>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </div>
     );
   }

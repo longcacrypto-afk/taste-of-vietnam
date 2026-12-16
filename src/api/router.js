@@ -29,7 +29,7 @@ import { generateVietQrInvoice, verifyPaymentWebhookSignature } from '../service
 import { searchDishesSemantically } from '../services/semanticSearch.js';
 import { suggestionCache } from '../services/cacheService.js';
 import { checkAccess } from './accessPolicy.js';
-import { requestOtp, verifyOtp, createGuest, authenticate, authenticateWithClaims, deleteUser, scopeStoreToUser, revokeOtherSessions, signToken, verifyToken } from '../services/authService.js';
+import { requestOtp, verifyOtp, createGuest, authenticate, authenticateWithClaims, deleteUser, scopeStoreToUser, revokeOtherSessions, signToken, verifyToken, registerWithPassword, loginWithPassword, changeUserPassword, getAuthConfig } from '../services/authService.js';
 import { startSession, checkSession, listSessions, removeSession, removeOtherSessions, pendingDeletion, scheduleDeletion, cancelDeletion, DELETION_GRACE_DAYS } from '../services/accountSessions.js';
 import { getRepository } from '../db/repository.js';
 import { handleFrozenRoute } from './frozenRoutes.js';
@@ -165,11 +165,47 @@ async function routeApiRequest(store, method, pathname, searchParams, body = {},
   // ====================================================================
   // MODULE M1: ACCOUNT, AUTH, ONBOARDING & TASTE PROFILE (M1-S01 .. M1-S10)
   // ====================================================================
+  if (pathname === '/api/v1/auth/config' && method === 'GET') {
+    return { status: 200, data: await getAuthConfig(repo) };
+  }
   if (pathname === '/api/v1/auth/google/config' && method === 'GET') return { status: 200, data: googleConfig() };
   if (pathname === '/api/v1/auth/google' && method === 'POST') return withDeviceSession(repo, await googleLogin(repo, body.id_token, authUser), headers);
 
-  // Request an OTP for a phone number (/auth/login kept as an alias)
-  if ((pathname === '/api/v1/auth/otp/request' || pathname === '/api/v1/auth/login') && method === 'POST') {
+  if (pathname === '/api/v1/auth/register' && method === 'POST') {
+    const res = await registerWithPassword(repo, body, authUser);
+    if (res.status === 201) bump(store, 'onboarding_complete');
+    return withDeviceSession(repo, res, headers);
+  }
+
+  if (pathname === '/api/v1/auth/login/password' && method === 'POST') {
+    return withDeviceSession(repo, await loginWithPassword(repo, body), headers);
+  }
+
+  if (pathname === '/api/v1/auth/change-password' && method === 'POST') {
+    if (!authUser) return UNAUTHORIZED;
+    return changeUserPassword(repo, authUser, body);
+  }
+
+  if (pathname === '/api/v1/auth/logout' && method === 'POST') {
+    if (!authUser) return UNAUTHORIZED;
+    if (sessionId && !authUser.guest) {
+      await removeSession(repo, authUser, sessionId).catch(() => {});
+    }
+    return { status: 200, data: { logged_out: true } };
+  }
+
+  // Real password login on /auth/login when password or identifier/email is sent;
+  // legacy OTP request alias preserved when only phone is sent without password.
+  if (pathname === '/api/v1/auth/login' && method === 'POST') {
+    if (body.password !== undefined || body.identifier !== undefined || body.email !== undefined) {
+      return withDeviceSession(repo, await loginWithPassword(repo, body), headers);
+    }
+    const res = await requestOtp(repo, body.phone);
+    if (res.status === 200) res.data.provider = body.provider || 'phone_otp';
+    return res;
+  }
+
+  if (pathname === '/api/v1/auth/otp/request' && method === 'POST') {
     const res = await requestOtp(repo, body.phone);
     if (res.status === 200) res.data.provider = body.provider || 'phone_otp';
     return res;
@@ -188,9 +224,10 @@ async function routeApiRequest(store, method, pathname, searchParams, body = {},
   if (pathname === '/api/v1/auth/me' && method === 'GET') {
     if (!authUser) return UNAUTHORIZED;
     // linked: which sign-in methods this account has (M1-S10 "Liên kết tài khoản"); email masked.
-    const email = typeof authUser.email === 'string' ? authUser.email.replace(/^(.).*?(@.*)$/, '$1•••$2') : null;
-    return { status: 200, data: { id: authUser.id, role: authUser.role, guest: authUser.guest, phone: authUser.phone,
-      linked: { phone: !!authUser.phone, google: !!authUser.google_sub, google_email: authUser.google_sub ? email : null, zalo: false, apple: false },
+    const maskedEmail = typeof authUser.email === 'string' ? authUser.email.replace(/^(.).*?(@.*)$/, '$1•••$2') : null;
+    return { status: 200, data: { id: authUser.id, role: authUser.role, guest: authUser.guest, name: authUser.profile?.name || null, phone: authUser.phone, email: authUser.email || null, has_password: Boolean(authUser.password_hash),
+      storage: repo.kind || 'memory', postgres_connected: repo.kind === 'postgres',
+      linked: { phone: !!authUser.phone, email: !!authUser.email, password: !!authUser.password_hash, google: !!authUser.google_sub, google_email: authUser.google_sub ? maskedEmail : null, zalo: false, apple: false },
       sessions_valid_after: authUser.profile?.sessions_valid_after ?? null,
       session_id: sessionId, deletion_pending: authUser.guest ? null : await pendingDeletion(repo, authUser.id) } };
   }
@@ -822,7 +859,7 @@ async function routeApiRequest(store, method, pathname, searchParams, body = {},
 
 /** A signed-in login response gets a device session: the token carries its sid (accountSessions.js). */
 async function withDeviceSession(repo, res, headers) {
-  if (res?.status !== 200 || !res.data?.access_token) return res;
+  if (![200, 201].includes(res?.status) || !res.data?.access_token) return res;
   const claims = verifyToken(res.data.access_token);
   if (!claims?.sub) return res;
   const user = await repo.getUser(claims.sub);

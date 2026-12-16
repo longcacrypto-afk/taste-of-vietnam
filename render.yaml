@@ -16,11 +16,11 @@ services:
       - key: UI_MODE
         value: v2
       - key: OTP_SANDBOX
-        value: "true"
+        value: "false"
       - key: SEED_DEMO_CATALOG
-        value: "true"
+        value: "false"
       - key: SEED_DEMO_MODULES
-        value: "1"
+        value: "0"
       - key: DB_AUTO_MIGRATE
         value: "true"
       - key: PORT
