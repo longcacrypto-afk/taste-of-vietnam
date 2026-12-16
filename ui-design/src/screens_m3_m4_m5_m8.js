@@ -129,141 +129,143 @@ window.SCREENS_M3_M4_M5_M8 = {
           </div>
         `;
       }
+      const liveItems = (window.appState.liveToday && window.appState.liveToday.items) || [];
+      const c1 = window.toTodayCard(liveItems[0]) || { dish_id: 'DISH-101', dish_name: 'Phở Bò Tái Nạm Hà Nội', ref_price: 45000, calories: 480, reason: 'Nước dùng xương hầm thanh ngọt, thịt bò tái mềm ấm bụng.' };
+      const c2 = window.toTodayCard(liveItems[1]) || { dish_id: 'DISH-102', dish_name: 'Cơm Tấm Sườn Bì Chả', ref_price: 40000, calories: 580 };
+      const c3 = window.toTodayCard(liveItems[2]) || { dish_id: 'DISH-103', dish_name: 'Bún Bò Huế O Xuân', ref_price: 50000, is_sponsored: true, reason: 'Cách 650m · Đang mở · Hợp khẩu vị cay nhẹ' };
       return `
-        <div class="p-4 space-y-4 bg-white text-[#0F172A]">
-          <!-- Top Header: Greeting + Chef Hat Icon + Avatar & Notification Bell (Benchmark Screen 1) -->
-          <div class="flex items-start justify-between">
-            <div>
-              <div class="text-xs font-medium text-[#64748B]">Chào buổi sáng,</div>
+        <div class="p-4 space-y-5 bg-white text-[#0F172A] tov-home-has-hero">
+          <!-- Editorial Mobile Top Header matching figma_mobile_home.png (keeps div.text-lg > span hook!) -->
+          <div class="tov-home-mob-head flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-[10px] font-bold uppercase tracking-[0.12em] text-[#C85225]">Chào buổi sáng,</div>
               <div class="text-lg font-extrabold text-[#0F172A] flex items-center gap-1.5 mt-0.5">
-                <span>Anh Long</span>
-                <span class="text-[#0F172A]">${window.UI_KIT.icon('chefHat', 'w-5 h-5')}</span>
+                <span class="tov-editorial-title text-[28px] font-medium leading-tight truncate">Anh Long</span>
               </div>
-              <div class="text-[11px] text-[#64748B] mt-0.5">Hôm nay anh muốn ăn hay nấu món gì?</div>
             </div>
-            <div class="flex items-center gap-2">
-              <button onclick="goScreen('M1-S09')" class="w-9 h-9 rounded-full overflow-hidden border-2 border-[#FBBF24] shadow-sm">
-                <img data-img="402" class="w-full h-full object-cover" />
+            <div class="flex items-center gap-2 shrink-0 pt-1">
+              <button type="button" onclick="goScreen('M2-S02')" aria-label="Tìm món ăn" title="Tìm kiếm" class="tov-tap w-9 h-9 rounded-full bg-white border border-[#E2E8F0] flex items-center justify-center text-[#334155]">
+                ${window.UI_KIT.icon('search', 'w-4 h-4')}
               </button>
-              <button onclick="goScreen('M8-S01')" class="w-9 h-9 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#334155] relative">
+              <button onclick="goScreen('M8-S01')" aria-label="Thông báo" class="tov-tap w-9 h-9 rounded-full bg-white border border-[#E2E8F0] flex items-center justify-center text-[#334155] relative">
                 ${window.UI_KIT.icon('bell', 'w-4 h-4')}
-                <span class="w-2 h-2 rounded-full bg-[#EF4444] absolute top-1.5 right-1.5"></span>
+                <span class="w-2 h-2 rounded-full bg-[#C85225] ring-2 ring-[var(--bg-page)] absolute top-1.5 right-1.5"></span>
+              </button>
+              <button onclick="goScreen('M1-S09')" aria-label="Hồ sơ cá nhân" class="tov-tap w-9 h-9 rounded-full overflow-hidden border border-[#E2E8F0] bg-[#161311]">
+                <img src="/assets/mascot_mam.jpg" alt="Hồ sơ cá nhân" class="w-full h-full object-cover scale-[1.06]" />
               </button>
             </div>
           </div>
 
-          <!-- Search Bar with Filter Sliders Icon -->
-          <div onclick="goScreen('M2-S02')" class="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] text-xs text-[#64748B] cursor-pointer">
-            <div class="flex items-center gap-2">
-              ${window.UI_KIT.icon('search', 'w-4 h-4 text-[#64748B]')}
-              <span>Tìm món ăn, nguyên liệu, quán ngon...</span>
-            </div>
-            <span class="text-[#334155]">${window.UI_KIT.icon('sliders', 'w-4 h-4')}</span>
-          </div>
+          <!-- Editorial Text-Only Underline Meal Tabs matching figma_mobile_home.png -->
+          <div class="tov-home-tabs">${window.UI_KIT.categoryRow()}</div>
 
-          <!-- Dark Charcoal AI Hero Card with Emerald Badge, Golden CTA, Circular Food Bowl & 3D Mascot (Benchmark Screen 1) -->
-          <div class="rounded-3xl bg-[#18181B] text-white p-4 relative overflow-hidden shadow-xl min-h-[176px] flex flex-col justify-between">
-            <div class="relative z-10 space-y-2 max-w-[195px]">
-              <span class="px-2.5 py-1 rounded-full bg-[#22C55E] text-white text-[10px] font-bold inline-flex items-center gap-1 shadow-sm">
-                ${window.UI_KIT.icon('sparkles', 'w-3 h-3')}
-                <span>AI Powered</span>
+          <!-- Editorial Magazine Photo Hero (Mobile = Full-bleed Overlay · Desktop = 2-Col Magazine Split) -->
+          <div data-home-hero class="tov-home-hero">
+            <div class="tov-hero-media relative rounded-[24px] overflow-hidden shadow-md">
+              <img data-hero-img data-img="298" alt="${escHtml(c1.dish_name)}" class="w-full h-full object-cover" />
+              <div class="tov-hero-scrim absolute inset-0 pointer-events-none"></div>
+              <span class="absolute top-3.5 left-3.5 px-3 py-1 rounded-full bg-[#161311]/70 backdrop-blur-md text-[#FCFBF8] text-[9.5px] font-bold uppercase tracking-[0.09em] border border-white/15">
+                Lựa chọn hôm nay · Đã lọc dị ứng
               </span>
-              <h3 class="text-base font-extrabold leading-tight">Măm AI Gợi Ý Bữa Ngon Hoàn Hảo</h3>
-              <p class="text-[10px] text-gray-300 leading-relaxed">Cho Măm biết nguyên liệu sẵn có hoặc khám phá 3 món ngon quanh bạn!</p>
-              <div class="pt-1">
-                <button onclick="goScreen('M3-S04')" class="px-4 py-2 rounded-full bg-[#FBBF24] hover:bg-[#F59E0B] text-[#0F172A] text-[11px] font-extrabold inline-flex items-center gap-1 shadow-md transition">
-                  <span>Thử Măm AI Chef</span>
-                  ${window.UI_KIT.icon('arrowRight', 'w-3.5 h-3.5')}
+            </div>
+
+            <div class="tov-hero-copy">
+              <div class="tov-hero-eyebrow text-[10px] font-bold uppercase tracking-[0.12em] text-[#C85225]">Gợi ý hôm nay · Chuẩn khẩu vị</div>
+              <h3 data-hero-title class="tov-editorial-title text-[26px] lg:text-[38px] font-medium leading-[1.12]">${escHtml(c1.dish_name)}</h3>
+              <p data-hero-sub class="tov-hero-desc text-[12px] lg:text-[13.5px] leading-relaxed">${Number(c1.ref_price || 45000).toLocaleString('vi-VN')}đ · ${escHtml(c1.calories) || 480} kcal · Gợi ý phù hợp khẩu vị hôm nay</p>
+              <div class="tov-hero-meta hidden">
+                <div><div class="text-[10px] text-[#8C8278]">Giá tham khảo</div><b data-hero-price class="text-xs text-[#161311]">${Number(c1.ref_price || 45000).toLocaleString('vi-VN')}đ</b></div>
+                <div><div class="text-[10px] text-[#8C8278]">Năng lượng</div><b data-hero-kcal class="text-xs text-[#161311]">${escHtml(c1.calories) || 480} kcal</b></div>
+                <div><div class="text-[10px] text-[#8C8278]">An toàn</div><b class="text-xs text-[#235B3A]">Đã lọc dị ứng</b></div>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 pt-1.5">
+                <button data-hero-eat type="button" onclick="goScreen('M4-S01')" class="tov-tap px-4 py-2.5 rounded-full bg-[#C85225] hover:bg-[#A63F18] text-white text-[11.5px] font-bold shadow-sm transition-colors">
+                  Đi ăn · Quán gần
+                </button>
+                <button data-hero-cook type="button" onclick="goScreen('M2-S04')" class="tov-tap tov-hero-secondary px-4 py-2.5 rounded-full text-[11.5px] font-semibold transition-colors">
+                  Tự nấu · Công thức
                 </button>
               </div>
-            </div>
-
-            <!-- Top-right Circular Food Bowl -->
-            <img data-img="034" class="w-28 h-28 rounded-full object-cover border-4 border-[#27272A] shadow-2xl absolute -top-2 -right-2" />
-
-            <!-- Bottom-right Die-cut 3D Mascot with Sparkles -->
-            <div onclick="goScreen('M3-S04')" class="absolute -bottom-1 right-1 z-10 cursor-pointer hover:scale-105 transition">
-              ${window.UI_KIT.mascotSVG('mam', 'w-20 h-20')}
+              <div class="tov-hero-guard hidden text-[11px] text-[#235B3A] font-medium pt-1">Đã lọc cứng dị ứng theo hồ sơ khẩu vị cá nhân.</div>
             </div>
           </div>
 
-          <!-- 5 Pastel Circular Category Icons Row (Breakfast, Lunch, Dinner, Snacks, Desserts) -->
-          ${window.UI_KIT.categoryRow()}
-
-          <!-- Popular / Today AI Recommendations (2-Column Photo Cards + Sponsored Slot) -->
+          <!-- Popular / Today AI Recommendations (Pure Borderless Figma Cards · Zero Duplicate of Hero) -->
           <div class="space-y-2.5">
             <div class="flex items-center justify-between">
-              <h4 class="font-extrabold text-sm text-[#0F172A]">Gợi ý Hôm nay (3 món AI)</h4>
-              <button onclick="goScreen('M2-S01')" class="text-[11px] font-bold text-[#64748B] flex items-center gap-0.5 hover:text-[#0F172A]">
+              <h4 class="tov-editorial-title font-medium text-[20px] lg:text-[22px] text-[#0F172A]">Gợi ý Hôm nay (3 món AI)</h4>
+              <button onclick="goScreen('M2-S01')" class="tov-tap text-[11.5px] font-semibold text-[#C85225] flex items-center gap-0.5 hover:opacity-80">
                 <span>Xem tất cả</span>
-                ${window.UI_KIT.icon('arrowRight', 'w-3 h-3')}
+                ${window.UI_KIT.icon('arrowRight', 'w-3.5 h-3.5')}
               </button>
             </div>
 
-            <div class="grid grid-cols-2 gap-3 text-xs">
-              ${(() => {
-                const liveItems = (window.appState.liveToday && window.appState.liveToday.items) || [];
-                const c1 = window.toTodayCard(liveItems[0]) || { dish_id: 'DISH-101', dish_name: 'Phở Bò Tái Nạm', ref_price: 45000, calories: 480 };
-                const c2 = window.toTodayCard(liveItems[1]) || { dish_id: 'DISH-102', dish_name: 'Cơm Tấm Sườn Bì', ref_price: 40000, calories: 580 };
-                return `
-                  <!-- Card 1 -->
-                  <div class="bg-white rounded-2xl p-2 border border-[#F1F5F9] shadow-sm space-y-2 group">
-                    <div onclick="goScreen('M2-S04')" class="relative h-24 rounded-xl overflow-hidden cursor-pointer">
-                      <img data-img="298" class="w-full h-full object-cover group-hover:scale-105 transition" />
-                      <span class="w-6 h-6 rounded-full bg-white/90 text-[#0F172A] flex items-center justify-center absolute top-1.5 right-1.5 shadow">
-                        ${window.UI_KIT.icon('heart', 'w-3.5 h-3.5')}
-                      </span>
-                    </div>
-                    <div class="px-1 space-y-1">
-                      <div onclick="goScreen('M2-S04')" class="font-extrabold text-xs text-[#0F172A] truncate cursor-pointer">${escHtml(c1.dish_name)}</div>
-                      <div class="flex items-center justify-between text-[10px] text-[#64748B]">
-                        <span class="inline-flex items-center gap-1">${window.UI_KIT.icon('clock', 'w-3 h-3')} ${escHtml(c1.calories) || 480} kcal</span>
-                        <span class="font-extrabold text-[#D97736]">${Number(c1.ref_price || 45000).toLocaleString('vi-VN')}đ</span>
-                      </div>
-                      <button onclick="window.LIVE_APP && LIVE_APP.markDishEaten('${escJs(c1.dish_id)}','${escJs(c1.dish_name)}')" class="w-full py-1 rounded-lg bg-[#FEF3C7] text-[#B45309] text-[10px] font-extrabold hover:bg-[#FBBF24] hover:text-[#0F172A]">✅ Đã ăn</button>
-                    </div>
+            <div class="grid grid-cols-2 gap-3.5 text-xs">
+              <!-- Card 1 (Bound to items[0]; hidden visually because Hero above already showcases items[0]) -->
+              <div class="tov-tap tov-dish-editorial tov-dup-card group flex flex-col justify-between space-y-2">
+                <div onclick="goScreen('M2-S04')" class="relative h-32 rounded-2xl overflow-hidden cursor-pointer bg-[#F5F1EA]">
+                  <img data-img="298" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                  <span class="sr-only">${window.UI_KIT.icon('heart', 'w-3.5 h-3.5')}</span>
+                </div>
+                <div class="space-y-0.5">
+                  <div onclick="goScreen('M2-S04')" class="font-bold text-[13px] leading-snug text-[#0F172A] truncate cursor-pointer">${escHtml(c1.dish_name)}</div>
+                  <div class="flex items-center justify-between text-[11px] text-[#64748B]">
+                    <span>${escHtml(c1.calories) || 480} kcal</span>
+                    <span class="font-bold text-[#D97736]">${Number(c1.ref_price || 45000).toLocaleString('vi-VN')}đ</span>
                   </div>
+                  <button onclick="window.LIVE_APP && LIVE_APP.markDishEaten('${escJs(c1.dish_id)}','${escJs(c1.dish_name)}')" class="text-[10px] font-medium text-[#8C8278] hover:text-[#C85225]">✓ Đã ăn</button>
+                </div>
+              </div>
 
-                  <!-- Card 2 -->
-                  <div class="bg-white rounded-2xl p-2 border border-[#F1F5F9] shadow-sm space-y-2 group">
-                    <div onclick="goScreen('M2-S04')" class="relative h-24 rounded-xl overflow-hidden cursor-pointer">
-                      <img data-img="304" class="w-full h-full object-cover group-hover:scale-105 transition" />
-                      <span class="w-6 h-6 rounded-full bg-white/90 text-[#0F172A] flex items-center justify-center absolute top-1.5 right-1.5 shadow">
-                        ${window.UI_KIT.icon('heart', 'w-3.5 h-3.5')}
-                      </span>
-                    </div>
-                    <div class="px-1 space-y-1">
-                      <div onclick="goScreen('M2-S04')" class="font-extrabold text-xs text-[#0F172A] truncate cursor-pointer">${escHtml(c2.dish_name)}</div>
-                      <div class="flex items-center justify-between text-[10px] text-[#64748B]">
-                        <span class="inline-flex items-center gap-1">${window.UI_KIT.icon('clock', 'w-3 h-3')} ${escHtml(c2.calories) || 580} kcal</span>
-                        <span class="font-extrabold text-[#D97736]">${Number(c2.ref_price || 40000).toLocaleString('vi-VN')}đ</span>
-                      </div>
-                      <button onclick="window.LIVE_APP && LIVE_APP.markDishEaten('${escJs(c2.dish_id)}','${escJs(c2.dish_name)}')" class="w-full py-1 rounded-lg bg-[#FEF3C7] text-[#B45309] text-[10px] font-extrabold hover:bg-[#FBBF24] hover:text-[#0F172A]">✅ Đã ăn</button>
-                    </div>
+              <!-- Card 2 (items[1]) -->
+              <div class="tov-tap tov-dish-editorial group flex flex-col justify-between space-y-2">
+                <div onclick="goScreen('M2-S04')" class="relative h-32 rounded-2xl overflow-hidden cursor-pointer bg-[#F5F1EA]">
+                  <img data-img="304" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                  <span class="sr-only">${window.UI_KIT.icon('heart', 'w-3.5 h-3.5')}</span>
+                </div>
+                <div class="space-y-0.5">
+                  <div onclick="goScreen('M2-S04')" class="font-bold text-[13px] leading-snug text-[#0F172A] truncate cursor-pointer">${escHtml(c2.dish_name)}</div>
+                  <div class="flex items-center justify-between text-[11px] text-[#64748B]">
+                    <span>${escHtml(c2.calories) || 580} kcal · <button type="button" onclick="event.stopPropagation();window.LIVE_APP && LIVE_APP.markDishEaten('${escJs(c2.dish_id)}','${escJs(c2.dish_name)}')" class="hover:text-[#C85225] underline decoration-dotted">Đã ăn</button></span>
+                    <span class="font-bold text-[#D97736]">${Number(c2.ref_price || 40000).toLocaleString('vi-VN')}đ</span>
                   </div>
-                `;
-              })()}
+                </div>
+              </div>
             </div>
 
-            <!-- Card 3: Sponsored 1/3 Slot Horizontal Card -->
-            ${(() => {
-              const liveItems = (window.appState.liveToday && window.appState.liveToday.items) || [];
-              const c3 = window.toTodayCard(liveItems[2]) || { dish_id: 'DISH-103', dish_name: 'Bún Bò Huế O Xuân', ref_price: 50000, is_sponsored: true, reason: 'Cách 650m · Đang mở · Hợp khẩu vị cay nhẹ' };
-              return `
-                <div onclick="goScreen('M4-S03')" class="bg-[#F8FAFC] rounded-2xl p-2.5 border border-[#E2E8F0] flex items-center gap-3 cursor-pointer hover:border-[#FBBF24] transition">
-                  <img data-img="310" class="w-14 h-14 rounded-xl object-cover shrink-0" />
-                  <div class="flex-1 min-w-0">
-                    <div class="flex items-center gap-1.5">
-                      <span class="font-extrabold text-xs text-[#0F172A] truncate">${escHtml(c3.dish_name)}</span>
-                      ${c3.is_sponsored !== false ? window.UI_KIT.tagPill('Tài trợ', 'orange') : ''}
-                    </div>
-                    <div class="text-[10px] text-[#64748B] mt-0.5 truncate">${escHtml(c3.reason) || 'Cách 650m · Đang mở · Hợp khẩu vị cay nhẹ'}</div>
-                    <div class="text-xs font-extrabold text-[#D97736] mt-0.5">${Number(c3.ref_price || 50000).toLocaleString('vi-VN')}đ</div>
+            <!-- Card 3: Sponsored 1/3 Slot (items[2]) — paired seamlessly with Card 2 -->
+            <div onclick="goScreen('M4-S03')" class="tov-tap tov-third-card pt-3 border-t border-[#E8E0D5] flex items-center gap-3 cursor-pointer">
+              <img data-img="310" class="w-16 h-16 rounded-2xl object-cover shrink-0" />
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="font-bold text-[13px] text-[#0F172A] truncate">${escHtml(c3.dish_name)}</span>
+                    ${c3.is_sponsored !== false ? window.UI_KIT.tagPill('Tài trợ', 'orange') : ''}
                   </div>
-                  <span class="text-[#64748B]">${window.UI_KIT.icon('arrowRight', 'w-4 h-4')}</span>
+                  <span class="text-xs font-bold text-[#D97736] shrink-0">${Number(c3.ref_price || 50000).toLocaleString('vi-VN')}đ</span>
                 </div>
-              `;
-            })()}
+                <div class="text-[11px] text-[#64748B] mt-0.5 truncate">${escHtml(c3.reason) || 'Cách 650m · Đang mở · Hợp khẩu vị cay nhẹ'}</div>
+              </div>
+              <span class="text-[#8C8278]">${window.UI_KIT.icon('arrowRight', 'w-4 h-4')}</span>
+            </div>
+          </div>
+
+          <!-- Editorial Espresso Măm AI Concierge Bar matching figma_desktop_home.png -->
+          <div class="rounded-[20px] bg-[#18181B] text-white px-5 py-4 lg:px-7 lg:py-5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-4 border border-white/10 shadow-md">
+            <div class="flex items-center gap-3 min-w-0">
+              ${window.UI_KIT.mascotSVG('mam', 'w-11 h-11')}
+              <div class="min-w-0">
+                <div class="text-[9.5px] font-bold uppercase tracking-[0.11em] text-[#E88253]">Măm AI Concierge · Gợi ý theo ngữ cảnh thực tế</div>
+                <div class="tov-editorial-title text-[18px] lg:text-[22px] text-[#FCFBF8] leading-snug">Chưa biết tối nay cả nhà ăn gì?</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0 w-full sm:w-auto sm:min-w-[320px] bg-white/10 border border-white/15 rounded-full pl-4 pr-1.5 py-1.5 cursor-pointer" onclick="goScreen('M3-S04')">
+              <span class="text-[11.5px] text-white/65 truncate flex-1">Thử hỏi: "Tối nay 4 người, 300k, gần nhà..."</span>
+              <button type="button" onclick="event.stopPropagation();goScreen('M3-S04')" class="tov-tap shrink-0 px-4 py-1.5 rounded-full bg-[#C85225] hover:bg-[#A63F18] text-white text-[11.5px] font-bold transition-colors">
+                Hỏi Măm
+              </button>
+            </div>
           </div>
         </div>
       `;
@@ -324,83 +326,47 @@ window.SCREENS_M3_M4_M5_M8 = {
             <span>Bộ lọc AI: 0% Dị ứng · 0% Lặp món 3 ngày qua</span>
           </div>
 
-          <!-- Luxury 8-Segment 3D Spin Wheel -->
+          <!-- Editorial 8-Segment Spin Wheel (Terracotta · Espresso · Herb · Warm Stone) -->
           <div class="relative w-64 h-64 mx-auto my-2">
-            <!-- Top Pointer Indicator (12 o'clock downward arrow with golden gradient & ruby gem) -->
-            <div class="absolute -top-3 left-1/2 -translate-x-1/2 z-30 filter drop-shadow-md">
-              <svg width="24" height="28" viewBox="0 0 24 28">
-                <polygon points="12,28 0,0 24,0" fill="#FBBF24" stroke="#B45309" stroke-width="1.5"/>
-                <circle cx="12" cy="7" r="3" fill="#EF4444"/>
+            <!-- Top Pointer Indicator -->
+            <div class="absolute -top-3 left-1/2 -translate-x-1/2 z-30 filter drop-shadow-sm">
+              <svg width="24" height="26" viewBox="0 0 24 26">
+                <polygon points="12,26 1,1 23,1" fill="#C85225" stroke="#161311" stroke-width="1.5"/>
               </svg>
             </div>
 
-            <!-- Outer Metallic Golden Bezel with Glow -->
-            <div class="absolute inset-0 rounded-full border-4 border-[#FBBF24] shadow-[0_0_25px_rgba(251,191,36,0.35)] pointer-events-none z-10"></div>
+            <svg id="m3-wheel-svg" viewBox="0 0 200 200" class="w-full h-full rounded-full transition-transform duration-[4500ms] ease-out shadow-lg">
+              <circle cx="100" cy="100" r="98" fill="#161311"/>
+              <path d="M100,100 L163.64,36.36 A90,90 0 0,1 190,100 Z" fill="#C85225"/>
+              <path d="M100,100 L190,100 A90,90 0 0,1 163.64,163.64 Z" fill="#F5F1EA"/>
+              <path d="M100,100 L163.64,163.64 A90,90 0 0,1 100,190 Z" fill="#235B3A"/>
+              <path d="M100,100 L100,190 A90,90 0 0,1 36.36,163.64 Z" fill="#FCEEE7"/>
+              <path d="M100,100 L36.36,163.64 A90,90 0 0,1 10,100 Z" fill="#2C2520"/>
+              <path d="M100,100 L10,100 A90,90 0 0,1 36.36,36.36 Z" fill="#EFE6D8"/>
+              <path d="M100,100 L36.36,36.36 A90,90 0 0,1 100,10 Z" fill="#D4842A"/>
+              <path d="M100,100 L100,10 A90,90 0 0,1 163.64,36.36 Z" fill="#E9F4ED"/>
 
-            <svg id="m3-wheel-svg" viewBox="0 0 200 200" class="w-full h-full rounded-full transition-transform duration-[4500ms] ease-out shadow-2xl">
-              <!-- Outer Decorative Metallic Ring -->
-              <circle cx="100" cy="100" r="98" fill="#18181B" stroke="#F59E0B" stroke-width="3"/>
+              <line x1="100" y1="100" x2="190" y2="100" stroke="#FCFBF8" stroke-opacity="0.5" stroke-width="1"/>
+              <line x1="100" y1="100" x2="163.64" y2="163.64" stroke="#FCFBF8" stroke-opacity="0.5" stroke-width="1"/>
+              <line x1="100" y1="100" x2="100" y2="190" stroke="#FCFBF8" stroke-opacity="0.5" stroke-width="1"/>
+              <line x1="100" y1="100" x2="36.36" y2="163.64" stroke="#FCFBF8" stroke-opacity="0.5" stroke-width="1"/>
+              <line x1="100" y1="100" x2="10" y2="100" stroke="#FCFBF8" stroke-opacity="0.5" stroke-width="1"/>
+              <line x1="100" y1="100" x2="36.36" y2="36.36" stroke="#FCFBF8" stroke-opacity="0.5" stroke-width="1"/>
+              <line x1="100" y1="100" x2="100" y2="10" stroke="#FCFBF8" stroke-opacity="0.5" stroke-width="1"/>
+              <line x1="100" y1="100" x2="163.64" y2="36.36" stroke="#FCFBF8" stroke-opacity="0.5" stroke-width="1"/>
 
-              <!-- 8 Radial Segments (45 deg each) -->
-              <!-- 1. Phở Bò (315° - 360°) -->
-              <path d="M100,100 L163.64,36.36 A90,90 0 0,1 190,100 Z" fill="#F59E0B"/>
-              <!-- 2. Cơm Tấm (0° - 45°) -->
-              <path d="M100,100 L190,100 A90,90 0 0,1 163.64,163.64 Z" fill="#10B981"/>
-              <!-- 3. Bún Bò (45° - 90°) -->
-              <path d="M100,100 L163.64,163.64 A90,90 0 0,1 100,190 Z" fill="#EF4444"/>
-              <!-- 4. Gỏi Cuốn (90° - 135°) -->
-              <path d="M100,100 L100,190 A90,90 0 0,1 36.36,163.64 Z" fill="#06B6D4"/>
-              <!-- 5. Bánh Mì (135° - 180°) -->
-              <path d="M100,100 L36.36,163.64 A90,90 0 0,1 10,100 Z" fill="#8B5CF6"/>
-              <!-- 6. Cá Lóc Kho (180° - 225°) -->
-              <path d="M100,100 L10,100 A90,90 0 0,1 36.36,36.36 Z" fill="#F97316"/>
-              <!-- 7. Bún Chả (225° - 270°) -->
-              <path d="M100,100 L36.36,36.36 A90,90 0 0,1 100,10 Z" fill="#EC4899"/>
-              <!-- 8. Cháo Sườn (270° - 315°) -->
-              <path d="M100,100 L100,10 A90,90 0 0,1 163.64,36.36 Z" fill="#14B8A6"/>
+              <text x="145" y="74" font-size="7.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">Phở Bò</text>
+              <text x="148" y="130" font-size="7.5" font-weight="bold" fill="#161311" text-anchor="middle">Cơm Tấm</text>
+              <text x="125" y="160" font-size="7.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">Bún Bò</text>
+              <text x="72" y="160" font-size="7.5" font-weight="bold" fill="#C85225" text-anchor="middle">Gỏi Cuốn</text>
+              <text x="48" y="130" font-size="7.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">Bánh Mì</text>
+              <text x="48" y="74" font-size="7.5" font-weight="bold" fill="#161311" text-anchor="middle">Cá Lóc</text>
+              <text x="72" y="44" font-size="7.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">Bún Chả</text>
+              <text x="125" y="44" font-size="7.5" font-weight="bold" fill="#235B3A" text-anchor="middle">Cháo Sườn</text>
 
-              <!-- Segment Separator Lines -->
-              <line x1="100" y1="100" x2="190" y2="100" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="1.5"/>
-              <line x1="100" y1="100" x2="163.64" y2="163.64" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="1.5"/>
-              <line x1="100" y1="100" x2="100" y2="190" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="1.5"/>
-              <line x1="100" y1="100" x2="36.36" y2="163.64" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="1.5"/>
-              <line x1="100" y1="100" x2="10" y2="100" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="1.5"/>
-              <line x1="100" y1="100" x2="36.36" y2="36.36" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="1.5"/>
-              <line x1="100" y1="100" x2="100" y2="10" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="1.5"/>
-              <line x1="100" y1="100" x2="163.64" y2="36.36" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="1.5"/>
-
-              <!-- Labels & Emojis -->
-              <text x="145" y="70" font-size="8" font-weight="bold" fill="#FFFFFF" text-anchor="middle">🍜 Phở Bò</text>
-              <text x="148" y="130" font-size="8" font-weight="bold" fill="#FFFFFF" text-anchor="middle">🍚 Cơm Tấm</text>
-              <text x="125" y="160" font-size="8" font-weight="bold" fill="#FFFFFF" text-anchor="middle">🍲 Bún Bò</text>
-              <text x="70" y="160" font-size="8" font-weight="bold" fill="#FFFFFF" text-anchor="middle">🥗 Gỏi Cuốn</text>
-              <text x="48" y="130" font-size="8" font-weight="bold" fill="#FFFFFF" text-anchor="middle">🥖 Bánh Mì</text>
-              <text x="48" y="70" font-size="8" font-weight="bold" fill="#FFFFFF" text-anchor="middle">🐟 Cá Lóc</text>
-              <text x="70" y="42" font-size="8" font-weight="bold" fill="#FFFFFF" text-anchor="middle">🥓 Bún Chả</text>
-              <text x="125" y="42" font-size="8" font-weight="bold" fill="#FFFFFF" text-anchor="middle">🥣 Cháo Sườn</text>
-
-              <!-- Golden Rivets (16 dots) -->
-              <circle cx="100" cy="5" r="2" fill="#FDE68A"/>
-              <circle cx="136" cy="12" r="2" fill="#FDE68A"/>
-              <circle cx="167" cy="33" r="2" fill="#FDE68A"/>
-              <circle cx="188" cy="64" r="2" fill="#FDE68A"/>
-              <circle cx="195" cy="100" r="2" fill="#FDE68A"/>
-              <circle cx="188" cy="136" r="2" fill="#FDE68A"/>
-              <circle cx="167" cy="167" r="2" fill="#FDE68A"/>
-              <circle cx="136" cy="188" r="2" fill="#FDE68A"/>
-              <circle cx="100" cy="195" r="2" fill="#FDE68A"/>
-              <circle cx="64" cy="188" r="2" fill="#FDE68A"/>
-              <circle cx="33" cy="167" r="2" fill="#FDE68A"/>
-              <circle cx="12" cy="136" r="2" fill="#FDE68A"/>
-              <circle cx="5" cy="100" r="2" fill="#FDE68A"/>
-              <circle cx="12" cy="64" r="2" fill="#FDE68A"/>
-              <circle cx="33" cy="33" r="2" fill="#FDE68A"/>
-              <circle cx="64" cy="12" r="2" fill="#FDE68A"/>
-
-              <!-- 3D Center Embossed Button -->
-              <circle cx="100" cy="100" r="26" fill="#18181B" stroke="#FBBF24" stroke-width="3"/>
-              <circle cx="100" cy="100" r="20" fill="#FBBF24"/>
-              <text x="100" y="104" font-size="10" font-weight="900" fill="#18181B" text-anchor="middle" letter-spacing="1">QUAY</text>
+              <circle cx="100" cy="100" r="26" fill="#161311" stroke="#FCFBF8" stroke-width="3"/>
+              <circle cx="100" cy="100" r="19" fill="#C85225"/>
+              <text x="100" y="103.5" font-size="9.5" font-weight="800" fill="#FFFFFF" text-anchor="middle" letter-spacing="0.8">QUAY</text>
             </svg>
           </div>
 
@@ -415,8 +381,8 @@ window.SCREENS_M3_M4_M5_M8 = {
           </div>
 
           <!-- Spin Action Button -->
-          <button onclick="spinM3Wheel()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-[#FBBF24] to-[#F59E0B] text-[#0F172A] font-extrabold shadow-lg hover:shadow-xl transition-all transform active:scale-95 flex items-center justify-center gap-2">
-            <span>🎲</span>
+          <button onclick="spinM3Wheel()" class="tov-tap w-full py-3.5 rounded-2xl bg-[#C85225] hover:bg-[#A63F18] text-white font-bold shadow-lg transition-colors flex items-center justify-center gap-2">
+            ${k.icon('sparkles', 'w-4 h-4')}
             <span>BẤM ĐỂ QUAY MÓN NGẪU NHIÊN</span>
           </button>
         </div>
@@ -439,26 +405,19 @@ window.SCREENS_M3_M4_M5_M8 = {
       const c = window.MAM_CHAT;
       return `
       <div class="p-4 pb-2 min-h-full flex flex-col gap-3 bg-white text-[#0F172A] text-xs">
-        <!-- Top Header: Back + ✨ Măm AI Chef + Actions -->
-        <div class="flex items-center justify-between sticky top-0 z-10 bg-white -mx-4 px-4 -mt-4 pt-4 pb-2">
-          <button onclick="goScreen('M3-S01')" aria-label="Quay lại" class="w-8 h-8 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#334155]">
-            ${window.UI_KIT.icon('arrowLeft', 'w-4 h-4')}
-          </button>
-          <div class="text-center">
-            <div class="font-extrabold text-sm flex items-center justify-center gap-1">
-              <span class="text-[#F59E0B]">${window.UI_KIT.icon('sparkles', 'w-4 h-4')}</span>
-              <span>Măm AI Chef</span>
+        <!-- Editorial Left-Aligned Măm AI Header matching figma_mobile_mam.png -->
+        <div class="flex items-center justify-between gap-2 sticky top-0 z-10 bg-[var(--bg-page)] border-b border-[var(--border-subtle)] -mx-4 px-4 -mt-4 pt-3.5 pb-2.5">
+          <div class="flex items-center gap-2.5 min-w-0">
+            ${window.UI_KIT.mascotSVG('mam', 'w-10 h-10')}
+            <div class="min-w-0">
+              <div class="tov-editorial-title font-medium text-[22px] leading-tight text-[#0F172A]">Măm AI</div>
+              <div class="text-[10.5px] font-medium text-[#235B3A] truncate">Đã lọc dị ứng · Quán đang mở</div>
             </div>
-            <div class="text-[10px] text-[#64748B]">Trợ lý ẩm thực & quán ngon của riêng bạn</div>
           </div>
-          <div class="flex items-center gap-1.5">
-            <button type="button" data-mam-act="history" data-v="mobile" aria-label="Lịch sử trò chuyện" title="☰ Lịch sử" class="w-8 h-8 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#334155] text-sm font-bold">☰</button>
-            <button type="button" data-mam-act="new" aria-label="+ Cuộc trò chuyện mới" title="+ Cuộc trò chuyện mới" class="w-8 h-8 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#334155]">
-              ${window.UI_KIT.icon('plus', 'w-3.5 h-3.5')}
-            </button>
-            <button onclick="goScreen('M3-S05')" aria-label="Phương án đề xuất" class="w-8 h-8 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#334155]">
-              ${window.UI_KIT.icon('sliders', 'w-3.5 h-3.5')}
-            </button>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" data-mam-act="history" data-v="mobile" aria-label="Lịch sử trò chuyện" title="Lịch sử" class="tov-tap px-3 py-1.5 rounded-full bg-white border border-[#E2E8F0] text-[11px] font-medium text-[#334155] hover:border-[#C85225]">Lịch sử</button>
+            <button type="button" data-mam-act="new" aria-label="+ Cuộc trò chuyện mới" title="Cuộc trò chuyện mới" class="tov-tap px-3 py-1.5 rounded-full bg-white border border-[#E2E8F0] text-[11px] font-medium text-[#334155] hover:border-[#C85225]">Mới</button>
+            <button type="button" onclick="goScreen('M3-S05')" aria-label="Xem 3 phương án" class="sr-only">Phương án</button>
           </div>
         </div>
 
@@ -583,13 +542,22 @@ window.SCREENS_M3_M4_M5_M8 = {
       return `
         <div class="p-4 space-y-3.5 bg-white text-[#0F172A] text-xs">
           ${k.mobileHeader('Quán Ngon Quanh Bạn', 'M4-S01 · Bán kính PostGIS 3km', 'M3-S01')}
-          <div class="flex gap-1.5 overflow-x-auto no-scrollbar">${k.tagPill('● Đang mở (14)', 'green')}${k.tagPill('Dưới 50k', 'yellow')}${k.tagPill('Máy lạnh', 'blue')}${k.tagPill('Giao hàng', 'purple')}</div>
-          <div onclick="goScreen('M4-S03')" class="bg-[#F8FAFC] p-3 rounded-2xl border border-[#E2E8F0] flex items-center gap-3 cursor-pointer hover:border-[#FBBF24]">
-            <img data-img="477" class="w-16 h-16 rounded-xl object-cover shrink-0" />
-            <div class="flex-1"><div class="font-extrabold">Phở Gia Truyền Phát Tài ✔</div><div class="text-[10px] text-[#64748B]">Cách 400m · 06:00–22:00 · ⭐ 4.8</div><div class="font-extrabold text-[#D97736] mt-0.5">45.000đ</div></div>
-            ${k.icon('arrowRight', 'w-4 h-4 text-[#94A3B8]')}
+          <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            <span class="px-3 py-1.5 rounded-full text-[11px] font-semibold bg-[#18181B] text-white inline-flex items-center gap-1 shrink-0">● Đang mở (14)</span>
+            <span class="px-3 py-1.5 rounded-full text-[11px] font-medium bg-white border border-[#E2E8F0] text-[#334155] inline-flex items-center gap-1 shrink-0">Dưới 50k</span>
+            <span class="px-3 py-1.5 rounded-full text-[11px] font-medium bg-white border border-[#E2E8F0] text-[#334155] inline-flex items-center gap-1 shrink-0">Máy lạnh</span>
+            <span class="px-3 py-1.5 rounded-full text-[11px] font-medium bg-white border border-[#E2E8F0] text-[#334155] inline-flex items-center gap-1 shrink-0">Giao hàng</span>
           </div>
-          <button onclick="goScreen('M4-S02')" class="w-full py-3 rounded-full bg-[#18181B] text-white font-extrabold shadow-md">🗺️ Xem trên Bản đồ tương tác (M4-S02) →</button>
+          <div onclick="goScreen('M4-S03')" class="tov-place-row py-3 border-b border-[#E2E8F0] flex items-center gap-3.5 cursor-pointer hover:opacity-90">
+            <img data-img="477" class="w-16 h-16 rounded-2xl object-cover shrink-0" />
+            <div class="flex-1 min-w-0">
+              <div class="font-extrabold text-[13.5px] text-[#0F172A] truncate">Phở Gia Truyền Phát Tài ✔</div>
+              <div class="text-[10px] !text-[11px] text-[#235B3A] font-medium mt-0.5">Cách 400m · 06:00–22:00 · ⭐ 4.8</div>
+              <div class="font-extrabold text-[11.5px] text-[#D97736] mt-0.5">45.000đ</div>
+            </div>
+            ${k.icon('arrowRight', 'w-4 h-4 text-[#94A3B8] shrink-0')}
+          </div>
+          <button onclick="goScreen('M4-S02')" class="tov-tap w-full py-3 rounded-full bg-[#18181B] text-white font-bold shadow-sm">Xem trên Bản đồ tương tác →</button>
         </div>
       `;
     }

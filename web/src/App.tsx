@@ -1,0 +1,265 @@
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { apiGet, Profile } from './lib/api';
+import { AppUiProvider } from './lib/i18n';
+import { RouteId, Shell } from './components/Shell';
+import { HomePage } from './pages/HomePage';
+import { ExplorePage } from './pages/ExplorePage';
+import { DishDetailPage } from './pages/DishDetailPage';
+import { MamAiPage } from './pages/MamAiPage';
+import { NearbyPage } from './pages/NearbyPage';
+import { WeeklyPage } from './pages/WeeklyPage';
+import { FridgePage } from './pages/FridgePage';
+import { SpinPage } from './pages/SpinPage';
+import { SavedPage } from './pages/SavedPage';
+import { ProfilePage } from './pages/ProfilePage';
+
+const OnboardingPage = lazy(() => import('./pages/OnboardingPage').then((m) => ({ default: m.OnboardingPage })));
+const AlertsPage = lazy(() => import('./pages/AlertsPage').then((m) => ({ default: m.AlertsPage })));
+const CommunityPage = lazy(() => import('./pages/CommunityPage').then((m) => ({ default: m.CommunityPage })));
+const CulturePage = lazy(() => import('./pages/CulturePage').then((m) => ({ default: m.CulturePage })));
+const BookingPage = lazy(() => import('./pages/BookingPage').then((m) => ({ default: m.BookingPage })));
+const HealthPage = lazy(() => import('./pages/HealthPage').then((m) => ({ default: m.HealthPage })));
+const WorkspacesPage = lazy(() => import('./pages/WorkspacesPage').then((m) => ({ default: m.WorkspacesPage })));
+
+interface NavState {
+  route: RouteId;
+  dishId?: string;
+  prompt?: string;
+}
+
+const PATH_TO_ROUTE: Record<string, RouteId> = {
+  '/': 'home',
+  // Canonical English i18n-ready URL slugs
+  '/explore': 'explore',
+  '/mam': 'mam',
+  '/places': 'nearby',
+  '/meal-plan': 'weekly',
+  '/fridge': 'fridge',
+  '/spin': 'spin',
+  '/saved': 'saved',
+  '/profile': 'profile',
+  '/onboarding': 'onboarding',
+  '/alerts': 'alerts',
+  '/community': 'community',
+  '/culture': 'culture',
+  '/booking': 'booking',
+  '/nutrition': 'health',
+  '/partner': 'workspaces',
+  // Backward-compatible Vietnamese aliases
+  '/kham-pha': 'explore',
+  '/quan': 'nearby',
+  '/thuc-don-tuan': 'weekly',
+  '/tu-lanh': 'fridge',
+  '/quay-mon': 'spin',
+  '/da-luu': 'saved',
+  '/ho-so': 'profile',
+  '/khoi-tao': 'onboarding',
+  '/thong-bao': 'alerts',
+  '/cong-dong': 'community',
+  '/di-san': 'culture',
+  '/dat-ban': 'booking',
+  '/suc-khoe': 'health',
+  '/doi-tac': 'workspaces',
+};
+
+const ROUTE_TO_PATH: Record<RouteId, string> = {
+  home: '/',
+  explore: '/explore',
+  mam: '/mam',
+  nearby: '/places',
+  weekly: '/meal-plan',
+  fridge: '/fridge',
+  spin: '/spin',
+  saved: '/saved',
+  profile: '/profile',
+  dish: '/dishes',
+  onboarding: '/onboarding',
+  alerts: '/alerts',
+  community: '/community',
+  culture: '/culture',
+  booking: '/booking',
+  health: '/nutrition',
+  workspaces: '/partner',
+};
+
+function getBasePrefix(): string {
+  const p = window.location.pathname;
+  return p === '/v2' || p.startsWith('/v2/') ? '/v2' : '';
+}
+
+function parseLocation(): NavState {
+  const prefix = getBasePrefix();
+  const stripped = prefix ? window.location.pathname.slice(prefix.length) : window.location.pathname;
+  const path = stripped.replace(/\/+$/, '') || '/';
+  if (path.startsWith('/dishes/')) {
+    return { route: 'dish', dishId: decodeURIComponent(path.slice(8)) };
+  }
+  if (path.startsWith('/mon/')) {
+    return { route: 'dish', dishId: decodeURIComponent(path.slice(5)) };
+  }
+  return { route: PATH_TO_ROUTE[path] || 'home' };
+}
+
+class AppErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-[var(--tov-bg-canvas)] text-[var(--tov-text-primary)] flex items-center justify-center p-6">
+          <div className="max-w-[440px] p-8 rounded-[26px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-center space-y-4">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tov-brand-primary)]">
+              TASTE OF VIETNAM
+            </div>
+            <h1 className="font-editorial font-semibold text-[26px]">
+              Rất tiếc, trang vừa gặp sự cố tạm thời
+            </h1>
+            <p className="text-[14px] text-[var(--tov-text-secondary)]">
+              Dữ liệu khẩu vị và Lá Guard của bạn vẫn an toàn. Hãy tải lại để tiếp tục nhé.
+            </p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="px-6 py-3 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13.5px] font-semibold cursor-pointer"
+            >
+              Tải lại ứng dụng
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+export function App() {
+  const [nav, setNav] = useState<NavState>(() => parseLocation());
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [dark, setDark] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('tov_theme') === 'dark';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', dark);
+    try {
+      window.localStorage.setItem('tov_theme', dark ? 'dark' : 'light');
+    } catch {
+      // ignore
+    }
+  }, [dark]);
+
+  useEffect(() => {
+    const onPop = () => setNav(parseLocation());
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  useEffect(() => {
+    apiGet<Profile>('/me/profile')
+      .then((p) => setProfile(p))
+      .catch(() => {});
+  }, []);
+
+  const handleNavigate = useCallback((route: RouteId, extra?: { dishId?: string; prompt?: string }) => {
+    const next: NavState = { route, dishId: extra?.dishId, prompt: extra?.prompt };
+    setNav(next);
+    const prefix = getBasePrefix();
+    const relPath =
+      route === 'dish' && extra?.dishId
+        ? `/dishes/${encodeURIComponent(extra.dishId)}`
+        : ROUTE_TO_PATH[route] || '/';
+    const targetPath = prefix ? (relPath === '/' ? prefix : prefix + relPath) : relPath;
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({}, '', targetPath);
+    }
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, []);
+
+  const toggleTheme = useCallback(() => setDark((d) => !d), []);
+
+  return (
+    <AppErrorBoundary>
+      <AppUiProvider>
+        <Shell
+        route={nav.route}
+        onNavigate={handleNavigate}
+        dark={dark}
+        onToggleTheme={toggleTheme}
+        userName={profile?.name || 'An Lâm'}
+      >
+      {nav.route === 'home' && (
+        <HomePage
+          onNavigate={handleNavigate}
+          userName={profile?.name || 'An Lâm'}
+          dark={dark}
+          onToggleTheme={toggleTheme}
+        />
+      )}
+      {nav.route === 'explore' && <ExplorePage onNavigate={handleNavigate} />}
+      {nav.route === 'dish' && (
+        <DishDetailPage
+          dishId={nav.dishId || 'DISH-101'}
+          onNavigate={handleNavigate}
+        />
+      )}
+      {nav.route === 'mam' && (
+        <MamAiPage
+          initialPrompt={nav.prompt}
+          onClearInitialPrompt={() => setNav((prev) => ({ ...prev, prompt: undefined }))}
+          onNavigate={handleNavigate}
+        />
+      )}
+      {nav.route === 'nearby' && <NearbyPage onNavigate={handleNavigate} />}
+      {nav.route === 'weekly' && <WeeklyPage onNavigate={handleNavigate} />}
+      {nav.route === 'fridge' && <FridgePage onNavigate={handleNavigate} />}
+      {nav.route === 'spin' && <SpinPage onNavigate={handleNavigate} />}
+      {nav.route === 'saved' && <SavedPage onNavigate={handleNavigate} />}
+      {nav.route === 'profile' && (
+        <ProfilePage
+          profile={profile}
+          onProfileChange={setProfile}
+          dark={dark}
+          onToggleTheme={toggleTheme}
+          onNavigate={handleNavigate}
+        />
+      )}
+      <Suspense
+        fallback={
+          <div className="max-w-[1440px] mx-auto px-5 py-12 lg:px-[64px]">
+            <div className="h-[260px] rounded-[24px] bg-[var(--tov-bg-elevated)] animate-pulse" />
+          </div>
+        }
+      >
+        {nav.route === 'onboarding' && (
+          <OnboardingPage
+            profile={profile}
+            onProfileChange={setProfile}
+            onNavigate={handleNavigate}
+          />
+        )}
+        {nav.route === 'alerts' && <AlertsPage onNavigate={handleNavigate} />}
+        {nav.route === 'community' && <CommunityPage onNavigate={handleNavigate} />}
+        {nav.route === 'culture' && <CulturePage onNavigate={handleNavigate} />}
+        {nav.route === 'booking' && <BookingPage onNavigate={handleNavigate} />}
+        {nav.route === 'health' && <HealthPage onNavigate={handleNavigate} />}
+        {nav.route === 'workspaces' && <WorkspacesPage />}
+      </Suspense>
+        </Shell>
+      </AppUiProvider>
+    </AppErrorBoundary>
+  );
+}
+
+export default App;

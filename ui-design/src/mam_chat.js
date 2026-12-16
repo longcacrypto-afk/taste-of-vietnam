@@ -605,7 +605,7 @@
     const imgs = (m.images || []).length ? `<div class="flex gap-1 justify-end flex-wrap">${m.images.map((src) => /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(src) ? `<img src="${src}" alt="Ảnh đã gửi" class="w-20 h-20 rounded-xl object-cover border border-white/40">` : "").join("")}</div>`
       : m.image_count ? `<div class="text-[10px] opacity-80">📷 ${m.image_count} ảnh</div>` : "";
     const txt = m.text ? `<div class="whitespace-pre-wrap break-words">${esc(m.text)}</div>` : "";
-    const cls = isDesk(v) ? "bg-[#18181B] text-white p-3 rounded-2xl rounded-br-sm max-w-lg text-xs shadow-sm space-y-1.5" : "bg-[#FEF3C7] border border-[#FDE68A] text-[#0F172A] px-3 py-2 rounded-2xl rounded-br-sm max-w-[80%] text-[11px] leading-relaxed space-y-1.5";
+    const cls = isDesk(v) ? "bg-[#18181B] text-white p-3.5 rounded-2xl rounded-br-sm max-w-lg text-xs shadow-sm space-y-1.5" : "bg-[#18181B] text-white px-3.5 py-2.5 rounded-2xl rounded-br-sm max-w-[82%] text-[12px] leading-relaxed shadow-sm space-y-1.5";
     return `<div class="flex justify-end" data-mam-msg="${esc(m.id)}"><div class="${cls}">${imgs}${txt}</div></div>`;
   }
   function mamBubble(m, v) {
@@ -622,20 +622,20 @@
   }
   // "🧊 Dùng đồ trong tủ" (M3-S04 quick reply): the server reads the user's M18 fridge.
   function fridgeChip(v) {
-    const cls = isDesk(v) ? "px-2.5 py-1 rounded-xl border border-[#BAE6FD] bg-[#F0F9FF] hover:bg-[#E0F2FE] text-[11px] font-bold whitespace-nowrap text-[#0C4A6E]" : "px-3 py-1.5 rounded-full border border-[#BAE6FD] text-[10px] font-bold text-[#0C4A6E] bg-[#F0F9FF]";
+    const cls = isDesk(v) ? "px-3 py-1.5 rounded-full border border-[#E2E8F0] bg-white hover:border-[#C85225] text-[11px] font-semibold whitespace-nowrap text-[#1E293B]" : "px-3 py-1.5 rounded-full border border-[#E2E8F0] text-[10.5px] font-semibold text-[#1E293B] bg-white hover:border-[#C85225]";
     return `<button type="button" data-mam-act="ask" data-mam-fridge data-arg="Dùng đồ trong tủ lạnh" class="${cls}">🧊 Dùng đồ trong tủ</button>`;
   }
   function welcomeHtml(v) {
     const w = welcomeText();
     if (isDesk(v)) return `<div class="flex items-start gap-3"><div class="w-9 h-9 rounded-xl bg-[#FBBF24] text-[#0F172A] font-extrabold flex items-center justify-center shrink-0 text-[10px] leading-none" aria-hidden="true">Măm</div><div class="bg-[var(--bg-card)] border border-[var(--border-subtle)] p-3.5 rounded-2xl rounded-tl-sm max-w-lg text-xs space-y-1.5 shadow-sm"><p data-mam-welcome class="font-medium text-[var(--text-main)]">${esc(w.hi)}! ${esc(w.text)}</p></div></div>${S.th.msgs.length ? "" : `<div class="flex flex-wrap gap-1.5 pl-12">${fridgeChip(v)}</div>`}`;
-    const starters = S.th.msgs.length ? "" : `<div class="flex flex-wrap gap-1.5 justify-center pt-1">
-        <button type="button" data-mam-act="ask" data-arg="Tối nay 4 người ngân sách 300k có trẻ nhỏ" class="px-3 py-1.5 rounded-full border border-[#E2E8F0] hover:border-[#FBBF24] text-[10px] font-bold text-[#1E293B] bg-white">4 người 300k</button>
-        <button type="button" data-mam-act="go" data-arg="M3-S03" class="px-3 py-1.5 rounded-full border border-[#E2E8F0] hover:border-[#FBBF24] text-[10px] font-bold text-[#1E293B] bg-white">Quay món ngẫu nhiên</button>
-        <button type="button" data-mam-act="ask" data-arg="Món chay thanh đạm" class="px-3 py-1.5 rounded-full border border-[#E2E8F0] hover:border-[#22C55E] text-[10px] font-bold text-[#15803D] bg-white">🌿 Món Healthy</button>
+    const starters = S.th.msgs.length ? "" : `<div class="flex flex-wrap gap-2 pt-2">
+        <button type="button" data-mam-act="ask" data-arg="Tối nay 4 người ngân sách 300k có trẻ nhỏ" class="px-3.5 py-1.5 rounded-full border border-[#E2E8F0] hover:border-[#C85225] text-[11px] font-medium text-[#1E293B] bg-white">4 người 300k</button>
+        <button type="button" data-mam-act="go" data-arg="M3-S03" class="px-3.5 py-1.5 rounded-full border border-[#E2E8F0] hover:border-[#C85225] text-[11px] font-medium text-[#1E293B] bg-white">Quay món ngẫu nhiên</button>
+        <button type="button" data-mam-act="ask" data-arg="Món chay thanh đạm" class="px-3.5 py-1.5 rounded-full border border-[#E2E8F0] hover:border-[#235B3A] text-[11px] font-medium text-[#235B3A] bg-white">Món Healthy</button>
         ${fridgeChip(v)}
-        <button type="button" data-mam-act="attach" data-v="mobile" class="px-3 py-1.5 rounded-full border border-[#E2E8F0] hover:border-[#FBBF24] text-[10px] font-bold text-[#1E293B] bg-white">📷 Chụp nguyên liệu</button>
+        <button type="button" data-mam-act="attach" data-v="mobile" class="px-3.5 py-1.5 rounded-full border border-[#E2E8F0] hover:border-[#C85225] text-[11px] font-medium text-[#1E293B] bg-white">Chụp nguyên liệu</button>
       </div>`;
-    return `<div class="flex items-center gap-2"><div class="shrink-0 -ml-1" aria-hidden="true">${mascot("w-16 h-20")}</div><div class="flex-1 bg-[#EFF6FF] border border-[#DBEAFE] rounded-2xl rounded-bl-sm p-3 text-[11px] text-[#1E293B] leading-relaxed shadow-sm"><div class="font-extrabold text-xs mb-0.5">${esc(w.hi)}! 👋</div><span data-mam-welcome>${esc(w.text)}</span></div></div>${starters}`;
+    return `<div class="pt-2 space-y-2"><div class="text-[10px] font-bold uppercase tracking-[0.11em] text-[#C85225]">Măm AI · 3 phương án thực tế từ quán đang mở</div><div class="text-[13px] text-[#0F172A] leading-relaxed"><span class="font-semibold">${esc(w.hi)}.</span> <span data-mam-welcome>${esc(w.text)}</span></div></div>${starters}`;
   }
   function topHtml(v) {
     const desk = isDesk(v);
@@ -720,16 +720,16 @@
   const canSend = (v) => !S.busy && (S.drafts[v].trim().length > 0 || S.att[v].length > 0);
   function composerHtml(v = "mobile") {
     const desk = isDesk(v);
-    const wrap = desk ? "p-3 bg-[var(--bg-card)] border-t border-[var(--border-subtle)]" : "sticky bottom-0 z-10 bg-white pt-2 pb-1";
-    const bar = desk ? "flex items-end gap-2 px-2 py-1.5 rounded-2xl bg-[var(--bg-elevated)] border border-transparent focus-within:border-[#FBBF24]" : "flex items-end gap-1.5 px-1.5 py-1.5 rounded-3xl bg-[#F8FAFC] border border-[#E2E8F0] shadow-inner focus-within:border-[#FBBF24]";
+    const wrap = desk ? "p-3 bg-[var(--bg-card)] border-t border-[var(--border-subtle)]" : "sticky bottom-0 z-10 bg-[var(--bg-page)] pt-2 pb-1";
+    const bar = desk ? "flex items-end gap-2 px-2.5 py-1.5 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)] focus-within:border-[#C85225]" : "flex items-end gap-1.5 px-2 py-1.5 rounded-full bg-white border border-[#E2E8F0] shadow-xs focus-within:border-[#C85225]";
     return `<div data-mam-composer="${v}" class="${wrap}">
       <div data-mam-tray="${v}">${trayHtml(v)}</div>
       <div class="${bar}">
-        <button type="button" data-mam-act="attach" data-v="${v}" aria-label="Đính kèm ảnh" aria-haspopup="menu" title="Chụp hoặc chọn ảnh" class="w-8 h-8 shrink-0 rounded-full bg-white border border-[#E2E8F0] text-[#334155] flex items-center justify-center hover:border-[#FBBF24]">${ICON.plus}</button>
-        <textarea id="${IDS[v]}" data-mam-input="${v}" name="chat-message" rows="1" maxlength="500" enterkeyhint="send" aria-label="Tin nhắn cho Măm" placeholder="${desk ? "Nhắn Măm (VD: Gợi ý món ít cay cho 2 người)… Enter để gửi, Shift+Enter xuống dòng" : "Hỏi Măm bất cứ điều gì..."}" style="outline:none;box-shadow:none" class="flex-1 min-w-0 resize-none bg-transparent border-0 ${desk ? "text-xs" : "text-[12px]"} leading-5 py-1.5 px-1 max-h-32 text-[#0F172A] focus:outline-none">${esc(S.drafts[v])}</textarea>
-        <button type="button" data-mam-act="mic" data-v="${v}" aria-label="Nói với Măm" aria-pressed="false" title="Nói với Măm (tiếng Việt)" class="hidden w-8 h-8 shrink-0 rounded-full bg-white border border-[#E2E8F0] text-[#334155] flex items-center justify-center hover:border-[#FBBF24]">${ICON.mic}</button>
-        <button type="button" data-mam-act="speak" data-v="${v}" aria-label="Đọc trả lời" aria-pressed="false" title="Đọc trả lời" class="hidden w-8 h-8 shrink-0 rounded-full bg-white border border-[#E2E8F0] text-[#94A3B8] flex items-center justify-center hover:border-[#FBBF24]">${ICON.speaker}</button>
-        <button type="button" data-mam-act="send" data-v="${v}" aria-label="Gửi" title="Gửi" ${canSend(v) ? "" : "disabled"} class="w-8 h-8 shrink-0 rounded-full ${desk ? "bg-[#FBBF24] text-[#0F172A]" : "bg-[#22C55E] text-white"} flex items-center justify-center shadow disabled:opacity-40 disabled:shadow-none">${ICON.send}</button>
+        <button type="button" data-mam-act="attach" data-v="${v}" aria-label="Đính kèm ảnh" aria-haspopup="menu" title="Chụp hoặc chọn ảnh" class="w-8 h-8 shrink-0 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] text-[#334155] flex items-center justify-center hover:border-[#C85225]">${ICON.plus}</button>
+        <textarea id="${IDS[v]}" data-mam-input="${v}" name="chat-message" rows="1" maxlength="500" enterkeyhint="send" aria-label="Tin nhắn cho Măm" placeholder="${desk ? "Nhắn Măm (VD: Gợi ý món ít cay cho 2 người)… Enter để gửi, Shift+Enter xuống dòng" : "Hỏi Măm hoặc gửi ảnh nguyên liệu..."}" style="outline:none;box-shadow:none" class="flex-1 min-w-0 resize-none bg-transparent border-0 ${desk ? "text-xs" : "text-[12px]"} leading-5 py-1.5 px-1 max-h-32 text-[#0F172A] focus:outline-none">${esc(S.drafts[v])}</textarea>
+        <button type="button" data-mam-act="mic" data-v="${v}" aria-label="Nói với Măm" aria-pressed="false" title="Nói với Măm (tiếng Việt)" class="hidden w-8 h-8 shrink-0 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] text-[#334155] flex items-center justify-center hover:border-[#C85225]">${ICON.mic}</button>
+        <button type="button" data-mam-act="speak" data-v="${v}" aria-label="Đọc trả lời" aria-pressed="false" title="Đọc trả lời" class="hidden w-8 h-8 shrink-0 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] text-[#94A3B8] flex items-center justify-center hover:border-[#C85225]">${ICON.speaker}</button>
+        <button type="button" data-mam-act="send" data-v="${v}" aria-label="Gửi" title="Gửi" ${canSend(v) ? "" : "disabled"} class="w-8 h-8 shrink-0 rounded-full bg-[#C85225] text-white flex items-center justify-center shadow disabled:opacity-45 disabled:shadow-none">${ICON.send}</button>
       </div>
       <input type="file" accept="image/*" capture="environment" data-mam-file="camera" data-v="${v}" class="hidden" tabindex="-1" aria-hidden="true">
       <input type="file" accept="image/*" multiple data-mam-file="gallery" data-v="${v}" class="hidden" tabindex="-1" aria-hidden="true">

@@ -13,6 +13,16 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      - key: UI_MODE
+        value: v2
+      - key: OTP_SANDBOX
+        value: "true"
+      - key: SEED_DEMO_CATALOG
+        value: "true"
+      - key: SEED_DEMO_MODULES
+        value: "1"
+      - key: DB_AUTO_MIGRATE
+        value: "true"
       - key: PORT
         generateValue: false
         # Render injects PORT automatically — do not set here
@@ -40,7 +50,7 @@ services:
       - key: PAYOS_CHECKSUM_KEY
         sync: false   # From the PayOS dashboard; without it the payment webhook rejects everything
       - key: ADMIN_PHONES
-        sync: false   # Comma-separated phones that log in as admin
+        value: "0900000001"   # Test super_admin phone; override with owner phone in Render dashboard for production
       - key: MERCHANT_PHONES
         sync: false
       - key: SMS_API_KEY

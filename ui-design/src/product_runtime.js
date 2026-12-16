@@ -1190,6 +1190,19 @@
         if (/Gợi ý Hôm nay \(\d+ món AI\)/.test(h.textContent))
           h.textContent = h.textContent.replace(/\(\d+ món AI\)/, "(" + items.length + " món AI)");
       });
+      const hero = $("[data-home-hero]", root);
+      if (hero && items[0]) {
+        const h0 = items[0];
+        img($("[data-hero-img]", hero), h0.img_key);
+        text($("[data-hero-title]", hero), h0.dish_name || h0.name);
+        const hPrice = money(h0.ref_price ?? h0.price_vnd);
+        const hKcal = h0.calories ? h0.calories + " kcal" : "Chuẩn vị Việt";
+        text($("[data-hero-sub]", hero), hPrice + " · " + hKcal + (h0.reason ? " · " + h0.reason : " · Gợi ý phù hợp khẩu vị hôm nay"));
+        text($("[data-hero-price]", hero), hPrice);
+        text($("[data-hero-kcal]", hero), hKcal);
+        click($("[data-hero-eat]", hero), `P2.dish('${J(h0.dish_id)}','M4-S01')`);
+        click($("[data-hero-cook]", hero), `P2.dish('${J(h0.dish_id)}','M2-S04')`);
+      }
       cards.forEach((node, i) => {
         const a = items[i];
         if (!a) {

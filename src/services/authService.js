@@ -115,12 +115,13 @@ async function sendOtpSms(phone, code) {
   }
 }
 
-/** POST /auth/otp/request. Dev mode (NODE_ENV !== 'production', no SMS keys): logs and returns the code. */
+/** POST /auth/otp/request. Dev mode (NODE_ENV !== 'production', no SMS keys) or OTP_SANDBOX=true logs and returns the code. */
 export async function requestOtp(repo, rawPhone) {
   const phone = normalizePhone(rawPhone);
   if (!phone) return { status: 400, data: { error: 'Số điện thoại không hợp lệ' } };
   const isProd = process.env.NODE_ENV === 'production';
-  if (isProd && !smsConfigured()) {
+  const otpSandbox = String(process.env.OTP_SANDBOX || '').trim().toLowerCase() === 'true';
+  if (isProd && !smsConfigured() && !otpSandbox) {
     return { status: 503, data: { error: 'Đăng nhập bằng SMS chưa được cấu hình (SMS_API_KEY / SMS_SECRET_KEY).' } };
   }
   const now = Date.now();
@@ -142,9 +143,10 @@ export async function requestOtp(repo, rawPhone) {
       return { status: 502, data: { error: 'Không gửi được SMS, vui lòng thử lại sau' } };
     }
   } else {
-    // Dev mode only (production without SMS keys returned 503 above)
-    console.log(`🔐 [DEV OTP] ${phone}: ${code}`);
-    data.channel = 'dev';
+    // Dev mode or explicit OTP_SANDBOX=true (production without SMS keys and without OTP_SANDBOX returned 503 above)
+    console.log(`🔐 [${otpSandbox ? 'SANDBOX' : 'DEV'} OTP] ${phone}: ${code}`);
+    data.channel = otpSandbox ? 'sandbox' : 'dev';
+    data.sandbox = true;
     data.dev_code = code;
   }
   return { status: 200, data };

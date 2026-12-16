@@ -1,0 +1,297 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { apiDelete, apiGet, apiPost, Dish, formatVnd, REGION_LABEL } from '../lib/api';
+import { getDishImage } from '../lib/imageMap';
+import { VnIcon } from '../lib/icons';
+import { RouteId } from '../components/Shell';
+
+interface SavedPageProps {
+  onNavigate: (r: RouteId, extra?: { dishId?: string; prompt?: string }) => void;
+}
+
+interface Collection {
+  id: string;
+  name: string;
+  dish_ids?: string[];
+  dish_count?: number;
+}
+
+export function SavedPage({ onNavigate }: SavedPageProps) {
+  const [collections, setCollections] = useState<Collection[]>([]);
+  const [dishes, setDishes] = useState<Dish[]>([]);
+  const [activeColId, setActiveColId] = useState<string>('all');
+  const [newColName, setNewColName] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  const loadAll = async () => {
+    setLoading(true);
+    try {
+      const [colRes, dishRes] = await Promise.all([
+        apiGet<{ collections?: Collection[] }>('/me/collections').catch(() => ({ collections: [] })),
+        apiGet<{ items?: Dish[]; dishes?: Dish[] }>('/dishes?limit=80').catch(
+          (): { items?: Dish[]; dishes?: Dish[] } => ({ items: [] })
+        ),
+      ]);
+      setCollections(colRes.collections || []);
+      setDishes(dishRes.items || dishRes.dishes || []);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadAll();
+  }, []);
+
+  const dishById = useMemo(() => {
+    const map = new Map<string, Dish>();
+    dishes.forEach((d) => map.set(d.id || d.dish_id || '', d));
+    return map;
+  }, [dishes]);
+
+  const savedIds = useMemo(() => {
+    if (activeColId === 'all') {
+      const s = new Set<string>();
+      collections.forEach((c) => (c.dish_ids || []).forEach((id) => s.add(id)));
+      return Array.from(s);
+    }
+    const col = collections.find((c) => c.id === activeColId);
+    return col?.dish_ids || [];
+  }, [collections, activeColId]);
+
+  const savedDishes = useMemo(
+    () => savedIds.map((id) => dishById.get(id)).filter(Boolean) as Dish[],
+    [savedIds, dishById]
+  );
+
+  const quickSuggest = useMemo(
+    () => dishes.filter((d) => !savedIds.includes(d.id)).slice(0, 8),
+    [dishes, savedIds]
+  );
+
+  const handleSaveDish = async (dishId: string) => {
+    try {
+      await apiPost('/me/collections', { dish_id: dishId });
+      await loadAll();
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleRemoveDish = async (dishId: string) => {
+    try {
+      await apiDelete(`/me/collections/${encodeURIComponent(dishId)}`);
+      await loadAll();
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleCreateCol = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newColName.trim()) return;
+    setCreating(true);
+    try {
+      await apiPost('/me/collections', { name: newColName.trim() });
+      setNewColName('');
+      await loadAll();
+    } catch {
+      // ignore
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  return (
+    <div className="max-w-[1440px] mx-auto px-5 pt-5 pb-8 lg:px-[64px] lg:pt-[32px] lg:pb-[64px]">
+      {/* Header — Matches Figma 26:25 */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-6 border-b border-[var(--tov-border-hairline)]">
+        <div>
+          <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tov-brand-primary)]">
+            BỘ SƯU TẬP CÁ NHÂN · {savedDishes.length} MÓN ĐÃ LƯU
+          </div>
+          <h1 className="font-editorial font-semibold text-[30px] leading-[36px] lg:text-[38px] lg:leading-[44px] tracking-[-0.6px] text-[var(--tov-text-primary)] mt-1">
+            Món ngon đã lưu
+          </h1>
+          <p className="text-[14px] text-[var(--tov-text-muted)] mt-1.5">
+            Lưu lại những món ruột để nấu cuối tuần hoặc mở lại khi phân vân hôm nay ăn gì.
+          </p>
+        </div>
+
+        <form onSubmit={handleCreateCol} className="flex items-center gap-2">
+          <input
+            type="text"
+            value={newColName}
+            onChange={(e) => setNewColName(e.target.value)}
+            placeholder="Tên bộ sưu tập mới (vd: Bữa sáng nhanh)..."
+            className="w-full sm:w-[270px] px-4 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] focus:outline-none focus:border-[var(--tov-brand-primary)]"
+          />
+          <button
+            type="submit"
+            disabled={creating || !newColName.trim()}
+            className="px-4 py-2.5 rounded-full bg-[var(--tov-espresso)] text-[#FDFBF7] text-[13px] font-semibold hover:opacity-95 disabled:opacity-50 shrink-0 cursor-pointer"
+          >
+            + Tạo bộ
+          </button>
+        </form>
+      </div>
+
+      {/* Collection Pills */}
+      <div className="mt-5 flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+        <button
+          type="button"
+          onClick={() => setActiveColId('all')}
+          className={`px-4 py-2 rounded-full text-[13px] border shrink-0 cursor-pointer transition-colors ${
+            activeColId === 'all'
+              ? 'bg-[var(--tov-brand-primary)] text-[#FDFBF7] border-transparent font-semibold'
+              : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)]'
+          }`}
+        >
+          Tất cả ({savedIds.length})
+        </button>
+        {collections.map((c) => {
+          const active = activeColId === c.id;
+          return (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => setActiveColId(c.id)}
+              className={`px-4 py-2 rounded-full text-[13px] border shrink-0 cursor-pointer transition-colors ${
+                active
+                  ? 'bg-[var(--tov-brand-primary)] text-[#FDFBF7] border-transparent font-semibold'
+                  : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)]'
+              }`}
+            >
+              {c.name} ({c.dish_count ?? c.dish_ids?.length ?? 0})
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Saved Dishes Borderless 4-Col Grid */}
+      {loading ? (
+        <div className="mt-6 grid grid-cols-2 lg:grid-cols-4 gap-5">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="h-[240px] rounded-[18px] bg-[var(--tov-bg-elevated)] animate-pulse" />
+          ))}
+        </div>
+      ) : savedDishes.length > 0 ? (
+        <div className="mt-6 grid grid-cols-2 lg:grid-cols-4 gap-x-5 gap-y-7">
+          {savedDishes.map((d) => (
+            <article key={d.id} className="group">
+              <div className="relative aspect-[4/3] rounded-[18px] overflow-hidden bg-[var(--tov-bg-elevated)]">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('dish', { dishId: d.id })}
+                  className="block w-full h-full cursor-pointer"
+                >
+                  <img
+                    src={getDishImage(d.img_key, d.id)}
+                    alt={d.name}
+                    className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveDish(d.id)}
+                  aria-label="Bỏ lưu món"
+                  title="Bỏ lưu"
+                  className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-[var(--tov-bg-surface)]/90 backdrop-blur text-[var(--tov-brand-primary)] flex items-center justify-center shadow cursor-pointer"
+                >
+                  <VnIcon name="bookmark" className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="mt-2.5 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-brand-primary)]">
+                {REGION_LABEL[d.region || ''] || 'Việt Nam'} · {d.prep_minutes || 25} phút
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('dish', { dishId: d.id })}
+                className="text-left font-editorial font-semibold text-[18px] leading-[23px] text-[var(--tov-text-primary)] group-hover:text-[var(--tov-brand-primary)] transition-colors mt-0.5 line-clamp-2 cursor-pointer"
+              >
+                {d.name}
+              </button>
+              <div className="text-[12.5px] text-[var(--tov-text-muted)] mt-0.5">
+                {formatVnd(d.ref_price || d.price_vnd)}
+              </div>
+            </article>
+          ))}
+        </div>
+      ) : (
+        <div className="mt-6 p-7 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 className="font-editorial font-semibold text-[22px] text-[var(--tov-text-primary)]">
+              Chưa có món nào trong bộ sưu tập này
+            </h2>
+            <p className="text-[13.5px] text-[var(--tov-text-muted)] mt-1">
+              Chọn nhanh các món Việt nổi bật bên dưới để thêm ngay vào danh sách yêu thích của bạn.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('explore')}
+            className="px-5 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FDFBF7] text-[13px] font-semibold shrink-0 cursor-pointer"
+          >
+            Khám phá kho món
+          </button>
+        </div>
+      )}
+
+      {/* Curated Quick-Save Shelf (Borderless 4-Col) */}
+      {quickSuggest.length > 0 && (
+        <section className="mt-12 pt-8 border-t border-[var(--tov-border-hairline)]">
+          <div className="flex items-end justify-between mb-5">
+            <div>
+              <div className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[var(--tov-text-muted)]">
+                GỢI Ý THÊM VÀO BỘ SƯU TẬP
+              </div>
+              <h2 className="font-editorial font-semibold text-[24px] text-[var(--tov-text-primary)] mt-0.5">
+                Món Việt đáng thử tuần này
+              </h2>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-5 gap-y-7">
+            {quickSuggest.slice(0, 4).map((d) => (
+              <article key={d.id} className="group">
+                <div className="relative aspect-[4/3] rounded-[18px] overflow-hidden bg-[var(--tov-bg-elevated)]">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('dish', { dishId: d.id })}
+                    className="block w-full h-full cursor-pointer"
+                  >
+                    <img
+                      src={getDishImage(d.img_key, d.id)}
+                      alt={d.name}
+                      className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSaveDish(d.id)}
+                    className="absolute bottom-2.5 right-2.5 px-3 py-1.5 rounded-full bg-[var(--tov-bg-surface)]/95 backdrop-blur text-[11.5px] font-semibold text-[var(--tov-text-primary)] hover:bg-[var(--tov-brand-primary)] hover:text-[#FDFBF7] transition-colors shadow cursor-pointer"
+                  >
+                    + Lưu món
+                  </button>
+                </div>
+                <div className="mt-2.5 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-text-muted)]">
+                  {REGION_LABEL[d.region || ''] || 'Việt Nam'}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('dish', { dishId: d.id })}
+                  className="text-left font-editorial font-semibold text-[18px] leading-[23px] text-[var(--tov-text-primary)] group-hover:text-[var(--tov-brand-primary)] transition-colors mt-0.5 line-clamp-1 cursor-pointer"
+                >
+                  {d.name}
+                </button>
+                <div className="text-[12.5px] text-[var(--tov-text-muted)] mt-0.5">
+                  {formatVnd(d.ref_price || d.price_vnd)} · {d.prep_minutes || 25} phút
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

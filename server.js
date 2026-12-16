@@ -5,6 +5,7 @@
 
 import http from 'node:http';
 import { serveUiPage } from './ui-design/servePages.js';
+import { serveReactApp, reactAppReady } from './src/api/serveReactApp.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -81,6 +82,8 @@ export function createAppServer() {
         version: '0.2.0',
         uptime_seconds: Math.floor(process.uptime()),
         modules_loaded: 20,
+        ui_mode: process.env.UI_MODE === 'v2' ? 'v2' : 'classic',
+        web_v2_ready: reactAppReady(),
         postgres_connected: Boolean(store.repo),
         storage: store.repo ? 'postgres' : 'memory',
         gemini_active: Boolean(process.env.GEMINI_API_KEY),
@@ -163,6 +166,9 @@ export function createAppServer() {
       }
     }
 
+    // React + Vite + Tailwind v4 editorial app (/v2, /v2/*, or primary when UI_MODE=v2)
+    if (serveReactApp(req, res, pathname)) return;
+
     // Product entry points are separate from the password-protected Studio.
     if (serveUiPage(req, res, pathname)) return;
 
@@ -203,8 +209,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   process.on('SIGTERM', () => shutdown('SIGTERM'));
   process.on('SIGINT', () => shutdown('SIGINT'));
   server.listen(PORT, HOST, () => {
+    const primaryLabel = process.env.UI_MODE === 'v2' ? 'Editorial Web-App v2 (PRIMARY)' : 'UI/UX Classic App';
     console.log(`🚀 Hôm nay ăn gì · Taste of Vietnam Server running at http://${HOST}:${PORT}`);
-    console.log(`   - UI/UX 99-Screen Studio:        http://127.0.0.1:${PORT}/`);
+    console.log(`   - ${primaryLabel}:${' '.repeat(Math.max(1, 31 - primaryLabel.length))}http://127.0.0.1:${PORT}/`);
+    console.log(`   - Editorial Web-App v2 (React):  http://127.0.0.1:${PORT}/v2`);
+    console.log(`   - Web v2 Bundle Ready:           ${reactAppReady() ? 'YES (web/dist)' : 'NO — run npm run build:web'}`);
     console.log(`   - Health Check:                  http://127.0.0.1:${PORT}/health`);
     console.log(`   - REST API Gateway:              http://127.0.0.1:${PORT}/api/v1/suggestions/today`);
     console.log(`   - Gemini AI Chat (M3-S04):       http://127.0.0.1:${PORT}/api/v1/chat`);

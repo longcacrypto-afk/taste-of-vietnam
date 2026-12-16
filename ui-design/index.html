@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Hôm nay ăn gì · Taste of Vietnam — Master UI/UX Studio (v0.1)</title>
   <link rel="manifest" href="/manifest.json" />
-  <meta name="theme-color" content="#FBBF24" />
+  <meta name="theme-color" content="#FCFBF8" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <script>
@@ -31,7 +31,7 @@
     }
   </script>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap');
 
     /* Critical Base Layout Fallback */
     img { max-width: 100%; height: auto; }
@@ -39,21 +39,49 @@
     .hidden { display: none !important; }
 
     :root {
-      --bg-page: #F4F6F9;
+      --tov-primary: #C85225;
+      --tov-primary-dark: #A63F18;
+      --tov-primary-soft: #FCEEE7;
+      --tov-herb: #235B3A;
+      --tov-herb-soft: #E9F4ED;
+      --tov-danger: #B92D26;
+      --tov-danger-soft: #FDEDEC;
+      --tov-amber: #B46914;
+      --tov-amber-soft: #FEF5E1;
+      --bg-page: #FCFBF8;
       --bg-card: #FFFFFF;
-      --bg-elevated: #F8FAFC;
-      --text-main: #0F172A;
-      --text-muted: #64748B;
-      --border-subtle: #E2E8F0;
+      --bg-elevated: #F5F1EA;
+      --bg-surface-hover: #EDE6DA;
+      --text-main: #161311;
+      --text-secondary: #5C534A;
+      --text-muted: #8C8278;
+      --border-subtle: #E8E0D5;
+      --shadow-card: 0 6px 20px -10px rgba(22, 19, 17, 0.07), 0 1px 3px rgba(22, 19, 17, 0.03);
+      --shadow-cta: 0 8px 20px -6px rgba(200, 82, 37, 0.34);
+      --glass-nav: rgba(252, 251, 248, 0.94);
     }
 
     html.dark {
-      --bg-page: #0D0D0D;
-      --bg-card: #161616;
-      --bg-elevated: #222222;
-      --text-main: #F5F5F3;
-      --text-muted: #9B9893;
-      --border-subtle: rgba(255, 255, 255, 0.1);
+      --tov-primary: #E86F3E;
+      --tov-primary-dark: #D15B2B;
+      --tov-primary-soft: #3B1E13;
+      --tov-herb: #5BC287;
+      --tov-herb-soft: rgba(91, 194, 135, 0.16);
+      --tov-danger: #F06A62;
+      --tov-danger-soft: rgba(240, 106, 98, 0.16);
+      --tov-amber: #F5B452;
+      --tov-amber-soft: rgba(245, 180, 82, 0.15);
+      --bg-page: #13110F;
+      --bg-card: #1D1A17;
+      --bg-elevated: #28231E;
+      --bg-surface-hover: #342D27;
+      --text-main: #F6F1EA;
+      --text-secondary: #CEC3B7;
+      --text-muted: #9E9286;
+      --border-subtle: rgba(246, 232, 215, 0.12);
+      --shadow-card: 0 10px 28px -12px rgba(0, 0, 0, 0.50);
+      --shadow-cta: 0 8px 22px -6px rgba(232, 111, 62, 0.40);
+      --glass-nav: rgba(24, 21, 18, 0.94);
     }
 
     body {
@@ -63,19 +91,41 @@
       margin: 0;
       padding: 0;
       -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .tov-editorial-title,
+    body.pwa-mobile-mode #stage-container .phone-frame h1,
+    body.pwa-mobile-mode #stage-container .phone-frame h2,
+    body.pwa-mobile-mode #stage-container .phone-frame h3,
+    body.pwa-mobile-mode #stage-container .phone-frame h4 {
+      font-family: 'Newsreader', Georgia, 'Times New Roman', serif;
+      letter-spacing: -0.015em;
+    }
+
+    button, a, [role="button"], [onclick] { touch-action: manipulation; }
+    button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+      outline: 2px solid var(--tov-primary);
+      outline-offset: 2px;
+    }
+    .tov-tap { transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms ease, border-color 150ms ease; }
+    .tov-tap:active { transform: scale(0.97); }
+    @media (prefers-reduced-motion: reduce) {
+      .tov-tap, .wheel-spinning, .bamboo-shaking, .stick-rising { transition: none !important; animation: none !important; }
     }
 
     .genui-card {
       background-color: var(--bg-card);
       border: 1px solid var(--border-subtle);
-      border-radius: 22px;
+      border-radius: 20px;
       padding: 20px;
-      box-shadow: 0 10px 30px -10px rgba(15, 23, 42, 0.06);
+      box-shadow: var(--shadow-card);
     }
 
     .genui-pill-green {
-      background-color: #DCFCE7;
-      color: #15803D;
+      background-color: var(--tov-herb-soft);
+      color: var(--tov-herb);
       border-radius: 9999px;
       padding: 3px 11px;
       font-size: 11px;
@@ -85,15 +135,22 @@
     }
 
     .genui-pill-amber {
-      background-color: #FEF3C7;
-      color: #B45309;
+      background-color: var(--tov-amber-soft);
+      color: var(--tov-amber);
+      border-radius: 9999px;
+      padding: 3px 11px;
+      font-size: 11px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
     }
 
     /* ── Clean Full-Screen Mobile PWA Mode (Exact 99-Screen Original UI, Zero Studio Clutter) ── */
     body.pwa-mobile-mode {
       overflow: hidden !important;
       height: 100dvh !important;
-      background: #FFFFFF !important;
+      background: var(--bg-page) !important;
+      color: var(--text-main) !important;
     }
     body.pwa-mobile-mode > header,
     body.pwa-mobile-mode #main-liveapp,
@@ -124,6 +181,8 @@
       border-radius: 0 !important;
       box-shadow: none !important;
       margin: 0 auto !important;
+      background: var(--bg-page) !important;
+      color: var(--text-main) !important;
       padding-top: env(safe-area-inset-top);
       padding-bottom: env(safe-area-inset-bottom);
     }
@@ -131,44 +190,69 @@
        (web_shell.js #web-shell-nav) + the same app screens in the content column.
        The phone's 5-tab bottom bar is replaced by the sidebar. Phones (<1024px) unchanged. ── */
     #web-shell-nav { display: none; }
-    body.web-app-mode { background: #F8FAFC !important; }
+    body.web-app-mode { background: var(--bg-page) !important; }
     body.web-app-mode #web-shell-nav {
-      display: flex; flex-direction: column; position: fixed; left: 0; top: 0; bottom: 0;
-      width: 248px; z-index: 40; background: #FFFFFF; border-right: 1px solid #E2E8F0;
+      display: flex; align-items: center; position: fixed; left: 0; right: 0; top: 0;
+      height: 64px; z-index: 40; background: var(--glass-nav); backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px); border-bottom: 1px solid var(--border-subtle);
     }
-    body.web-app-mode #main-screens { padding-left: 248px !important; background: #F8FAFC; }
+    body.web-app-mode #main-screens { padding: 64px 0 0 0 !important; height: 100dvh !important; box-sizing: border-box !important; background: var(--bg-page); }
+    body.web-app-mode #main-screens section, body.web-app-mode #stage-container { height: calc(100dvh - 64px) !important; align-items: flex-start !important; }
     body.web-app-mode .phone-frame {
       max-width: 960px !important;
-      border-left: 1px solid #E2E8F0 !important; border-right: 1px solid #E2E8F0 !important;
+      height: calc(100dvh - 64px) !important;
+      padding-top: 0 !important;
+      background: var(--bg-page) !important;
+      border-left: none !important; border-right: none !important;
     }
     body.web-app-mode .phone-frame > nav { display: none !important; }
     /* Phần 4 wide layouts (web_shell.js sets body[data-web-layout] / data-web-* marks). */
     body.web-app-mode[data-web-layout="grid"] .phone-frame,
     body.web-app-mode[data-web-layout="split"] .phone-frame,
-    body.web-app-mode[data-web-layout="profile"] .phone-frame { max-width: 1180px !important; }
+    body.web-app-mode[data-web-layout="profile"] .phone-frame { max-width: 1220px !important; }
     body.web-app-mode[data-web-layout="chat"] .phone-frame { max-width: 1120px !important; }
     body.web-app-mode[data-web-layout="week"] .phone-frame { max-width: 1180px !important; }
-    body.web-app-mode[data-web-layout="week"] [data-m11-week] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+    body.web-app-mode[data-web-layout="week"] [data-m11-week] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
     body.web-app-mode[data-web-layout="week"] [data-m11-week] > * { margin-top: 0 !important; }
-    body.web-app-mode[data-web-layout="week"] [data-m11-daycard] { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 20px; padding: 10px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); }
-    body.web-app-mode[data-web-layout="week"] [data-m11-daycard][data-m11-today] { border-color: #F59E0B; }
-    body.web-app-mode #stage-container .phone-frame > .overflow-y-auto > * { padding-left: 24px; padding-right: 24px; }
-    body.web-app-mode [data-web-grid] { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)) !important; gap: 14px !important; }
-    body.web-app-mode [data-web-home-sug] { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    body.web-app-mode[data-web-layout="week"] [data-m11-daycard] { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 14px; box-shadow: var(--shadow-card); }
+    body.web-app-mode[data-web-layout="week"] [data-m11-daycard][data-m11-today] { border-color: var(--tov-primary); }
+    body.web-app-mode #stage-container .phone-frame > .overflow-y-auto > * { padding-left: 36px; padding-right: 36px; padding-top: 28px; padding-bottom: 44px; }
+    body.web-app-mode [data-web-grid] { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 22px !important; }
+    body.web-app-mode [data-web-home-sug] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
     body.web-app-mode [data-web-home-sug] > * { margin-top: 0 !important; }
     body.web-app-mode [data-web-home-sug] > :first-child { grid-column: 1 / -1; }
     body.web-app-mode [data-web-home-sug] > .grid { display: contents; }
-    body.web-app-mode [data-web-home-sug] > button { flex-direction: column; align-items: stretch; text-align: left; padding: 8px; }
-    body.web-app-mode [data-web-home-sug] > button > img { width: 100%; height: 96px; }
-    body.web-app-mode [data-web-home-sug] > button > :last-child { align-self: flex-end; }
-    body.web-app-mode [data-app-nav-grid] { display: grid !important; grid-template-columns: repeat(6, minmax(0, 1fr)); overflow: visible !important; margin: 0 !important; padding: 0 !important; }
+    body.web-app-mode [data-web-home-sug] > button { flex-direction: column; align-items: stretch; text-align: left; padding: 0; border-top: none !important; gap: 8px; }
+    body.web-app-mode [data-web-home-sug] > button > img { width: 100%; height: 184px; border-radius: 18px; }
+    body.web-app-mode [data-web-home-sug] > button > :last-child { display: none; }
+    body.web-app-mode [data-web-home-sug] .tov-dish-editorial > :first-child { height: 184px !important; }
+    body.web-app-mode .tov-home-mob-head, body.web-app-mode .tov-home-tabs { display: none !important; }
+    body.web-app-mode .tov-explore-featured { display: none !important; }
+    body.web-app-mode .tov-home-hero { display: grid !important; grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr); gap: 40px; align-items: center; }
+    body.web-app-mode .tov-home-hero .tov-hero-media { height: 390px !important; }
+    body.web-app-mode .tov-home-hero .tov-hero-scrim { background: linear-gradient(180deg, rgba(22,19,17,0.16) 0%, transparent 45%) !important; }
+    body.web-app-mode .tov-home-hero .tov-hero-copy { position: static !important; padding: 0 !important; color: var(--text-main) !important; display: flex; flex-direction: column; gap: 14px; }
+    body.web-app-mode .tov-home-hero .tov-hero-eyebrow { display: block !important; }
+    body.web-app-mode .tov-home-hero .tov-hero-desc { color: var(--text-secondary) !important; }
+    body.web-app-mode .tov-home-hero .tov-hero-meta { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 14px 0; border-top: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle); }
+    body.web-app-mode .tov-home-hero .tov-hero-secondary { background: var(--bg-card) !important; color: var(--text-main) !important; border: 1px solid var(--border-subtle) !important; }
+    body.web-app-mode .tov-home-hero .tov-hero-guard { display: block !important; }
+    body.web-app-mode [data-app-nav-grid] { display: grid !important; grid-template-columns: repeat(6, minmax(0, 1fr)); overflow: visible !important; margin: 0 !important; padding: 0 !important; gap: 12px !important; }
     body.web-app-mode [data-app-nav-grid] > * { width: auto !important; }
     body.web-app-mode [data-app-nav-hint] { display: none; }
-    body.web-app-mode [data-web-cols] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
-    body.web-app-mode[data-web-layout="split"] [data-web-cols] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
-    body.web-app-mode[data-web-layout="split"] [data-web-col="side"] { position: sticky; top: 12px; }
-    body.web-app-mode[data-web-layout="split"] #stage-container .relative.h-56 { height: 460px; }
+    body.web-app-mode [data-web-cols] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+    body.web-app-mode[data-web-layout="split"] [data-web-cols] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr); }
+    body.web-app-mode[data-web-layout="split"] [data-web-col="side"] { position: sticky; top: 16px; }
+    body.web-app-mode[data-web-layout="split"] #stage-container .relative.h-56 { height: 500px; }
     body.web-app-mode[data-web-layout="chat"] #stage-container .phone-frame > .overflow-y-auto > * > * { width: 100%; max-width: 860px; margin-left: auto; margin-right: auto; }
+    body.web-app-mode .tov-portal-shell { display: block !important; border-radius: 20px !important; box-shadow: none !important; background: transparent !important; border: none !important; }
+    body.web-app-mode .tov-portal-shell > aside { border-radius: 18px; padding: 14px 18px !important; margin-bottom: 18px; }
+    body.web-app-mode .tov-portal-shell > aside > :first-child { display: flex; flex-direction: column; gap: 10px; }
+    body.web-app-mode .tov-portal-shell > aside > :first-child > :first-child { padding-bottom: 8px; }
+    body.web-app-mode .tov-portal-shell > aside nav { display: flex !important; flex-wrap: nowrap; gap: 6px; overflow-x: auto; max-height: none !important; padding-bottom: 2px; scrollbar-width: none; }
+    body.web-app-mode .tov-portal-shell > aside nav > button { width: auto !important; flex-shrink: 0; white-space: nowrap; margin-top: 0 !important; padding: 7px 12px !important; border-radius: 999px !important; }
+    body.web-app-mode .tov-portal-shell > aside > :last-child { display: none !important; }
+    body.web-app-mode .tov-portal-shell > div { padding: 0 !important; background: transparent !important; }
     /* The global .hidden fallback (display:none !important) beat Tailwind's md:flex, so the W-S01 top
        nav (Tìm Món & Quán, Công thức, Bộ sưu tập = the only way to W-S05) never showed. Product routes
        show it at every width (it wraps under the logo on phones). */
@@ -181,11 +265,11 @@
        whole left aside, so their other screens had no way in. Keep only the aside's own nav, as a
        swipe row of the same buttons at the top (brand box and helper card stay hidden). */
     @media (max-width: 768px) {
-      body.pwa-mobile-mode #main-screens #stage-container aside:has(nav) { display: block !important; padding: 8px 0 8px 12px !important; position: sticky; top: 0; z-index: 5; }
+      body.pwa-mobile-mode #main-screens #stage-container aside:has(nav) { display: block !important; padding: 10px 0 10px 12px !important; position: sticky; top: 0; z-index: 5; background: var(--bg-page) !important; border-bottom: 1px solid var(--border-subtle); }
       body.pwa-mobile-mode #main-screens #stage-container aside:has(nav) > :not(:first-child),
       body.pwa-mobile-mode #main-screens #stage-container aside:has(nav) > :first-child > :not(nav) { display: none !important; }
-      body.pwa-mobile-mode #main-screens #stage-container aside:has(nav) nav { display: flex !important; flex-wrap: nowrap !important; gap: 6px; overflow-x: auto; max-height: none !important; padding-right: 12px; scrollbar-width: none; }
-      body.pwa-mobile-mode #main-screens #stage-container aside:has(nav) nav > * { width: auto !important; flex-shrink: 0; white-space: nowrap; margin-top: 0 !important; }
+      body.pwa-mobile-mode #main-screens #stage-container aside:has(nav) nav { display: flex !important; flex-wrap: nowrap !important; gap: 6px; overflow-x: auto; max-height: none !important; padding-right: 16px; scrollbar-width: none; }
+      body.pwa-mobile-mode #main-screens #stage-container aside:has(nav) nav > * { width: auto !important; flex-shrink: 0; white-space: nowrap; margin-top: 0 !important; border-radius: 999px !important; }
     }
     #pwa-drawer-btn { display: none; }
     body.pwa-mobile-mode #pwa-drawer-btn {
@@ -195,17 +279,10 @@
       right: 12px;
       z-index: 60;
     }
-      border-radius: 9999px;
-      padding: 3px 11px;
-      font-size: 11px;
-      font-weight: 700;
-      display: inline-flex;
-      align-items: center;
-    }
 
     .genui-pill-neutral {
-      background-color: #F1F5F9;
-      color: #475569;
+      background-color: var(--bg-elevated);
+      color: var(--text-secondary);
       border-radius: 9999px;
       padding: 3px 11px;
       font-size: 11px;
@@ -218,15 +295,191 @@
       width: 366px;
       height: 768px;
       border-radius: 48px;
-      border: 11px solid #18181B;
-      background: #FFFFFF;
-      color: #0F172A;
-      box-shadow: 0 28px 65px -15px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(15, 23, 42, 0.08);
+      border: 11px solid #161311;
+      background: var(--bg-page);
+      color: var(--text-main);
+      box-shadow: 0 28px 65px -15px rgba(22, 19, 17, 0.22), 0 0 0 1px rgba(22, 19, 17, 0.08);
       position: relative;
       overflow: hidden;
       display: flex;
       flex-direction: column;
       flex-shrink: 0;
+    }
+
+    /* ── Universal 99-Screen Editorial Culinary Minimal Surface Layer (Light & Dark) ── */
+    body.pwa-mobile-mode #stage-container .phone-frame > .overflow-y-auto {
+      background: var(--bg-page) !important;
+      color: var(--text-main) !important;
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior-y: contain;
+    }
+    body.pwa-mobile-mode #stage-container .phone-frame > .overflow-y-auto > * {
+      background: transparent !important;
+      color: var(--text-main) !important;
+    }
+    /* Editorial warm surface & hairline remapping across all 99 screens + dynamic JS binders */
+    #stage-container .phone-frame .bg-white { background-color: var(--bg-card) !important; }
+    #stage-container .phone-frame .bg-\[\#F8FAFC\],
+    #stage-container .phone-frame .bg-\[\#F1F5F9\],
+    #stage-container .phone-frame .bg-gray-50,
+    #stage-container .phone-frame .bg-slate-50 { background-color: var(--bg-elevated) !important; }
+    #stage-container .phone-frame .border-\[\#E2E8F0\],
+    #stage-container .phone-frame .border-\[\#F1F5F9\],
+    #stage-container .phone-frame .border-\[\#CBD5E1\] { border-color: var(--border-subtle) !important; }
+    #stage-container .phone-frame .divide-\[\#E2E8F0\] > :not([hidden]) ~ :not([hidden]),
+    #stage-container .phone-frame .divide-\[\#F1F5F9\] > :not([hidden]) ~ :not([hidden]) { border-color: var(--border-subtle) !important; }
+    #stage-container .phone-frame .text-\[\#0F172A\],
+    #stage-container .phone-frame .text-\[\#1E293B\] { color: var(--text-main) !important; }
+    #stage-container .phone-frame .text-\[\#334155\],
+    #stage-container .phone-frame .text-\[\#475569\] { color: var(--text-secondary) !important; }
+    #stage-container .phone-frame .text-\[\#64748B\],
+    #stage-container .phone-frame .text-\[\#94A3B8\] { color: var(--text-muted) !important; }
+    /* Editorial Magazine Photo Hero (Mobile Full-Bleed Overlay) */
+    .tov-home-hero { position: relative; }
+    .tov-home-hero .tov-hero-media { height: 332px; }
+    .tov-home-hero .tov-hero-scrim { background: linear-gradient(180deg, rgba(22, 19, 17, 0.14) 0%, rgba(22, 19, 17, 0.22) 38%, rgba(22, 19, 17, 0.90) 100%); }
+    .tov-home-hero .tov-hero-copy { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px; color: #FCFBF8; display: flex; flex-direction: column; gap: 6px; }
+    .tov-home-hero .tov-hero-eyebrow { display: none; }
+    .tov-home-hero .tov-hero-desc { color: rgba(252, 251, 248, 0.86); }
+    .tov-home-hero .tov-hero-secondary { background: rgba(22, 19, 17, 0.45); backdrop-filter: blur(10px); color: #FCFBF8; border: 1px solid rgba(255, 255, 255, 0.28); }
+    /* Hide duplicate Card 1 when Hero already showcases items[0] (DOM stays intact for tests) */
+    .tov-home-has-hero .tov-dup-card { display: none !important; }
+    body:not(.web-app-mode) .tov-home-has-hero .grid.grid-cols-2:has(.tov-dup-card) { display: block !important; }
+    /* Editorial Two-Column Hairline Ingredient Table matching figma_mobile_recipe.png */
+    .tov-ing-list { display: flex !important; flex-direction: column !important; gap: 0 !important; text-align: left !important; }
+    .tov-ing-list > * { display: flex !important; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0 !important; border-radius: 0 !important; background: transparent !important; border: none !important; border-bottom: 1px solid var(--border-subtle) !important; }
+    .tov-ing-list > * > img { display: none !important; }
+    .tov-ing-list > * .font-extrabold { font-weight: 500 !important; font-size: 13px !important; }
+    .tov-ing-list > * .text-\[9px\] { font-size: 12.5px !important; font-weight: 500 !important; color: var(--text-secondary) !important; font-variant-numeric: tabular-nums; shrink: 0; }
+    /* Editorial Transparent Profile Header & Calm Hairline Completeness Pills matching figma_mobile_profile.png */
+    #stage-container .phone-frame .tov-profile-card.bg-\[\#18181B\] {
+      background: transparent !important;
+      color: var(--text-main) !important;
+      box-shadow: none !important;
+      border: none !important;
+    }
+    #stage-container .phone-frame .tov-profile-card .text-gray-300 { color: var(--text-muted) !important; }
+    #stage-container .phone-frame .tov-profile-page .bg-\[\#FFFBEB\] { background: var(--bg-card) !important; border-color: var(--border-subtle) !important; color: var(--text-secondary) !important; }
+    #stage-container .phone-frame .tov-profile-page .text-\[\#F59E0B\] { color: var(--tov-primary) !important; }
+    #stage-container .phone-frame .tov-profile-page button[aria-label*="Đổi ảnh"] span.bg-\[\#FBBF24\] { background: var(--bg-card) !important; color: var(--text-main) !important; border: 1px solid var(--border-subtle) !important; }
+    /* Refined Herb Green & Deep Crimson replacing harsh neon #22C55E / #DC2626 */
+    #stage-container .phone-frame .bg-\[\#22C55E\] { background-color: var(--tov-herb) !important; }
+    #stage-container .phone-frame .bg-\[\#DC2626\],
+    #stage-container .phone-frame .bg-red-600 { background-color: var(--tov-danger) !important; }
+    /* Editorial Espresso dark cards & banners */
+    #stage-container .phone-frame .bg-\[\#18181B\],
+    #stage-container .phone-frame .bg-\[\#0F172A\] {
+      background: linear-gradient(145deg, #211C18 0%, #161311 65%, #271E18 100%) !important;
+      color: #FCFBF8 !important;
+    }
+    /* Editorial Terracotta primary CTAs replacing harsh #FBBF24 yellow */
+    #stage-container .phone-frame button.bg-\[\#FBBF24\],
+    #stage-container .phone-frame a.bg-\[\#FBBF24\],
+    #stage-container .phone-frame label.bg-\[\#FBBF24\] {
+      background: var(--tov-primary) !important;
+      color: #FFFFFF !important;
+      box-shadow: var(--shadow-cta);
+      border: 1px solid transparent;
+    }
+    @media (hover: hover) {
+      #stage-container .phone-frame button.bg-\[\#FBBF24\]:hover,
+      #stage-container .phone-frame a.bg-\[\#FBBF24\]:hover {
+        background: var(--tov-primary-dark) !important;
+      }
+    }
+    /* Editorial warm speech bubbles, prices & badges */
+    #stage-container .phone-frame .bg-\[\#EFF6FF\] { background-color: var(--tov-primary-soft) !important; }
+    #stage-container .phone-frame .border-\[\#DBEAFE\] { border-color: rgba(200, 82, 37, 0.22) !important; }
+    #stage-container .phone-frame .text-\[\#D97736\],
+    #stage-container .phone-frame .text-\[\#D97706\] { color: var(--tov-primary) !important; font-variant-numeric: tabular-nums; }
+    #stage-container .phone-frame .tov-explore-featured .text-\[\#D97736\] { color: #F7C7A5 !important; }
+    #stage-container .phone-frame .tov-home-hero .tov-hero-meta b.text-\[\#161311\] { color: var(--text-main) !important; }
+    html.dark #stage-container .phone-frame .tov-home-hero .tov-hero-guard { color: #7EE0A3 !important; }
+    html.dark #stage-container .phone-frame .bg-\[\#EEF6F0\] { background-color: var(--tov-herb-soft) !important; border-color: rgba(91, 194, 135, 0.30) !important; }
+    #stage-container .phone-frame .border-\[\#FBBF24\] { border-color: var(--tov-primary) !important; }
+    /* Frosted Mobile 5-Tab Bottom Navigation matching approved Figma */
+    .tov-bottom-nav {
+      background: var(--glass-nav) !important;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-top: 1px solid var(--border-subtle) !important;
+      box-shadow: 0 -4px 18px -8px rgba(22, 19, 17, 0.08);
+    }
+    .tov-nav-pill {
+      width: 44px;
+      height: 28px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background-color 150ms ease, color 150ms ease;
+    }
+    .tov-nav-pill.is-active {
+      background: var(--tov-primary-soft);
+      color: var(--tov-primary);
+    }
+    /* Dark-surface icon legibility (buttons & espresso sidebars) */
+    .bg-\[\#18181B\] .tov-vn-icon,
+    .bg-\[\#0F172A\] .tov-vn-icon,
+    button.bg-\[\#FBBF24\] .tov-vn-icon,
+    button.bg-\[\#C85225\] .tov-vn-icon {
+      --tov-primary: #F6F1EA;
+      --tov-primary-soft: rgba(255, 255, 255, 0.16);
+    }
+    /* Comprehensive Dark Mode contrast across all 99 screens & dynamic binder HTML */
+    html.dark #stage-container .phone-frame .bg-\[\#FEF3C7\],
+    html.dark #stage-container .phone-frame .bg-\[\#FEF9C3\],
+    html.dark #stage-container .phone-frame .bg-\[\#FFFBEB\],
+    html.dark #stage-container .phone-frame .bg-amber-100,
+    html.dark #stage-container .phone-frame .bg-amber-50 { background-color: var(--tov-amber-soft) !important; border-color: rgba(245, 180, 82, 0.28) !important; }
+    html.dark #stage-container .phone-frame .bg-\[\#FFEDD5\],
+    html.dark #stage-container .phone-frame .bg-\[\#FFF1E6\],
+    html.dark #stage-container .phone-frame .bg-\[\#FCEEE7\] { background-color: var(--tov-primary-soft) !important; border-color: rgba(232, 111, 62, 0.30) !important; }
+    html.dark #stage-container .phone-frame .bg-\[\#DCFCE7\],
+    html.dark #stage-container .phone-frame .bg-\[\#D1FAE5\],
+    html.dark #stage-container .phone-frame .bg-\[\#ECFDF5\],
+    html.dark #stage-container .phone-frame .bg-emerald-50 { background-color: var(--tov-herb-soft) !important; border-color: rgba(91, 194, 135, 0.30) !important; }
+    html.dark #stage-container .phone-frame .bg-\[\#FFE4E6\],
+    html.dark #stage-container .phone-frame .bg-\[\#FEF2F2\],
+    html.dark #stage-container .phone-frame .bg-\[\#FEE2E2\],
+    html.dark #stage-container .phone-frame .bg-\[\#FCE7F3\] { background-color: var(--tov-danger-soft) !important; border-color: rgba(240, 106, 98, 0.32) !important; }
+    html.dark #stage-container .phone-frame .bg-\[\#DBEAFE\],
+    html.dark #stage-container .phone-frame .bg-\[\#E0F2FE\],
+    html.dark #stage-container .phone-frame .bg-\[\#F0F9FF\],
+    html.dark #stage-container .phone-frame .bg-sky-50,
+    html.dark #stage-container .phone-frame .bg-blue-50,
+    html.dark #stage-container .phone-frame .bg-\[\#EDE9FE\],
+    html.dark #stage-container .phone-frame .bg-\[\#FAF5FF\] { background-color: rgba(148, 163, 184, 0.14) !important; border-color: rgba(148, 163, 184, 0.24) !important; }
+    html.dark #stage-container .phone-frame .text-\[\#B45309\],
+    html.dark #stage-container .phone-frame .text-\[\#92400E\],
+    html.dark #stage-container .phone-frame .text-\[\#C2410C\] { color: #FDBA74 !important; }
+    html.dark #stage-container .phone-frame .text-\[\#15803D\],
+    html.dark #stage-container .phone-frame .text-\[\#047857\],
+    html.dark #stage-container .phone-frame .text-\[\#166534\],
+    html.dark #stage-container .phone-frame .text-\[\#235B3A\],
+    html.dark #stage-container .phone-frame .text-emerald-700 { color: #7EE0A3 !important; }
+    html.dark #stage-container .phone-frame .text-\[\#BE123C\],
+    html.dark #stage-container .phone-frame .text-\[\#991B1B\],
+    html.dark #stage-container .phone-frame .text-\[\#DC2626\] { color: #FCA5A5 !important; }
+    html.dark #stage-container .phone-frame .text-\[\#1D4ED8\],
+    html.dark #stage-container .phone-frame .text-\[\#075985\],
+    html.dark #stage-container .phone-frame .text-\[\#0C4A6E\],
+    html.dark #stage-container .phone-frame .text-sky-700,
+    html.dark #stage-container .phone-frame .text-sky-800,
+    html.dark #stage-container .phone-frame .text-\[\#6D28D9\] { color: #93C5FD !important; }
+    #stage-container .phone-frame .overflow-x-auto { scrollbar-width: none; }
+    #stage-container .phone-frame .overflow-x-auto::-webkit-scrollbar { display: none; }
+    html.dark #stage-container .phone-frame input,
+    html.dark #stage-container .phone-frame textarea,
+    html.dark #stage-container .phone-frame select { color: var(--text-main) !important; }
+    /* Mobile Safari anti-zoom on inputs */
+    @media (max-width: 768px) {
+      body.pwa-mobile-mode input[type="text"],
+      body.pwa-mobile-mode input[type="search"],
+      body.pwa-mobile-mode input[type="tel"],
+      body.pwa-mobile-mode textarea,
+      body.pwa-mobile-mode select { font-size: max(14px, 1em); }
     }
 
     .no-scrollbar::-webkit-scrollbar { display: none; }
@@ -1471,69 +1724,97 @@
   </script>
   <script>
 // =============================================================================
-// CUSTOM SVG ICON KIT, 3D MASCOTS & DESKTOP MANAGEMENT PANEL SHELLS (AI CHEF STYLE)
+// BESPOKE VIETNAMESE DUOTONE ICON KIT, CERAMIC MASCOTS & EDITORIAL PORTAL SHELLS
 // =============================================================================
 
 window.UI_KIT = {
   icon(name, cls = 'w-4 h-4') {
+    const a = 'var(--tov-primary, #C85225)';
+    const s = 'var(--tov-primary-soft, #FCEEE7)';
     const paths = {
-      chefHat: '<path d="M6 13.87A4 4 0 0 1 7.41 6a5.11 5.11 0 0 1 1.05-1.54 5 5 0 0 1 7.08 0A5.11 5.11 0 0 1 16.59 6 4 4 0 0 1 18 13.87V21H6Z"/><line x1="6" y1="17" x2="18" y2="17"/>',
-      sparkles: '<path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/><path d="M5 3v4M3 5h4M19 17v4M17 19h4"/>',
-      search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
-      sliders: '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="2" y1="14" x2="6" y2="14"/><line x1="10" y1="8" x2="14" y2="8"/><line x1="18" y1="16" x2="22" y2="16"/>',
-      bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
-      sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
-      utensils: '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>',
-      moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/><path d="M19 3v4M17 5h4"/>',
-      snack: '<path d="M12 2a4 4 0 0 1 4 4c0 1.95-1.4 3.58-3.25 3.93L12 22l-.75-12.07A4.001 4.001 0 0 1 12 2Z"/><path d="M5 10h14l-1.5 10h-11Z"/>',
-      dessert: '<path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8"/><path d="M4 16s.5-1 2-1 2.5 2 4 2 2.5-2 4-2 2.5 2 4 2 2-1 2-1"/><path d="M2 21h20"/><path d="M7 8v3M12 8v3M17 8v3"/>',
-      clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
-      flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
-      heart: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
-      bookmark: '<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>',
-      mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/>',
-      leaf: '<path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>',
-      home: '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>',
-      compass: '<circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>',
-      pin: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
-      user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
-      users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
-      plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
-      arrowLeft: '<path d="m15 18-6-6 6-6"/>',
-      arrowRight: '<path d="m9 18 6-6-6-6"/>',
-      send: '<line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>',
-      star: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="#FACC15" stroke="#FACC15"/>',
-      dashboard: '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
-      store: '<path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/>',
-      scan: '<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="12" x2="17" y2="12"/>',
-      megaphone: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
-      chart: '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>',
-      shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
-      alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
-      phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>',
-      check: '<polyline points="20 6 9 17 4 12"/>',
-      globe: '<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
-      calendar: '<rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>'
+      // Tô Phở bốc khói & đôi đũa (Trang chủ)
+      home: `<path d="M4 12.5h16a8 8 0 0 1-16 0Z" fill="${s}" stroke="currentColor"/><path d="M7.5 19.5h9" stroke="currentColor"/><path d="M13 4.5 19 8.5M15.5 3.5 20.5 7" stroke="${a}"/><path d="M8.5 9c0-1.3.9-1.8.9-3M12 8.5c0-1.3.9-1.8.9-3" stroke="${a}"/>`,
+      // Nón lá la bàn (Khám phá)
+      compass: `<path d="M12 4.5 3.5 16.5c4.5 2.2 12.5 2.2 17 0L12 4.5Z" fill="${s}" stroke="currentColor"/><path d="M8.5 15.2c2.2.8 4.8.8 7 0" stroke="${a}"/><circle cx="12" cy="12.2" r="1.6" fill="${a}" stroke="none"/>`,
+      // Hạt gạo AI cười kèm sao (Măm AI)
+      chefHat: `<path d="M12 4.5c3.4 0 5.6 3 5.6 7.5s-2.2 7.5-5.6 7.5-5.6-3-5.6-7.5S8.6 4.5 12 4.5Z" fill="${s}" stroke="currentColor"/><circle cx="10.2" cy="11.2" r=".9" fill="currentColor" stroke="none"/><circle cx="13.8" cy="11.2" r=".9" fill="currentColor" stroke="none"/><path d="M10.4 14.2c.9.9 2.3.9 3.2 0" stroke="currentColor"/><path d="M19.2 4.2v3M17.7 5.7h3" stroke="${a}"/>`,
+      // Dải ruy-băng thực đơn trái tim (Đã lưu)
+      bookmark: `<path d="M6.5 4h11a1.5 1.5 0 0 1 1.5 1.5V20l-7-3.6L5 20V5.5A1.5 1.5 0 0 1 6.5 4Z" fill="${s}" stroke="currentColor"/><path d="M12 12.8s-2.6-1.7-2.6-3.3a1.5 1.5 0 0 1 2.6-1 1.5 1.5 0 0 1 2.6 1c0 1.6-2.6 3.3-2.6 3.3Z" fill="${a}" stroke="none"/>`,
+      // Mâm vị & đũa (Hồ sơ khẩu vị)
+      user: `<circle cx="12" cy="12" r="8" fill="${s}" stroke="currentColor"/><circle cx="12" cy="10.2" r="2.7" stroke="currentColor"/><path d="M7.6 17.4a5.2 5.2 0 0 1 8.8 0" stroke="${a}"/>`,
+      // Hoa sen 3 cánh (AI / Gợi ý / Quay món)
+      sparkles: `<path d="M12 4c2.4 3.4 2.4 7.6 0 11-2.4-3.4-2.4-7.6 0-11Z" fill="${s}" stroke="currentColor"/><path d="M12 15c-4.2-.2-7.2-2.6-8-6.2 3.4.4 6.2 2.4 8 6.2Z" stroke="currentColor"/><path d="M12 15c4.2-.2 7.2-2.6 8-6.2-3.4.4-6.2 2.4-8 6.2Z" stroke="currentColor"/><path d="M7 18.8h10" stroke="${a}"/>`,
+      // Kính lúp tìm món
+      search: `<circle cx="10.5" cy="10.5" r="6.5" fill="${s}" stroke="currentColor"/><path d="m15.6 15.6 4.4 4.4" stroke="${a}"/>`,
+      // Thanh lọc
+      sliders: `<path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor"/><circle cx="9" cy="7" r="2" fill="${s}" stroke="${a}"/><circle cx="15" cy="12" r="2" fill="${s}" stroke="${a}"/><circle cx="10" cy="17" r="2" fill="${s}" stroke="${a}"/>`,
+      // Chuông thông báo
+      bell: `<path d="M6.5 10a5.5 5.5 0 0 1 11 0c0 4.5 2 6.5 2 6.5h-15s2-2 2-6.5Z" fill="${s}" stroke="currentColor"/><path d="M10 19.5a2 2 0 0 0 4 0" stroke="${a}"/>`,
+      // Mặt trời bữa sáng
+      sun: `<circle cx="12" cy="12" r="4.2" fill="${s}" stroke="${a}"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6" stroke="currentColor"/>`,
+      // Nồi đất kho tộ Bát Tràng (Bữa trưa / Nấu ăn / Đặt bàn)
+      utensils: `<path d="M5 10.5h14v3.2a6.2 6.2 0 0 1-6.2 6.2h-1.6A6.2 6.2 0 0 1 5 13.7v-3.2Z" fill="${s}" stroke="currentColor"/><path d="M3 11.5h2M19 11.5h2M7.5 10.5c.8-2.2 2.4-3.2 4.5-3.2s3.7 1 4.5 3.2" stroke="currentColor"/><path d="M10 4.5c0-1 .7-1.4.7-2M14 4.5c0-1 .7-1.4.7-2" stroke="${a}"/>`,
+      // Trăng khuyết bữa tối
+      moon: `<path d="M19.5 14.2A7.5 7.5 0 0 1 9.8 4.5a7.5 7.5 0 1 0 9.7 9.7Z" fill="${s}" stroke="currentColor"/><path d="M17.5 5.5v3M16 7h3" stroke="${a}"/>`,
+      // Bánh mì Việt Nam (Ăn vặt)
+      snack: `<rect x="3.5" y="7.5" width="17" height="9" rx="4.5" fill="${s}" stroke="currentColor"/><path d="M8 10.2 10.5 13.8M12 10.2l2.5 3.6M16 10.2l1.5 2.2" stroke="${a}"/>`,
+      // Chén chè Việt Nam (Tráng miệng)
+      dessert: `<path d="M5 11.5h14a7 7 0 0 1-14 0Z" fill="${s}" stroke="currentColor"/><path d="M8.5 19.5h7" stroke="currentColor"/><circle cx="10" cy="9.2" r="1.3" fill="${a}" stroke="none"/><circle cx="14" cy="8.5" r="1.5" stroke="${a}"/>`,
+      // Đồng hồ hẹn giờ
+      clock: `<circle cx="12" cy="12" r="8.5" fill="${s}" stroke="currentColor"/><path d="M12 7.5v4.8l3.2 2" stroke="${a}"/>`,
+      // Ngọn lửa bếp (Dinh dưỡng / Món đặc biệt)
+      flame: `<path d="M12 3.2c2.8 3.2 6.5 6 6.5 10.3a6.5 6.5 0 1 1-13 0c0-2.1.9-3.9 2.2-5.4.1 1.6 1 2.7 2.2 2.7.5-2.6 1-5.2 2.1-7.6Z" fill="${s}" stroke="currentColor"/><path d="M12 12.2c1.4 1.4 2.2 2.5 2.2 3.8a2.2 2.2 0 1 1-4.4 0c0-1.3.8-2.4 2.2-3.8Z" fill="${a}" stroke="none"/>`,
+      // Trái tim yêu thích
+      heart: `<path d="M12 19.8s-7.2-4.6-7.2-10a4.2 4.2 0 0 1 7.2-2.9 4.2 4.2 0 0 1 7.2 2.9c0 5.4-7.2 10-7.2 10Z" fill="${s}" stroke="currentColor"/>`,
+      // Micro giọng nói Măm
+      mic: `<rect x="9" y="3.5" width="6" height="10" rx="3" fill="${s}" stroke="currentColor"/><path d="M6 11.5a6 6 0 0 0 12 0M12 17.5V21M9 21h6" stroke="${a}"/>`,
+      // Khiên lá rau thơm (Tủ lạnh / An toàn dị ứng)
+      leaf: `<path d="M12 3.5 19 6.5v5.2c0 4.4-2.9 7.6-7 9-4.1-1.4-7-4.6-7-9V6.5l7-3Z" fill="${s}" stroke="currentColor"/><path d="M9.2 13.8c1.2-3 3.4-4.5 6-4.8-.4 2.8-2 5-5 5.6" stroke="${a}"/>`,
+      // Ghim quán mái ngói Việt (Quán gần)
+      pin: `<path d="M12 20.5s6.5-5.6 6.5-10.5a6.5 6.5 0 1 0-13 0c0 4.9 6.5 10.5 6.5 10.5Z" fill="${s}" stroke="currentColor"/><path d="M8.8 10.4 12 7.8l3.2 2.6" stroke="${a}"/><rect x="10.2" y="10.4" width="3.6" height="2.8" stroke="${a}"/>`,
+      // Nồi lẩu ăn chung (Bình chọn nhóm / Nhân viên)
+      users: `<path d="M4.5 13h15v1.5a6 6 0 0 1-6 6h-3a6 6 0 0 1-6-6V13Z" fill="${s}" stroke="currentColor"/><path d="M2.8 13.8h1.7M19.5 13.8h1.7" stroke="currentColor"/><circle cx="9.2" cy="8" r="1.8" stroke="${a}"/><circle cx="14.8" cy="8" r="1.8" stroke="${a}"/>`,
+      plus: `<path d="M12 5v14M5 12h14" stroke="currentColor"/>`,
+      arrowLeft: `<path d="m14.5 6.5-5.5 5.5 5.5 5.5" stroke="currentColor"/>`,
+      arrowRight: `<path d="m9.5 6.5 5.5 5.5-5.5 5.5" stroke="currentColor"/>`,
+      send: `<path d="M5 12h13.5M13 6.5 18.5 12 13 17.5" stroke="currentColor"/>`,
+      star: `<polygon points="12 3 14.9 8.8 21.2 9.7 16.6 14.1 17.7 20.4 12 17.4 6.3 20.4 7.4 14.1 2.8 9.7 9.1 8.8 12 3" fill="#D4842A" stroke="#D4842A"/>`,
+      // Lưới bảng điều khiển
+      dashboard: `<rect x="3.5" y="3.5" width="7" height="8.5" rx="2" fill="${s}" stroke="currentColor"/><rect x="13.5" y="3.5" width="7" height="5.5" rx="2" stroke="currentColor"/><rect x="13.5" y="12" width="7" height="8.5" rx="2" fill="${s}" stroke="${a}"/><rect x="3.5" y="15" width="7" height="5.5" rx="2" stroke="currentColor"/>`,
+      // Mái hiên quán ăn Việt (Cổng Quán)
+      store: `<path d="M4 9.5 5.8 4.5h12.4L20 9.5" fill="${s}" stroke="currentColor"/><path d="M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0" stroke="${a}"/><path d="M5.5 11.5v8h13v-8M10 19.5v-4.2h4v4.2" stroke="currentColor"/>`,
+      // Khung quét OCR / Dịch menu
+      scan: `<path d="M4.5 8V5.5A1.5 1.5 0 0 1 6 4h2.5M15.5 4H18a1.5 1.5 0 0 1 1.5 1.5V8M19.5 16v2.5A1.5 1.5 0 0 1 18 20h-2.5M8.5 20H6a1.5 1.5 0 0 1-1.5-1.5V16" stroke="currentColor"/><path d="M6.5 12h11" stroke="${a}"/><circle cx="12" cy="12" r="2" fill="${s}" stroke="${a}"/>`,
+      // Loa quảng bá
+      megaphone: `<path d="M4 10.5 18.5 6v12L4 13.5v-3Z" fill="${s}" stroke="currentColor"/><path d="M8.5 14.8 10 19.5" stroke="${a}"/>`,
+      // Biểu đồ tăng trưởng
+      chart: `<path d="M4 19.5h16" stroke="currentColor"/><rect x="5.5" y="12" width="3" height="7.5" rx="1" fill="${s}" stroke="currentColor"/><rect x="10.5" y="8" width="3" height="11.5" rx="1" fill="${s}" stroke="currentColor"/><rect x="15.5" y="4.5" width="3" height="15" rx="1" fill="${s}" stroke="${a}"/>`,
+      // Khiên bảo vệ (Quản trị / An toàn)
+      shield: `<path d="M12 3.5 19 6.5v5.2c0 4.4-2.9 7.6-7 9-4.1-1.4-7-4.6-7-9V6.5l7-3Z" fill="${s}" stroke="currentColor"/><path d="m9.2 12.2 2 2 3.8-4.2" stroke="${a}"/>`,
+      alert: `<path d="M12 4 3.5 19h17L12 4Z" fill="${s}" stroke="currentColor"/><path d="M12 9.5v4.2M12 16.5h.01" stroke="${a}"/>`,
+      phone: `<path d="M6.5 4.5h3l1.5 4-2 1.5a11 11 0 0 0 5 5l1.5-2 4 1.5v3a2 2 0 0 1-2 2A14 14 0 0 1 4.5 6.5a2 2 0 0 1 2-2Z" fill="${s}" stroke="currentColor"/>`,
+      check: `<path d="m5 12.5 4.5 4.5L19 7.5" stroke="currentColor"/>`,
+      // Di sản / Văn hoá 3 miền
+      globe: `<circle cx="12" cy="12" r="8.5" fill="${s}" stroke="currentColor"/><path d="M3.8 12h16.4M12 3.5c2.6 2.5 3.6 5.5 3.6 8.5s-1 6-3.6 8.5c-2.6-2.5-3.6-5.5-3.6-8.5s1-6 3.6-8.5Z" stroke="${a}"/>`,
+      // Mâm cơm tròn 3 món (Thực đơn tuần)
+      calendar: `<circle cx="12" cy="12" r="8.5" fill="${s}" stroke="currentColor"/><circle cx="12" cy="8.5" r="2.1" stroke="${a}"/><circle cx="8.8" cy="14.2" r="2" stroke="currentColor"/><circle cx="15.2" cy="14.2" r="2" stroke="currentColor"/>`
     };
-    return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths[name] || paths.sparkles}</svg>`;
+    return `<svg class="${cls} tov-vn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.sparkles}</svg>`;
   },
 
   categoryRow() {
     const cats = [
-      { label: 'Bữa sáng', icon: 'sun', bg: 'bg-[#FEF3C7]', color: 'text-[#F59E0B]', scr: 'M2-S01' },
-      { label: 'Bữa trưa', icon: 'utensils', bg: 'bg-[#DCFCE7]', color: 'text-[#16A34A]', scr: 'M3-S01' },
-      { label: 'Bữa tối', icon: 'moon', bg: 'bg-[#EDE9FE]', color: 'text-[#7C3AED]', scr: 'M3-S04' },
-      { label: 'Ăn vặt', icon: 'snack', bg: 'bg-[#FCE7F3]', color: 'text-[#DB2777]', scr: 'M2-S02' },
-      { label: 'Tráng miệng', icon: 'dessert', bg: 'bg-[#FFE4E6]', color: 'text-[#E11D48]', scr: 'M2-S03' }
+      { label: 'Bữa sáng', scr: 'M2-S01' },
+      { label: 'Bữa trưa', scr: 'M3-S01' },
+      { label: 'Bữa tối', scr: 'M3-S04' },
+      { label: 'Ăn vặt', scr: 'M2-S02' },
+      { label: 'Tráng miệng', scr: 'M2-S03' }
     ];
     return `
-      <div class="grid grid-cols-5 gap-2 text-center">
-        ${cats.map(c => `
-          <button onclick="goScreen('${c.scr}')" class="flex flex-col items-center gap-1.5 group">
-            <div class="w-12 h-12 rounded-full ${c.bg} ${c.color} flex items-center justify-center shadow-sm group-hover:scale-105 transition">
-              ${this.icon(c.icon, 'w-5 h-5')}
-            </div>
-            <span class="text-[11px] font-semibold text-[#334155]">${c.label}</span>
+      <div class="tov-meal-tabs flex items-center justify-between gap-3 overflow-x-auto no-scrollbar border-b border-[#E8E0D5]">
+        ${cats.map((c, idx) => `
+          <button onclick="goScreen('${c.scr}')" class="tov-tap tov-meal-tab shrink-0 pb-2.5 pt-0.5 text-[13px] ${idx === 0 ? 'font-bold text-[#0F172A] border-b-2 border-[#C85225]' : 'font-medium text-[#64748B] border-b-2 border-transparent hover:text-[#0F172A]'} transition-colors">
+            ${c.label}
           </button>
         `).join('')}
       </div>
@@ -1541,43 +1822,21 @@ window.UI_KIT = {
   },
 
   mascotSVG(type = 'mam', size = 'w-20 h-20') {
-    const palettes = {
-      mam: { body: '#FDE047', bodyDark: '#F59E0B', screen: '#0F172A', eye: '#38BDF8', apron: '#FFFFFF' },
-      miu: { body: '#FB923C', bodyDark: '#EA580C', screen: '#1E293B', eye: '#FDE047', apron: '#BAE6FD' },
-      la:  { body: '#4ADE80', bodyDark: '#16A34A', screen: '#064E3B', eye: '#A7F3D0', apron: '#ECFDF5' },
-      bep: { body: '#FFFBEB', bodyDark: '#F59E0B', screen: '#292524', eye: '#FB923C', apron: '#F97316' }
+    const meta = {
+      mam: { file: '/assets/mascot_mam.jpg', alt: 'Mascot Măm — Trợ lý ẩm thực AI', ring: 'border-[#E8DFD3]' },
+      miu: { file: '/assets/mascot_miu.jpg', alt: 'Mascot Miu — Thổ địa khám phá quán ngon', ring: 'border-[#E8DFD3]' },
+      la:  { file: '/assets/mascot_la.jpg',  alt: 'Mascot Lá — Vệ sĩ an toàn dị ứng', ring: 'border-[#C6E2D1]' },
+      bep: { file: '/assets/mascot_bep.jpg', alt: 'Mascot Bếp — Hướng dẫn nấu ăn', ring: 'border-[#F0D5C8]' }
     };
-    const p = palettes[type] || palettes.mam;
-    return `
-      <svg viewBox="0 0 120 130" class="${size} drop-shadow-md select-none">
-        <defs>
-          <radialGradient id="g-${type}" cx="35%" cy="30%" r="70%">
-            <stop offset="0%" stop-color="${p.body}"/>
-            <stop offset="100%" stop-color="${p.bodyDark}"/>
-          </radialGradient>
-        </defs>
-        <path d="M18 28 L21 34 L27 37 L21 40 L18 46 L15 40 L9 37 L15 34 Z" fill="#FACC15"/>
-        <path d="M104 20 L106 24 L110 26 L106 28 L104 32 L102 28 L98 26 L102 24 Z" fill="#38BDF8"/>
-        <path d="M36 36 C26 22, 46 10, 60 16 C74 10, 94 22, 84 36 Z" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="2"/>
-        <rect x="38" y="33" width="44" height="10" rx="4" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
-        <rect x="28" y="42" width="64" height="62" rx="28" fill="url(#g-${type})" stroke="#FFFFFF" stroke-width="2"/>
-        <rect x="36" y="50" width="48" height="30" rx="14" fill="${p.screen}"/>
-        <circle cx="49" cy="63" r="4" fill="${p.eye}"/>
-        <circle cx="47.5" cy="61.5" r="1.3" fill="#FFFFFF"/>
-        <circle cx="71" cy="63" r="4" fill="${p.eye}"/>
-        <circle cx="69.5" cy="61.5" r="1.3" fill="#FFFFFF"/>
-        <path d="M54 70 Q60 75 66 70" stroke="#FFFFFF" stroke-width="2.2" fill="none" stroke-linecap="round"/>
-        <path d="M40 84 H80 L76 104 H44 Z" fill="${p.apron}"/>
-        <circle cx="54" cy="92" r="2" fill="#38BDF8"/>
-        <circle cx="66" cy="92" r="2" fill="#F43F5E"/>
-        <g transform="rotate(18 96 76)">
-          <rect x="93" y="62" width="5" height="34" rx="2.5" fill="#D97706"/>
-          <ellipse cx="95.5" cy="56" rx="7" ry="9" fill="#F59E0B"/>
-        </g>
-        <ellipse cx="48" cy="108" rx="9" ry="5" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
-        <ellipse cx="72" cy="108" rx="9" ry="5" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
-      </svg>
-    `;
+    const m = meta[type] || meta.mam;
+    const sq = String(size || 'w-16 h-16')
+      .replace(/(^|\s)w-20 h-24(\s|$)/g, '$1w-20 h-20$2')
+      .replace(/(^|\s)w-24 h-28(\s|$)/g, '$1w-24 h-24$2')
+      .replace(/(^|\s)w-28 h-32(\s|$)/g, '$1w-28 h-28$2')
+      .replace(/(^|\s)w-16 h-20(\s|$)/g, '$1w-16 h-16$2')
+      .replace(/(^|\s)w-16 h-18(\s|$)/g, '$1w-16 h-16$2')
+      .replace(/(^|\s)w-12 h-14(\s|$)/g, '$1w-12 h-12$2');
+    return `<span data-mascot="${type}" class="tov-mascot-ceramic inline-flex items-center justify-center ${sq} rounded-full overflow-hidden bg-[#F5F1EA] border ${m.ring} shadow-sm shrink-0 select-none"><img src="${m.file}" alt="${m.alt}" loading="lazy" decoding="async" class="w-full h-full object-cover scale-[1.06]" /></span>`;
   },
 
   tagPill(label, variant = 'yellow') {
@@ -1591,19 +1850,19 @@ window.UI_KIT = {
       rose:   'bg-[#FFE4E6] text-[#BE123C]',
       dark:   'bg-[#18181B] text-[#FBBF24]'
     };
-    return `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold inline-flex items-center gap-1 ${styles[variant] || styles.yellow}">${label}</span>`;
+    return `<span class="px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold inline-flex items-center gap-1 ${styles[variant] || styles.yellow}">${label}</span>`;
   },
 
   // Custom Vector Bar Chart for Admin & Merchant Dashboards
-  barChart(bars = [45, 68, 52, 84, 76, 95, 88], labels = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'], color = '#FBBF24', highlightIdx = 5) {
+  barChart(bars = [45, 68, 52, 84, 76, 95, 88], labels = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'], color = '#C85225', highlightIdx = 5) {
     return `
       <div class="pt-3 pb-1">
         <div class="grid grid-cols-7 gap-2 items-end h-32 px-2">
           ${bars.map((val, i) => `
             <div class="flex flex-col items-center gap-1.5 h-full justify-end group">
-              <span class="text-[9px] font-extrabold ${i === highlightIdx ? 'text-[#0F172A] bg-[#FEF3C7] px-1.5 py-0.2 rounded' : 'text-[#64748B] opacity-0 group-hover:opacity-100'}">${val}%</span>
-              <div class="w-full max-w-[28px] rounded-t-xl transition-all duration-300" style="height:${val}%; background:${i === highlightIdx ? '#18181B' : color}"></div>
-              <span class="text-[10px] font-bold text-[#64748B]">${labels[i] || ''}</span>
+              <span class="text-[9.5px] font-bold ${i === highlightIdx ? 'text-[#0F172A] bg-[#FEF3C7] px-1.5 py-0.2 rounded' : 'text-[#64748B] opacity-0 group-hover:opacity-100'}">${val}%</span>
+              <div class="w-full max-w-[28px] rounded-t-lg transition-transform duration-200" style="height:${val}%; background:${i === highlightIdx ? '#161311' : color}"></div>
+              <span class="text-[10px] font-semibold text-[#64748B]">${labels[i] || ''}</span>
             </div>
           `).join('')}
         </div>
@@ -1612,29 +1871,29 @@ window.UI_KIT = {
   },
 
   // Custom Vector Smooth Line Chart for ROAS / Impressions / Latency
-  lineChart(title = 'Xu hướng 7 ngày', valueLabel = '+24.8%', stroke = '#22C55E') {
+  lineChart(title = 'Xu hướng 7 ngày', valueLabel = '+24.8%', stroke = '#235B3A') {
     return `
       <div class="p-3.5 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-2">
         <div class="flex justify-between items-center text-xs">
-          <span class="font-extrabold text-[#0F172A]">${title}</span>
-          <span class="px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#15803D] text-[10px] font-extrabold">${valueLabel}</span>
+          <span class="font-bold text-[#0F172A]">${title}</span>
+          <span class="px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#15803D] text-[10px] font-bold">${valueLabel}</span>
         </div>
         <svg viewBox="0 0 320 90" class="w-full h-24 overflow-visible">
           <defs>
             <linearGradient id="lineGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="${stroke}" stop-opacity="0.28"/>
+              <stop offset="0%" stop-color="${stroke}" stop-opacity="0.22"/>
               <stop offset="100%" stop-color="${stroke}" stop-opacity="0.0"/>
             </linearGradient>
           </defs>
-          <line x1="0" y1="20" x2="320" y2="20" stroke="#E2E8F0" stroke-dasharray="3 3"/>
-          <line x1="0" y1="50" x2="320" y2="50" stroke="#E2E8F0" stroke-dasharray="3 3"/>
-          <line x1="0" y1="80" x2="320" y2="80" stroke="#E2E8F0"/>
+          <line x1="0" y1="20" x2="320" y2="20" stroke="#E8E0D5" stroke-dasharray="3 3"/>
+          <line x1="0" y1="50" x2="320" y2="50" stroke="#E8E0D5" stroke-dasharray="3 3"/>
+          <line x1="0" y1="80" x2="320" y2="80" stroke="#E8E0D5"/>
           <path d="M0,72 Q45,62 80,54 T160,38 T240,24 T320,12 L320,85 L0,85 Z" fill="url(#lineGrad)"/>
-          <path d="M0,72 Q45,62 80,54 T160,38 T240,24 T320,12" fill="none" stroke="${stroke}" stroke-width="3" stroke-linecap="round"/>
-          <circle cx="80" cy="54" r="4" fill="#FFFFFF" stroke="${stroke}" stroke-width="2.5"/>
-          <circle cx="160" cy="38" r="4" fill="#FFFFFF" stroke="${stroke}" stroke-width="2.5"/>
-          <circle cx="240" cy="24" r="4" fill="#FFFFFF" stroke="${stroke}" stroke-width="2.5"/>
-          <circle cx="320" cy="12" r="5" fill="${stroke}" stroke="#FFFFFF" stroke-width="2"/>
+          <path d="M0,72 Q45,62 80,54 T160,38 T240,24 T320,12" fill="none" stroke="${stroke}" stroke-width="2.5" stroke-linecap="round"/>
+          <circle cx="80" cy="54" r="3.5" fill="#FFFFFF" stroke="${stroke}" stroke-width="2.2"/>
+          <circle cx="160" cy="38" r="3.5" fill="#FFFFFF" stroke="${stroke}" stroke-width="2.2"/>
+          <circle cx="240" cy="24" r="3.5" fill="#FFFFFF" stroke="${stroke}" stroke-width="2.2"/>
+          <circle cx="320" cy="12" r="4.5" fill="${stroke}" stroke="#FFFFFF" stroke-width="2"/>
         </svg>
       </div>
     `;
@@ -1642,20 +1901,20 @@ window.UI_KIT = {
 
   // Custom Vector Donut Chart for Category / Conversion Split
   donutChart(centerTop = 'Tổng', centerBig = '10.8k', items = [
-    { label: 'Chỉ đường Maps', pct: '42%', color: '#FBBF24' },
-    { label: 'GrabFood', pct: '23%', color: '#22C55E' },
-    { label: 'ShopeeFood', pct: '18%', color: '#F97316' },
-    { label: 'Xanh SM / Gọi', pct: '17%', color: '#3B82F6' }
+    { label: 'Chỉ đường Maps', pct: '42%', color: '#C85225' },
+    { label: 'GrabFood', pct: '23%', color: '#235B3A' },
+    { label: 'ShopeeFood', pct: '18%', color: '#D4842A' },
+    { label: 'Xanh SM / Gọi', pct: '17%', color: '#5C534A' }
   ]) {
     return `
       <div class="flex items-center gap-4 p-3.5 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0]">
         <div class="relative w-24 h-24 shrink-0">
           <svg viewBox="0 0 36 36" class="w-full h-full -rotate-90">
-            <circle cx="18" cy="18" r="14" fill="none" stroke="#E2E8F0" stroke-width="4.5"/>
-            <circle cx="18" cy="18" r="14" fill="none" stroke="#FBBF24" stroke-width="4.5" stroke-dasharray="38 62" stroke-dashoffset="0"/>
-            <circle cx="18" cy="18" r="14" fill="none" stroke="#22C55E" stroke-width="4.5" stroke-dasharray="24 76" stroke-dashoffset="-38"/>
-            <circle cx="18" cy="18" r="14" fill="none" stroke="#F97316" stroke-width="4.5" stroke-dasharray="19 81" stroke-dashoffset="-62"/>
-            <circle cx="18" cy="18" r="14" fill="none" stroke="#3B82F6" stroke-width="4.5" stroke-dasharray="19 81" stroke-dashoffset="-81"/>
+            <circle cx="18" cy="18" r="14" fill="none" stroke="#E8E0D5" stroke-width="4.5"/>
+            <circle cx="18" cy="18" r="14" fill="none" stroke="#C85225" stroke-width="4.5" stroke-dasharray="38 62" stroke-dashoffset="0"/>
+            <circle cx="18" cy="18" r="14" fill="none" stroke="#235B3A" stroke-width="4.5" stroke-dasharray="24 76" stroke-dashoffset="-38"/>
+            <circle cx="18" cy="18" r="14" fill="none" stroke="#D4842A" stroke-width="4.5" stroke-dasharray="19 81" stroke-dashoffset="-62"/>
+            <circle cx="18" cy="18" r="14" fill="none" stroke="#5C534A" stroke-width="4.5" stroke-dasharray="19 81" stroke-dashoffset="-81"/>
           </svg>
           <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
             <span class="text-[9px] text-[#64748B] font-bold">${centerTop}</span>
@@ -1677,33 +1936,30 @@ window.UI_KIT = {
     `;
   },
 
-  // Mobile Top Header Bar in AI Chef Benchmark Style
+  // Mobile Top Header Bar — Editorial Left-Aligned (keeps .pb-1 & .text-center > div:last-child hooks)
   mobileHeader(title, subtitle, backScreen = 'M3-S01', rightBadge = '') {
     return `
-      <div class="flex items-center justify-between pb-1">
-        <button onclick="goScreen('${backScreen}')" aria-label="Quay lại" class="w-9 h-9 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#0F172A] shadow-sm hover:bg-[#F1F5F9]">
+      <div class="tov-mobile-header flex items-center justify-between gap-2.5 pb-1">
+        <button onclick="goScreen('${backScreen}')" aria-label="Quay lại" class="tov-tap w-9 h-9 rounded-full bg-white border border-[#E2E8F0] flex items-center justify-center text-[#0F172A] shrink-0 hover:border-[#C85225] transition-colors">
           ${this.icon('arrowLeft', 'w-4 h-4')}
         </button>
-        <div class="text-center">
-          <div class="font-extrabold text-sm text-[#0F172A] flex items-center justify-center gap-1">
-            <span class="text-[#F59E0B]">${this.icon('sparkles', 'w-3.5 h-3.5')}</span>
-            <span>${title}</span>
-          </div>
-          <div class="text-[10px] text-[#64748B]">${subtitle}</div>
+        <div class="text-center !text-left min-w-0 flex-1 flex flex-col-reverse">
+          <div class="tov-editorial-title font-medium text-[22px] text-[#0F172A] leading-tight truncate">${title}</div>
+          <div class="text-[10px] font-bold uppercase tracking-[0.11em] text-[#C85225] truncate">${subtitle}</div>
         </div>
-        <div>
-          ${rightBadge || `<button onclick="goScreen('M3-S04')" aria-label="Hỏi Măm" class="w-9 h-9 rounded-full bg-[#FEF3C7] text-[#B45309] flex items-center justify-center shadow-sm">${this.icon('chefHat', 'w-4 h-4')}</button>`}
+        <div class="shrink-0">
+          ${rightBadge || `<button onclick="goScreen('M3-S04')" aria-label="Hỏi Măm" class="tov-tap w-9 h-9 rounded-full bg-white border border-[#E2E8F0] text-[#161311] flex items-center justify-center hover:border-[#C85225] transition-colors">${this.icon('chefHat', 'w-[18px] h-[18px]')}</button>`}
         </div>
       </div>
     `;
   },
 
-  // Mascot Speech Banner (AI Chef Screen 3 Style)
+  // Mascot Speech Banner — Ceramic Portrait + Editorial Callout (keeps .rounded-bl-sm & .text-[#334155] hooks)
   mascotTip(mascotType, title, message, bubbleBg = 'bg-[#EFF6FF] border-[#DBEAFE]') {
     return `
-      <div class="flex items-center gap-2">
-        <div class="shrink-0 -ml-1">${this.mascotSVG(mascotType, 'w-16 h-20')}</div>
-        <div class="flex-1 ${bubbleBg} border rounded-2xl rounded-bl-sm p-3 text-[11px] text-[#0F172A] leading-relaxed shadow-sm">
+      <div class="flex items-center gap-3">
+        <div class="shrink-0">${this.mascotSVG(mascotType, 'w-14 h-14')}</div>
+        <div class="tov-mascot-bubble flex-1 ${bubbleBg} border rounded-2xl rounded-bl-sm p-3 text-[11.5px] text-[#0F172A] leading-relaxed">
           <div class="font-extrabold text-xs mb-0.5">${title}</div>
           <div class="text-[#334155]">${message}</div>
         </div>
@@ -1712,7 +1968,7 @@ window.UI_KIT = {
   },
 
   // ===========================================================================
-  // MERCHANT PORTAL MANAGEMENT SHELL (M6 & M7 — REZTRO + AI CHEF POLISH)
+  // MERCHANT PORTAL MANAGEMENT SHELL (M6 & M7 — EDITORIAL UNIFIED PORTAL)
   // ===========================================================================
   merchantShell(activeId, pageTitle, pageSubtitle, kpis, mainContentHtml) {
     const navItems = [
@@ -1732,18 +1988,18 @@ window.UI_KIT = {
     ];
 
     return `
-      <div class="bg-[#F8FAFC] text-[#0F172A] rounded-3xl border border-[#E2E8F0] shadow-xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[620px] text-xs">
-        <!-- Left Sidebar -->
+      <div class="tov-portal-shell bg-[#F8FAFC] text-[#0F172A] rounded-3xl border border-[#E2E8F0] shadow-xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[620px] text-xs">
+        <!-- Left Sidebar (turns into unified horizontal portal bar in web-app-mode & mobile) -->
         <aside class="lg:col-span-3 bg-[#18181B] text-white p-4 flex flex-col justify-between">
           <div class="space-y-4">
-            <!-- Brand Header -->
+            <!-- Brand Header (keeps text-[#4ADE80] hook for live/m6.js & live/m7.js!) -->
             <div class="flex items-center gap-2.5 pb-3 border-b border-white/10">
-              <div class="w-9 h-9 rounded-xl bg-[#FBBF24] text-[#0F172A] flex items-center justify-center font-extrabold shadow">
-                ${this.icon('chefHat', 'w-5 h-5')}
+              <div class="w-9 h-9 rounded-xl bg-[#C85225] text-white flex items-center justify-center font-extrabold shadow-xs">
+                ${this.icon('store', 'w-5 h-5')}
               </div>
-              <div>
-                <div class="font-extrabold text-sm leading-none">Cổng Quán</div>
-                <div class="text-[10px] text-[#4ADE80] font-semibold mt-1">● Phở Phát Tài (Đã xác minh)</div>
+              <div class="min-w-0">
+                <div class="font-extrabold text-sm leading-none truncate">Cổng Quán</div>
+                <div class="text-[10px] text-[#4ADE80] font-semibold mt-1 truncate">● Phở Phát Tài (Đã xác minh)</div>
               </div>
             </div>
 
@@ -1752,45 +2008,45 @@ window.UI_KIT = {
               ${navItems.map(item => {
                 const isAct = item.id === activeId;
                 return `
-                  <button onclick="goScreen('${item.id}')" class="w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition ${isAct ? 'bg-[#FBBF24] text-[#0F172A] font-extrabold shadow' : 'text-gray-300 hover:bg-white/10 font-medium'}">
+                  <button onclick="goScreen('${item.id}')" class="tov-tap w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition-colors ${isAct ? 'bg-[#C85225] text-white font-bold shadow-xs' : 'text-gray-300 hover:bg-white/10 font-medium'}">
                     <span class="flex items-center gap-2 truncate">
                       ${this.icon(item.icon, 'w-4 h-4 shrink-0')}
                       <span class="truncate">${item.label}</span>
                     </span>
-                    ${item.badge ? `<span class="px-1.5 py-0.2 rounded-full text-[9px] font-extrabold ${isAct ? 'bg-[#18181B] text-[#FBBF24]' : 'bg-[#22C55E] text-white'}">${item.badge}</span>` : ''}
+                    ${item.badge ? `<span class="px-1.5 py-0.2 rounded-full text-[9px] font-bold ${isAct ? 'bg-[#161311] text-[#FCFBF8]' : 'bg-[#235B3A] text-white'}">${item.badge}</span>` : ''}
                   </button>
                 `;
               }).join('')}
             </nav>
           </div>
 
-          <!-- Mascot Măm Helper Box in Sidebar -->
+          <!-- Ceramic Bếp Helper Box -->
           <div class="p-3 rounded-2xl bg-white/5 border border-white/10 flex items-center gap-2.5 mt-4">
-            <div class="shrink-0">${this.mascotSVG('bep', 'w-12 h-14')}</div>
+            <div class="shrink-0">${this.mascotSVG('bep', 'w-11 h-11')}</div>
             <div class="text-[10px] text-gray-300 leading-snug">
-              <b class="text-[#FBBF24] block">Bếp AI Hỗ trợ Quán</b>
+              <b class="text-[#FCEEE7] block">Bếp AI Hỗ trợ Quán</b>
               Dán chữ trên bảng giá để AI tách món & giá, món chưa chắc sẽ chờ duyệt.
             </div>
           </div>
         </aside>
 
-        <!-- Main Workspace (9 cols) -->
+        <!-- Main Workspace (9 cols; expands to 12 cols in unified desktop web-app-mode) -->
         <div class="lg:col-span-9 p-5 space-y-5 bg-[#F8FAFC]">
           <!-- Top Bar -->
-          <div class="bg-white p-4 rounded-2xl border border-[#E2E8F0] shadow-sm flex flex-wrap items-center justify-between gap-3">
+          <div class="bg-white p-4 rounded-2xl border border-[#E2E8F0] shadow-xs flex flex-wrap items-center justify-between gap-3">
             <div>
               <div class="flex items-center gap-2">
                 <span class="px-2.5 py-0.5 rounded-full bg-[#DCFCE7] text-[#15803D] text-[10px] font-bold">✨ ${activeId}</span>
-                <h3 class="text-base font-extrabold text-[#0F172A]">${pageTitle}</h3>
+                <h3 class="tov-editorial-title text-lg font-bold text-[#0F172A]">${pageTitle}</h3>
               </div>
-              <p class="text-[11px] text-[#64748B] mt-0.5">${pageSubtitle}</p>
+              <p class="text-[11.5px] text-[#64748B] mt-0.5">${pageSubtitle}</p>
             </div>
             <div class="flex items-center gap-2">
               <label class="px-3 py-1.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center gap-1.5 text-[11px] text-[#64748B]">
                 ${this.icon('search', 'w-3.5 h-3.5')}
-                <input type="search" data-merchant-search aria-label="Tìm trong trang" placeholder="Tìm món, chi nhánh, chiến dịch..." oninput="window.MERCHANT_SEARCH&&window.MERCHANT_SEARCH(this)" class="bg-transparent outline-none min-w-0 w-40 text-[11px] text-[#0F172A] placeholder:text-[#64748B]"/>
+                <input type="search" data-merchant-search aria-label="Tìm trong trang" placeholder="Tìm món, chi nhánh, chiến dịch..." oninput="window.MERCHANT_SEARCH&&window.MERCHANT_SEARCH(this)" class="bg-transparent outline-none min-w-0 w-44 text-[11.5px] text-[#0F172A] placeholder:text-[#64748B]"/>
               </label>
-              <button onclick="goScreen('M6-S06')" class="px-3.5 py-2 rounded-full bg-[#FBBF24] hover:bg-[#F59E0B] text-[#0F172A] font-extrabold text-[11px] flex items-center gap-1 shadow-sm">
+              <button onclick="goScreen('M6-S06')" class="tov-tap px-3.5 py-2 rounded-full bg-[#FBBF24] text-[#0F172A] font-bold text-[11px] flex items-center gap-1.5 shadow-xs">
                 ${this.icon('scan', 'w-3.5 h-3.5')}
                 <span>Quét Menu OCR</span>
               </button>
@@ -1801,13 +2057,13 @@ window.UI_KIT = {
           ${kpis && kpis.length ? `
             <div class="grid grid-cols-2 md:grid-cols-4 gap-3.5">
               ${kpis.map(k => `
-                <div class="bg-white p-3.5 rounded-2xl border border-[#E2E8F0] shadow-sm flex items-center gap-3">
-                  <div class="w-10 h-10 rounded-2xl ${k.bg || 'bg-[#FEF3C7] text-[#F59E0B]'} flex items-center justify-center shrink-0">
+                <div class="bg-white p-4 rounded-2xl border border-[#E2E8F0] shadow-xs flex items-center gap-3">
+                  <div class="w-10 h-10 rounded-xl ${k.bg || 'bg-[#FEF3C7] text-[#B45309]'} flex items-center justify-center shrink-0">
                     ${this.icon(k.icon || 'sparkles', 'w-5 h-5')}
                   </div>
                   <div class="min-w-0">
-                    <div class="text-[10px] text-[#64748B] truncate">${k.label}</div>
-                    <div class="text-base font-extrabold text-[#0F172A] flex items-baseline gap-1.5">
+                    <div class="text-[10.5px] text-[#64748B] truncate">${k.label}</div>
+                    <div class="text-base font-extrabold text-[#0F172A] flex items-baseline gap-1.5 tabular-nums">
                       <span>${k.value}</span>
                       ${k.delta ? `<span class="text-[10px] font-bold text-[#16A34A]">${k.delta}</span>` : ''}
                     </div>
@@ -1827,7 +2083,7 @@ window.UI_KIT = {
   },
 
   // ===========================================================================
-  // ADMIN CMS & ANALYTICS MANAGEMENT SHELL (M9, M10, M17 — TUNIE + AI CHEF POLISH)
+  // ADMIN CMS & ANALYTICS MANAGEMENT SHELL (M9, M10, M17 — EDITORIAL UNIFIED)
   // ===========================================================================
   adminShell(activeId, pageTitle, pageSubtitle, kpis, mainContentHtml) {
     const navItems = [
@@ -1851,17 +2107,17 @@ window.UI_KIT = {
     ];
 
     return `
-      <div class="bg-[#F8FAFC] text-[#0F172A] rounded-3xl border border-[#E2E8F0] shadow-xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[620px] text-xs">
+      <div class="tov-portal-shell bg-[#F8FAFC] text-[#0F172A] rounded-3xl border border-[#E2E8F0] shadow-xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[620px] text-xs">
         <!-- Left Sidebar -->
-        <aside class="lg:col-span-3 bg-[#0F172A] text-white p-4 flex flex-col justify-between">
+        <aside class="lg:col-span-3 bg-[#18181B] text-white p-4 flex flex-col justify-between">
           <div class="space-y-4">
             <div class="flex items-center gap-2.5 pb-3 border-b border-white/10">
-              <div class="w-9 h-9 rounded-xl bg-[#22C55E] text-white flex items-center justify-center font-extrabold shadow">
+              <div class="w-9 h-9 rounded-xl bg-[#235B3A] text-white flex items-center justify-center font-extrabold shadow-xs">
                 ${this.icon('shield', 'w-5 h-5')}
               </div>
-              <div>
-                <div class="font-extrabold text-sm leading-none">Admin CMS & Ops</div>
-                <div class="text-[10px] text-[#FBBF24] font-semibold mt-1">● Taste of Vietnam Core</div>
+              <div class="min-w-0">
+                <div class="font-extrabold text-sm leading-none truncate">Admin CMS & Ops</div>
+                <div class="text-[10px] text-[#FCEEE7] font-semibold mt-1 truncate">● Taste of Vietnam Core</div>
               </div>
             </div>
 
@@ -1869,12 +2125,12 @@ window.UI_KIT = {
               ${navItems.map(item => {
                 const isAct = item.id === activeId;
                 return `
-                  <button onclick="goScreen('${item.id}')" class="w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition ${isAct ? 'bg-[#FBBF24] text-[#0F172A] font-extrabold shadow' : 'text-slate-300 hover:bg-white/10 font-medium'}">
+                  <button onclick="goScreen('${item.id}')" class="tov-tap w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition-colors ${isAct ? 'bg-[#C85225] text-white font-bold shadow-xs' : 'text-slate-300 hover:bg-white/10 font-medium'}">
                     <span class="flex items-center gap-2 truncate">
                       ${this.icon(item.icon, 'w-4 h-4 shrink-0')}
                       <span class="truncate">${item.label}</span>
                     </span>
-                    ${item.badge ? `<span class="px-1.5 py-0.2 rounded-full text-[9px] font-extrabold ${isAct ? 'bg-[#0F172A] text-[#FBBF24]' : 'bg-[#EF4444] text-white'}">${item.badge}</span>` : ''}
+                    ${item.badge ? `<span class="px-1.5 py-0.2 rounded-full text-[9px] font-bold ${isAct ? 'bg-[#161311] text-[#FCFBF8]' : 'bg-[#B92D26] text-white'}">${item.badge}</span>` : ''}
                   </button>
                 `;
               }).join('')}
@@ -1882,29 +2138,29 @@ window.UI_KIT = {
           </div>
 
           <div class="p-3 rounded-2xl bg-white/5 border border-white/10 flex items-center gap-2.5 mt-4">
-            <div class="shrink-0">${this.mascotSVG('la', 'w-12 h-14')}</div>
+            <div class="shrink-0">${this.mascotSVG('la', 'w-11 h-11')}</div>
             <div class="text-[10px] text-slate-300 leading-snug">
-              <b class="text-[#4ADE80] block">Lá Safety Guard</b>
+              <b class="text-[#86EFAC] block">Lá Safety Guard</b>
               0.00% vi phạm dị ứng cứng trên toàn bộ 48.200 phiên gợi ý!
             </div>
           </div>
         </aside>
 
-        <!-- Main Admin Workspace (9 cols) -->
+        <!-- Main Admin Workspace (9 cols; expands to 12 cols in unified desktop web-app-mode) -->
         <div class="lg:col-span-9 p-5 space-y-5 bg-[#F8FAFC]">
           <!-- Top Header -->
-          <div class="bg-white p-4 rounded-2xl border border-[#E2E8F0] shadow-sm flex flex-wrap items-center justify-between gap-3">
+          <div class="bg-white p-4 rounded-2xl border border-[#E2E8F0] shadow-xs flex flex-wrap items-center justify-between gap-3">
             <div>
               <div class="flex items-center gap-2">
                 <span class="px-2.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#B45309] text-[10px] font-bold">🛡️ ${activeId}</span>
-                <h3 class="text-base font-extrabold text-[#0F172A]">${pageTitle}</h3>
+                <h3 class="tov-editorial-title text-lg font-bold text-[#0F172A]">${pageTitle}</h3>
               </div>
-              <p class="text-[11px] text-[#64748B] mt-0.5">${pageSubtitle}</p>
+              <p class="text-[11.5px] text-[#64748B] mt-0.5">${pageSubtitle}</p>
             </div>
             <div class="flex items-center gap-2">
-              <span class="px-3 py-1.5 rounded-full bg-[#DCFCE7] text-[#15803D] text-[11px] font-extrabold">● LiteLLM p95: 1.12s</span>
-              <button onclick="goScreen('M9-S05')" class="px-3.5 py-2 rounded-full bg-[#18181B] text-white font-extrabold text-[11px] flex items-center gap-1">
-                ${this.icon('sparkles', 'w-3.5 h-3.5 text-[#FBBF24]')}
+              <span class="px-3 py-1.5 rounded-full bg-[#DCFCE7] text-[#15803D] text-[11px] font-bold">● LiteLLM p95: 1.12s</span>
+              <button onclick="goScreen('M9-S05')" class="tov-tap px-3.5 py-2 rounded-full bg-[#18181B] text-white font-bold text-[11px] flex items-center gap-1.5">
+                ${this.icon('sparkles', 'w-3.5 h-3.5')}
                 <span>Hàng đợi Duyệt AI</span>
               </button>
             </div>
@@ -1914,13 +2170,13 @@ window.UI_KIT = {
           ${kpis && kpis.length ? `
             <div class="grid grid-cols-2 md:grid-cols-4 gap-3.5">
               ${kpis.map(k => `
-                <div class="bg-white p-3.5 rounded-2xl border border-[#E2E8F0] shadow-sm flex items-center gap-3">
-                  <div class="w-10 h-10 rounded-2xl ${k.bg || 'bg-[#DCFCE7] text-[#16A34A]'} flex items-center justify-center shrink-0">
+                <div class="bg-white p-4 rounded-2xl border border-[#E2E8F0] shadow-xs flex items-center gap-3">
+                  <div class="w-10 h-10 rounded-xl ${k.bg || 'bg-[#DCFCE7] text-[#15803D]'} flex items-center justify-center shrink-0">
                     ${this.icon(k.icon || 'chart', 'w-5 h-5')}
                   </div>
                   <div class="min-w-0">
-                    <div class="text-[10px] text-[#64748B] truncate">${k.label}</div>
-                    <div class="text-base font-extrabold text-[#0F172A] flex items-baseline gap-1.5">
+                    <div class="text-[10.5px] text-[#64748B] truncate">${k.label}</div>
+                    <div class="text-base font-extrabold text-[#0F172A] flex items-baseline gap-1.5 tabular-nums">
                       <span>${k.value}</span>
                       ${k.delta ? `<span class="text-[10px] font-bold text-[#16A34A]">${k.delta}</span>` : ''}
                     </div>
@@ -1962,17 +2218,16 @@ window.SCREENS_M1_M2 = {
       const k = window.UI_KIT;
       return `
         <div class="p-4 space-y-4 bg-white text-[#0F172A] text-xs">
-          <!-- Dark Hero Banner with 3D Mascot & Circular Bowl -->
-          <div class="rounded-3xl bg-[#18181B] text-white p-4 relative overflow-hidden shadow-xl min-h-[180px] flex flex-col justify-between">
-            <div class="space-y-1.5 max-w-[195px] z-10">
-              <span class="px-2.5 py-0.5 rounded-full bg-[#22C55E] text-white text-[10px] font-bold inline-flex items-center gap-1">
+          <!-- Editorial Espresso Hero Banner with Ceramic Măm -->
+          <div class="rounded-3xl bg-[#18181B] text-white p-5 relative overflow-hidden shadow-lg flex items-center justify-between gap-4">
+            <div class="space-y-1.5 min-w-0 flex-1 z-10">
+              <span class="px-2.5 py-0.5 rounded-full bg-[#235B3A] text-[#ECFEF4] text-[10px] font-semibold inline-flex items-center gap-1 border border-white/10">
                 ${k.icon('sparkles', 'w-3 h-3')} <span>Taste of Vietnam</span>
               </span>
-              <h2 class="text-lg font-extrabold leading-tight">Hôm Nay Ăn Gì?</h2>
-              <p class="text-[10px] text-gray-300 leading-relaxed">Trợ lý AI khám phá món ngon, công thức chuẩn & quán thực tế quanh bạn.</p>
+              <h2 class="tov-editorial-title text-2xl font-medium leading-tight text-[#FCFBF8]">Hôm Nay Ăn Gì?</h2>
+              <p class="text-[11.5px] text-[#CEC3B7] leading-relaxed">Trợ lý AI khám phá món ngon, công thức chuẩn & quán thực tế quanh bạn.</p>
             </div>
-            <img data-img="034" class="w-28 h-28 rounded-full object-cover border-4 border-[#27272A] absolute -top-2 -right-2 shadow-2xl" />
-            <div class="absolute -bottom-1 right-1 z-10">${k.mascotSVG('mam', 'w-20 h-20')}</div>
+            <div class="shrink-0 z-10">${k.mascotSVG('mam', 'w-20 h-20')}</div>
           </div>
 
           <!-- Phone Input Card -->
@@ -2244,25 +2499,37 @@ window.SCREENS_M1_M2 = {
     render: () => {
       const k = window.UI_KIT;
       return `
-        <div class="p-4 space-y-3.5 bg-white text-[#0F172A] text-xs">
-          ${k.mobileHeader('Hồ Sơ Khẩu Vị', 'M1-S09 · Cá nhân hóa Măm AI', 'M3-S01')}
+        <div class="p-4 space-y-4 bg-white text-[#0F172A] text-xs tov-profile-page">
+          <div class="tov-profile-card py-1 rounded-3xl bg-[#18181B] text-white flex items-center gap-3.5">
+            ${k.mascotSVG('mam', 'w-14 h-14')}
+            <div class="min-w-0 flex-1">
+              <span class="tov-profile-badge hidden">Độ khớp AI 94%</span>
+              <div class="tov-editorial-title text-base !text-[26px] font-extrabold leading-tight truncate">Anh Long · Biên Hòa</div>
+              <div class="text-[10px] !text-[12px] text-gray-300 truncate mt-0.5">Ngân sách 35k–60k · Vị Bắc & Nam</div>
+            </div>
+            <button type="button" onclick="event.stopPropagation();typeof toggleTheme==='function'&&toggleTheme()" aria-label="Đổi giao diện sáng tối" class="tov-tap shrink-0 px-3.5 py-1.5 rounded-full bg-white border border-[#E2E8F0] text-[11.5px] font-semibold text-[#334155]">
+              Tối
+            </button>
+          </div>
 
-          <div class="p-4 rounded-3xl bg-[#18181B] text-white flex items-center gap-3.5 shadow-lg">
-            ${k.mascotSVG('mam', 'w-16 h-18')}
-            <div>
-              ${k.tagPill('Độ khớp AI 94%', 'green')}
-              <div class="text-base font-extrabold mt-1">Anh Long · Biên Hòa</div>
-              <div class="text-[10px] text-gray-300">Ngân sách 35k–60k · Vị Bắc & Nam</div>
+          <!-- Full-Width Herb-Mint Lá Guard Allergy Safety Card matching figma_mobile_profile.png -->
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="col-span-2 p-4 rounded-2xl bg-[#EEF6F0] border border-[#CFE5D6] text-[#235B3A] flex items-center gap-3.5">
+              ${k.mascotSVG('la', 'w-12 h-12')}
+              <div class="min-w-0 flex-1">
+                <div class="text-[10px] font-bold uppercase tracking-[0.09em] text-[#235B3A]">Hồ sơ an toàn dị ứng · Lá Guard</div>
+                <b class="mt-0.5 block text-[13.5px] text-[#161311]">Tôm, Cua, Đậu phộng</b>
+              </div>
+            </div>
+            <div class="col-span-2 px-4 py-3 rounded-2xl bg-white border border-[#E2E8F0] text-[#5C534A] flex items-center justify-between gap-2">
+              <span class="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[#8C8278]">Độ cay & Chế độ</span>
+              <b class="text-xs text-[#161311]">Cay nhẹ (1/3) · Cân bằng</b>
             </div>
           </div>
 
-          <div class="grid grid-cols-2 gap-2.5">
-            <div class="p-3 rounded-2xl bg-[#FFE4E6] text-[#BE123C]"><div class="text-[10px] font-bold">🚫 Dị ứng (Chặn cứng)</div><b class="mt-0.5 block">Tôm, Cua, Đậu phộng</b></div>
-            <div class="p-3 rounded-2xl bg-[#FEF3C7] text-[#B45309]"><div class="text-[10px] font-bold">🌶️ Độ cay & Chế độ</div><b class="mt-0.5 block">Cay nhẹ (1/3) · Cân bằng</b></div>
-          </div>
-
-          <button onclick="goScreen('M1-S10')" class="w-full py-3 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] font-extrabold">
-            ⚙️ Cài đặt Tài khoản & Quyền riêng tư (M1-S10) →
+          <button onclick="goScreen('M1-S10')" class="tov-tap w-full py-3.5 px-1 border-b border-[#E2E8F0] font-semibold text-[#161311] flex items-center justify-between hover:text-[#C85225] transition-colors">
+            <span>Cài đặt Tài khoản & Quyền dữ liệu (PDPD)</span>
+            ${k.icon('arrowRight', 'w-4 h-4 text-[#8C8278]')}
           </button>
         </div>
       `;
@@ -2311,22 +2578,45 @@ window.SCREENS_M1_M2 = {
     render: () => {
       const k = window.UI_KIT;
       return `
-        <div class="p-4 space-y-3.5 bg-white text-[#0F172A] text-xs">
-          ${k.mobileHeader('Khám Phá Món Ngon', 'M2-S01 · 542 món Việt & Công thức', 'M3-S01')}
+        <div class="p-4 space-y-4 bg-white text-[#0F172A] text-xs tov-explore-page">
+          <div class="space-y-0.5 pt-1">
+            <div class="text-[10px] font-bold uppercase tracking-[0.12em] text-[#C85225]">Thư viện món Việt · Đã lọc dị ứng</div>
+            <h2 class="tov-editorial-title text-[28px] font-medium text-[#0F172A] leading-tight">Khám phá món ngon</h2>
+          </div>
+          <div onclick="goScreen('M2-S02')" class="tov-tap flex items-center justify-between px-4 py-2.5 rounded-full bg-white border border-[#E2E8F0] text-xs text-[#64748B] cursor-pointer max-w-[520px]">
+            <span class="inline-flex items-center gap-2 truncate">${k.icon('search', 'w-4 h-4')}<span>Tìm bún bò, món nước, không cay...</span></span>
+            <span class="w-7 h-7 rounded-full bg-[#F5F1EA] flex items-center justify-center text-[#334155] shrink-0">${k.icon('sliders', 'w-3.5 h-3.5')}</span>
+          </div>
           ${k.categoryRow()}
 
-          <div onclick="goScreen('M2-S04')" class="bg-[#F8FAFC] rounded-3xl p-3 border border-[#E2E8F0] space-y-2.5 cursor-pointer hover:border-[#FBBF24]">
-            <div class="relative h-36 rounded-2xl overflow-hidden">
-              <img data-img="298" class="w-full h-full object-cover" />
-              <span class="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full bg-[#22C55E] text-white text-[10px] font-bold">✨ Món ngon ngày mát</span>
+          <!-- Full-Bleed Editorial Overlay Featured Card matching Figma -->
+          <div onclick="goScreen('M2-S04')" class="tov-tap tov-explore-featured relative rounded-[24px] overflow-hidden cursor-pointer shadow-md group">
+            <div class="relative h-52 lg:h-64 w-full">
+              <img data-img="298" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+              <div class="absolute inset-0 bg-gradient-to-t from-[#161311]/90 via-[#161311]/25 to-transparent"></div>
+              <span class="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-[#161311]/70 backdrop-blur-md text-[#FCFBF8] text-[9.5px] font-bold uppercase tracking-[0.09em] border border-white/15">Đặc sản hôm nay</span>
+              <div class="absolute inset-x-4 bottom-4 text-white space-y-1">
+                <div class="flex items-baseline justify-between gap-2">
+                  <b class="tov-editorial-title text-sm !text-[23px] font-medium text-[#FCFBF8] leading-tight">Phở Bò Tái Nạm Hà Nội</b>
+                  <b class="text-[#D97736] !text-[#F6C8A8] text-sm shrink-0">45.000đ</b>
+                </div>
+                <div class="flex items-center gap-2 text-[11px] text-[#E6DDD3]">
+                  <span>25 phút</span><span>·</span><span>480 kcal</span><span>·</span><span>Dễ nấu</span>
+                </div>
+              </div>
             </div>
-            <div class="flex justify-between items-baseline"><b class="text-sm">Phở Bò Tái Nạm Hà Nội</b><b class="text-[#D97736] text-sm">45.000đ</b></div>
-            <div class="flex gap-1.5">${k.tagPill('25 phút', 'yellow')}${k.tagPill('480 kcal', 'blue')}${k.tagPill('Dễ nấu', 'green')}</div>
           </div>
 
-          <div class="grid grid-cols-2 gap-2.5">
-            <div onclick="goScreen('M2-S04')" class="bg-[#F8FAFC] p-2.5 rounded-2xl border border-[#E2E8F0] space-y-1.5 cursor-pointer"><img data-img="304" class="w-full h-24 rounded-xl object-cover"/><b>Cơm Tấm Sườn Bì</b><div class="text-[10px] text-[#64748B]">40.000đ · 620 kcal</div></div>
-            <div onclick="goScreen('M2-S04')" class="bg-[#F8FAFC] p-2.5 rounded-2xl border border-[#E2E8F0] space-y-1.5 cursor-pointer"><img data-img="470" class="w-full h-24 rounded-xl object-cover"/><b>Bánh Mì Thịt Nướng</b><div class="text-[10px] text-[#64748B]">25.000đ · 390 kcal</div></div>
+          <!-- Borderless Editorial Photo Grid matching Figma -->
+          <div class="grid grid-cols-2 gap-3.5">
+            <div onclick="goScreen('M2-S04')" class="tov-tap tov-dish-editorial space-y-2 cursor-pointer group">
+              <div class="rounded-2xl overflow-hidden bg-[#F5F1EA]"><img data-img="304" class="w-full h-28 lg:h-36 object-cover group-hover:scale-105 transition-transform duration-300"/></div>
+              <div class="space-y-0.5"><b class="block text-[13px] text-[#0F172A] truncate">Cơm Tấm Sườn Bì</b><div class="text-[10px] text-[#64748B]">40.000đ · 620 kcal</div></div>
+            </div>
+            <div onclick="goScreen('M2-S04')" class="tov-tap tov-dish-editorial space-y-2 cursor-pointer group">
+              <div class="rounded-2xl overflow-hidden bg-[#F5F1EA]"><img data-img="470" class="w-full h-28 lg:h-36 object-cover group-hover:scale-105 transition-transform duration-300"/></div>
+              <div class="space-y-0.5"><b class="block text-[13px] text-[#0F172A] truncate">Bánh Mì Thịt Nướng</b><div class="text-[10px] text-[#64748B]">25.000đ · 390 kcal</div></div>
+            </div>
           </div>
         </div>
       `;
@@ -2395,79 +2685,78 @@ window.SCREENS_M1_M2 = {
       const f = s / 2;
       const k = window.UI_KIT;
       return `
-        <div class="bg-white text-[#0F172A] text-xs pb-4">
-          <div class="relative h-52 w-full">
+        <div class="bg-white text-[#0F172A] text-xs pb-5">
+          <div class="relative h-60 w-full">
             <img data-img="034" class="w-full h-full object-cover" />
-            <div class="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-black/20"></div>
-            <div class="absolute top-3 inset-x-3 flex items-center justify-between">
-              <button onclick="goScreen('M3-S01')" class="w-9 h-9 rounded-full bg-white/95 text-[#0F172A] flex items-center justify-center shadow-md">${k.icon('arrowLeft', 'w-4 h-4')}</button>
+            <div class="absolute inset-0 bg-gradient-to-t from-[#161311]/55 via-transparent to-[#161311]/25"></div>
+            <div class="absolute top-3.5 inset-x-3.5 flex items-center justify-between">
+              <button onclick="goScreen('M3-S01')" aria-label="Quay lại" class="tov-tap w-9 h-9 rounded-full bg-[#161311]/55 backdrop-blur-md text-white flex items-center justify-center border border-white/15">${k.icon('arrowLeft', 'w-4 h-4')}</button>
               <div class="flex items-center gap-2">
-                <button onclick="goScreen('M2-S08')" class="w-9 h-9 rounded-full bg-white/95 text-[#0F172A] flex items-center justify-center shadow-md">${k.icon('bookmark', 'w-4 h-4')}</button>
-                <button onclick="goScreen('M4-S01')" class="w-9 h-9 rounded-full bg-white/95 text-[#0F172A] flex items-center justify-center shadow-md font-extrabold">⋮</button>
+                <button onclick="goScreen('M2-S08')" aria-label="Lưu món" class="tov-tap px-3.5 h-9 rounded-full bg-[#161311]/55 backdrop-blur-md text-white text-[11px] font-semibold inline-flex items-center gap-1.5 border border-white/15">${k.icon('bookmark', 'w-3.5 h-3.5')}<span>Lưu</span></button>
+                <button onclick="goScreen('M4-S01')" aria-label="Tùy chọn thêm" class="tov-tap w-9 h-9 rounded-full bg-[#161311]/55 backdrop-blur-md text-white flex items-center justify-center font-bold border border-white/15">⋮</button>
               </div>
             </div>
-            <div class="absolute bottom-7 left-3.5 flex items-center gap-2">
-              <span class="px-2.5 py-1 rounded-full bg-white/95 text-[#0F172A] text-[10px] font-extrabold inline-flex items-center gap-1 shadow">${k.icon('clock', 'w-3 h-3')} <span>25 phút</span></span>
-              <span class="px-2.5 py-1 rounded-full bg-white/95 text-[#0F172A] text-[10px] font-extrabold inline-flex items-center gap-1 shadow">${k.icon('chefHat', 'w-3 h-3')} <span>Dễ nấu</span></span>
+            <div class="absolute bottom-7 left-3.5 sr-only">
+              <span><span>25 phút</span></span>
+              <span><span>Dễ nấu</span></span>
             </div>
           </div>
 
-          <div class="rounded-t-3xl -mt-5 bg-white px-4 pt-4 space-y-3.5 relative z-10">
-            <div class="space-y-1">
-              <div class="flex items-center justify-between">
-                <h3 class="text-lg font-extrabold text-[#0F172A]">Phở Bò Tái Nạm Hà Nội</h3>
-                <button class="text-[#0F172A] hover:text-[#EF4444]">${k.icon('heart', 'w-5 h-5')}</button>
+          <div class="bg-[var(--bg-page)] px-4 pt-5 space-y-5 relative z-10">
+            <div class="space-y-1.5">
+              <div class="text-[10px] font-bold uppercase tracking-[0.12em] text-[#C85225]">Món Việt · Công thức chuẩn vị</div>
+              <div class="flex items-start justify-between gap-2">
+                <h3 class="tov-editorial-title text-[28px] font-medium text-[#0F172A] leading-tight">Phở Bò Tái Nạm Hà Nội</h3>
+                <button aria-label="Yêu thích" class="tov-tap w-9 h-9 rounded-full bg-white border border-[#E2E8F0] flex items-center justify-center text-[#0F172A] hover:text-[#EF4444] shrink-0">${k.icon('heart', 'w-4 h-4')}</button>
               </div>
-              <p class="text-[11px] text-[#64748B] leading-relaxed">Nước dùng xương bò ninh thảo quả thơm dịu, thịt bò thăn mềm ngọt chuẩn vị truyền thống cho mọi bữa ăn.</p>
+              <p class="text-[11px] !text-[13px] text-[#64748B] leading-relaxed">Nước dùng xương bò ninh thảo quả thơm dịu, thịt bò thăn mềm ngọt chuẩn vị truyền thống cho mọi bữa ăn.</p>
             </div>
 
-            <div class="grid grid-cols-3 divide-x divide-[#E2E8F0] bg-[#F8FAFC] border border-[#F1F5F9] rounded-2xl py-2.5 px-2 text-center">
-              <div class="flex items-center justify-center gap-1.5">
-                ${k.icon('star', 'w-4 h-4')}
-                <div class="text-left"><div class="font-extrabold text-xs">4.8</div><div class="text-[9px] text-[#64748B]">(1.2k reviews)</div></div>
+            <!-- Hairline 3-Column Editorial Metadata Strip matching figma_mobile_recipe.png -->
+            <div class="grid grid-cols-3 divide-x divide-[#E2E8F0] border-y border-[#E2E8F0] py-3 text-left">
+              <div class="pr-2">
+                <div class="text-[10px] text-[#64748B]">Thời gian nấu</div><div class="font-bold text-[13px] mt-0.5">25 phút</div>
               </div>
-              <div onclick="changeServings(1)" class="flex items-center justify-center gap-1.5 cursor-pointer">
-                <span class="text-[#334155]">${k.icon('utensils', 'w-4 h-4')}</span>
-                <div class="text-left"><div class="font-extrabold text-xs">${s} Người</div><div class="text-[9px] text-[#F59E0B] font-bold">Đổi +/-</div></div>
+              <div onclick="changeServings(1)" class="px-3 cursor-pointer">
+                <div class="text-[10px] text-[#64748B]">Khẩu phần</div><div class="font-bold text-[13px] mt-0.5">${s} Người <span class="text-[#C85225] text-[10px]">+/-</span></div>
               </div>
-              <div onclick="goScreen('M2-S05')" class="flex items-center justify-center gap-1.5 cursor-pointer">
-                <span class="text-[#F97316]">${k.icon('flame', 'w-4 h-4')}</span>
-                <div class="text-left"><div class="font-extrabold text-xs">${Math.round(480 * f)} kcal</div><div class="text-[9px] text-[#64748B]">Chi tiết</div></div>
-              </div>
-            </div>
-
-            <div class="space-y-2">
-              <div class="flex items-center justify-between">
-                <h4 class="font-extrabold text-xs">Ingredients (Nguyên liệu)</h4>
-                <button onclick="goScreen('M2-S06')" class="text-[10px] font-bold text-[#64748B] flex items-center gap-0.5"><span>Xem tất cả</span>${k.icon('arrowRight', 'w-3 h-3')}</button>
-              </div>
-              <div class="grid grid-cols-4 gap-2 text-center">
-                <div class="bg-[#F8FAFC] border border-[#F1F5F9] rounded-2xl p-2 space-y-1"><img data-img="034" class="w-10 h-10 rounded-full mx-auto object-cover border border-white shadow-sm"/><div class="font-extrabold text-[10px] truncate">Bánh phở</div><div class="text-[9px] text-[#64748B]">${Math.round(350 * f)}g</div></div>
-                <div class="bg-[#F8FAFC] border border-[#F1F5F9] rounded-2xl p-2 space-y-1"><img data-img="298" class="w-10 h-10 rounded-full mx-auto object-cover border border-white shadow-sm"/><div class="font-extrabold text-[10px] truncate">Thịt bò</div><div class="text-[9px] text-[#64748B]">${Math.round(250 * f)}g</div></div>
-                <div class="bg-[#F8FAFC] border border-[#F1F5F9] rounded-2xl p-2 space-y-1"><img data-img="304" class="w-10 h-10 rounded-full mx-auto object-cover border border-white shadow-sm"/><div class="font-extrabold text-[10px] truncate">Gừng & Tỏi</div><div class="text-[9px] text-[#64748B]">${Math.round(4 * f)} củ</div></div>
-                <div class="bg-[#F8FAFC] border border-[#F1F5F9] rounded-2xl p-2 space-y-1"><img data-img="310" class="w-10 h-10 rounded-full mx-auto object-cover border border-white shadow-sm"/><div class="font-extrabold text-[10px] truncate">Nước dùng</div><div class="text-[9px] text-[#64748B]">${(1.0 * f).toFixed(1)} lít</div></div>
+              <div onclick="goScreen('M2-S05')" class="pl-3 cursor-pointer">
+                <div class="text-[10px] text-[#64748B]">Năng lượng</div><div class="font-extrabold text-[13px] mt-0.5">${Math.round(480 * f)} kcal</div>
               </div>
             </div>
 
             <div class="space-y-2">
               <div class="flex items-center justify-between">
-                <h4 class="font-extrabold text-xs">Step by Step</h4>
-                <button onclick="goScreen('M2-S07')" class="text-[10px] font-bold text-[#64748B] flex items-center gap-0.5"><span>Xem tất cả</span>${k.icon('arrowRight', 'w-3 h-3')}</button>
+                <h4 class="tov-editorial-title font-medium text-[20px] text-[#0F172A]">Nguyên liệu</h4>
+                <button onclick="goScreen('M2-S06')" class="text-[11px] font-semibold text-[#C85225] flex items-center gap-0.5"><span>Đổi khẩu phần</span>${k.icon('arrowRight', 'w-3 h-3')}</button>
               </div>
-              <div onclick="goScreen('M2-S07')" class="bg-[#F8FAFC] border border-[#F1F5F9] rounded-2xl p-2.5 flex items-center gap-2.5 cursor-pointer">
-                <span class="w-6 h-6 rounded-full bg-[#FBBF24] text-[#0F172A] font-extrabold text-[11px] flex items-center justify-center shrink-0">1</span>
+              <!-- Editorial Two-Column Hairline Ingredient List matching figma_mobile_recipe.png -->
+              <div class="grid grid-cols-4 tov-ing-list">
+                <div><img data-img="034" class="hidden"/><div class="font-extrabold text-[13px] text-[#0F172A]">Bánh phở</div><div class="text-[9px] !text-[12.5px] font-medium text-[#5C534A]">${Math.round(350 * f)}g</div></div>
+                <div><img data-img="298" class="hidden"/><div class="font-extrabold text-[13px] text-[#0F172A]">Thịt bò</div><div class="text-[9px] !text-[12.5px] font-medium text-[#5C534A]">${Math.round(250 * f)}g</div></div>
+                <div><img data-img="304" class="hidden"/><div class="font-extrabold text-[13px] text-[#0F172A]">Gừng & Tỏi</div><div class="text-[9px] !text-[12.5px] font-medium text-[#5C534A]">${Math.round(4 * f)} củ</div></div>
+                <div><img data-img="310" class="hidden"/><div class="font-extrabold text-[13px] text-[#0F172A]">Nước dùng</div><div class="text-[9px] !text-[12.5px] font-medium text-[#5C534A]">${(1.0 * f).toFixed(1)} lít</div></div>
+              </div>
+            </div>
+
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between">
+                <h4 class="tov-editorial-title font-medium text-[18px] text-[#0F172A]">Các bước nấu</h4>
+                <button onclick="goScreen('M2-S07')" class="text-[11px] font-semibold text-[#C85225] flex items-center gap-0.5"><span>Xem tất cả</span>${k.icon('arrowRight', 'w-3 h-3')}</button>
+              </div>
+              <div onclick="goScreen('M2-S07')" class="bg-white border border-[#E2E8F0] rounded-2xl p-3 flex items-center gap-3 cursor-pointer hover:border-[#C85225] transition-colors">
+                <span class="w-7 h-7 rounded-full bg-[#161311] text-white font-bold text-[11px] flex items-center justify-center shrink-0">1</span>
                 <div class="flex-1 min-w-0">
-                  <div class="font-extrabold text-xs">Chần bánh phở & Chan nước dùng</div>
-                  <p class="text-[10px] text-[#64748B] truncate">Trụng bánh phở trong nước sôi, xếp thịt bò và chan nước dùng.</p>
-                  <span class="text-[9px] text-[#64748B] inline-flex items-center gap-0.5 mt-0.5">${k.icon('clock', 'w-2.5 h-2.5')} 5 phút</span>
+                  <div class="font-extrabold text-xs text-[#0F172A]">Chần bánh phở & Chan nước dùng</div>
+                  <p class="text-[10.5px] text-[#64748B] truncate mt-0.5">Trụng bánh phở trong nước sôi, xếp thịt bò và chan nước dùng.</p>
+                  <span class="text-[10px] text-[#8C8278] inline-flex items-center gap-0.5 mt-0.5">${k.icon('clock', 'w-2.5 h-2.5')} 5 phút</span>
                 </div>
                 <img data-img="298" class="w-12 h-12 rounded-xl object-cover shrink-0" />
               </div>
             </div>
 
-            <button onclick="goScreen('M2-S07')" class="w-full py-3 rounded-full bg-[#FBBF24] hover:bg-[#F59E0B] text-[#0F172A] font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-md">
-              ${k.icon('sparkles', 'w-4 h-4')}
-              <span>Start Cooking (Bắt đầu nấu)</span>
+            <button onclick="goScreen('M2-S07')" class="tov-tap w-full py-3.5 rounded-full bg-[#18181B] text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md">
+              <span>Bắt đầu nấu từng bước</span>
             </button>
           </div>
         </div>
@@ -2747,141 +3036,143 @@ window.SCREENS_M3_M4_M5_M8 = {
           </div>
         `;
       }
+      const liveItems = (window.appState.liveToday && window.appState.liveToday.items) || [];
+      const c1 = window.toTodayCard(liveItems[0]) || { dish_id: 'DISH-101', dish_name: 'Phở Bò Tái Nạm Hà Nội', ref_price: 45000, calories: 480, reason: 'Nước dùng xương hầm thanh ngọt, thịt bò tái mềm ấm bụng.' };
+      const c2 = window.toTodayCard(liveItems[1]) || { dish_id: 'DISH-102', dish_name: 'Cơm Tấm Sườn Bì Chả', ref_price: 40000, calories: 580 };
+      const c3 = window.toTodayCard(liveItems[2]) || { dish_id: 'DISH-103', dish_name: 'Bún Bò Huế O Xuân', ref_price: 50000, is_sponsored: true, reason: 'Cách 650m · Đang mở · Hợp khẩu vị cay nhẹ' };
       return `
-        <div class="p-4 space-y-4 bg-white text-[#0F172A]">
-          <!-- Top Header: Greeting + Chef Hat Icon + Avatar & Notification Bell (Benchmark Screen 1) -->
-          <div class="flex items-start justify-between">
-            <div>
-              <div class="text-xs font-medium text-[#64748B]">Chào buổi sáng,</div>
+        <div class="p-4 space-y-5 bg-white text-[#0F172A] tov-home-has-hero">
+          <!-- Editorial Mobile Top Header matching figma_mobile_home.png (keeps div.text-lg > span hook!) -->
+          <div class="tov-home-mob-head flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-[10px] font-bold uppercase tracking-[0.12em] text-[#C85225]">Chào buổi sáng,</div>
               <div class="text-lg font-extrabold text-[#0F172A] flex items-center gap-1.5 mt-0.5">
-                <span>Anh Long</span>
-                <span class="text-[#0F172A]">${window.UI_KIT.icon('chefHat', 'w-5 h-5')}</span>
+                <span class="tov-editorial-title text-[28px] font-medium leading-tight truncate">Anh Long</span>
               </div>
-              <div class="text-[11px] text-[#64748B] mt-0.5">Hôm nay anh muốn ăn hay nấu món gì?</div>
             </div>
-            <div class="flex items-center gap-2">
-              <button onclick="goScreen('M1-S09')" class="w-9 h-9 rounded-full overflow-hidden border-2 border-[#FBBF24] shadow-sm">
-                <img data-img="402" class="w-full h-full object-cover" />
+            <div class="flex items-center gap-2 shrink-0 pt-1">
+              <button type="button" onclick="goScreen('M2-S02')" aria-label="Tìm món ăn" title="Tìm kiếm" class="tov-tap w-9 h-9 rounded-full bg-white border border-[#E2E8F0] flex items-center justify-center text-[#334155]">
+                ${window.UI_KIT.icon('search', 'w-4 h-4')}
               </button>
-              <button onclick="goScreen('M8-S01')" class="w-9 h-9 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#334155] relative">
+              <button onclick="goScreen('M8-S01')" aria-label="Thông báo" class="tov-tap w-9 h-9 rounded-full bg-white border border-[#E2E8F0] flex items-center justify-center text-[#334155] relative">
                 ${window.UI_KIT.icon('bell', 'w-4 h-4')}
-                <span class="w-2 h-2 rounded-full bg-[#EF4444] absolute top-1.5 right-1.5"></span>
+                <span class="w-2 h-2 rounded-full bg-[#C85225] ring-2 ring-[var(--bg-page)] absolute top-1.5 right-1.5"></span>
+              </button>
+              <button onclick="goScreen('M1-S09')" aria-label="Hồ sơ cá nhân" class="tov-tap w-9 h-9 rounded-full overflow-hidden border border-[#E2E8F0] bg-[#161311]">
+                <img src="/assets/mascot_mam.jpg" alt="Hồ sơ cá nhân" class="w-full h-full object-cover scale-[1.06]" />
               </button>
             </div>
           </div>
 
-          <!-- Search Bar with Filter Sliders Icon -->
-          <div onclick="goScreen('M2-S02')" class="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] text-xs text-[#64748B] cursor-pointer">
-            <div class="flex items-center gap-2">
-              ${window.UI_KIT.icon('search', 'w-4 h-4 text-[#64748B]')}
-              <span>Tìm món ăn, nguyên liệu, quán ngon...</span>
-            </div>
-            <span class="text-[#334155]">${window.UI_KIT.icon('sliders', 'w-4 h-4')}</span>
-          </div>
+          <!-- Editorial Text-Only Underline Meal Tabs matching figma_mobile_home.png -->
+          <div class="tov-home-tabs">${window.UI_KIT.categoryRow()}</div>
 
-          <!-- Dark Charcoal AI Hero Card with Emerald Badge, Golden CTA, Circular Food Bowl & 3D Mascot (Benchmark Screen 1) -->
-          <div class="rounded-3xl bg-[#18181B] text-white p-4 relative overflow-hidden shadow-xl min-h-[176px] flex flex-col justify-between">
-            <div class="relative z-10 space-y-2 max-w-[195px]">
-              <span class="px-2.5 py-1 rounded-full bg-[#22C55E] text-white text-[10px] font-bold inline-flex items-center gap-1 shadow-sm">
-                ${window.UI_KIT.icon('sparkles', 'w-3 h-3')}
-                <span>AI Powered</span>
+          <!-- Editorial Magazine Photo Hero (Mobile = Full-bleed Overlay · Desktop = 2-Col Magazine Split) -->
+          <div data-home-hero class="tov-home-hero">
+            <div class="tov-hero-media relative rounded-[24px] overflow-hidden shadow-md">
+              <img data-hero-img data-img="298" alt="${escHtml(c1.dish_name)}" class="w-full h-full object-cover" />
+              <div class="tov-hero-scrim absolute inset-0 pointer-events-none"></div>
+              <span class="absolute top-3.5 left-3.5 px-3 py-1 rounded-full bg-[#161311]/70 backdrop-blur-md text-[#FCFBF8] text-[9.5px] font-bold uppercase tracking-[0.09em] border border-white/15">
+                Lựa chọn hôm nay · Đã lọc dị ứng
               </span>
-              <h3 class="text-base font-extrabold leading-tight">Măm AI Gợi Ý Bữa Ngon Hoàn Hảo</h3>
-              <p class="text-[10px] text-gray-300 leading-relaxed">Cho Măm biết nguyên liệu sẵn có hoặc khám phá 3 món ngon quanh bạn!</p>
-              <div class="pt-1">
-                <button onclick="goScreen('M3-S04')" class="px-4 py-2 rounded-full bg-[#FBBF24] hover:bg-[#F59E0B] text-[#0F172A] text-[11px] font-extrabold inline-flex items-center gap-1 shadow-md transition">
-                  <span>Thử Măm AI Chef</span>
-                  ${window.UI_KIT.icon('arrowRight', 'w-3.5 h-3.5')}
+            </div>
+
+            <div class="tov-hero-copy">
+              <div class="tov-hero-eyebrow text-[10px] font-bold uppercase tracking-[0.12em] text-[#C85225]">Gợi ý hôm nay · Chuẩn khẩu vị</div>
+              <h3 data-hero-title class="tov-editorial-title text-[26px] lg:text-[38px] font-medium leading-[1.12]">${escHtml(c1.dish_name)}</h3>
+              <p data-hero-sub class="tov-hero-desc text-[12px] lg:text-[13.5px] leading-relaxed">${Number(c1.ref_price || 45000).toLocaleString('vi-VN')}đ · ${escHtml(c1.calories) || 480} kcal · Gợi ý phù hợp khẩu vị hôm nay</p>
+              <div class="tov-hero-meta hidden">
+                <div><div class="text-[10px] text-[#8C8278]">Giá tham khảo</div><b data-hero-price class="text-xs text-[#161311]">${Number(c1.ref_price || 45000).toLocaleString('vi-VN')}đ</b></div>
+                <div><div class="text-[10px] text-[#8C8278]">Năng lượng</div><b data-hero-kcal class="text-xs text-[#161311]">${escHtml(c1.calories) || 480} kcal</b></div>
+                <div><div class="text-[10px] text-[#8C8278]">An toàn</div><b class="text-xs text-[#235B3A]">Đã lọc dị ứng</b></div>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 pt-1.5">
+                <button data-hero-eat type="button" onclick="goScreen('M4-S01')" class="tov-tap px-4 py-2.5 rounded-full bg-[#C85225] hover:bg-[#A63F18] text-white text-[11.5px] font-bold shadow-sm transition-colors">
+                  Đi ăn · Quán gần
+                </button>
+                <button data-hero-cook type="button" onclick="goScreen('M2-S04')" class="tov-tap tov-hero-secondary px-4 py-2.5 rounded-full text-[11.5px] font-semibold transition-colors">
+                  Tự nấu · Công thức
                 </button>
               </div>
-            </div>
-
-            <!-- Top-right Circular Food Bowl -->
-            <img data-img="034" class="w-28 h-28 rounded-full object-cover border-4 border-[#27272A] shadow-2xl absolute -top-2 -right-2" />
-
-            <!-- Bottom-right Die-cut 3D Mascot with Sparkles -->
-            <div onclick="goScreen('M3-S04')" class="absolute -bottom-1 right-1 z-10 cursor-pointer hover:scale-105 transition">
-              ${window.UI_KIT.mascotSVG('mam', 'w-20 h-20')}
+              <div class="tov-hero-guard hidden text-[11px] text-[#235B3A] font-medium pt-1">Đã lọc cứng dị ứng theo hồ sơ khẩu vị cá nhân.</div>
             </div>
           </div>
 
-          <!-- 5 Pastel Circular Category Icons Row (Breakfast, Lunch, Dinner, Snacks, Desserts) -->
-          ${window.UI_KIT.categoryRow()}
-
-          <!-- Popular / Today AI Recommendations (2-Column Photo Cards + Sponsored Slot) -->
+          <!-- Popular / Today AI Recommendations (Pure Borderless Figma Cards · Zero Duplicate of Hero) -->
           <div class="space-y-2.5">
             <div class="flex items-center justify-between">
-              <h4 class="font-extrabold text-sm text-[#0F172A]">Gợi ý Hôm nay (3 món AI)</h4>
-              <button onclick="goScreen('M2-S01')" class="text-[11px] font-bold text-[#64748B] flex items-center gap-0.5 hover:text-[#0F172A]">
+              <h4 class="tov-editorial-title font-medium text-[20px] lg:text-[22px] text-[#0F172A]">Gợi ý Hôm nay (3 món AI)</h4>
+              <button onclick="goScreen('M2-S01')" class="tov-tap text-[11.5px] font-semibold text-[#C85225] flex items-center gap-0.5 hover:opacity-80">
                 <span>Xem tất cả</span>
-                ${window.UI_KIT.icon('arrowRight', 'w-3 h-3')}
+                ${window.UI_KIT.icon('arrowRight', 'w-3.5 h-3.5')}
               </button>
             </div>
 
-            <div class="grid grid-cols-2 gap-3 text-xs">
-              ${(() => {
-                const liveItems = (window.appState.liveToday && window.appState.liveToday.items) || [];
-                const c1 = window.toTodayCard(liveItems[0]) || { dish_id: 'DISH-101', dish_name: 'Phở Bò Tái Nạm', ref_price: 45000, calories: 480 };
-                const c2 = window.toTodayCard(liveItems[1]) || { dish_id: 'DISH-102', dish_name: 'Cơm Tấm Sườn Bì', ref_price: 40000, calories: 580 };
-                return `
-                  <!-- Card 1 -->
-                  <div class="bg-white rounded-2xl p-2 border border-[#F1F5F9] shadow-sm space-y-2 group">
-                    <div onclick="goScreen('M2-S04')" class="relative h-24 rounded-xl overflow-hidden cursor-pointer">
-                      <img data-img="298" class="w-full h-full object-cover group-hover:scale-105 transition" />
-                      <span class="w-6 h-6 rounded-full bg-white/90 text-[#0F172A] flex items-center justify-center absolute top-1.5 right-1.5 shadow">
-                        ${window.UI_KIT.icon('heart', 'w-3.5 h-3.5')}
-                      </span>
-                    </div>
-                    <div class="px-1 space-y-1">
-                      <div onclick="goScreen('M2-S04')" class="font-extrabold text-xs text-[#0F172A] truncate cursor-pointer">${escHtml(c1.dish_name)}</div>
-                      <div class="flex items-center justify-between text-[10px] text-[#64748B]">
-                        <span class="inline-flex items-center gap-1">${window.UI_KIT.icon('clock', 'w-3 h-3')} ${escHtml(c1.calories) || 480} kcal</span>
-                        <span class="font-extrabold text-[#D97736]">${Number(c1.ref_price || 45000).toLocaleString('vi-VN')}đ</span>
-                      </div>
-                      <button onclick="window.LIVE_APP && LIVE_APP.markDishEaten('${escJs(c1.dish_id)}','${escJs(c1.dish_name)}')" class="w-full py-1 rounded-lg bg-[#FEF3C7] text-[#B45309] text-[10px] font-extrabold hover:bg-[#FBBF24] hover:text-[#0F172A]">✅ Đã ăn</button>
-                    </div>
+            <div class="grid grid-cols-2 gap-3.5 text-xs">
+              <!-- Card 1 (Bound to items[0]; hidden visually because Hero above already showcases items[0]) -->
+              <div class="tov-tap tov-dish-editorial tov-dup-card group flex flex-col justify-between space-y-2">
+                <div onclick="goScreen('M2-S04')" class="relative h-32 rounded-2xl overflow-hidden cursor-pointer bg-[#F5F1EA]">
+                  <img data-img="298" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                  <span class="sr-only">${window.UI_KIT.icon('heart', 'w-3.5 h-3.5')}</span>
+                </div>
+                <div class="space-y-0.5">
+                  <div onclick="goScreen('M2-S04')" class="font-bold text-[13px] leading-snug text-[#0F172A] truncate cursor-pointer">${escHtml(c1.dish_name)}</div>
+                  <div class="flex items-center justify-between text-[11px] text-[#64748B]">
+                    <span>${escHtml(c1.calories) || 480} kcal</span>
+                    <span class="font-bold text-[#D97736]">${Number(c1.ref_price || 45000).toLocaleString('vi-VN')}đ</span>
                   </div>
+                  <button onclick="window.LIVE_APP && LIVE_APP.markDishEaten('${escJs(c1.dish_id)}','${escJs(c1.dish_name)}')" class="text-[10px] font-medium text-[#8C8278] hover:text-[#C85225]">✓ Đã ăn</button>
+                </div>
+              </div>
 
-                  <!-- Card 2 -->
-                  <div class="bg-white rounded-2xl p-2 border border-[#F1F5F9] shadow-sm space-y-2 group">
-                    <div onclick="goScreen('M2-S04')" class="relative h-24 rounded-xl overflow-hidden cursor-pointer">
-                      <img data-img="304" class="w-full h-full object-cover group-hover:scale-105 transition" />
-                      <span class="w-6 h-6 rounded-full bg-white/90 text-[#0F172A] flex items-center justify-center absolute top-1.5 right-1.5 shadow">
-                        ${window.UI_KIT.icon('heart', 'w-3.5 h-3.5')}
-                      </span>
-                    </div>
-                    <div class="px-1 space-y-1">
-                      <div onclick="goScreen('M2-S04')" class="font-extrabold text-xs text-[#0F172A] truncate cursor-pointer">${escHtml(c2.dish_name)}</div>
-                      <div class="flex items-center justify-between text-[10px] text-[#64748B]">
-                        <span class="inline-flex items-center gap-1">${window.UI_KIT.icon('clock', 'w-3 h-3')} ${escHtml(c2.calories) || 580} kcal</span>
-                        <span class="font-extrabold text-[#D97736]">${Number(c2.ref_price || 40000).toLocaleString('vi-VN')}đ</span>
-                      </div>
-                      <button onclick="window.LIVE_APP && LIVE_APP.markDishEaten('${escJs(c2.dish_id)}','${escJs(c2.dish_name)}')" class="w-full py-1 rounded-lg bg-[#FEF3C7] text-[#B45309] text-[10px] font-extrabold hover:bg-[#FBBF24] hover:text-[#0F172A]">✅ Đã ăn</button>
-                    </div>
+              <!-- Card 2 (items[1]) -->
+              <div class="tov-tap tov-dish-editorial group flex flex-col justify-between space-y-2">
+                <div onclick="goScreen('M2-S04')" class="relative h-32 rounded-2xl overflow-hidden cursor-pointer bg-[#F5F1EA]">
+                  <img data-img="304" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                  <span class="sr-only">${window.UI_KIT.icon('heart', 'w-3.5 h-3.5')}</span>
+                </div>
+                <div class="space-y-0.5">
+                  <div onclick="goScreen('M2-S04')" class="font-bold text-[13px] leading-snug text-[#0F172A] truncate cursor-pointer">${escHtml(c2.dish_name)}</div>
+                  <div class="flex items-center justify-between text-[11px] text-[#64748B]">
+                    <span>${escHtml(c2.calories) || 580} kcal · <button type="button" onclick="event.stopPropagation();window.LIVE_APP && LIVE_APP.markDishEaten('${escJs(c2.dish_id)}','${escJs(c2.dish_name)}')" class="hover:text-[#C85225] underline decoration-dotted">Đã ăn</button></span>
+                    <span class="font-bold text-[#D97736]">${Number(c2.ref_price || 40000).toLocaleString('vi-VN')}đ</span>
                   </div>
-                `;
-              })()}
+                </div>
+              </div>
             </div>
 
-            <!-- Card 3: Sponsored 1/3 Slot Horizontal Card -->
-            ${(() => {
-              const liveItems = (window.appState.liveToday && window.appState.liveToday.items) || [];
-              const c3 = window.toTodayCard(liveItems[2]) || { dish_id: 'DISH-103', dish_name: 'Bún Bò Huế O Xuân', ref_price: 50000, is_sponsored: true, reason: 'Cách 650m · Đang mở · Hợp khẩu vị cay nhẹ' };
-              return `
-                <div onclick="goScreen('M4-S03')" class="bg-[#F8FAFC] rounded-2xl p-2.5 border border-[#E2E8F0] flex items-center gap-3 cursor-pointer hover:border-[#FBBF24] transition">
-                  <img data-img="310" class="w-14 h-14 rounded-xl object-cover shrink-0" />
-                  <div class="flex-1 min-w-0">
-                    <div class="flex items-center gap-1.5">
-                      <span class="font-extrabold text-xs text-[#0F172A] truncate">${escHtml(c3.dish_name)}</span>
-                      ${c3.is_sponsored !== false ? window.UI_KIT.tagPill('Tài trợ', 'orange') : ''}
-                    </div>
-                    <div class="text-[10px] text-[#64748B] mt-0.5 truncate">${escHtml(c3.reason) || 'Cách 650m · Đang mở · Hợp khẩu vị cay nhẹ'}</div>
-                    <div class="text-xs font-extrabold text-[#D97736] mt-0.5">${Number(c3.ref_price || 50000).toLocaleString('vi-VN')}đ</div>
+            <!-- Card 3: Sponsored 1/3 Slot (items[2]) — paired seamlessly with Card 2 -->
+            <div onclick="goScreen('M4-S03')" class="tov-tap tov-third-card pt-3 border-t border-[#E8E0D5] flex items-center gap-3 cursor-pointer">
+              <img data-img="310" class="w-16 h-16 rounded-2xl object-cover shrink-0" />
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="font-bold text-[13px] text-[#0F172A] truncate">${escHtml(c3.dish_name)}</span>
+                    ${c3.is_sponsored !== false ? window.UI_KIT.tagPill('Tài trợ', 'orange') : ''}
                   </div>
-                  <span class="text-[#64748B]">${window.UI_KIT.icon('arrowRight', 'w-4 h-4')}</span>
+                  <span class="text-xs font-bold text-[#D97736] shrink-0">${Number(c3.ref_price || 50000).toLocaleString('vi-VN')}đ</span>
                 </div>
-              `;
-            })()}
+                <div class="text-[11px] text-[#64748B] mt-0.5 truncate">${escHtml(c3.reason) || 'Cách 650m · Đang mở · Hợp khẩu vị cay nhẹ'}</div>
+              </div>
+              <span class="text-[#8C8278]">${window.UI_KIT.icon('arrowRight', 'w-4 h-4')}</span>
+            </div>
+          </div>
+
+          <!-- Editorial Espresso Măm AI Concierge Bar matching figma_desktop_home.png -->
+          <div class="rounded-[20px] bg-[#18181B] text-white px-5 py-4 lg:px-7 lg:py-5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-4 border border-white/10 shadow-md">
+            <div class="flex items-center gap-3 min-w-0">
+              ${window.UI_KIT.mascotSVG('mam', 'w-11 h-11')}
+              <div class="min-w-0">
+                <div class="text-[9.5px] font-bold uppercase tracking-[0.11em] text-[#E88253]">Măm AI Concierge · Gợi ý theo ngữ cảnh thực tế</div>
+                <div class="tov-editorial-title text-[18px] lg:text-[22px] text-[#FCFBF8] leading-snug">Chưa biết tối nay cả nhà ăn gì?</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0 w-full sm:w-auto sm:min-w-[320px] bg-white/10 border border-white/15 rounded-full pl-4 pr-1.5 py-1.5 cursor-pointer" onclick="goScreen('M3-S04')">
+              <span class="text-[11.5px] text-white/65 truncate flex-1">Thử hỏi: "Tối nay 4 người, 300k, gần nhà..."</span>
+              <button type="button" onclick="event.stopPropagation();goScreen('M3-S04')" class="tov-tap shrink-0 px-4 py-1.5 rounded-full bg-[#C85225] hover:bg-[#A63F18] text-white text-[11.5px] font-bold transition-colors">
+                Hỏi Măm
+              </button>
+            </div>
           </div>
         </div>
       `;
@@ -2942,83 +3233,47 @@ window.SCREENS_M3_M4_M5_M8 = {
             <span>Bộ lọc AI: 0% Dị ứng · 0% Lặp món 3 ngày qua</span>
           </div>
 
-          <!-- Luxury 8-Segment 3D Spin Wheel -->
+          <!-- Editorial 8-Segment Spin Wheel (Terracotta · Espresso · Herb · Warm Stone) -->
           <div class="relative w-64 h-64 mx-auto my-2">
-            <!-- Top Pointer Indicator (12 o'clock downward arrow with golden gradient & ruby gem) -->
-            <div class="absolute -top-3 left-1/2 -translate-x-1/2 z-30 filter drop-shadow-md">
-              <svg width="24" height="28" viewBox="0 0 24 28">
-                <polygon points="12,28 0,0 24,0" fill="#FBBF24" stroke="#B45309" stroke-width="1.5"/>
-                <circle cx="12" cy="7" r="3" fill="#EF4444"/>
+            <!-- Top Pointer Indicator -->
+            <div class="absolute -top-3 left-1/2 -translate-x-1/2 z-30 filter drop-shadow-sm">
+              <svg width="24" height="26" viewBox="0 0 24 26">
+                <polygon points="12,26 1,1 23,1" fill="#C85225" stroke="#161311" stroke-width="1.5"/>
               </svg>
             </div>
 
-            <!-- Outer Metallic Golden Bezel with Glow -->
-            <div class="absolute inset-0 rounded-full border-4 border-[#FBBF24] shadow-[0_0_25px_rgba(251,191,36,0.35)] pointer-events-none z-10"></div>
+            <svg id="m3-wheel-svg" viewBox="0 0 200 200" class="w-full h-full rounded-full transition-transform duration-[4500ms] ease-out shadow-lg">
+              <circle cx="100" cy="100" r="98" fill="#161311"/>
+              <path d="M100,100 L163.64,36.36 A90,90 0 0,1 190,100 Z" fill="#C85225"/>
+              <path d="M100,100 L190,100 A90,90 0 0,1 163.64,163.64 Z" fill="#F5F1EA"/>
+              <path d="M100,100 L163.64,163.64 A90,90 0 0,1 100,190 Z" fill="#235B3A"/>
+              <path d="M100,100 L100,190 A90,90 0 0,1 36.36,163.64 Z" fill="#FCEEE7"/>
+              <path d="M100,100 L36.36,163.64 A90,90 0 0,1 10,100 Z" fill="#2C2520"/>
+              <path d="M100,100 L10,100 A90,90 0 0,1 36.36,36.36 Z" fill="#EFE6D8"/>
+              <path d="M100,100 L36.36,36.36 A90,90 0 0,1 100,10 Z" fill="#D4842A"/>
+              <path d="M100,100 L100,10 A90,90 0 0,1 163.64,36.36 Z" fill="#E9F4ED"/>
 
-            <svg id="m3-wheel-svg" viewBox="0 0 200 200" class="w-full h-full rounded-full transition-transform duration-[4500ms] ease-out shadow-2xl">
-              <!-- Outer Decorative Metallic Ring -->
-              <circle cx="100" cy="100" r="98" fill="#18181B" stroke="#F59E0B" stroke-width="3"/>
+              <line x1="100" y1="100" x2="190" y2="100" stroke="#FCFBF8" stroke-opacity="0.5" stroke-width="1"/>
+              <line x1="100" y1="100" x2="163.64" y2="163.64" stroke="#FCFBF8" stroke-opacity="0.5" stroke-width="1"/>
+              <line x1="100" y1="100" x2="100" y2="190" stroke="#FCFBF8" stroke-opacity="0.5" stroke-width="1"/>
+              <line x1="100" y1="100" x2="36.36" y2="163.64" stroke="#FCFBF8" stroke-opacity="0.5" stroke-width="1"/>
+              <line x1="100" y1="100" x2="10" y2="100" stroke="#FCFBF8" stroke-opacity="0.5" stroke-width="1"/>
+              <line x1="100" y1="100" x2="36.36" y2="36.36" stroke="#FCFBF8" stroke-opacity="0.5" stroke-width="1"/>
+              <line x1="100" y1="100" x2="100" y2="10" stroke="#FCFBF8" stroke-opacity="0.5" stroke-width="1"/>
+              <line x1="100" y1="100" x2="163.64" y2="36.36" stroke="#FCFBF8" stroke-opacity="0.5" stroke-width="1"/>
 
-              <!-- 8 Radial Segments (45 deg each) -->
-              <!-- 1. Phở Bò (315° - 360°) -->
-              <path d="M100,100 L163.64,36.36 A90,90 0 0,1 190,100 Z" fill="#F59E0B"/>
-              <!-- 2. Cơm Tấm (0° - 45°) -->
-              <path d="M100,100 L190,100 A90,90 0 0,1 163.64,163.64 Z" fill="#10B981"/>
-              <!-- 3. Bún Bò (45° - 90°) -->
-              <path d="M100,100 L163.64,163.64 A90,90 0 0,1 100,190 Z" fill="#EF4444"/>
-              <!-- 4. Gỏi Cuốn (90° - 135°) -->
-              <path d="M100,100 L100,190 A90,90 0 0,1 36.36,163.64 Z" fill="#06B6D4"/>
-              <!-- 5. Bánh Mì (135° - 180°) -->
-              <path d="M100,100 L36.36,163.64 A90,90 0 0,1 10,100 Z" fill="#8B5CF6"/>
-              <!-- 6. Cá Lóc Kho (180° - 225°) -->
-              <path d="M100,100 L10,100 A90,90 0 0,1 36.36,36.36 Z" fill="#F97316"/>
-              <!-- 7. Bún Chả (225° - 270°) -->
-              <path d="M100,100 L36.36,36.36 A90,90 0 0,1 100,10 Z" fill="#EC4899"/>
-              <!-- 8. Cháo Sườn (270° - 315°) -->
-              <path d="M100,100 L100,10 A90,90 0 0,1 163.64,36.36 Z" fill="#14B8A6"/>
+              <text x="145" y="74" font-size="7.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">Phở Bò</text>
+              <text x="148" y="130" font-size="7.5" font-weight="bold" fill="#161311" text-anchor="middle">Cơm Tấm</text>
+              <text x="125" y="160" font-size="7.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">Bún Bò</text>
+              <text x="72" y="160" font-size="7.5" font-weight="bold" fill="#C85225" text-anchor="middle">Gỏi Cuốn</text>
+              <text x="48" y="130" font-size="7.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">Bánh Mì</text>
+              <text x="48" y="74" font-size="7.5" font-weight="bold" fill="#161311" text-anchor="middle">Cá Lóc</text>
+              <text x="72" y="44" font-size="7.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">Bún Chả</text>
+              <text x="125" y="44" font-size="7.5" font-weight="bold" fill="#235B3A" text-anchor="middle">Cháo Sườn</text>
 
-              <!-- Segment Separator Lines -->
-              <line x1="100" y1="100" x2="190" y2="100" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="1.5"/>
-              <line x1="100" y1="100" x2="163.64" y2="163.64" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="1.5"/>
-              <line x1="100" y1="100" x2="100" y2="190" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="1.5"/>
-              <line x1="100" y1="100" x2="36.36" y2="163.64" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="1.5"/>
-              <line x1="100" y1="100" x2="10" y2="100" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="1.5"/>
-              <line x1="100" y1="100" x2="36.36" y2="36.36" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="1.5"/>
-              <line x1="100" y1="100" x2="100" y2="10" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="1.5"/>
-              <line x1="100" y1="100" x2="163.64" y2="36.36" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="1.5"/>
-
-              <!-- Labels & Emojis -->
-              <text x="145" y="70" font-size="8" font-weight="bold" fill="#FFFFFF" text-anchor="middle">🍜 Phở Bò</text>
-              <text x="148" y="130" font-size="8" font-weight="bold" fill="#FFFFFF" text-anchor="middle">🍚 Cơm Tấm</text>
-              <text x="125" y="160" font-size="8" font-weight="bold" fill="#FFFFFF" text-anchor="middle">🍲 Bún Bò</text>
-              <text x="70" y="160" font-size="8" font-weight="bold" fill="#FFFFFF" text-anchor="middle">🥗 Gỏi Cuốn</text>
-              <text x="48" y="130" font-size="8" font-weight="bold" fill="#FFFFFF" text-anchor="middle">🥖 Bánh Mì</text>
-              <text x="48" y="70" font-size="8" font-weight="bold" fill="#FFFFFF" text-anchor="middle">🐟 Cá Lóc</text>
-              <text x="70" y="42" font-size="8" font-weight="bold" fill="#FFFFFF" text-anchor="middle">🥓 Bún Chả</text>
-              <text x="125" y="42" font-size="8" font-weight="bold" fill="#FFFFFF" text-anchor="middle">🥣 Cháo Sườn</text>
-
-              <!-- Golden Rivets (16 dots) -->
-              <circle cx="100" cy="5" r="2" fill="#FDE68A"/>
-              <circle cx="136" cy="12" r="2" fill="#FDE68A"/>
-              <circle cx="167" cy="33" r="2" fill="#FDE68A"/>
-              <circle cx="188" cy="64" r="2" fill="#FDE68A"/>
-              <circle cx="195" cy="100" r="2" fill="#FDE68A"/>
-              <circle cx="188" cy="136" r="2" fill="#FDE68A"/>
-              <circle cx="167" cy="167" r="2" fill="#FDE68A"/>
-              <circle cx="136" cy="188" r="2" fill="#FDE68A"/>
-              <circle cx="100" cy="195" r="2" fill="#FDE68A"/>
-              <circle cx="64" cy="188" r="2" fill="#FDE68A"/>
-              <circle cx="33" cy="167" r="2" fill="#FDE68A"/>
-              <circle cx="12" cy="136" r="2" fill="#FDE68A"/>
-              <circle cx="5" cy="100" r="2" fill="#FDE68A"/>
-              <circle cx="12" cy="64" r="2" fill="#FDE68A"/>
-              <circle cx="33" cy="33" r="2" fill="#FDE68A"/>
-              <circle cx="64" cy="12" r="2" fill="#FDE68A"/>
-
-              <!-- 3D Center Embossed Button -->
-              <circle cx="100" cy="100" r="26" fill="#18181B" stroke="#FBBF24" stroke-width="3"/>
-              <circle cx="100" cy="100" r="20" fill="#FBBF24"/>
-              <text x="100" y="104" font-size="10" font-weight="900" fill="#18181B" text-anchor="middle" letter-spacing="1">QUAY</text>
+              <circle cx="100" cy="100" r="26" fill="#161311" stroke="#FCFBF8" stroke-width="3"/>
+              <circle cx="100" cy="100" r="19" fill="#C85225"/>
+              <text x="100" y="103.5" font-size="9.5" font-weight="800" fill="#FFFFFF" text-anchor="middle" letter-spacing="0.8">QUAY</text>
             </svg>
           </div>
 
@@ -3033,8 +3288,8 @@ window.SCREENS_M3_M4_M5_M8 = {
           </div>
 
           <!-- Spin Action Button -->
-          <button onclick="spinM3Wheel()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-[#FBBF24] to-[#F59E0B] text-[#0F172A] font-extrabold shadow-lg hover:shadow-xl transition-all transform active:scale-95 flex items-center justify-center gap-2">
-            <span>🎲</span>
+          <button onclick="spinM3Wheel()" class="tov-tap w-full py-3.5 rounded-2xl bg-[#C85225] hover:bg-[#A63F18] text-white font-bold shadow-lg transition-colors flex items-center justify-center gap-2">
+            ${k.icon('sparkles', 'w-4 h-4')}
             <span>BẤM ĐỂ QUAY MÓN NGẪU NHIÊN</span>
           </button>
         </div>
@@ -3057,26 +3312,19 @@ window.SCREENS_M3_M4_M5_M8 = {
       const c = window.MAM_CHAT;
       return `
       <div class="p-4 pb-2 min-h-full flex flex-col gap-3 bg-white text-[#0F172A] text-xs">
-        <!-- Top Header: Back + ✨ Măm AI Chef + Actions -->
-        <div class="flex items-center justify-between sticky top-0 z-10 bg-white -mx-4 px-4 -mt-4 pt-4 pb-2">
-          <button onclick="goScreen('M3-S01')" aria-label="Quay lại" class="w-8 h-8 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#334155]">
-            ${window.UI_KIT.icon('arrowLeft', 'w-4 h-4')}
-          </button>
-          <div class="text-center">
-            <div class="font-extrabold text-sm flex items-center justify-center gap-1">
-              <span class="text-[#F59E0B]">${window.UI_KIT.icon('sparkles', 'w-4 h-4')}</span>
-              <span>Măm AI Chef</span>
+        <!-- Editorial Left-Aligned Măm AI Header matching figma_mobile_mam.png -->
+        <div class="flex items-center justify-between gap-2 sticky top-0 z-10 bg-[var(--bg-page)] border-b border-[var(--border-subtle)] -mx-4 px-4 -mt-4 pt-3.5 pb-2.5">
+          <div class="flex items-center gap-2.5 min-w-0">
+            ${window.UI_KIT.mascotSVG('mam', 'w-10 h-10')}
+            <div class="min-w-0">
+              <div class="tov-editorial-title font-medium text-[22px] leading-tight text-[#0F172A]">Măm AI</div>
+              <div class="text-[10.5px] font-medium text-[#235B3A] truncate">Đã lọc dị ứng · Quán đang mở</div>
             </div>
-            <div class="text-[10px] text-[#64748B]">Trợ lý ẩm thực & quán ngon của riêng bạn</div>
           </div>
-          <div class="flex items-center gap-1.5">
-            <button type="button" data-mam-act="history" data-v="mobile" aria-label="Lịch sử trò chuyện" title="☰ Lịch sử" class="w-8 h-8 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#334155] text-sm font-bold">☰</button>
-            <button type="button" data-mam-act="new" aria-label="+ Cuộc trò chuyện mới" title="+ Cuộc trò chuyện mới" class="w-8 h-8 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#334155]">
-              ${window.UI_KIT.icon('plus', 'w-3.5 h-3.5')}
-            </button>
-            <button onclick="goScreen('M3-S05')" aria-label="Phương án đề xuất" class="w-8 h-8 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#334155]">
-              ${window.UI_KIT.icon('sliders', 'w-3.5 h-3.5')}
-            </button>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" data-mam-act="history" data-v="mobile" aria-label="Lịch sử trò chuyện" title="Lịch sử" class="tov-tap px-3 py-1.5 rounded-full bg-white border border-[#E2E8F0] text-[11px] font-medium text-[#334155] hover:border-[#C85225]">Lịch sử</button>
+            <button type="button" data-mam-act="new" aria-label="+ Cuộc trò chuyện mới" title="Cuộc trò chuyện mới" class="tov-tap px-3 py-1.5 rounded-full bg-white border border-[#E2E8F0] text-[11px] font-medium text-[#334155] hover:border-[#C85225]">Mới</button>
+            <button type="button" onclick="goScreen('M3-S05')" aria-label="Xem 3 phương án" class="sr-only">Phương án</button>
           </div>
         </div>
 
@@ -3201,13 +3449,22 @@ window.SCREENS_M3_M4_M5_M8 = {
       return `
         <div class="p-4 space-y-3.5 bg-white text-[#0F172A] text-xs">
           ${k.mobileHeader('Quán Ngon Quanh Bạn', 'M4-S01 · Bán kính PostGIS 3km', 'M3-S01')}
-          <div class="flex gap-1.5 overflow-x-auto no-scrollbar">${k.tagPill('● Đang mở (14)', 'green')}${k.tagPill('Dưới 50k', 'yellow')}${k.tagPill('Máy lạnh', 'blue')}${k.tagPill('Giao hàng', 'purple')}</div>
-          <div onclick="goScreen('M4-S03')" class="bg-[#F8FAFC] p-3 rounded-2xl border border-[#E2E8F0] flex items-center gap-3 cursor-pointer hover:border-[#FBBF24]">
-            <img data-img="477" class="w-16 h-16 rounded-xl object-cover shrink-0" />
-            <div class="flex-1"><div class="font-extrabold">Phở Gia Truyền Phát Tài ✔</div><div class="text-[10px] text-[#64748B]">Cách 400m · 06:00–22:00 · ⭐ 4.8</div><div class="font-extrabold text-[#D97736] mt-0.5">45.000đ</div></div>
-            ${k.icon('arrowRight', 'w-4 h-4 text-[#94A3B8]')}
+          <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            <span class="px-3 py-1.5 rounded-full text-[11px] font-semibold bg-[#18181B] text-white inline-flex items-center gap-1 shrink-0">● Đang mở (14)</span>
+            <span class="px-3 py-1.5 rounded-full text-[11px] font-medium bg-white border border-[#E2E8F0] text-[#334155] inline-flex items-center gap-1 shrink-0">Dưới 50k</span>
+            <span class="px-3 py-1.5 rounded-full text-[11px] font-medium bg-white border border-[#E2E8F0] text-[#334155] inline-flex items-center gap-1 shrink-0">Máy lạnh</span>
+            <span class="px-3 py-1.5 rounded-full text-[11px] font-medium bg-white border border-[#E2E8F0] text-[#334155] inline-flex items-center gap-1 shrink-0">Giao hàng</span>
           </div>
-          <button onclick="goScreen('M4-S02')" class="w-full py-3 rounded-full bg-[#18181B] text-white font-extrabold shadow-md">🗺️ Xem trên Bản đồ tương tác (M4-S02) →</button>
+          <div onclick="goScreen('M4-S03')" class="tov-place-row py-3 border-b border-[#E2E8F0] flex items-center gap-3.5 cursor-pointer hover:opacity-90">
+            <img data-img="477" class="w-16 h-16 rounded-2xl object-cover shrink-0" />
+            <div class="flex-1 min-w-0">
+              <div class="font-extrabold text-[13.5px] text-[#0F172A] truncate">Phở Gia Truyền Phát Tài ✔</div>
+              <div class="text-[10px] !text-[11px] text-[#235B3A] font-medium mt-0.5">Cách 400m · 06:00–22:00 · ⭐ 4.8</div>
+              <div class="font-extrabold text-[11.5px] text-[#D97736] mt-0.5">45.000đ</div>
+            </div>
+            ${k.icon('arrowRight', 'w-4 h-4 text-[#94A3B8] shrink-0')}
+          </div>
+          <button onclick="goScreen('M4-S02')" class="tov-tap w-full py-3 rounded-full bg-[#18181B] text-white font-bold shadow-sm">Xem trên Bản đồ tương tác →</button>
         </div>
       `;
     }
@@ -5605,27 +5862,26 @@ window.SCREENS_M9_M10_EXP = {
             ${innerHTML}
           </div>
 
-          <!-- 5-Tab Bottom Bar with Floating Golden Center + Button (Benchmark Screen 1) -->
-          <nav class="bg-white border-t border-[#F1F5F9] px-3 py-1.5 grid grid-cols-5 items-center text-[10px] font-semibold text-[#64748B] shrink-0 relative">
-            <button onclick="goScreen('M3-S01')" class="flex flex-col items-center gap-0.5 ${isHome ? 'text-[#F59E0B] font-extrabold' : 'hover:text-[#0F172A]'}">
-              ${k ? k.icon('home', 'w-4 h-4') : ''}
-              <span>Trang chủ</span>
+          <!-- 5-Tab Bottom Bar — Editorial Active Pill + Bespoke Vietnamese Duotone Icons -->
+          <nav class="tov-bottom-nav bg-white border-t border-[#E8E0D5] px-2 pt-2 pb-2 grid grid-cols-5 items-center text-[10px] font-medium text-[var(--text-muted)] shrink-0 relative">
+            <button onclick="goScreen('M3-S01')" class="tov-tap flex flex-col items-center gap-1 py-0.5 ${isHome ? 'text-[var(--tov-primary)] font-bold' : 'hover:text-[var(--text-main)]'}">
+              <span class="tov-nav-pill ${isHome ? 'is-active' : ''}">${k ? k.icon('home', 'w-[19px] h-[19px]') : ''}</span>
+              <span>Hôm nay</span>
             </button>
-            <button onclick="goScreen('M2-S01')" class="flex flex-col items-center gap-0.5 ${isExplore ? 'text-[#F59E0B] font-extrabold' : 'hover:text-[#0F172A]'}">
-              ${k ? k.icon('compass', 'w-4 h-4') : ''}
+            <button onclick="goScreen('M2-S01')" class="tov-tap flex flex-col items-center gap-1 py-0.5 ${isExplore ? 'text-[var(--tov-primary)] font-bold' : 'hover:text-[var(--text-main)]'}">
+              <span class="tov-nav-pill ${isExplore ? 'is-active' : ''}">${k ? k.icon('compass', 'w-[19px] h-[19px]') : ''}</span>
               <span>Khám phá</span>
             </button>
-            <div class="flex justify-center">
-              <button onclick="goScreen('M3-S04')" class="w-11 h-11 -mt-4 rounded-full bg-[#FBBF24] hover:bg-[#F59E0B] text-[#0F172A] shadow-lg flex items-center justify-center transition transform hover:scale-105" title="Mở Măm AI Chef">
-                ${k ? k.icon('plus', 'w-5 h-5') : '+'}
-              </button>
-            </div>
-            <button onclick="goScreen('M2-S08')" class="flex flex-col items-center gap-0.5 ${isSaved ? 'text-[#F59E0B] font-extrabold' : 'hover:text-[#0F172A]'}">
-              ${k ? k.icon('bookmark', 'w-4 h-4') : ''}
+            <button onclick="goScreen('M3-S04')" class="tov-tap flex flex-col items-center gap-1 py-0.5 ${scr.id === 'M3-S04' ? 'text-[var(--tov-primary)] font-bold' : 'hover:text-[var(--text-main)]'}" title="Mở Măm AI">
+              <span class="tov-nav-pill ${scr.id === 'M3-S04' ? 'is-active' : ''}">${k ? k.icon('chefHat', 'w-[19px] h-[19px]') : '+'}</span>
+              <span>Măm AI</span>
+            </button>
+            <button onclick="goScreen('M2-S08')" class="tov-tap flex flex-col items-center gap-1 py-0.5 ${isSaved ? 'text-[var(--tov-primary)] font-bold' : 'hover:text-[var(--text-main)]'}">
+              <span class="tov-nav-pill ${isSaved ? 'is-active' : ''}">${k ? k.icon('bookmark', 'w-[19px] h-[19px]') : ''}</span>
               <span>Đã lưu</span>
             </button>
-            <button onclick="goScreen('M1-S09')" class="flex flex-col items-center gap-0.5 ${isProfile ? 'text-[#F59E0B] font-extrabold' : 'hover:text-[#0F172A]'}">
-              ${k ? k.icon('user', 'w-4 h-4') : ''}
+            <button onclick="goScreen('M1-S09')" class="tov-tap flex flex-col items-center gap-1 py-0.5 ${isProfile ? 'text-[var(--tov-primary)] font-bold' : 'hover:text-[var(--text-main)]'}">
+              <span class="tov-nav-pill ${isProfile ? 'is-active' : ''}">${k ? k.icon('user', 'w-[19px] h-[19px]') : ''}</span>
               <span>Hồ sơ</span>
             </button>
           </nav>
@@ -8673,11 +8929,35 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
       }
     }
 
+    function syncThemeControls(isDark) {
+      const ic = document.getElementById('theme-icon');
+      const tx = document.getElementById('theme-text');
+      if (ic) ic.textContent = isDark ? '☀️' : '🌙';
+      if (tx) tx.textContent = isDark ? 'Nền Giấy Ngà (#FCFBF8)' : 'Nền Tối Espresso';
+      document.querySelectorAll('[data-tov-theme-label]').forEach((el) => { el.textContent = isDark ? 'Chế độ sáng' : 'Chế độ tối'; });
+    }
     function toggleTheme() {
       const isDark = document.documentElement.classList.toggle('dark');
-      document.getElementById('theme-icon').textContent = isDark ? '☀️' : '🌙';
-      document.getElementById('theme-text').textContent = isDark ? 'Nền Kem Ấm (#FFF9F2)' : 'Nền Tối (ChatGPT Dark)';
+      try { localStorage.setItem('tov_theme', isDark ? 'dark' : 'light'); } catch (_) {}
+      syncThemeControls(isDark);
+      if (window.WEB_SHELL && typeof window.WEB_SHELL.renderNav === 'function') window.WEB_SHELL.renderNav();
+      if (typeof renderStage === 'function' && document.body.classList.contains('pwa-mobile-mode')) {
+        const s = document.getElementById('stage-container');
+        const st = s?.querySelector('.overflow-y-auto')?.scrollTop || 0;
+        renderStage();
+        if (window.P2?.polish) window.P2.polish(s);
+        const sc = s?.querySelector('.overflow-y-auto');
+        if (sc) sc.scrollTop = st;
+      }
     }
+    (function initSavedTheme() {
+      try {
+        if (localStorage.getItem('tov_theme') === 'dark') {
+          document.documentElement.classList.add('dark');
+          syncThemeControls(true);
+        }
+      } catch (_) {}
+    })();
 
     // Boot
     document.getElementById('total-screen-counter').textContent = `${ORDERED_IDS.length}/${ORDERED_IDS.length}`;
@@ -10008,7 +10288,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     const imgs = (m.images || []).length ? `<div class="flex gap-1 justify-end flex-wrap">${m.images.map((src) => /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(src) ? `<img src="${src}" alt="Ảnh đã gửi" class="w-20 h-20 rounded-xl object-cover border border-white/40">` : "").join("")}</div>`
       : m.image_count ? `<div class="text-[10px] opacity-80">📷 ${m.image_count} ảnh</div>` : "";
     const txt = m.text ? `<div class="whitespace-pre-wrap break-words">${esc(m.text)}</div>` : "";
-    const cls = isDesk(v) ? "bg-[#18181B] text-white p-3 rounded-2xl rounded-br-sm max-w-lg text-xs shadow-sm space-y-1.5" : "bg-[#FEF3C7] border border-[#FDE68A] text-[#0F172A] px-3 py-2 rounded-2xl rounded-br-sm max-w-[80%] text-[11px] leading-relaxed space-y-1.5";
+    const cls = isDesk(v) ? "bg-[#18181B] text-white p-3.5 rounded-2xl rounded-br-sm max-w-lg text-xs shadow-sm space-y-1.5" : "bg-[#18181B] text-white px-3.5 py-2.5 rounded-2xl rounded-br-sm max-w-[82%] text-[12px] leading-relaxed shadow-sm space-y-1.5";
     return `<div class="flex justify-end" data-mam-msg="${esc(m.id)}"><div class="${cls}">${imgs}${txt}</div></div>`;
   }
   function mamBubble(m, v) {
@@ -10025,20 +10305,20 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
   }
   // "🧊 Dùng đồ trong tủ" (M3-S04 quick reply): the server reads the user's M18 fridge.
   function fridgeChip(v) {
-    const cls = isDesk(v) ? "px-2.5 py-1 rounded-xl border border-[#BAE6FD] bg-[#F0F9FF] hover:bg-[#E0F2FE] text-[11px] font-bold whitespace-nowrap text-[#0C4A6E]" : "px-3 py-1.5 rounded-full border border-[#BAE6FD] text-[10px] font-bold text-[#0C4A6E] bg-[#F0F9FF]";
+    const cls = isDesk(v) ? "px-3 py-1.5 rounded-full border border-[#E2E8F0] bg-white hover:border-[#C85225] text-[11px] font-semibold whitespace-nowrap text-[#1E293B]" : "px-3 py-1.5 rounded-full border border-[#E2E8F0] text-[10.5px] font-semibold text-[#1E293B] bg-white hover:border-[#C85225]";
     return `<button type="button" data-mam-act="ask" data-mam-fridge data-arg="Dùng đồ trong tủ lạnh" class="${cls}">🧊 Dùng đồ trong tủ</button>`;
   }
   function welcomeHtml(v) {
     const w = welcomeText();
     if (isDesk(v)) return `<div class="flex items-start gap-3"><div class="w-9 h-9 rounded-xl bg-[#FBBF24] text-[#0F172A] font-extrabold flex items-center justify-center shrink-0 text-[10px] leading-none" aria-hidden="true">Măm</div><div class="bg-[var(--bg-card)] border border-[var(--border-subtle)] p-3.5 rounded-2xl rounded-tl-sm max-w-lg text-xs space-y-1.5 shadow-sm"><p data-mam-welcome class="font-medium text-[var(--text-main)]">${esc(w.hi)}! ${esc(w.text)}</p></div></div>${S.th.msgs.length ? "" : `<div class="flex flex-wrap gap-1.5 pl-12">${fridgeChip(v)}</div>`}`;
-    const starters = S.th.msgs.length ? "" : `<div class="flex flex-wrap gap-1.5 justify-center pt-1">
-        <button type="button" data-mam-act="ask" data-arg="Tối nay 4 người ngân sách 300k có trẻ nhỏ" class="px-3 py-1.5 rounded-full border border-[#E2E8F0] hover:border-[#FBBF24] text-[10px] font-bold text-[#1E293B] bg-white">4 người 300k</button>
-        <button type="button" data-mam-act="go" data-arg="M3-S03" class="px-3 py-1.5 rounded-full border border-[#E2E8F0] hover:border-[#FBBF24] text-[10px] font-bold text-[#1E293B] bg-white">Quay món ngẫu nhiên</button>
-        <button type="button" data-mam-act="ask" data-arg="Món chay thanh đạm" class="px-3 py-1.5 rounded-full border border-[#E2E8F0] hover:border-[#22C55E] text-[10px] font-bold text-[#15803D] bg-white">🌿 Món Healthy</button>
+    const starters = S.th.msgs.length ? "" : `<div class="flex flex-wrap gap-2 pt-2">
+        <button type="button" data-mam-act="ask" data-arg="Tối nay 4 người ngân sách 300k có trẻ nhỏ" class="px-3.5 py-1.5 rounded-full border border-[#E2E8F0] hover:border-[#C85225] text-[11px] font-medium text-[#1E293B] bg-white">4 người 300k</button>
+        <button type="button" data-mam-act="go" data-arg="M3-S03" class="px-3.5 py-1.5 rounded-full border border-[#E2E8F0] hover:border-[#C85225] text-[11px] font-medium text-[#1E293B] bg-white">Quay món ngẫu nhiên</button>
+        <button type="button" data-mam-act="ask" data-arg="Món chay thanh đạm" class="px-3.5 py-1.5 rounded-full border border-[#E2E8F0] hover:border-[#235B3A] text-[11px] font-medium text-[#235B3A] bg-white">Món Healthy</button>
         ${fridgeChip(v)}
-        <button type="button" data-mam-act="attach" data-v="mobile" class="px-3 py-1.5 rounded-full border border-[#E2E8F0] hover:border-[#FBBF24] text-[10px] font-bold text-[#1E293B] bg-white">📷 Chụp nguyên liệu</button>
+        <button type="button" data-mam-act="attach" data-v="mobile" class="px-3.5 py-1.5 rounded-full border border-[#E2E8F0] hover:border-[#C85225] text-[11px] font-medium text-[#1E293B] bg-white">Chụp nguyên liệu</button>
       </div>`;
-    return `<div class="flex items-center gap-2"><div class="shrink-0 -ml-1" aria-hidden="true">${mascot("w-16 h-20")}</div><div class="flex-1 bg-[#EFF6FF] border border-[#DBEAFE] rounded-2xl rounded-bl-sm p-3 text-[11px] text-[#1E293B] leading-relaxed shadow-sm"><div class="font-extrabold text-xs mb-0.5">${esc(w.hi)}! 👋</div><span data-mam-welcome>${esc(w.text)}</span></div></div>${starters}`;
+    return `<div class="pt-2 space-y-2"><div class="text-[10px] font-bold uppercase tracking-[0.11em] text-[#C85225]">Măm AI · 3 phương án thực tế từ quán đang mở</div><div class="text-[13px] text-[#0F172A] leading-relaxed"><span class="font-semibold">${esc(w.hi)}.</span> <span data-mam-welcome>${esc(w.text)}</span></div></div>${starters}`;
   }
   function topHtml(v) {
     const desk = isDesk(v);
@@ -10123,16 +10403,16 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
   const canSend = (v) => !S.busy && (S.drafts[v].trim().length > 0 || S.att[v].length > 0);
   function composerHtml(v = "mobile") {
     const desk = isDesk(v);
-    const wrap = desk ? "p-3 bg-[var(--bg-card)] border-t border-[var(--border-subtle)]" : "sticky bottom-0 z-10 bg-white pt-2 pb-1";
-    const bar = desk ? "flex items-end gap-2 px-2 py-1.5 rounded-2xl bg-[var(--bg-elevated)] border border-transparent focus-within:border-[#FBBF24]" : "flex items-end gap-1.5 px-1.5 py-1.5 rounded-3xl bg-[#F8FAFC] border border-[#E2E8F0] shadow-inner focus-within:border-[#FBBF24]";
+    const wrap = desk ? "p-3 bg-[var(--bg-card)] border-t border-[var(--border-subtle)]" : "sticky bottom-0 z-10 bg-[var(--bg-page)] pt-2 pb-1";
+    const bar = desk ? "flex items-end gap-2 px-2.5 py-1.5 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)] focus-within:border-[#C85225]" : "flex items-end gap-1.5 px-2 py-1.5 rounded-full bg-white border border-[#E2E8F0] shadow-xs focus-within:border-[#C85225]";
     return `<div data-mam-composer="${v}" class="${wrap}">
       <div data-mam-tray="${v}">${trayHtml(v)}</div>
       <div class="${bar}">
-        <button type="button" data-mam-act="attach" data-v="${v}" aria-label="Đính kèm ảnh" aria-haspopup="menu" title="Chụp hoặc chọn ảnh" class="w-8 h-8 shrink-0 rounded-full bg-white border border-[#E2E8F0] text-[#334155] flex items-center justify-center hover:border-[#FBBF24]">${ICON.plus}</button>
-        <textarea id="${IDS[v]}" data-mam-input="${v}" name="chat-message" rows="1" maxlength="500" enterkeyhint="send" aria-label="Tin nhắn cho Măm" placeholder="${desk ? "Nhắn Măm (VD: Gợi ý món ít cay cho 2 người)… Enter để gửi, Shift+Enter xuống dòng" : "Hỏi Măm bất cứ điều gì..."}" style="outline:none;box-shadow:none" class="flex-1 min-w-0 resize-none bg-transparent border-0 ${desk ? "text-xs" : "text-[12px]"} leading-5 py-1.5 px-1 max-h-32 text-[#0F172A] focus:outline-none">${esc(S.drafts[v])}</textarea>
-        <button type="button" data-mam-act="mic" data-v="${v}" aria-label="Nói với Măm" aria-pressed="false" title="Nói với Măm (tiếng Việt)" class="hidden w-8 h-8 shrink-0 rounded-full bg-white border border-[#E2E8F0] text-[#334155] flex items-center justify-center hover:border-[#FBBF24]">${ICON.mic}</button>
-        <button type="button" data-mam-act="speak" data-v="${v}" aria-label="Đọc trả lời" aria-pressed="false" title="Đọc trả lời" class="hidden w-8 h-8 shrink-0 rounded-full bg-white border border-[#E2E8F0] text-[#94A3B8] flex items-center justify-center hover:border-[#FBBF24]">${ICON.speaker}</button>
-        <button type="button" data-mam-act="send" data-v="${v}" aria-label="Gửi" title="Gửi" ${canSend(v) ? "" : "disabled"} class="w-8 h-8 shrink-0 rounded-full ${desk ? "bg-[#FBBF24] text-[#0F172A]" : "bg-[#22C55E] text-white"} flex items-center justify-center shadow disabled:opacity-40 disabled:shadow-none">${ICON.send}</button>
+        <button type="button" data-mam-act="attach" data-v="${v}" aria-label="Đính kèm ảnh" aria-haspopup="menu" title="Chụp hoặc chọn ảnh" class="w-8 h-8 shrink-0 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] text-[#334155] flex items-center justify-center hover:border-[#C85225]">${ICON.plus}</button>
+        <textarea id="${IDS[v]}" data-mam-input="${v}" name="chat-message" rows="1" maxlength="500" enterkeyhint="send" aria-label="Tin nhắn cho Măm" placeholder="${desk ? "Nhắn Măm (VD: Gợi ý món ít cay cho 2 người)… Enter để gửi, Shift+Enter xuống dòng" : "Hỏi Măm hoặc gửi ảnh nguyên liệu..."}" style="outline:none;box-shadow:none" class="flex-1 min-w-0 resize-none bg-transparent border-0 ${desk ? "text-xs" : "text-[12px]"} leading-5 py-1.5 px-1 max-h-32 text-[#0F172A] focus:outline-none">${esc(S.drafts[v])}</textarea>
+        <button type="button" data-mam-act="mic" data-v="${v}" aria-label="Nói với Măm" aria-pressed="false" title="Nói với Măm (tiếng Việt)" class="hidden w-8 h-8 shrink-0 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] text-[#334155] flex items-center justify-center hover:border-[#C85225]">${ICON.mic}</button>
+        <button type="button" data-mam-act="speak" data-v="${v}" aria-label="Đọc trả lời" aria-pressed="false" title="Đọc trả lời" class="hidden w-8 h-8 shrink-0 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] text-[#94A3B8] flex items-center justify-center hover:border-[#C85225]">${ICON.speaker}</button>
+        <button type="button" data-mam-act="send" data-v="${v}" aria-label="Gửi" title="Gửi" ${canSend(v) ? "" : "disabled"} class="w-8 h-8 shrink-0 rounded-full bg-[#C85225] text-white flex items-center justify-center shadow disabled:opacity-45 disabled:shadow-none">${ICON.send}</button>
       </div>
       <input type="file" accept="image/*" capture="environment" data-mam-file="camera" data-v="${v}" class="hidden" tabindex="-1" aria-hidden="true">
       <input type="file" accept="image/*" multiple data-mam-file="gallery" data-v="${v}" class="hidden" tabindex="-1" aria-hidden="true">
@@ -18355,6 +18635,19 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
         if (/Gợi ý Hôm nay \(\d+ món AI\)/.test(h.textContent))
           h.textContent = h.textContent.replace(/\(\d+ món AI\)/, "(" + items.length + " món AI)");
       });
+      const hero = $("[data-home-hero]", root);
+      if (hero && items[0]) {
+        const h0 = items[0];
+        img($("[data-hero-img]", hero), h0.img_key);
+        text($("[data-hero-title]", hero), h0.dish_name || h0.name);
+        const hPrice = money(h0.ref_price ?? h0.price_vnd);
+        const hKcal = h0.calories ? h0.calories + " kcal" : "Chuẩn vị Việt";
+        text($("[data-hero-sub]", hero), hPrice + " · " + hKcal + (h0.reason ? " · " + h0.reason : " · Gợi ý phù hợp khẩu vị hôm nay"));
+        text($("[data-hero-price]", hero), hPrice);
+        text($("[data-hero-kcal]", hero), hKcal);
+        click($("[data-hero-eat]", hero), `P2.dish('${J(h0.dish_id)}','M4-S01')`);
+        click($("[data-hero-cook]", hero), `P2.dish('${J(h0.dish_id)}','M2-S04')`);
+      }
       cards.forEach((node, i) => {
         const a = items[i];
         if (!a) {
@@ -20948,11 +21241,11 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
     const box = document.createElement("div");
     box.className = "space-y-2.5";
     box.dataset.appNav = "home";
-    box.innerHTML = `<div class="flex items-center justify-between"><h4 class="font-extrabold text-sm text-[#0F172A]">Tiện ích</h4><span data-app-nav-hint class="text-[10px] font-semibold text-[#64748B]">Vuốt để xem thêm ›</span></div>
+    box.innerHTML = `<div class="flex items-center justify-between"><h4 class="tov-editorial-title font-semibold text-base text-[#0F172A]">Tiện ích</h4><span data-app-nav-hint class="text-[11px] font-medium text-[#64748B]">Vuốt để xem thêm ›</span></div>
       <div data-app-nav-grid class="flex gap-1 overflow-x-auto no-scrollbar -mx-4 px-4 pb-1 text-center snap-x">${UTILITIES.map((u) => `
-        <button type="button" onclick="goScreen('${u.id}')" data-app-nav-item="${u.id}" style="width:76px" class="shrink-0 snap-start flex flex-col items-center gap-1 group">
-          <div class="w-11 h-11 rounded-full flex items-center justify-center shadow-sm group-hover:scale-105 transition" style="background:${u.bg};color:${u.fg}">${K.icon(u.icon, "w-5 h-5")}</div>
-          <span class="text-[10px] font-semibold text-[#334155] leading-tight">${H(u.label)}</span>
+        <button type="button" onclick="goScreen('${u.id}')" data-app-nav-item="${u.id}" style="width:78px" class="tov-tap shrink-0 snap-start flex flex-col items-center gap-1.5 group">
+          <div class="w-11 h-11 rounded-2xl bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-main)] flex items-center justify-center shadow-xs group-hover:-translate-y-0.5 transition-transform">${K.icon(u.icon, "w-5 h-5")}</div>
+          <span class="text-[10.5px] font-medium text-[#334155] leading-tight">${H(u.label)}</span>
         </button>`).join("")}
       </div>`;
     section.after(box);
@@ -21273,50 +21566,75 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
   function wide() { return document.body.classList.contains("web-app-mode"); }
   function item(id, label, icon, active, extra = "") {
     return `<button type="button" onclick="WEB_SHELL.go('${id}')" data-web-nav="${id}" ${active ? 'aria-current="page"' : ""}
-      class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-left transition ${active ? "bg-[#FEF3C7] text-[#0F172A] font-extrabold" : "text-[#334155] font-semibold hover:bg-[#F1F5F9]"} ${extra}">
-      <span class="${active ? "text-[#D97706]" : "text-[#64748B]"}">${K() ? K().icon(icon, "w-5 h-5") : ""}</span><span>${H(label)}</span></button>`;
+      class="tov-tap tov-top-nav-item inline-flex items-center gap-1.5 px-1 py-2 text-[13.5px] whitespace-nowrap border-b-2 transition-colors ${active ? "border-[#C85225] text-[var(--text-main)] font-semibold" : "border-transparent text-[var(--text-secondary)] font-medium hover:text-[var(--text-main)]"} ${extra}">
+      <span>${H(label)}</span></button>`;
+  }
+  function dropItem(id, label, icon, active) {
+    return `<button type="button" onclick="WEB_SHELL.go('${id}');WEB_SHELL.toggleUtilities(false)" data-web-nav="${id}" ${active ? 'aria-current="page"' : ""}
+      class="tov-tap w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[12.5px] text-left transition-colors ${active ? "bg-[var(--tov-primary-soft)] text-[var(--tov-primary)] font-bold" : "text-[var(--text-secondary)] font-medium hover:bg-[var(--bg-elevated)] hover:text-[var(--text-main)]"}">
+      <span class="${active ? "text-[var(--tov-primary)]" : "text-[var(--text-muted)]"}">${K() ? K().icon(icon, "w-4 h-4") : ""}</span><span class="truncate">${H(label)}</span></button>`;
   }
   function renderNav() {
     if (!nav || !wide()) return;
     const id = S().activeScreenId || "M3-S01";
     const utils = UTIL_IDS();
     const utilActive = utils.some((u) => u.id.split("-")[0] === id.split("-")[0] && (u.id === id || !/^M[1-5]-/.test(id)));
-    if (utilOpen === null) utilOpen = utilActive;
+    if (utilOpen === null) utilOpen = false;
     const role = window.APP_NAV?.role;
     const entries = role === undefined ? [] : (window.APP_NAV?.profileEntries?.(role) || []);
     const groups = {};
     entries.forEach((e) => (groups[e.group] = groups[e.group] || []).push(e));
     const clean = (s) => String(s).replace(/\s*→\s*$/, "").replace(/^[^\p{L}\p{N}]+/u, "");
-    let html = `<div class="px-5 pt-5 pb-4 flex items-center gap-3 border-b border-[#F1F5F9]">
-        <img data-img="034" alt="Hôm nay ăn gì" class="w-9 h-9 rounded-xl object-cover border border-[#E2E8F0]" />
-        <div><div class="font-black text-sm tracking-tight text-[#0F172A]">Hôm nay ăn gì</div>
-        <div class="text-[11px] font-bold text-[#D97706]">Taste of Vietnam</div></div></div>
-      <div class="flex-1 overflow-y-auto no-scrollbar px-3 py-3 space-y-1">`;
-    for (const n of NAV) {
-      if (n.group) {
-        html += `<button type="button" data-web-nav-group="utilities" aria-expanded="${utilOpen ? "true" : "false"}" onclick="WEB_SHELL.toggleUtilities()"
-          class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-left transition ${utilActive ? "text-[#0F172A] font-extrabold" : "text-[#334155] font-semibold"} hover:bg-[#F1F5F9]">
-          <span class="${utilActive ? "text-[#D97706]" : "text-[#64748B]"}">${K() ? K().icon(n.icon, "w-5 h-5") : ""}</span><span class="flex-1">${H(n.label)}</span>
-          <span class="text-[#94A3B8] text-xs">${utilOpen ? "▾" : "▸"}</span></button>`;
-        if (utilOpen) html += `<div class="pl-4 space-y-0.5" data-web-nav-list="utilities">${utils.map((u) => item(u.id, u.label, u.icon, u.id.split("-")[0] === id.split("-")[0] && (u.id === id || !/^M[1-5]-/.test(id)), "!py-2 !text-[13px]")).join("")}</div>`;
-        continue;
-      }
-      html += item(n.id, n.label, n.icon, n.match(id));
-    }
+    const isDark = typeof document !== "undefined" && document.documentElement?.classList?.contains("dark");
+    const mainLinks = NAV.filter((n) => !n.group && n.id !== "M1-S09");
+    const profileNav = NAV.find((n) => n.id === "M1-S09");
+    const utilGroup = NAV.find((n) => n.group);
+    let roleHtml = "";
     for (const g of ["merchant", "admin"]) {
       if (!groups[g]) continue;
-      html += `<div class="pt-4 pb-1 px-3 text-[10px] font-extrabold uppercase tracking-wide text-[#94A3B8]" data-web-nav-role="${g}">${H(ROLE_GROUP[g].label)}</div>`;
-      // One row lit: the exact screen, else the first row of the same module (M6-S03 → "Tổng quan").
+      roleHtml += `<div class="pt-2.5 pb-1 px-2 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]" data-web-nav-role="${g}">${H(ROLE_GROUP[g].label)}</div>`;
       const mod = id.split("-")[0];
       const lit = groups[g].find((e) => e.id === id) || groups[g].find((e) => e.id.split("-")[0] === mod);
-      html += groups[g].map((e) => item(e.id, clean(e.label), ROLE_GROUP[g].icon, e === lit)).join("");
+      roleHtml += `<div class="grid grid-cols-1 gap-0.5">${groups[g].map((e) => dropItem(e.id, clean(e.label), ROLE_GROUP[g].icon, e === lit)).join("")}</div>`;
     }
-    html += `</div>`;
-    if (groups.account) html += `<div class="p-3 border-t border-[#F1F5F9]">${item("M1-S01", "Đăng nhập", "user", id === "M1-S01")}</div>`;
+    const utilDrop = utilOpen
+      ? `<div class="absolute right-0 top-full mt-2 w-[380px] p-3 rounded-2xl bg-[var(--bg-card)] border border-[var(--border-subtle)] shadow-xl z-50" data-web-nav-list="utilities">
+          <div class="px-2 pb-1.5 text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--text-muted)]">Tiện ích ứng dụng</div>
+          <div class="grid grid-cols-2 gap-1">${utils.map((u) => dropItem(u.id, u.label, u.icon, u.id.split("-")[0] === id.split("-")[0] && (u.id === id || !/^M[1-5]-/.test(id)))).join("")}</div>
+          ${roleHtml}
+        </div>`
+      : (roleHtml ? `<div class="hidden">${roleHtml}</div>` : "");
+    let html = `<div class="w-full max-w-[1220px] mx-auto h-full px-6 flex items-center justify-between gap-4">
+      <button type="button" onclick="WEB_SHELL.go('M3-S01')" class="tov-tap flex items-center gap-2.5 shrink-0">
+        <span class="w-2.5 h-2.5 rounded-full bg-[#C85225] shrink-0"></span>
+        <span class="tov-editorial-title font-medium text-[20px] tracking-tight text-[var(--text-main)]">Taste of Vietnam</span>
+      </button>
+      <div class="flex items-center gap-6 h-full">
+        ${mainLinks.map((n) => item(n.id, n.label, n.icon, n.match(id))).join("")}
+        ${utilGroup ? `<div class="relative flex items-center h-full">
+          <button type="button" data-web-nav-group="utilities" aria-expanded="${utilOpen ? "true" : "false"}" onclick="WEB_SHELL.toggleUtilities()"
+            class="tov-tap inline-flex items-center gap-1 px-1 py-2 text-[13.5px] whitespace-nowrap border-b-2 transition-colors ${utilActive || utilOpen ? "border-[#C85225] text-[var(--text-main)] font-semibold" : "border-transparent text-[var(--text-secondary)] font-medium hover:text-[var(--text-main)]"}">
+            <span>${H(utilGroup.label)}</span><span class="text-[11px] opacity-70">${utilOpen ? "▴" : "▾"}</span>
+          </button>
+          ${utilDrop}
+        </div>` : ""}
+      </div>
+      <div class="flex items-center gap-2.5 shrink-0">
+        <button type="button" onclick="typeof toggleTheme==='function'&&toggleTheme()" aria-label="Đổi giao diện sáng tối"
+          class="tov-tap inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[11.5px] font-medium text-[var(--text-secondary)] hover:border-[#C85225] transition-colors">
+          ${K() ? K().icon(isDark ? "sun" : "moon", "w-3.5 h-3.5") : ""}<span data-tov-theme-label>${isDark ? "Sáng" : "Tối"}</span>
+        </button>
+        ${groups.account ? `<button type="button" onclick="WEB_SHELL.go('M1-S01')" data-web-nav="M1-S01" ${id === "M1-S01" ? 'aria-current="page"' : ""} class="tov-tap px-3.5 py-1.5 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[11.5px] font-semibold text-[var(--text-main)] hover:border-[#C85225] transition-colors">Đăng nhập</button>` : ""}
+        ${profileNav ? `<button type="button" onclick="WEB_SHELL.go('M1-S09')" data-web-nav="M1-S09" ${profileNav.match(id) ? 'aria-current="page"' : ""} aria-label="Hồ sơ" title="Hồ sơ"
+          class="tov-tap inline-flex items-center gap-2 pl-1 pr-3 py-1 rounded-full bg-[var(--bg-card)] border ${profileNav.match(id) ? "border-[#C85225]" : "border-[var(--border-subtle)]"} text-[12px] font-medium text-[var(--text-main)] hover:border-[#C85225] transition-colors">
+          ${K() ? K().mascotSVG("mam", "w-7 h-7") : ""}<span class="sr-only sm:not-sr-only">Hồ sơ</span>
+        </button>` : ""}
+      </div>
+    </div>`;
     nav.innerHTML = html;
     if (typeof window.hydrateImages === "function") { try { window.hydrateImages(); } catch (_) {} }
   }
-  api.toggleUtilities = function () { utilOpen = !utilOpen; renderNav(); };
+  api.toggleUtilities = function (force) { utilOpen = typeof force === "boolean" ? force : !utilOpen; renderNav(); };
   api.renderNav = renderNav;
 
   function ensureNav() {

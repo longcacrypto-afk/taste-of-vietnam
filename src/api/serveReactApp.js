@@ -1,0 +1,191 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DIST_ROOT = path.normalize(path.resolve(__dirname, '..', '..', 'web', 'dist'));
+const ASSETS_ROOT = path.normalize(path.join(DIST_ROOT, 'assets'));
+
+const MIME_MAP = {
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
+  '.ico': 'image/x-icon',
+};
+
+const V2_MANIFEST_BODY = Buffer.from(
+  JSON.stringify(
+    {
+      id: 'tov-editorial-v2',
+      name: 'Hôm nay ăn gì · Taste of Vietnam',
+      short_name: 'Taste of VN',
+      description: 'Trợ lý ẩm thực Việt Măm AI — lọc cứng dị ứng Lá Guard 100%, quán xác minh đang mở và công thức chuẩn vị.',
+      start_url: '/v2',
+      scope: '/',
+      display: 'standalone',
+      background_color: '#FAF7F2',
+      theme_color: '#C85225',
+      orientation: 'portrait-primary',
+      lang: 'vi',
+      categories: ['food', 'lifestyle', 'utilities'],
+      icons: [
+        { src: '/assets/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+        { src: '/assets/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+      ],
+      shortcuts: [
+        { name: 'Gợi ý hôm nay', short_name: 'Hôm nay', url: '/v2', icons: [{ src: '/assets/icon-192.png', sizes: '192x192' }] },
+        { name: 'Khám phá món ngon', short_name: 'Khám phá', url: '/v2/explore', icons: [{ src: '/assets/icon-192.png', sizes: '192x192' }] },
+        { name: 'Hỏi Măm AI', short_name: 'Măm AI', url: '/v2/mam', icons: [{ src: '/assets/icon-192.png', sizes: '192x192' }] },
+        { name: 'Quán gần đây', short_name: 'Quán gần', url: '/v2/places', icons: [{ src: '/assets/icon-192.png', sizes: '192x192' }] },
+      ],
+    },
+    null,
+    2,
+  ),
+);
+
+const ROOT_SPA_EXACT = new Set([
+  '/',
+  '/app',
+  '/explore',
+  '/mam',
+  '/places',
+  '/meal-plan',
+  '/fridge',
+  '/spin',
+  '/saved',
+  '/profile',
+  '/onboarding',
+  '/alerts',
+  '/community',
+  '/culture',
+  '/booking',
+  '/nutrition',
+  '/partner',
+  '/kham-pha',
+  '/quan',
+  '/thuc-don-tuan',
+  '/tu-lanh',
+  '/quay-mon',
+  '/da-luu',
+  '/ho-so',
+  '/khoi-tao',
+  '/thong-bao',
+  '/cong-dong',
+  '/di-san',
+  '/dat-ban',
+  '/suc-khoe',
+  '/doi-tac',
+]);
+
+let cachedHtml = null;
+
+function readIndexHtml() {
+  const indexPath = path.join(DIST_ROOT, 'index.html');
+  if (!fs.existsSync(indexPath)) return null;
+  const mtimeMs = fs.statSync(indexPath).mtimeMs;
+  if (cachedHtml && cachedHtml.mtimeMs === mtimeMs) return cachedHtml;
+  const raw = fs.readFileSync(indexPath);
+  cachedHtml = { mtimeMs, raw, gz: zlib.gzipSync(raw, { level: 6 }) };
+  return cachedHtml;
+}
+
+/** Returns true when the built React v2 bundle exists on disk. */
+export function reactAppReady() {
+  return fs.existsSync(path.join(DIST_ROOT, 'index.html'));
+}
+
+/**
+ * Serves the React + Vite + Tailwind v4 editorial web-app bundle (web/dist) at /v2 and /v2/*.
+ * When UI_MODE=v2 is set, also serves / , /app/* and canonical SPA paths while leaving /studio,
+ * /health, /api/* and /assets/* untouched.
+ */
+export function serveReactApp(req, res, pathname) {
+  if (pathname === '/v2/manifest.json') {
+    if (!['GET', 'HEAD'].includes(req.method)) {
+      res.writeHead(405, { Allow: 'GET, HEAD', 'Cache-Control': 'no-store' });
+      res.end();
+      return true;
+    }
+    res.writeHead(200, {
+      'Content-Type': 'application/manifest+json; charset=utf-8',
+      'Cache-Control': 'no-cache',
+      'Content-Length': V2_MANIFEST_BODY.length,
+    });
+    if (req.method === 'HEAD') {
+      res.end();
+      return true;
+    }
+    res.end(V2_MANIFEST_BODY);
+    return true;
+  }
+
+  const isV2Asset = pathname.startsWith('/v2/assets/');
+  if (isV2Asset) {
+    const rel = pathname.slice('/v2/assets/'.length);
+    const full = path.normalize(path.join(ASSETS_ROOT, rel));
+    if (!full.startsWith(ASSETS_ROOT) || !fs.existsSync(full) || !fs.statSync(full).isFile()) {
+      res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: 'Asset not found', path: pathname }));
+      return true;
+    }
+    const ext = path.extname(full).toLowerCase();
+    const stat = fs.statSync(full);
+    res.writeHead(200, {
+      'Content-Type': MIME_MAP[ext] || 'application/octet-stream',
+      'Cache-Control': 'public, max-age=31536000, immutable',
+      'Content-Length': stat.size,
+    });
+    if (req.method === 'HEAD') {
+      res.end();
+      return true;
+    }
+    fs.createReadStream(full).pipe(res);
+    return true;
+  }
+
+  const isV2Route =
+    pathname === '/v2' ||
+    pathname === '/v2/' ||
+    (/^\/v2\/[A-Za-z0-9_\-\/%]{1,200}$/.test(pathname) && !/\.\w{1,5}$/.test(pathname));
+
+  const useV2Primary = process.env.UI_MODE === 'v2';
+  const cleanPath = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  const isPrimaryProductRoute =
+    useV2Primary &&
+    (ROOT_SPA_EXACT.has(cleanPath) ||
+      (/^\/app\/[A-Za-z0-9_\-\/%]{1,200}$/.test(pathname) && !/\.\w{1,5}$/.test(pathname)) ||
+      /^\/(dishes|mon)\/[A-Za-z0-9_\-%]{1,120}$/.test(cleanPath));
+
+  if (!isV2Route && !isPrimaryProductRoute) return false;
+
+  if (!['GET', 'HEAD'].includes(req.method)) {
+    res.writeHead(405, { Allow: 'GET, HEAD', 'Cache-Control': 'no-store' });
+    res.end();
+    return true;
+  }
+
+  const entry = readIndexHtml();
+  if (!entry) return false;
+
+  const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+  res.writeHead(200, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'no-store',
+    Vary: 'Accept-Encoding',
+    ...(gz ? { 'Content-Encoding': 'gzip' } : {}),
+  });
+  if (req.method === 'HEAD') {
+    res.end();
+    return true;
+  }
+  res.end(gz ? entry.gz : entry.raw);
+  return true;
+}

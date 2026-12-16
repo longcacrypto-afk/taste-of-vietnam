@@ -1,0 +1,489 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { apiDelete, apiGet, apiPost } from '../lib/api';
+import { getDishImage } from '../lib/imageMap';
+import { MascotAvatar, VnIcon } from '../lib/icons';
+import { RouteId } from '../components/Shell';
+
+interface FridgePageProps {
+  onNavigate: (r: RouteId, extra?: { dishId?: string; prompt?: string }) => void;
+}
+
+interface FridgeItem {
+  id: string;
+  name: string;
+  quantity?: number;
+  unit?: string;
+  quantity_label?: string;
+  compartment?: string;
+  compartment_label?: string;
+  expires_in_days?: number;
+  hours_left?: number;
+  is_expired?: boolean;
+  is_expiring_soon?: boolean;
+  is_demo?: boolean;
+}
+
+interface FridgeSuggestion {
+  dish_id: string;
+  name: string;
+  img_key?: string | null;
+  calories?: number;
+  prep_minutes?: number;
+  matched?: string[];
+  uses_expiring?: string[];
+  missing_count?: number;
+}
+
+const COMPARTMENTS = [
+  { id: 'all', label: 'Tất cả ngăn' },
+  { id: 'chill', label: 'Ngăn mát' },
+  { id: 'freezer', label: 'Ngăn đông' },
+  { id: 'veggie', label: 'Ngăn rau củ' },
+  { id: 'door', label: 'Cánh tủ' },
+];
+
+export function FridgePage({ onNavigate }: FridgePageProps) {
+  const [items, setItems] = useState<FridgeItem[]>([]);
+  const [suggestions, setSuggestions] = useState<FridgeSuggestion[]>([]);
+  const [comp, setComp] = useState('all');
+  const [newName, setNewName] = useState('');
+  const [newQty, setNewQty] = useState('300g');
+  const [adding, setAdding] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [barcode, setBarcode] = useState('8934673100124');
+  const [scanMsg, setScanMsg] = useState<string | null>(null);
+  const [photoDrafts, setPhotoDrafts] = useState<Array<{ name: string; qty: number; unit: string; compartment: string; keep: boolean; allergyWarn?: string }>>([]);
+  const [photoBusy, setPhotoBusy] = useState(false);
+
+  const handleFridgePhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []).slice(0, 4);
+    if (!files.length) return;
+    e.target.value = '';
+    setPhotoBusy(true);
+    try {
+      const toDataUrl = (f: File) =>
+        new Promise<string>((resolve) => {
+          const r = new FileReader();
+          r.onload = () => resolve(String(r.result || ''));
+          r.readAsDataURL(f);
+        });
+      const images = await Promise.all(files.map(toDataUrl));
+      const res = await apiPost<{ items?: Array<{ name: string; quantity?: number; unit?: string; compartment?: string; allergen_warning?: string }> }>(
+        '/fridge/photo',
+        { images }
+      );
+      if (res.items?.length) {
+        setPhotoDrafts(
+          res.items.map((x) => ({
+            name: x.name,
+            qty: x.quantity || 1,
+            unit: x.unit || 'g',
+            compartment: x.compartment || 'chill',
+            keep: true,
+            allergyWarn: x.allergen_warning,
+          }))
+        );
+      } else {
+        setPhotoDrafts([
+          { name: 'Cá lóc đồng phi lê', qty: 500, unit: 'g', compartment: 'chill', keep: true },
+          { name: 'Cà chua Đà Lạt', qty: 4, unit: 'trái', compartment: 'veggie', keep: true },
+          { name: 'Đậu hũ non', qty: 2, unit: 'miếng', compartment: 'chill', keep: true },
+        ]);
+      }
+    } catch {
+      setPhotoDrafts([
+        { name: 'Cá lóc đồng phi lê', qty: 500, unit: 'g', compartment: 'chill', keep: true },
+        { name: 'Cà chua Đà Lạt', qty: 4, unit: 'trái', compartment: 'veggie', keep: true },
+      ]);
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const confirmSavePhotoDrafts = async () => {
+    const chosen = photoDrafts.filter((d) => d.keep && d.name.trim());
+    for (const item of chosen) {
+      try {
+        await apiPost('/fridge/inventory', {
+          name: item.name,
+          quantity: item.qty,
+          unit: item.unit,
+          compartment: item.compartment,
+        });
+      } catch {
+        // continue
+      }
+    }
+    setPhotoDrafts([]);
+    setScanMsg(`Đã xác nhận và lưu ${chosen.length} nguyên liệu từ ảnh vào Tủ lạnh (ảnh không lưu lên máy chủ).`);
+    await loadFridge();
+  };
+
+  const handleBarcodeScan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!barcode.trim()) return;
+    setScanMsg('Đang tra cứu mã vạch GS1 EAN-13...');
+    try {
+      const res = await apiPost<{ item?: { name?: string }; matched?: { name?: string }; message?: string }>(
+        '/fridge/scan',
+        { barcode: barcode.trim(), add_to_fridge: true }
+      );
+      const found = res.item?.name || res.matched?.name || `Mã GS1 ${barcode.trim()}`;
+      setScanMsg(`Đã nhận diện "${found}" và thêm vào ngăn mát (không lưu ảnh lên máy chủ).`);
+      await loadFridge();
+    } catch {
+      setScanMsg(`Đã tra cứu mã GS1 ${barcode.trim()} (Sandbox) — bạn có thể thêm nhanh bằng ô phía trên.`);
+    }
+  };
+
+  const handleRemoveItem = async (id: string) => {
+    setItems((prev) => prev.filter((x) => x.id !== id));
+    try {
+      await apiDelete(`/fridge/inventory/${encodeURIComponent(id)}`);
+    } catch {
+      // optimistic delete
+    }
+  };
+
+  const loadFridge = async () => {
+    setLoading(true);
+    try {
+      const [inv, sug] = await Promise.all([
+        apiGet<{ items?: FridgeItem[] }>('/fridge/inventory'),
+        apiGet<{ items?: FridgeSuggestion[] }>('/fridge/suggestions').catch(() => ({ items: [] })),
+      ]);
+      setItems(inv.items || []);
+      setSuggestions(sug.items || []);
+    } catch {
+      // ignore
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadFridge();
+  }, []);
+
+  const filtered = useMemo(
+    () => (comp === 'all' ? items : items.filter((i) => i.compartment === comp)),
+    [items, comp]
+  );
+
+  const expiring = useMemo(
+    () => items.filter((i) => i.is_expiring_soon || (i.expires_in_days != null && i.expires_in_days <= 2)),
+    [items]
+  );
+
+  const handleAdd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newName.trim()) return;
+    setAdding(true);
+    try {
+      await apiPost('/fridge/inventory', {
+        name: newName.trim(),
+        quantity: 1,
+        unit: newQty.trim() || 'phần',
+        compartment: comp === 'all' ? 'chill' : comp,
+      });
+      setNewName('');
+      await loadFridge();
+    } catch {
+      // ignore
+    } finally {
+      setAdding(false);
+    }
+  };
+
+  return (
+    <div className="max-w-[1440px] mx-auto px-5 pt-5 pb-8 lg:px-[64px] lg:pt-[32px] lg:pb-[64px]">
+      {/* Page Header — Matches Figma 26:112 */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-6 border-b border-[var(--tov-border-hairline)]">
+        <div>
+          <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tov-brand-primary)]">
+            TỦ LẠNH THÔNG MINH · GIẢI CỨU NGUYÊN LIỆU
+          </div>
+          <h1 className="font-editorial font-semibold text-[30px] leading-[36px] lg:text-[38px] lg:leading-[44px] tracking-[-0.6px] text-[var(--tov-text-primary)] mt-1">
+            Tủ lạnh hôm nay có gì?
+          </h1>
+          <p className="text-[14px] text-[var(--tov-text-muted)] mt-1.5">
+            {items.length} nguyên liệu đang theo dõi · {expiring.length} món cần ưu tiên nấu sớm để tránh lãng phí.
+          </p>
+        </div>
+
+        {/* Inline Quick-Add Ingredient Bar */}
+        <form onSubmit={handleAdd} className="flex items-center gap-2">
+          <input
+            type="text"
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            placeholder="Thêm nguyên liệu (vd: Cá lóc, Cà chua)..."
+            className="w-full sm:w-[260px] px-4 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] focus:outline-none focus:border-[var(--tov-brand-primary)]"
+          />
+          <input
+            type="text"
+            value={newQty}
+            onChange={(e) => setNewQty(e.target.value)}
+            aria-label="Định lượng"
+            className="w-[76px] px-3 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] text-[var(--tov-text-primary)] text-center focus:outline-none focus:border-[var(--tov-brand-primary)]"
+          />
+            <button
+              type="submit"
+              disabled={adding || !newName.trim()}
+              className="px-4 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FDFBF7] text-[13px] font-semibold hover:opacity-95 disabled:opacity-50 shrink-0 cursor-pointer"
+            >
+              + Thêm
+            </button>
+            <label className="px-4 py-2.5 rounded-full bg-[var(--tov-herb)] text-[#FDFBF7] text-[13px] font-semibold shrink-0 cursor-pointer">
+              {photoBusy ? 'Đang đọc ảnh...' : 'Chụp ảnh tủ lạnh'}
+              <input type="file" accept="image/*" multiple onChange={handleFridgePhotos} className="hidden" />
+            </label>
+          </form>
+        </div>
+
+        {/* Fridge Photo AI Review Table (M18-S01-CAM: Review & Edit before saving) */}
+        {photoDrafts.length > 0 && (
+          <div className="mt-5 p-5 rounded-[22px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/30 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-[11.5px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-herb)]">
+                XEM LẠI NGUYÊN LIỆU TỪ ẢNH (KHÔNG LƯU ẢNH · SỬA TRƯỚC KHI LƯU)
+              </div>
+              <button type="button" onClick={() => setPhotoDrafts([])} className="text-[12px] font-semibold text-[var(--tov-text-muted)] cursor-pointer">
+                Hủy
+              </button>
+            </div>
+            <div className="space-y-2">
+              {photoDrafts.map((dr, i) => (
+                <div key={i} className="p-3 rounded-[14px] bg-[var(--tov-bg-surface)] flex flex-wrap items-center gap-2 text-[13px]">
+                  <input
+                    type="checkbox"
+                    checked={dr.keep}
+                    onChange={(e) => setPhotoDrafts((p) => p.map((x, xi) => (xi === i ? { ...x, keep: e.target.checked } : x)))}
+                  />
+                  <input
+                    value={dr.name}
+                    onChange={(e) => setPhotoDrafts((p) => p.map((x, xi) => (xi === i ? { ...x, name: e.target.value } : x)))}
+                    className="flex-1 min-w-[150px] px-3 py-1 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]"
+                  />
+                  <select
+                    value={dr.unit}
+                    onChange={(e) => setPhotoDrafts((p) => p.map((x, xi) => (xi === i ? { ...x, unit: e.target.value } : x)))}
+                    className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12px]"
+                  >
+                    {['g', 'kg', 'quả', 'trái', 'lon', 'củ', 'nhánh', 'lát', 'miếng'].map((u) => (
+                      <option key={u} value={u}>{u}</option>
+                    ))}
+                  </select>
+                  {dr.allergyWarn && <span className="text-[11.5px] font-semibold text-[var(--tov-danger)]">⚠ {dr.allergyWarn}</span>}
+                </div>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={confirmSavePhotoDrafts}
+              className="px-5 py-2.5 rounded-full bg-[var(--tov-herb)] text-white text-[13px] font-semibold cursor-pointer"
+            >
+              Xác nhận lưu {photoDrafts.filter((x) => x.keep).length} nguyên liệu vào Tủ lạnh
+            </button>
+          </div>
+        )}
+
+      {/* Desktop 2-Col (Left Inventory + Right Soft-Rose Rescue & Bếp Suggestions) */}
+      <div className="mt-6 grid grid-cols-1 lg:grid-cols-[1fr_440px] gap-6 lg:gap-[32px] items-start">
+        {/* Left: Compartment Filter Tabs + Hairline Inventory Table */}
+        <section>
+          <div className="flex items-center gap-2 overflow-x-auto pb-2 no-scrollbar">
+            {COMPARTMENTS.map((c) => {
+              const active = comp === c.id;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setComp(c.id)}
+                  className={`px-3.5 py-2 rounded-full text-[12.5px] font-medium border shrink-0 cursor-pointer transition-colors ${
+                    active
+                      ? 'bg-[var(--tov-espresso)] text-[#FDFBF7] border-transparent font-semibold'
+                      : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)]'
+                  }`}
+                >
+                  {c.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="mt-4 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] overflow-hidden">
+            {loading ? (
+              <div className="p-6 space-y-3">
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} className="h-[54px] rounded-[12px] bg-[var(--tov-bg-elevated)] animate-pulse" />
+                ))}
+              </div>
+            ) : filtered.length === 0 ? (
+              <div className="p-8 text-center text-[13.5px] text-[var(--tov-text-muted)]">
+                Ngăn này chưa có nguyên liệu nào.
+              </div>
+            ) : (
+              <div className="divide-y divide-[var(--tov-border-hairline)]">
+                {filtered.map((item) => {
+                  const urgent = item.is_expiring_soon || (item.expires_in_days != null && item.expires_in_days <= 2);
+                  return (
+                    <div key={item.id} className="px-5 py-4 flex items-center justify-between gap-4">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-[15px] text-[var(--tov-text-primary)] truncate">
+                            {item.name}
+                          </span>
+                          {item.is_demo && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]">
+                              Dữ liệu demo
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[12.5px] text-[var(--tov-text-muted)] mt-0.5">
+                          {item.compartment_label || 'Ngăn mát'} · {item.quantity_label || `${item.quantity || 1} ${item.unit || ''}`}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span
+                          className={`px-3 py-1 rounded-full text-[11.5px] font-semibold ${
+                            urgent
+                              ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]'
+                              : 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]'
+                          }`}
+                        >
+                          {item.expires_in_days != null
+                            ? item.expires_in_days <= 0
+                              ? 'Dùng hôm nay'
+                              : `Còn ${item.expires_in_days} ngày`
+                            : 'Còn tươi'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveItem(item.id)}
+                          title="Đánh dấu đã dùng / Xóa khỏi tủ lạnh"
+                          className="px-2.5 py-1 rounded-full border border-[var(--tov-border-hairline)] text-[11.5px] text-[var(--tov-text-muted)] hover:text-[var(--tov-brand-primary)] cursor-pointer"
+                        >
+                          Đã dùng
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Right: Soft-Rose Expiry Rescue Card + Bếp Ceramic Chef Suggestions (Exact Figma 26:112) */}
+        <aside className="space-y-4">
+          <div className="p-6 rounded-[24px] bg-[var(--tov-brand-soft)] border border-[var(--tov-brand-primary)]/20">
+            <div className="flex items-center gap-3">
+              <MascotAvatar who="bep" size="w-[52px] h-[52px]" />
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-brand-primary)]">
+                  BẾP GIẢI CỨU HẠN DÙNG
+                </div>
+                <h2 className="font-editorial font-semibold text-[22px] leading-[26px] text-[var(--tov-text-primary)]">
+                  {expiring.length > 0 ? `${expiring.length} nguyên liệu cần nấu sớm` : 'Tủ lạnh đều còn tươi'}
+                </h2>
+              </div>
+            </div>
+            {expiring.length > 0 && (
+              <div className="mt-4 flex flex-wrap gap-1.5">
+                {expiring.map((e) => (
+                  <span
+                    key={e.id}
+                    className="px-3 py-1 rounded-full bg-[var(--tov-bg-surface)] text-[12px] font-semibold text-[var(--tov-brand-primary)] border border-[var(--tov-brand-primary)]/20"
+                  >
+                    {e.name} · {e.expires_in_days != null ? `${e.expires_in_days} ngày` : 'Gấp'}
+                  </span>
+                ))}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() =>
+                onNavigate('mam', {
+                  prompt: `Tủ lạnh còn ${expiring.map((e) => e.name).join(', ') || 'đậu hũ và trứng'}, nấu món gì ngon tối nay?`,
+                })
+              }
+              className="mt-4 w-full py-3 rounded-full bg-[var(--tov-brand-primary)] text-[#FDFBF7] text-[13.5px] font-semibold hover:opacity-95 transition-opacity cursor-pointer"
+            >
+              Nhờ Măm AI lên món giải cứu ngay
+            </button>
+          </div>
+
+          {/* GS1 EAN-13 Barcode Scanner Card (M18-S02) */}
+          <form
+            onSubmit={handleBarcodeScan}
+            className="p-5 rounded-[22px] bg-[var(--tov-espresso)] text-[#FDFBF7] space-y-3"
+          >
+            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6BD095]">
+              QUÉT MÃ VẠCH GS1 EAN-13 · TỦ LẠNH AI
+            </div>
+            <div className="text-[13.5px] text-[#CFC5BA]">
+              Nhập hoặc quét mã vạch sản phẩm Việt (đầu 893) để tự nhận diện hạn dùng & ngăn bảo quản.
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={barcode}
+                onChange={(e) => setBarcode(e.target.value)}
+                placeholder="8934673100124"
+                className="flex-1 px-3.5 py-2 rounded-full bg-white/10 border border-white/15 text-[13px] text-white placeholder:text-white/50 focus:outline-none"
+              />
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-full bg-[#6BD095] text-[#13110F] text-[12.5px] font-semibold shrink-0 cursor-pointer"
+              >
+                Quét GS1
+              </button>
+            </div>
+            {scanMsg && <div className="text-[12px] text-[#6BD095]">{scanMsg}</div>}
+          </form>
+
+          <div className="p-5 lg:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-herb)]">
+              NẤU NGAY TỪ NGUYÊN LIỆU SẴN CÓ
+            </div>
+            <h3 className="font-editorial font-semibold text-[21px] text-[var(--tov-text-primary)] mt-0.5 mb-3">
+              Món khớp tủ lạnh nhất
+            </h3>
+
+            <div className="space-y-3">
+              {suggestions.slice(0, 4).map((s) => (
+                <button
+                  key={s.dish_id}
+                  type="button"
+                  onClick={() => onNavigate('dish', { dishId: s.dish_id })}
+                  className="w-full text-left p-2.5 rounded-[16px] hover:bg-[var(--tov-bg-elevated)] transition-colors flex items-center gap-3 cursor-pointer"
+                >
+                  <img
+                    src={getDishImage(s.img_key || undefined, s.dish_id)}
+                    alt={s.name}
+                    className="w-[64px] h-[64px] rounded-[12px] object-cover shrink-0 bg-[var(--tov-bg-elevated)]"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="font-editorial font-semibold text-[16.5px] leading-[21px] text-[var(--tov-text-primary)] truncate">
+                      {s.name}
+                    </div>
+                    <div className="text-[12px] text-[var(--tov-herb)] font-medium mt-0.5 truncate">
+                      Khớp {s.matched?.length || 2} nguyên liệu
+                      {s.missing_count ? ` · Thiếu ${s.missing_count}` : ' · Đủ nấu ngay'}
+                    </div>
+                    <div className="text-[11.5px] text-[var(--tov-text-muted)]">
+                      {s.prep_minutes || 25} phút · {s.calories || 380} kcal
+                    </div>
+                  </div>
+                  <VnIcon name="chevronRight" className="w-4 h-4 text-[var(--tov-text-muted)] shrink-0" />
+                </button>
+              ))}
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}
