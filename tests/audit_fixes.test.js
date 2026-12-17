@@ -1474,3 +1474,21 @@ test('Pass 15 Admin AI Providers & Models CMS: ChatGPT Subscription, Gemini, Ant
     setRuntimeLlmOverride(null);
   }
 });
+
+test('Pass 15.1 PG Regression: listAdminAdsFraudLogs handles PostgresRepository { logs: [...] } object shape without crashing', async () => {
+  const { getRepository } = await import('../src/db/repository.js');
+  const store = createInitialStore();
+  const adminAuth = await loginAdmin(store);
+  const repo = getRepository(store);
+  // Simulate PostgresRepository.listFraudLogs() returning an object with { logs: [...] }
+  repo.listFraudLogs = async () => ({
+    total_clicks_screened: 12,
+    total_fraud_blocked: 1,
+    logs: [{ id: 'PG-FRD-1', campaign_id: 'AD-1', fingerprint: 'abc123', reason: 'Trùng lặp click trong 60 giây', blocked_at: new Date().toISOString() }]
+  });
+  const res = await handleApiRequest(store, 'GET', '/api/v1/admin/ads/fraud-logs', q(), {}, adminAuth.headers);
+  assert.equal(res.status, 200);
+  assert.equal(res.data.total, 1);
+  assert.equal(res.data.items[0].id, 'PG-FRD-1');
+  assert.equal(res.data.items[0].ip, 'abc123');
+});

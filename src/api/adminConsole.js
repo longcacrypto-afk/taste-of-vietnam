@@ -1151,7 +1151,14 @@ async function listAdminAdsPayments(repo) {
 async function listAdminAdsFraudLogs(repo, store) {
   let rows = [];
   if (typeof repo.listFraudLogs === 'function') {
-    rows = await repo.listFraudLogs(100);
+    const raw = await repo.listFraudLogs(100);
+    rows = Array.isArray(raw)
+      ? raw
+      : Array.isArray(raw?.logs)
+        ? raw.logs
+        : Array.isArray(raw?.items)
+          ? raw.items
+          : [];
   } else if (Array.isArray(store?.fraudLog)) {
     rows = [...store.fraudLog].reverse().slice(0, 100);
   }
@@ -1159,8 +1166,8 @@ async function listAdminAdsFraudLogs(repo, store) {
     id: r.id || `FRD-${idx + 1}`,
     campaign_id: r.campaign_id || null,
     reason: r.reason || 'Chặn click bất thường',
-    ip: r.ip || r.ip_hash || null,
-    timestamp: r.timestamp || r.created_at || null
+    ip: r.ip || r.ip_hash || r.fingerprint || null,
+    timestamp: r.timestamp || r.blocked_at || r.created_at || null
   }));
   return ok({ total: items.length, items });
 }

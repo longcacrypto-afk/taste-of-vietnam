@@ -1530,10 +1530,10 @@ export async function testAdminLlm() {
     return ok({ ok: false, configured: false, error_code: 'not_configured', message: 'Chưa cấu hình LLM_API_KEY hoặc GEMINI_API_KEY trên server — hệ thống đang chạy bộ xử lý cục bộ an toàn.', health: healthBefore });
   }
   const res = await chatCompletion({
-    messages: [{ role: 'user', content: 'Trả lời đúng 1 từ: OK' }],
-    maxTokens: 16,
+    messages: [{ role: 'user', content: 'Trả lời ngắn gọn 1 từ: OK' }],
+    maxTokens: 512,
     temperature: 0,
-    timeoutMs: 8000
+    timeoutMs: 15000
   });
   return ok({
     ok: Boolean(res.ok),
@@ -1543,6 +1543,7 @@ export async function testAdminLlm() {
     provider: healthBefore.provider,
     reply_preview: res.ok ? cleanText(res.content || '', 80) : null,
     error_code: res.ok ? null : (res.error_code || 'unknown_error'),
+    error_detail: res.ok ? null : (res.error_detail || null),
     health: llmHealth()
   });
 }
@@ -1573,13 +1574,17 @@ export async function bulkUsersAction(repo, actor, body = {}) {
     if (!u) { skipped.push({ id, reason: 'Không tìm thấy' }); continue; }
     if (u.role === 'super_admin' && action === 'lock') { skipped.push({ id, reason: 'Không thể khóa Super Admin hàng loạt' }); continue; }
     if (action === 'lock') {
-      await repo.setUserLock(id, true, reason);
+      await repo.setUserLock(id, { reason, by: actor.id });
       updated.push(id);
     } else if (action === 'unlock') {
-      await repo.setUserLock(id, false, '');
+      await repo.setUserLock(id, null);
       updated.push(id);
     } else if (action === 'revoke_sessions') {
-      await repo.bumpTokenVersion(id);
+      if (typeof repo.bumpSessionsValidAfter === 'function') {
+        await repo.bumpSessionsValidAfter(id).catch(() => {});
+      } else if (typeof repo.bumpTokenVersion === 'function') {
+        await repo.bumpTokenVersion(id).catch(() => {});
+      }
       for (const s of allSessions.filter(x => x.owner_id === id && !x.revoked_at)) {
         await ms.update(s.id, { revoked_at: new Date().toISOString(), revoked_by_admin: actor.id });
       }
@@ -1591,11 +1596,11 @@ export async function bulkUsersAction(repo, actor, body = {}) {
 
 export async function getExecutiveSummary(repo, store = null) {
   const ms = moduleStore(repo);
-  const [users, dishes, places, bookings, invoices, tickets, reports, redirects] = await Promise.all([
+  const [users, dishes, places, bookings, invoices, tickets, reports, redirectCounts] = await Promise.all([
     repo.listUsersForAdmin(), repo.listDishes(), repo.listPlaces(),
     ms.list('M13', 'booking'), ms.list('M7', 'invoice'), ms.list('SYS', 'ticket'),
     repo.listUserReports(),
-    repo.listOrderRedirects ? repo.listOrderRedirects(500) : Promise.resolve(store?.orderRedirects || [])
+    repo.countOrderRedirects ? repo.countOrderRedirects() : Promise.resolve({ total: (store?.orderRedirects || []).length, confirmed: (store?.orderRedirects || []).filter(r => r.confirmed_at || r.loopback_confirmed_eaten).length })
   ]);
   const realUsers = users.filter(u => !u.guest);
   const foodDishes = dishes.filter(d => d.category !== 'drink');
@@ -1604,7 +1609,8 @@ export async function getExecutiveSummary(repo, store = null) {
   const realBookings = bookings.filter(b => !b.is_demo);
   const completedBookings = realBookings.filter(b => b.status === 'completed').length;
   const noShowBookings = realBookings.filter(b => b.status === 'no_show').length;
-  const confirmedEats = redirects.filter(r => r.confirmed_eaten).length;
+  const confirmedEats = Number(redirectCounts?.confirmed || 0);
+  const redirectsTotal = Number(redirectCounts?.total || 0);
   let realRevenueVnd = 0;
   let sandboxRevenueVnd = 0;
   for (const inv of invoices) {
@@ -1628,7 +1634,7 @@ export async function getExecutiveSummary(repo, store = null) {
       bookings_total: realBookings.length,
       bookings_completed: completedBookings,
       bookings_no_show: noShowBookings,
-      redirects_total: redirects.length,
+      redirects_total: redirectsTotal,
       redirects_confirmed_eaten: confirmedEats,
       ads_real_revenue_vnd: realRevenueVnd,
       ads_sandbox_revenue_vnd: sandboxRevenueVnd
@@ -1840,6 +1846,7 @@ export async function testAdminLlmProviderById(repo, id) {
     model: res.model || target.model,
     reply_preview: res.ok ? cleanText(res.content || '', 80) : null,
     error_code: res.ok ? null : (res.error_code || 'unknown_error'),
+    error_detail: res.ok ? null : (res.error_detail || null),
     http_status: res.status ?? null,
     provider: publicLlmProvider(updated)
   });

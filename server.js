@@ -138,12 +138,27 @@ export function createAppServer() {
           try { body = JSON.parse(raw); } catch { body = {}; }
         }
       }
-      const result = await handleApiRequest(store, req.method, pathname, urlObj.searchParams, body, req.headers);
-      res.writeHead(result.status, {
-        'Content-Type': 'application/json; charset=utf-8',
-        'Cache-Control': 'no-store'
-      });
-      return res.end(JSON.stringify(result.data, null, 2));
+      try {
+        const result = await handleApiRequest(store, req.method, pathname, urlObj.searchParams, body, req.headers);
+        res.writeHead(result.status, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store'
+        });
+        return res.end(JSON.stringify(result.data, null, 2));
+      } catch (err) {
+        console.error(`[API 500] ${req.method} ${pathname}:`, err?.stack || err?.message || err);
+        if (!res.headersSent) {
+          res.writeHead(500, {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'no-store'
+          });
+          return res.end(JSON.stringify({
+            error: 'Lỗi máy chủ nội bộ — vui lòng thử lại.',
+            ...(process.env.NODE_ENV !== 'production' ? { detail: err?.message } : {})
+          }));
+        }
+        return;
+      }
     }
 
     // 3. Serve PWA Web Manifest & Service Worker

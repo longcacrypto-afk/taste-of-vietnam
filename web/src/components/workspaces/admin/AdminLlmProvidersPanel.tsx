@@ -58,6 +58,7 @@ export function AdminLlmProvidersPanel({ onMutated }: { onMutated?: () => void }
   const [items, setItems] = useState<SavedProvider[]>([]);
   const [liveHealth, setLiveHealth] = useState<any>(null);
   const [liveTestMsg, setLiveTestMsg] = useState<any>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
   // Add / Edit form state
   const [editId, setEditId] = useState<string | null>(null);
@@ -126,8 +127,17 @@ export function AdminLlmProvidersPanel({ onMutated }: { onMutated?: () => void }
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
     if (!baseUrl.trim() || !model.trim()) {
-      toast('Cần nhập Base URL và tên Model AI', 'danger');
+      const msg = 'Cần nhập Base URL và tên Model AI';
+      setFormError(msg);
+      toast(msg, 'danger');
+      return;
+    }
+    if (!editId && !apiKey.trim() && !activePreset?.key_optional) {
+      const msg = `Nhà cung cấp "${activePreset?.label || providerType}" cần nhập API Key / Token trước khi lưu.`;
+      setFormError(msg);
+      toast(msg, 'danger');
       return;
     }
     setBusy(true);
@@ -171,10 +181,13 @@ export function AdminLlmProvidersPanel({ onMutated }: { onMutated?: () => void }
         );
       }
       setApiKey('');
+      setFormError(null);
       await loadProviders();
       onMutated?.();
     } catch (err) {
-      toast((err as Error).message || 'Không lưu được cấu hình AI Provider', 'danger');
+      const msg = (err as Error).message || 'Không lưu được cấu hình AI Provider';
+      setFormError(msg);
+      toast(msg, 'danger');
     } finally {
       setBusy(false);
     }
@@ -385,6 +398,11 @@ export function AdminLlmProvidersPanel({ onMutated }: { onMutated?: () => void }
         )}
 
         <form onSubmit={handleSave} className="space-y-3">
+          {formError && (
+            <div className="p-3 rounded-[14px] bg-[var(--tov-danger-soft)] border border-[var(--tov-danger)]/30 text-[var(--tov-danger)] text-[12.5px] font-medium">
+              ⚠️ {formError}
+            </div>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 text-[13px]">
             <label className="md:col-span-4 space-y-1">
               <span className="text-[11px] font-semibold text-[var(--tov-text-muted)]">Tên gợi nhớ cấu hình *</span>
@@ -635,7 +653,7 @@ export function AdminLlmProvidersPanel({ onMutated }: { onMutated?: () => void }
                         toast(
                           res.ok
                             ? `✓ "${item.name}" phản hồi OK (${res.latency_ms}ms)`
-                            : `✗ "${item.name}" lỗi: ${res.error_code}`,
+                            : `✗ "${item.name}" lỗi: ${res.error_code}${res.error_detail ? ` — ${res.error_detail}` : ''}`,
                           res.ok ? 'herb' : 'danger'
                         );
                         await loadProviders();

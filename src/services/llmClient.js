@@ -417,7 +417,17 @@ async function dispatchCompletion(c, { messages, json = false, maxTokens, temper
   }
   clearTimeout(timer);
   const latency = Date.now() - started;
-  if (!res.ok) return fail(errorCode(res.status, data), res.status, latency, recordStatus);
+  if (!res.ok) {
+    const rawMsg = typeof data?.error?.message === 'string'
+      ? data.error.message
+      : Array.isArray(data) && typeof data[0]?.error?.message === 'string'
+        ? data[0].error.message
+        : typeof data?.message === 'string'
+          ? data.message
+          : '';
+    const detail = rawMsg ? rawMsg.replace(/[\r\n]+/g, ' ').slice(0, 180) : null;
+    return { ...fail(errorCode(res.status, data), res.status, latency, recordStatus), ...(detail ? { error_detail: detail } : {}) };
+  }
 
   let content = null;
   let usage = null;
@@ -494,13 +504,13 @@ export async function testProviderConfig(profile, { fetchImpl } = {}) {
       baseUrl,
       apiKey,
       model,
-      timeoutMs: Math.min(20000, Math.max(2000, Number(profile.timeout_ms) || 10000)),
-      maxTokens: 24,
+      timeoutMs: Math.min(25000, Math.max(3000, Number(profile.timeout_ms) || 15000)),
+      maxTokens: 512,
       reasoningEffort: null
     },
     {
-      messages: [{ role: 'user', content: 'Trả lời đúng 1 từ: OK' }],
-      maxTokens: 24,
+      messages: [{ role: 'user', content: 'Trả lời ngắn gọn 1 từ: OK' }],
+      maxTokens: 512,
       temperature: 0,
       fetchImpl,
       recordStatus: false
