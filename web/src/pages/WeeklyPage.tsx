@@ -125,6 +125,7 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
   const [pickerRegion, setPickerRegion] = useState('');
   const [pickerMealFilter, setPickerMealFilter] = useState<'slot' | 'all'>('slot');
   const [pickerOptions, setPickerOptions] = useState<PlanDish[]>([]);
+  const [mobileTab, setMobileTab] = useState<'meals' | 'grocery'>('meals');
 
   const mutateTray = async (
     slotKey: string,
@@ -448,14 +449,14 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
   const boughtCount = groceries.filter((g) => g.checked || g.bought).length;
 
   return (
-    <div className="max-w-[1440px] mx-auto px-5 pt-5 pb-8 lg:px-[64px] lg:pt-[32px] lg:pb-[64px]">
-      {/* Header — Matches Figma 12:142 */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-6 border-b border-[var(--tov-border-hairline)]">
-        <div>
+    <div className="max-w-[1440px] mx-auto px-4 pt-3 pb-8 lg:px-[64px] lg:pt-[32px] lg:pb-[64px]">
+      {/* Header — Desktop Editorial + Mobile Compact Controls */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 lg:gap-4 pb-3.5 lg:pb-6 border-b border-[var(--tov-border-hairline)]">
+        <div className="hidden lg:block">
           <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tov-brand-primary)]">
             THỰC ĐƠN 7 NGÀY · {plan?.servings || 2} NGƯỜI ĂN
           </div>
-          <h1 className="font-editorial font-semibold text-[30px] leading-[36px] lg:text-[38px] lg:leading-[44px] tracking-[-0.6px] text-[var(--tov-text-primary)] mt-1">
+          <h1 className="font-editorial font-semibold text-[38px] leading-[44px] tracking-[-0.6px] text-[var(--tov-text-primary)] mt-1">
             Mâm cơm cả tuần, đi chợ một lần
           </h1>
           <p className="text-[14px] text-[var(--tov-text-muted)] mt-1.5">
@@ -463,25 +464,25 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex p-1 rounded-full bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)]">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar lg:flex-wrap pb-0.5 lg:pb-0">
+          <div className="inline-flex shrink-0 p-1 rounded-full bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)]">
             {([2, 3] as const).map((mpd) => (
               <button
                 key={mpd}
                 type="button"
                 disabled={regenerating}
                 onClick={() => handleRegenerate(servings, mpd)}
-                className={`px-3.5 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer transition-colors ${
+                className={`px-3 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer transition-colors whitespace-nowrap ${
                   mealsPerDay === mpd
                     ? 'bg-[var(--tov-herb)] text-white shadow-xs'
                     : 'text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)]'
                 }`}
               >
-                {mpd === 2 ? 'Trưa & Tối (2 bữa)' : '🌅 Sáng · Trưa · Tối (3 bữa)'}
+                {mpd === 2 ? '2 bữa' : '🌅 3 bữa (+Sáng)'}
               </button>
             ))}
           </div>
-          <div className="inline-flex p-1 rounded-full bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)]">
+          <div className="inline-flex shrink-0 p-1 rounded-full bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)]">
             {[2, 4, 6].map((n) => (
               <button
                 key={n}
@@ -490,7 +491,7 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                   setServings(n);
                   handleRegenerate(n);
                 }}
-                className={`px-3 py-1 rounded-full text-[12px] font-semibold cursor-pointer transition-colors ${
+                className={`px-2.5 sm:px-3 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer transition-colors whitespace-nowrap ${
                   servings === n
                     ? 'bg-[var(--tov-espresso)] text-white'
                     : 'text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)]'
@@ -504,23 +505,45 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
             type="button"
             onClick={() => handleRegenerate()}
             disabled={regenerating}
-            className="px-4 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13px] font-semibold hover:opacity-95 disabled:opacity-60 transition-opacity inline-flex items-center gap-1.5 cursor-pointer"
+            className="shrink-0 whitespace-nowrap px-3.5 sm:px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[12.5px] font-semibold hover:opacity-95 disabled:opacity-60 transition-opacity inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <VnIcon name="sparkles" className="w-4 h-4" />
-            <span>{regenerating ? 'Đang tạo thực đơn...' : 'Đổi thực đơn mới'}</span>
+            <VnIcon name="sparkles" className="w-3.5 h-3.5" />
+            <span>{regenerating ? 'Đang tạo...' : 'Đổi thực đơn'}</span>
           </button>
           <button
             type="button"
             onClick={() => onNavigate('fridge')}
-            className="px-4 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] font-medium text-[var(--tov-text-primary)] hover:border-[var(--tov-brand-primary)] transition-colors cursor-pointer"
+            className="shrink-0 whitespace-nowrap px-3.5 sm:px-4 py-2 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] font-medium text-[var(--tov-text-primary)] hover:border-[var(--tov-brand-primary)] transition-colors cursor-pointer"
           >
-            Xem Tủ lạnh AI
+            Tủ lạnh AI
+          </button>
+        </div>
+
+        {/* Native Mobile Segmented Switch: Meals vs Consolidated Grocery */}
+        <div className="lg:hidden grid grid-cols-2 p-1 rounded-full bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)]">
+          <button
+            type="button"
+            onClick={() => setMobileTab('meals')}
+            className={`py-2 rounded-full text-[12.5px] font-semibold cursor-pointer transition-colors ${
+              mobileTab === 'meals' ? 'bg-[var(--tov-espresso)] text-white shadow-xs' : 'text-[var(--tov-text-secondary)]'
+            }`}
+          >
+            🍱 Thực đơn 7 ngày
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileTab('grocery')}
+            className={`py-2 rounded-full text-[12.5px] font-semibold cursor-pointer transition-colors ${
+              mobileTab === 'grocery' ? 'bg-[var(--tov-herb)] text-white shadow-xs' : 'text-[var(--tov-text-secondary)]'
+            }`}
+          >
+            🛒 Giỏ đi chợ ({boughtCount}/{groceries.length})
           </button>
         </div>
       </div>
 
       {/* 7-Day Interactive Strip */}
-      <div className="mt-6 flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+      <div className={`${mobileTab === 'meals' ? 'flex' : 'hidden lg:flex'} mt-4 lg:mt-6 items-center gap-2 overflow-x-auto pb-1 no-scrollbar`}>
         {(days.length ? days : [{ date: '1', day: 'Thứ 2' }]).map((d, i) => {
           const active = i === dayIdx;
           return (
@@ -546,9 +569,9 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
       </div>
 
       {/* Desktop 2-Col (Left Mâm Cơm 1fr + Right 420px Consolidated Grocery List) */}
-      <div className="mt-6 grid grid-cols-1 lg:grid-cols-[1fr_420px] gap-6 lg:gap-[32px] items-start">
+      <div className="mt-4 lg:mt-6 grid grid-cols-1 lg:grid-cols-[1fr_420px] gap-5 lg:gap-[32px] items-start">
         {/* Left: Active Day Meals */}
-        <div className="space-y-5">
+        <div className={`${mobileTab === 'meals' ? 'block' : 'hidden lg:block'} space-y-5`}>
           {/* Herb-Mint Budget & Nutrition Strip + Weekly Budget Target */}
           <div className="p-4 sm:p-5 rounded-[20px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/20 space-y-3.5">
             <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
@@ -1009,7 +1032,7 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
         </div>
 
         {/* Right: Consolidated Grocery Checklist — Matches Figma 12:142 & Mobile M11-S02 */}
-        <aside className="p-5 lg:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] lg:sticky lg:top-[96px]">
+        <aside className={`${mobileTab === 'grocery' ? 'block' : 'hidden lg:block'} p-4 sm:p-5 lg:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] lg:sticky lg:top-[96px]`}>
           <div className="flex items-center justify-between pb-3.5 border-b border-[var(--tov-border-hairline)]">
             <div>
               <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-herb)]">
@@ -1061,7 +1084,7 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
             </button>
           </form>
 
-          <div className="mt-2 divide-y divide-[var(--tov-border-hairline)] max-h-[420px] overflow-y-auto pr-1">
+          <div className="mt-2 divide-y divide-[var(--tov-border-hairline)] lg:max-h-[420px] lg:overflow-y-auto pr-1">
             {groceries.length === 0 ? (
               <p className="py-6 text-[13px] text-[var(--tov-text-muted)] text-center">
                 Đang đồng bộ nguyên liệu từ thực đơn tuần...

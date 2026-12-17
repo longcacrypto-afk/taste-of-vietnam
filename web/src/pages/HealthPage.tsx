@@ -58,6 +58,7 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
   const [fastCarbWarnings, setFastCarbWarnings] = useState<Array<string | { dish_id?: string; name?: string; tip?: string }>>([]);
   const [syncSteps, setSyncSteps] = useState<string>('5000');
   const [syncBurnKcal, setSyncBurnKcal] = useState<string>('220');
+  const [mobileTab, setMobileTab] = useState<'today' | 'log' | 'body'>('today');
 
   const loadNutrition = async () => {
     try {
@@ -258,35 +259,57 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
   };
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 pt-5 pb-12 lg:px-10 xl:px-12 lg:py-8 space-y-6">
+    <div className="max-w-[1440px] mx-auto px-4 pt-3 pb-12 lg:px-10 xl:px-12 lg:py-8 space-y-4 lg:space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[var(--tov-border-hairline)]">
-        <div>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 lg:gap-4 pb-3.5 lg:pb-6 border-b border-[var(--tov-border-hairline)]">
+        <div className="hidden lg:block">
           <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--tov-herb)]">
             SỨC KHỎE · MACRO RING · CHẾ ĐỘ LOW-GI
           </div>
-          <h1 className="font-editorial text-[26px] lg:text-[34px] leading-tight text-[var(--tov-text-primary)] mt-1">
+          <h1 className="font-editorial text-[34px] leading-tight text-[var(--tov-text-primary)] mt-1">
             Dinh dưỡng & Lịch sử bữa ăn
           </h1>
           <p className="text-[13.5px] text-[var(--tov-text-muted)] mt-1">
             Cân bằng Đạm, Tinh bột chậm và Chất béo tốt cho mâm cơm Việt hằng ngày.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar sm:flex-wrap pb-0.5 sm:pb-0">
           <button
             type="button"
             onClick={() => onNavigate('weekly')}
-            className="px-4 py-2.5 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[var(--tov-text-primary)] text-[12.5px] font-semibold cursor-pointer"
+            className="shrink-0 whitespace-nowrap px-3.5 sm:px-4 py-2 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[var(--tov-text-primary)] text-[12px] sm:text-[12.5px] font-semibold cursor-pointer"
           >
-            Thực đơn tuần Low-GI →
+            Thực đơn Low-GI →
           </button>
           <button
             type="button"
             onClick={handleSync}
-            className="px-4 py-2.5 rounded-full bg-[var(--tov-herb)] text-white text-[12.5px] font-semibold cursor-pointer"
+            className="shrink-0 whitespace-nowrap px-3.5 sm:px-4 py-2 rounded-full bg-[var(--tov-herb)] text-white text-[12px] sm:text-[12.5px] font-semibold cursor-pointer"
           >
-            Đồng bộ Apple Health (Sandbox)
+            Apple Health (Sandbox)
           </button>
+        </div>
+
+        {/* Native Mobile 3-Tab Switch */}
+        <div className="lg:hidden grid grid-cols-3 p-1 rounded-full bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)] w-full">
+          {(
+            [
+              ['today', '📊 Hôm nay'],
+              ['log', `🍽 Nhật ký (${history.length})`],
+              ['body', '⚖ BMR & GI'],
+            ] as const
+          ).map(([id, lbl]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setMobileTab(id)}
+              className={`py-2 rounded-full text-[12px] font-semibold cursor-pointer transition-colors ${
+                mobileTab === id ? 'bg-[var(--tov-espresso)] text-white shadow-xs' : 'text-[var(--tov-text-secondary)]'
+              }`}
+            >
+              {lbl}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -298,9 +321,9 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
 
       <div className="grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-6 items-start">
         {/* Left: Macro Ring + Editable Kcal Goal + 7-Day Trend + Low-GI */}
-        <section className="space-y-5">
-          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-6">
-            <div className="grid grid-cols-1 sm:grid-cols-[170px_1fr] gap-6 items-center">
+        <section className={`${mobileTab === 'today' || mobileTab === 'body' ? 'block' : 'hidden lg:block'} space-y-5`}>
+          <div className="p-5 lg:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-5 lg:space-y-6">
+            <div className={`${mobileTab === 'today' ? 'grid' : 'hidden lg:grid'} grid-cols-1 sm:grid-cols-[170px_1fr] gap-6 items-center`}>
               <div className="relative w-[156px] h-[156px] mx-auto flex items-center justify-center">
                 <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90">
                   <circle cx="60" cy="60" r="50" fill="none" stroke="var(--tov-bg-elevated)" strokeWidth="10" />
@@ -342,8 +365,8 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
             </div>
 
             {/* Interactive Kcal Goal Control (M1-S09-C) + Body Profile BMR/TDEE (M19-S01) */}
-            <div className="pt-4 border-t border-[var(--tov-border-hairline)] space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className={`${mobileTab === 'today' ? 'pt-4 border-t border-[var(--tov-border-hairline)]' : 'lg:pt-4 lg:border-t lg:border-[var(--tov-border-hairline)]'} space-y-4`}>
+              <div className={`${mobileTab === 'today' ? 'flex' : 'hidden lg:flex'} flex-col sm:flex-row sm:items-center justify-between gap-3`}>
                 <div className="flex-1 space-y-1">
                   <div className="flex items-center justify-between text-[12.5px]">
                     <span className="font-semibold text-[var(--tov-text-primary)]">Mục tiêu năng lượng mỗi ngày</span>
@@ -369,7 +392,7 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
                 </button>
               </div>
 
-              <form onSubmit={saveBodyProfile} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-3">
+              <form onSubmit={saveBodyProfile} className={`${mobileTab === 'body' ? 'block' : 'hidden lg:block'} p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-3`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-[var(--tov-herb)]">
                     Tính BMR & TDEE cá nhân (Mifflin-St Jeor)
@@ -381,18 +404,33 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
                   )}
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                  <select value={sex} onChange={(e) => setSex(e.target.value as 'male' | 'female')} className="px-2.5 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]">
-                    <option value="male">Nam</option>
-                    <option value="female">Nữ</option>
-                  </select>
-                  <input type="number" min={10} max={100} value={age} onChange={(e) => setAge(e.target.value)} placeholder="Tuổi" className="px-2.5 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]" />
-                  <input type="number" min={100} max={230} value={heightCm} onChange={(e) => setHeightCm(e.target.value)} placeholder="Cao (cm)" className="px-2.5 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]" />
-                  <input type="number" min={25} max={300} value={weightKg} onChange={(e) => setWeightKg(e.target.value)} placeholder="Nặng (kg)" className="px-2.5 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]" />
-                  <select value={bodyGoal} onChange={(e) => setBodyGoal(e.target.value as 'cut' | 'maintain' | 'bulk')} className="px-2.5 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]">
-                    <option value="cut">Giảm mỡ</option>
-                    <option value="maintain">Giữ cân</option>
-                    <option value="bulk">Tăng cơ</option>
-                  </select>
+                  <label className="block space-y-1">
+                    <span className="text-[10.5px] font-semibold text-[var(--tov-text-muted)]">Giới tính</span>
+                    <select value={sex} onChange={(e) => setSex(e.target.value as 'male' | 'female')} className="w-full px-2.5 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]">
+                      <option value="male">Nam</option>
+                      <option value="female">Nữ</option>
+                    </select>
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[10.5px] font-semibold text-[var(--tov-text-muted)]">Tuổi</span>
+                    <input type="number" min={10} max={100} value={age} onChange={(e) => setAge(e.target.value)} placeholder="28" className="w-full px-2.5 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]" />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[10.5px] font-semibold text-[var(--tov-text-muted)]">Cao (cm)</span>
+                    <input type="number" min={100} max={230} value={heightCm} onChange={(e) => setHeightCm(e.target.value)} placeholder="168" className="w-full px-2.5 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]" />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[10.5px] font-semibold text-[var(--tov-text-muted)]">Nặng (kg)</span>
+                    <input type="number" min={25} max={300} value={weightKg} onChange={(e) => setWeightKg(e.target.value)} placeholder="62" className="w-full px-2.5 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]" />
+                  </label>
+                  <label className="block space-y-1 col-span-2 sm:col-span-1">
+                    <span className="text-[10.5px] font-semibold text-[var(--tov-text-muted)]">Mục tiêu</span>
+                    <select value={bodyGoal} onChange={(e) => setBodyGoal(e.target.value as 'cut' | 'maintain' | 'bulk')} className="w-full px-2.5 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]">
+                      <option value="cut">Giảm mỡ</option>
+                      <option value="maintain">Giữ cân</option>
+                      <option value="bulk">Tăng cơ</option>
+                    </select>
+                  </label>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   {recommendation && <span className="text-[12px] text-[var(--tov-text-secondary)]">{recommendation}</span>}
@@ -405,7 +443,7 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
           </div>
 
           {lowGiDishes.length > 0 && (
-            <div className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
+            <div className={`${mobileTab === 'body' ? 'block' : 'hidden lg:block'} p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3`}>
               <div className="text-[11px] font-bold uppercase tracking-[0.1em] text-[var(--tov-herb)]">
                 Món Low-GI gợi ý an toàn dị ứng ({lowGiDishes.length})
               </div>
@@ -429,7 +467,7 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
           )}
 
           {/* 7-Day Kcal Bar Trend */}
-          <div className="p-5 lg:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
+          <div className={`${mobileTab === 'today' ? 'block' : 'hidden lg:block'} p-5 lg:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4`}>
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="font-editorial text-[19px] text-[var(--tov-text-primary)]">
@@ -472,7 +510,7 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
           </div>
 
           {/* Low-GI Smart Mode Card */}
-          <div className="p-5 lg:p-6 rounded-[24px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/20 flex flex-col gap-4">
+          <div className={`${mobileTab === 'body' ? 'flex' : 'hidden lg:flex'} p-5 lg:p-6 rounded-[24px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/20 flex-col gap-4`}>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--tov-herb)]">
@@ -537,7 +575,7 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
         </section>
 
         {/* Right: Quick Log Meal + Eating History & Anti-Repeat Log */}
-        <section className="space-y-5">
+        <section className={`${mobileTab === 'log' ? 'block' : 'hidden lg:block'} space-y-5`}>
           <form
             onSubmit={logQuickMeal}
             className="p-5 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3"

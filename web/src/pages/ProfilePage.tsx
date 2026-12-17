@@ -104,6 +104,7 @@ export function ProfilePage({
   const [avatar, setAvatar] = useState<'mam' | 'miu' | 'la' | 'bep'>('mam');
   const [customAvatarUrl, setCustomAvatarUrl] = useState<string | null>(null);
   const [avatarModal, setAvatarModal] = useState(false);
+  const [mobileTab, setMobileTab] = useState<'overview' | 'taste' | 'family' | 'security'>('overview');
 
   // P0: Household (<=10 members, eats_with, allergy_consent Law 91/2025)
   const [household, setHousehold] = useState<HouseholdMember[]>([]);
@@ -380,12 +381,14 @@ export function ProfilePage({
               Đổi
             </span>
           </button>
-          <div>
+          <div className="min-w-0 flex-1">
             <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tov-brand-primary)]">
               HỒ SƠ ẨM THỰC · HOÀN THIỆN {completeness}%
             </div>
-            <h1 className="font-editorial font-semibold text-[28px] leading-[34px] lg:text-[36px] lg:leading-[42px] text-[var(--tov-text-primary)] mt-0.5 flex flex-wrap items-center gap-2">
-              <span>{profile?.name || 'Khách trải nghiệm'}</span>
+            <div className="flex items-center gap-2 mt-0.5">
+              <h1 className="font-editorial font-semibold text-[22px] leading-[28px] lg:text-[36px] lg:leading-[42px] text-[var(--tov-text-primary)] truncate">
+                {profile?.name || 'Khách trải nghiệm'}
+              </h1>
               <button
                 type="button"
                 onClick={() => {
@@ -393,12 +396,12 @@ export function ProfilePage({
                   setEditAreaName((profile as Profile & { area_name?: string })?.area_name || profile?.location_name || 'Biên Hòa');
                   setEditProfileOpen((v) => !v);
                 }}
-                className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[11.5px] font-sans font-semibold text-[var(--tov-text-secondary)] cursor-pointer"
+                className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[11.5px] font-sans font-semibold text-[var(--tov-text-secondary)] cursor-pointer"
               >
                 {editProfileOpen ? 'Đóng' : 'Sửa tên'}
               </button>
-            </h1>
-            <p className="text-[13.5px] text-[var(--tov-text-muted)]">
+            </div>
+            <p className="text-[13px] lg:text-[13.5px] text-[var(--tov-text-muted)] truncate">
               {(profile as Profile & { area_name?: string })?.area_name || (savedPlace === 'home' ? 'Nhà riêng · Biên Hòa' : 'Công ty · KCN Amata')} · {household.filter((h) => h.eats_with).length + 1} người ăn chung
             </p>
           </div>
@@ -510,8 +513,31 @@ export function ProfilePage({
         </form>
       )}
 
+      {/* Native Mobile 4-Tab Switch so Stats, Cook Diary, Taste, Family & Security are 1 tap away */}
+      <div className="lg:hidden grid grid-cols-4 p-1 rounded-full bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)]">
+        {(
+          [
+            ['overview', 'Tổng quan'],
+            ['taste', 'Khẩu vị'],
+            ['family', 'Gia đình'],
+            ['security', 'Bảo mật'],
+          ] as const
+        ).map(([id, lbl]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setMobileTab(id)}
+            className={`py-2 rounded-full text-[11.5px] font-semibold cursor-pointer transition-colors ${
+              mobileTab === id ? 'bg-[var(--tov-espresso)] text-white shadow-xs' : 'text-[var(--tov-text-secondary)]'
+            }`}
+          >
+            {lbl}
+          </button>
+        ))}
+      </div>
+
       {/* Real Account Identity & Password Security Card */}
-      <div className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
+      <div className={`${mobileTab === 'overview' || mobileTab === 'security' ? 'block' : 'hidden lg:block'} p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-0.5">
             <div className="flex flex-wrap items-center gap-2">
@@ -753,9 +779,9 @@ export function ProfilePage({
 
       {/* Desktop 2-Col */}
       <div className="grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-6 lg:gap-[32px] items-start">
-        <div className="space-y-6">
+        <div className={`${mobileTab === 'taste' || mobileTab === 'family' || mobileTab === 'security' ? 'block' : 'hidden lg:block'} space-y-6`}>
           {/* 1. Lá Guard + Combined Household Allergies */}
-          <section className="p-6 rounded-[24px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/25 space-y-4">
+          <section className={`${mobileTab === 'taste' ? 'block' : 'hidden lg:block'} p-5 lg:p-6 rounded-[24px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/25 space-y-4`}>
             <div className="flex items-start gap-3.5">
               <MascotAvatar who="la" size="w-[54px] h-[54px]" />
               <div className="min-w-0 flex-1">
@@ -795,7 +821,7 @@ export function ProfilePage({
           </section>
 
           {/* 2. Hộ ăn (Household <=10, eating_together, sensitive consent) */}
-          <section className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
+          <section className={`${mobileTab === 'family' ? 'block' : 'hidden lg:block'} p-5 lg:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4`}>
             <div className="flex items-center justify-between gap-2">
               <div>
                 <div className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[var(--tov-brand-primary)]">
@@ -916,7 +942,7 @@ export function ProfilePage({
           </section>
 
           {/* 3. Nguyên liệu không thích & Bếp của tôi (P0/P1) */}
-          <section className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-5">
+          <section className={`${mobileTab === 'taste' ? 'block' : 'hidden lg:block'} p-5 lg:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-5`}>
             <div>
               <div className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[var(--tov-brand-primary)]">
                 NGUYÊN LIỆU KHÔNG THÍCH & BẾP CỦA TÔI
@@ -1032,7 +1058,7 @@ export function ProfilePage({
           </section>
 
           {/* 4. PDPD, Explicit Consents (Law 91/2025), Devices & 14-Day Deletion */}
-          <section className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
+          <section className={`${mobileTab === 'security' ? 'block' : 'hidden lg:block'} p-5 lg:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4`}>
             <div className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[var(--tov-brand-primary)]">
               QUYỀN RIÊNG TƯ (LUẬT 91/2025 & NĐ 356/2025) · THIẾT BỊ & XÓA 14 NGÀY
             </div>
@@ -1199,7 +1225,7 @@ export function ProfilePage({
         </div>
 
         {/* Right Column: Energy Goal (P2) + Saved Places + 12 Utilities */}
-        <div className="space-y-6">
+        <div className={`${mobileTab === 'overview' ? 'block' : 'hidden lg:block'} space-y-6`}>
           <section className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
             <div className="flex items-center justify-between">
               <div className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[var(--tov-herb)]">

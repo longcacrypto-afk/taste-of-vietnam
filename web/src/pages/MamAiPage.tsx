@@ -532,7 +532,7 @@ export function MamAiPage({
   }, [initialPrompt]);
 
   return (
-    <div className="max-w-[1440px] mx-auto lg:px-10 xl:px-12 lg:py-[28px] lg:grid lg:grid-cols-[280px_minmax(0,1fr)] xl:grid-cols-[270px_minmax(0,1fr)_276px] lg:gap-7 h-[calc(100dvh-84px)] lg:h-[calc(100dvh-72px)]">
+    <div className="max-w-[1440px] mx-auto lg:px-10 xl:px-12 lg:py-[28px] lg:grid lg:grid-cols-[280px_minmax(0,1fr)] xl:grid-cols-[270px_minmax(0,1fr)_276px] lg:gap-7 h-[calc(100dvh-54px-68px-env(safe-area-inset-top)-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-72px)]">
       {/* Desktop Left Context, History & Memory Rail */}
       <aside className="hidden lg:flex flex-col gap-4 border-r border-[var(--tov-border-hairline)] pr-6 min-h-0">
         <div className="flex items-center justify-between gap-2">
@@ -709,20 +709,20 @@ export function MamAiPage({
 
       {/* Chat Column */}
       <div className="flex flex-col h-full min-h-0">
-        {/* Mobile Header */}
-        <div className="lg:hidden px-5 py-3.5 border-b border-[var(--tov-border-hairline)] flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <MascotAvatar who="mam" size="w-10 h-10" />
-            <div>
-              <div className="font-editorial font-medium text-[22px] leading-tight">Măm AI</div>
-              <div className="text-[11px] font-medium text-[var(--tov-herb)]">Đã lọc dị ứng · Quán đang mở</div>
+        {/* Mobile Compact Sub-Header */}
+        <div className="lg:hidden px-4 py-2.5 border-b border-[var(--tov-border-hairline)] flex items-center justify-between gap-2 shrink-0 bg-[var(--tov-bg-canvas)]">
+          <div className="flex items-center gap-2 min-w-0">
+            <MascotAvatar who="mam" size="w-9 h-9" />
+            <div className="min-w-0">
+              <div className="font-editorial font-semibold text-[16px] leading-tight truncate">Măm AI</div>
+              <div className="text-[11px] font-medium text-[var(--tov-herb)] truncate">Lá Guard · Quán đang mở</div>
             </div>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => setMobileHistoryOpen((v) => !v)}
-              className={`px-3 h-9 rounded-full border text-[12px] font-semibold ${
+              className={`px-3 h-8 rounded-full border text-[12px] font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
                 mobileHistoryOpen ? 'bg-[var(--tov-espresso)] text-white border-transparent' : 'bg-[var(--tov-bg-elevated)] border-[var(--tov-border-hairline)]'
               }`}
             >
@@ -732,16 +732,16 @@ export function MamAiPage({
               type="button"
               onClick={() => setVoiceOn((v) => !v)}
               aria-label="Bật tắt giọng nói"
-              className={`w-9 h-9 rounded-full border flex items-center justify-center ${
+              className={`w-8 h-8 rounded-full border flex items-center justify-center shrink-0 cursor-pointer ${
                 voiceOn ? 'bg-[var(--tov-brand-primary)] text-white border-transparent' : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'
               }`}
             >
-              <VnIcon name="mic" className="w-4 h-4" />
+              <VnIcon name="mic" className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
               onClick={() => { setMsgs([]); setActiveConvId(null); setMobileHistoryOpen(false); }}
-              className="px-3 h-9 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px] font-semibold"
+              className="px-3 h-8 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px] font-semibold whitespace-nowrap shrink-0 cursor-pointer"
             >
               Mới
             </button>
@@ -822,25 +822,25 @@ export function MamAiPage({
         )}
 
         {/* Messages Scroll Area */}
-        <div className="flex-1 overflow-y-auto px-5 py-6 lg:px-2 lg:py-4 space-y-5">
+        <div className="flex-1 overflow-y-auto px-4 py-4 lg:px-2 lg:py-4 space-y-4 lg:space-y-5">
           {msgs.length === 0 ? (
-            <div className="max-w-[640px] py-6 lg:py-10 space-y-5">
-              <div className="text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
+            <div className="max-w-[640px] py-2 lg:py-10 space-y-3.5 lg:space-y-5">
+              <div className="text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
                 MĂM AI · 3 PHƯƠNG ÁN THỰC TẾ TỪ QUÁN ĐANG MỞ
               </div>
-              <h1 className="font-editorial font-medium text-[32px] lg:text-[40px] leading-[1.15] text-[var(--tov-text-primary)]">
+              <h1 className="font-editorial font-semibold text-[22px] sm:text-[32px] lg:text-[40px] leading-[1.18] text-[var(--tov-text-primary)]">
                 Cho Măm biết bữa nay mấy người ăn và ngân sách của bạn nhé.
               </h1>
-              <p className="text-[14px] leading-[22px] text-[var(--tov-text-secondary)]">
+              <p className="text-[13.5px] sm:text-[14px] leading-[21px] sm:leading-[22px] text-[var(--tov-text-secondary)]">
                 Măm đối chiếu khẩu vị, dị ứng Lá Guard, khoảng cách quán đang mở, tủ lạnh sẵn có hoặc ảnh món bạn chụp để đưa ra 3 lựa chọn rõ ràng nhất.
               </p>
-              <div className="flex flex-wrap gap-2 pt-1">
+              <div className="flex flex-wrap gap-2 pt-0.5">
                 {STARTERS.map((s) => (
                   <button
                     key={s}
                     type="button"
                     onClick={() => send(s)}
-                    className="px-4 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] font-medium text-[var(--tov-text-primary)] hover:border-[var(--tov-brand-primary)] transition-colors cursor-pointer text-left"
+                    className="px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] sm:text-[13px] font-medium text-[var(--tov-text-primary)] hover:border-[var(--tov-brand-primary)] transition-colors cursor-pointer text-left"
                   >
                     {s}
                   </button>
@@ -994,7 +994,7 @@ export function MamAiPage({
 
                     {/* Verified DB Option Cards (Supports live options, restored optionBrief & fridgeChat suggestions) */}
                     {m.options && m.options.length > 0 && (
-                      <div className="pl-11 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="pl-0 sm:pl-11 flex overflow-x-auto snap-x snap-mandatory gap-3 -mx-4 px-4 pb-1 no-scrollbar sm:grid sm:grid-cols-3 sm:mx-0 sm:px-0 sm:overflow-visible">
                         {m.options.slice(0, 3).map((opt) => {
                           const placeName = opt.place?.place_name || opt.place_name || null;
                           const distM = opt.place?.distance_m ?? opt.distance_m ?? null;
@@ -1004,7 +1004,7 @@ export function MamAiPage({
                               key={opt.dish_id}
                               type="button"
                               onClick={() => onNavigate('dish', { dishId: opt.dish_id })}
-                              className="p-3 rounded-[18px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-left transition-all space-y-2.5 cursor-pointer group"
+                              className="w-[238px] shrink-0 snap-start sm:w-auto p-3 rounded-[18px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-left transition-all space-y-2.5 cursor-pointer group"
                             >
                               <div className="relative aspect-[16/10] rounded-[12px] overflow-hidden bg-[var(--tov-bg-elevated)]">
                                 <img
@@ -1046,7 +1046,7 @@ export function MamAiPage({
                       </div>
                     )}
                     {m.quickReplies && m.quickReplies.length > 0 && (
-                      <div className="pl-11 flex flex-wrap gap-1.5 pt-1">
+                      <div className="pl-0 sm:pl-11 flex flex-wrap gap-1.5 pt-1">
                         {m.quickReplies.slice(0, 4).map((qr, qIdx) => {
                           const label = typeof qr === 'string' ? qr : qr.label;
                           if (!label) return null;
@@ -1101,15 +1101,15 @@ export function MamAiPage({
             e.preventDefault();
             send(input);
           }}
-          className="px-4 py-3 lg:px-2 lg:pt-3 lg:pb-2"
+          className="px-3.5 py-2.5 lg:px-2 lg:pt-3 lg:pb-2 shrink-0 bg-[var(--tov-bg-canvas)] border-t border-[var(--tov-border-hairline)] lg:border-t-0"
         >
           <input ref={fileRef} type="file" accept="image/*" onChange={handleImagePick} className="hidden" />
-          <div className="flex flex-wrap items-center gap-1.5 mb-2">
+          <div className="flex items-center gap-1.5 mb-2 overflow-x-auto no-scrollbar">
             <button
               type="button"
               disabled={busy}
               onClick={() => send('Dùng đồ đang có trong tủ lạnh của tôi gợi ý 3 món nấu nhanh', { intent: 'use_fridge' })}
-              className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11.5px] font-semibold hover:opacity-90 cursor-pointer transition-opacity"
+              className="shrink-0 whitespace-nowrap px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11.5px] font-semibold hover:opacity-90 cursor-pointer transition-opacity"
             >
               🧊 Dùng đồ trong tủ ({fridgeCount})
             </button>
@@ -1145,7 +1145,7 @@ export function MamAiPage({
                   setVisionNotice(null);
                 }
               }}
-              className="px-3 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)] text-[11.5px] font-semibold cursor-pointer"
+              className="shrink-0 whitespace-nowrap px-3 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)] text-[11.5px] font-semibold cursor-pointer"
             >
               🎙 Nói tiếng Việt
             </button>

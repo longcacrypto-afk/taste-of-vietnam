@@ -191,6 +191,8 @@ export function CommunityPage({ initialTab, initialPlaceId, onNavigate }: Commun
   const [expandedRecipeId, setExpandedRecipeId] = useState<string | null>(null);
   const [detailRecipe, setDetailRecipe] = useState<CommunityRecipe | null>(null);
   const [speakingRecipe, setSpeakingRecipe] = useState(false);
+  const [mobileFormOpen, setMobileFormOpen] = useState(false);
+  const [mobileReviewFormOpen, setMobileReviewFormOpen] = useState(false);
 
   const [newRecipeTitle, setNewRecipeTitle] = useState('');
   const [newRecipePrep, setNewRecipePrep] = useState('25');
@@ -988,13 +990,13 @@ export function CommunityPage({ initialTab, initialPlaceId, onNavigate }: Commun
   };
 
   return (
-    <div className="max-w-[1440px] mx-auto px-5 pt-5 pb-10 lg:px-[64px] lg:pt-[32px] lg:pb-[64px]">
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-6 border-b border-[var(--tov-border-hairline)]">
-        <div>
+    <div className="max-w-[1440px] mx-auto px-4 pt-3 pb-10 lg:px-[64px] lg:pt-[32px] lg:pb-[64px]">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 lg:gap-4 pb-3.5 lg:pb-6 border-b border-[var(--tov-border-hairline)]">
+        <div className="hidden lg:block">
           <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tov-brand-primary)]">
             CỘNG ĐỒNG · ĐÓNG GÓP CÔNG THỨC · ĐÁNH GIÁ XÁC THỰC
           </div>
-          <h1 className="font-editorial font-semibold text-[30px] leading-[36px] lg:text-[38px] lg:leading-[44px] text-[var(--tov-text-primary)] mt-1">
+          <h1 className="font-editorial font-semibold text-[38px] leading-[44px] text-[var(--tov-text-primary)] mt-1">
             Bếp Cộng Đồng & Đánh Giá
           </h1>
           <p className="text-[14px] text-[var(--tov-text-muted)] mt-1">
@@ -1002,20 +1004,20 @@ export function CommunityPage({ initialTab, initialPlaceId, onNavigate }: Commun
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar lg:flex-wrap pb-0.5 lg:pb-0">
           {(
             [
-              ['kitchen', 'Đóng góp công thức'],
-              ['reviews', 'Đánh giá quán (GPS)'],
-              ['poll', 'Ăn nhóm & Vote'],
-              ['streak', 'Chuỗi ngày & Huy hiệu'],
+              ['kitchen', '🍳 Công thức'],
+              ['reviews', '⭐ Đánh giá GPS'],
+              ['poll', '🗳 Ăn nhóm'],
+              ['streak', '🔥 Chuỗi & Huy hiệu'],
             ] as const
           ).map(([id, lbl]) => (
             <button
               key={id}
               type="button"
               onClick={() => setTab(id)}
-              className={`px-4 py-2.5 rounded-full text-[13px] border cursor-pointer transition-colors ${
+              className={`shrink-0 whitespace-nowrap px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full text-[12.5px] sm:text-[13px] border cursor-pointer transition-colors ${
                 tab === id
                   ? 'bg-[var(--tov-espresso)] text-[#FFFFFF] border-transparent font-semibold'
                   : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)]'
@@ -1029,11 +1031,27 @@ export function CommunityPage({ initialTab, initialPlaceId, onNavigate }: Commun
 
       {/* TAB 1: CONTRIBUTE RECIPE & CREATIVE KITCHEN (M20 REAL API) */}
       {tab === 'kitchen' && (
-        <div className="mt-6 grid grid-cols-1 lg:grid-cols-[410px_1fr] gap-6 lg:gap-8 items-start">
+        <div className="mt-4 lg:mt-6 grid grid-cols-1 lg:grid-cols-[410px_1fr] gap-5 lg:gap-8 items-start">
+          {/* Mobile Feed-First Toggle Button so recipes appear immediately above the fold */}
+          <div className="lg:hidden">
+            <button
+              type="button"
+              onClick={() => setMobileFormOpen((v) => !v)}
+              className={`w-full py-3 px-4 rounded-[16px] text-[13.5px] font-semibold flex items-center justify-between cursor-pointer transition-colors ${
+                mobileFormOpen
+                  ? 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] border border-[var(--tov-border-hairline)]'
+                  : 'bg-[var(--tov-brand-primary)] text-white shadow-xs'
+              }`}
+            >
+              <span>{mobileFormOpen ? 'Thu gọn biểu mẫu đăng công thức' : '+ Đóng góp công thức gia đình mới'}</span>
+              <span>{mobileFormOpen ? '✕' : '→'}</span>
+            </button>
+          </div>
+
           {/* Left Sticky Form: Contribute New Recipe */}
           <form
             onSubmit={submitCommunityRecipe}
-            className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4 lg:sticky lg:top-[84px]"
+            className={`${mobileFormOpen ? 'block' : 'hidden lg:block'} p-5 lg:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4 lg:sticky lg:top-[84px]`}
           >
             <div className="flex items-start justify-between gap-2">
               <div>
@@ -1821,7 +1839,19 @@ export function CommunityPage({ initialTab, initialPlaceId, onNavigate }: Commun
             )}
 
             {tipTarget && (
-              <div className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-brand-primary)]/40 space-y-4">
+              <div
+                className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+                onClick={() => {
+                  setTipTarget(null);
+                  setActiveTipIntent(null);
+                  setTipDone(null);
+                }}
+              >
+              <div
+                className="w-full sm:max-w-[540px] max-h-[88dvh] overflow-y-auto px-5 pt-3 pb-[max(24px,env(safe-area-inset-bottom))] sm:p-6 rounded-t-[26px] sm:rounded-[26px] bg-[var(--tov-bg-surface)] border-t sm:border border-[var(--tov-brand-primary)]/40 shadow-2xl space-y-4"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="sm:hidden w-10 h-1 rounded-full bg-[var(--tov-border-strong)] mx-auto" />
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-herb)]">
@@ -1908,6 +1938,7 @@ export function CommunityPage({ initialTab, initialPlaceId, onNavigate }: Commun
                   </div>
                 )}
               </div>
+              </div>
             )}
           </div>
         </div>
@@ -1915,11 +1946,27 @@ export function CommunityPage({ initialTab, initialPlaceId, onNavigate }: Commun
 
       {/* TAB 2: VERIFIED GPS PLACE REVIEWS (M12 REAL API) */}
       {tab === 'reviews' && (
-        <div className="mt-6 grid grid-cols-1 lg:grid-cols-[430px_1fr] gap-6 lg:gap-8 items-start">
+        <div className="mt-4 lg:mt-6 grid grid-cols-1 lg:grid-cols-[430px_1fr] gap-5 lg:gap-8 items-start">
+          {/* Mobile Feed-First Toggle Button so live verified reviews appear first */}
+          <div className="lg:hidden">
+            <button
+              type="button"
+              onClick={() => setMobileReviewFormOpen((v) => !v)}
+              className={`w-full py-3 px-4 rounded-[16px] text-[13.5px] font-semibold flex items-center justify-between cursor-pointer transition-colors ${
+                mobileReviewFormOpen
+                  ? 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] border border-[var(--tov-border-hairline)]'
+                  : 'bg-[var(--tov-herb)] text-white shadow-xs'
+              }`}
+            >
+              <span>{mobileReviewFormOpen ? 'Thu gọn biểu mẫu đánh giá quán' : '★ Viết đánh giá quán (Xác thực GPS)'}</span>
+              <span>{mobileReviewFormOpen ? '✕' : '→'}</span>
+            </button>
+          </div>
+
           {/* Left Sticky Form: Write GPS-Verified Review */}
           <form
             onSubmit={submitGpsReview}
-            className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4 lg:sticky lg:top-[84px]"
+            className={`${mobileReviewFormOpen ? 'block' : 'hidden lg:block'} p-5 lg:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4 lg:sticky lg:top-[84px]`}
           >
             <div>
               <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-herb)]">

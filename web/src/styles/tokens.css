@@ -82,6 +82,31 @@ body {
   scrollbar-width: none;
 }
 
+/* Native Mobile Touch Ergonomics & iOS Safari Anti-Zoom (<1024px) */
+button, a, [role="button"] {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.tov-press {
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.tov-press:active {
+  transform: scale(0.97);
+}
+
+@media (max-width: 1023px) {
+  html, body {
+    overflow-x: clip;
+    -webkit-overflow-scrolling: touch;
+  }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

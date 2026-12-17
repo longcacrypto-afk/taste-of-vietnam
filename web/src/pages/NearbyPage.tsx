@@ -62,6 +62,7 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
   const [foodMapItems, setFoodMapItems] = useState<Array<{ place_id: string; name: string; lat: number | null; lng: number | null; visits: number; orders: number; bookings: number; liked: boolean; last_at?: string | null; distance_m?: number | null }>>([]);
   const [foodMapLoading, setFoodMapLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [mobileView, setMobileView] = useState<'list' | 'map'>(initialPlaceId ? 'map' : 'list');
   const [selectedId, setSelectedId] = useState<string | null>(initialPlaceId || null);
   const [loading, setLoading] = useState(true);
   const [geoCoords, setGeoCoords] = useState<{ lat: number; lng: number } | null>(null);
@@ -338,14 +339,14 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
   }, [filtered, mapMode, foodMapItems]);
 
   return (
-    <div className="max-w-[1440px] mx-auto px-5 pt-5 pb-8 lg:px-[64px] lg:pt-[32px] lg:pb-[64px]">
-      {/* Page Header — Matches Figma Desktop 6:314 */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-6 border-b border-[var(--tov-border-hairline)]">
-        <div>
+    <div className="max-w-[1440px] mx-auto px-4 pt-3 pb-8 lg:px-[64px] lg:pt-[32px] lg:pb-[64px]">
+      {/* Page Header — Desktop full editorial, Mobile compact single-row action bar */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 lg:gap-4 pb-3.5 lg:pb-6 border-b border-[var(--tov-border-hairline)]">
+        <div className="hidden lg:block">
           <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tov-brand-primary)]">
             BẢN ĐỒ QUÁN XÁC MINH · BIÊN HÒA
           </div>
-          <h1 className="font-editorial font-semibold text-[30px] leading-[36px] lg:text-[38px] lg:leading-[44px] tracking-[-0.6px] text-[var(--tov-text-primary)] mt-1">
+          <h1 className="font-editorial font-semibold text-[38px] leading-[44px] tracking-[-0.6px] text-[var(--tov-text-primary)] mt-1">
             Quán ngon quanh bạn
           </h1>
           <p className="text-[14px] text-[var(--tov-text-muted)] mt-1.5">
@@ -353,12 +354,12 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex p-1 rounded-full bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)]">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar lg:flex-wrap pb-0.5 lg:pb-0">
+          <div className="inline-flex shrink-0 p-1 rounded-full bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)]">
             <button
               type="button"
               onClick={() => setMapMode('nearby')}
-              className={`px-3 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer ${
+              className={`px-3 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer whitespace-nowrap ${
                 mapMode === 'nearby' ? 'bg-[var(--tov-espresso)] text-white' : 'text-[var(--tov-text-secondary)]'
               }`}
             >
@@ -366,43 +367,65 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
             </button>
             <button
               type="button"
-              onClick={() => setMapMode('food_map')}
-              className={`px-3 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer ${
+              onClick={() => { setMapMode('food_map'); setMobileView('map'); }}
+              className={`px-3 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer whitespace-nowrap ${
                 mapMode === 'food_map' ? 'bg-[var(--tov-herb)] text-white' : 'text-[var(--tov-text-secondary)]'
               }`}
             >
-              🗺 Bản đồ đã ăn của tôi
+              🗺 Đã ăn của tôi
             </button>
           </div>
           <button
             type="button"
             onClick={requestMyGps}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12.5px] font-semibold cursor-pointer hover:opacity-90 transition-opacity"
+            className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold cursor-pointer hover:opacity-90 transition-opacity"
           >
             <VnIcon name="pin" className="w-3.5 h-3.5" />
-            <span>{geoLabel ? `GPS: ${geoLabel}` : 'Vị trí của tôi'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('community', { tab: 'reviews' })}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[var(--tov-text-primary)] text-[12.5px] font-semibold cursor-pointer hover:border-[var(--tov-brand-primary)] transition-colors"
-          >
-            <span>+ Đóng góp quán mới</span>
+            <span>{geoLabel ? `GPS: ${geoLabel}` : 'Vị trí tôi'}</span>
           </button>
           <button
             type="button"
             onClick={() => onNavigate('booking')}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-white text-[12.5px] font-semibold cursor-pointer hover:opacity-90 transition-opacity"
+            className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[var(--tov-espresso)] text-white text-[12px] font-semibold cursor-pointer hover:opacity-90 transition-opacity"
           >
             <VnIcon name="calendar" className="w-3.5 h-3.5" />
             <span>Đặt bàn</span>
           </button>
           <button
             type="button"
-            onClick={() => setReportOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-[12.5px] font-semibold text-[var(--tov-text-secondary)] cursor-pointer transition-colors"
+            onClick={() => onNavigate('community', { tab: 'reviews' })}
+            className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[var(--tov-text-primary)] text-[12px] font-semibold cursor-pointer hover:border-[var(--tov-brand-primary)] transition-colors"
           >
-            <span>Báo sai dữ liệu</span>
+            <span>+ Quán mới</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setReportOpen(true)}
+            className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-[12px] font-semibold text-[var(--tov-text-secondary)] cursor-pointer transition-colors"
+          >
+            <span>Báo sai</span>
+          </button>
+        </div>
+
+        {/* Native Mobile Segmented Switch: List vs Map & Detail */}
+        <div className="lg:hidden grid grid-cols-2 p-1 rounded-full bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)]">
+          <button
+            type="button"
+            onClick={() => setMobileView('list')}
+            className={`py-2 rounded-full text-[12.5px] font-semibold cursor-pointer transition-colors ${
+              mobileView === 'list' ? 'bg-[var(--tov-espresso)] text-white shadow-xs' : 'text-[var(--tov-text-secondary)]'
+            }`}
+          >
+            📋 Danh sách ({filtered.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileView('map')}
+            className={`py-2 rounded-full text-[12.5px] font-semibold cursor-pointer transition-colors ${
+              mobileView === 'map' ? 'bg-[var(--tov-brand-primary)] text-white shadow-xs' : 'text-[var(--tov-text-secondary)]'
+            }`}
+          >
+            🗺 Bản đồ & Chi tiết
           </button>
         </div>
       </div>
@@ -504,10 +527,10 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
         </div>
       )}
 
-      {/* Desktop Split (440px Left List + Right Map Canvas) | Mobile Stack */}
-      <div className="mt-6 grid grid-cols-1 lg:grid-cols-[440px_1fr] gap-6 lg:gap-[28px] items-start">
+      {/* Desktop Split (440px Left List + Right Map Canvas) | Mobile Segmented View */}
+      <div className="mt-4 lg:mt-6 grid grid-cols-1 lg:grid-cols-[440px_1fr] gap-5 lg:gap-[28px] items-start">
         {/* Left Scrollable Verified Places List */}
-        <div className="space-y-3 order-2 lg:order-1">
+        <div className={`${mobileView === 'list' ? 'block' : 'hidden lg:block'} space-y-3 order-2 lg:order-1`}>
           <div className="flex items-center justify-between text-[12px] text-[var(--tov-text-muted)] px-1">
             <span>{filtered.length} quán phù hợp</span>
             <span>Ưu tiên gần nhất · Quán xác minh</span>
@@ -537,7 +560,11 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
                   <button
                     key={pid}
                     type="button"
-                    onClick={() => { setSelectedId(pid); setShowAllMenu(false); }}
+                    onClick={() => {
+                      setSelectedId(pid);
+                      setShowAllMenu(false);
+                      setMobileView('map');
+                    }}
                     className={`w-full text-left p-3.5 rounded-[20px] bg-[var(--tov-bg-surface)] border transition-all flex gap-3.5 items-center cursor-pointer ${
                       active
                         ? 'border-[var(--tov-brand-primary)] ring-1 ring-[var(--tov-brand-primary)]/20'
@@ -598,7 +625,7 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
         </div>
 
         {/* Right Real Interactive OpenStreetMap / Leaflet Map + Selected Place Card */}
-        <div className="order-1 lg:order-2 lg:sticky lg:top-[96px] space-y-4">
+        <div className={`${mobileView === 'map' ? 'block' : 'hidden lg:block'} order-1 lg:order-2 lg:sticky lg:top-[96px] space-y-4`}>
           <RealPlaceMap
             places={mapPoints}
             selectedId={selected ? (selected.id || selected.place_id || selected.name) : null}

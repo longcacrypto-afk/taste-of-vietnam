@@ -166,27 +166,27 @@ export function QuickSearchModal({ open, onClose, onNavigate }: QuickSearchModal
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#0F0F12]/55 backdrop-blur-sm flex items-start justify-center pt-[8vh] px-4"
+      className="fixed inset-0 z-50 bg-[#0F0F12]/55 backdrop-blur-sm flex items-start justify-center p-0 sm:pt-[8vh] sm:px-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[640px] rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] shadow-2xl overflow-hidden"
+        className="w-full max-w-[640px] h-[100dvh] sm:h-auto rounded-none sm:rounded-[24px] bg-[var(--tov-bg-surface)] sm:border border-[var(--tov-border-hairline)] shadow-2xl overflow-hidden flex flex-col pt-[env(safe-area-inset-top)] sm:pt-0"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="p-4 border-b border-[var(--tov-border-hairline)] flex items-center gap-3">
+        <div className="px-4 py-3.5 sm:p-4 border-b border-[var(--tov-border-hairline)] flex items-center gap-2.5 sm:gap-3 shrink-0">
           <VnIcon name="search" className="w-5 h-5 text-[var(--tov-brand-primary)] shrink-0" />
           <input
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t('search.placeholder')}
-            className="flex-1 bg-transparent text-[15px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] outline-none"
+            className="flex-1 bg-transparent text-[16px] sm:text-[15px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] outline-none min-w-0"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery('')}
-              className="px-2 py-0.5 rounded-full text-[11.5px] text-[var(--tov-text-muted)] hover:text-[var(--tov-text-primary)] cursor-pointer"
+              className="px-2.5 py-1 rounded-full text-[12px] font-medium text-[var(--tov-text-muted)] hover:text-[var(--tov-text-primary)] cursor-pointer shrink-0"
             >
               Xóa
             </button>
@@ -194,13 +194,14 @@ export function QuickSearchModal({ open, onClose, onNavigate }: QuickSearchModal
           <button
             type="button"
             onClick={onClose}
-            className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[11px] font-semibold text-[var(--tov-text-muted)] cursor-pointer"
+            className="px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[12.5px] sm:text-[11px] font-semibold text-[var(--tov-text-primary)] sm:text-[var(--tov-text-muted)] cursor-pointer shrink-0"
           >
-            ESC
+            <span className="sm:hidden">{lang === 'en' ? 'Cancel' : 'Hủy'}</span>
+            <span className="hidden sm:inline">ESC</span>
           </button>
         </div>
 
-        <div className="max-h-[60vh] overflow-y-auto p-4 space-y-5">
+        <div className="flex-1 sm:max-h-[60vh] overflow-y-auto p-4 pb-[max(24px,env(safe-area-inset-bottom))] sm:pb-4 space-y-5">
           {query.trim().length >= 2 && (
             <button
               type="button"
@@ -348,8 +349,8 @@ export function QuickSearchModal({ open, onClose, onNavigate }: QuickSearchModal
           )}
         </div>
 
-        {/* Keyboard Navigation Hint Footer */}
-        <div className="px-4 py-2.5 bg-[var(--tov-bg-subtle)] border-t border-[var(--tov-border-hairline)] flex items-center justify-between text-[11px] text-[var(--tov-text-muted)]">
+        {/* Keyboard Navigation Hint Footer (Desktop only) */}
+        <div className="hidden lg:flex px-4 py-2.5 bg-[var(--tov-bg-subtle)] border-t border-[var(--tov-border-hairline)] items-center justify-between text-[11px] text-[var(--tov-text-muted)]">
           <span>↑ ↓ Di chuyển · Enter Mở ngay · ESC Đóng</span>
           <span className="font-semibold text-[var(--tov-herb)]">Lá Guard 100%</span>
         </div>

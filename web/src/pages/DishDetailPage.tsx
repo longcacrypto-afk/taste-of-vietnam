@@ -925,7 +925,7 @@ export function DishDetailPage({
                       onClick={() => (speakingThis ? stopVoice() : speakSingleStep(idx))}
                       aria-label={`Đọc chi tiết bước ${idx + 1}`}
                       title={`Nghe chi tiết Bước ${idx + 1}`}
-                      className={`w-7 h-7 rounded-full flex items-center justify-center text-[12px] shrink-0 cursor-pointer transition-colors ${
+                      className={`w-9 h-9 rounded-full flex items-center justify-center text-[13px] shrink-0 cursor-pointer transition-colors ${
                         speakingThis
                           ? 'bg-[var(--tov-brand-primary)] text-white'
                           : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)]'
@@ -981,7 +981,7 @@ export function DishDetailPage({
     ) : null;
 
   return (
-    <div className="max-w-[1440px] mx-auto lg:px-12 lg:py-8 space-y-0 lg:space-y-4">
+    <div className="max-w-[1440px] mx-auto pb-20 lg:px-12 lg:py-8 space-y-0 lg:space-y-4">
       <div className="hidden lg:flex items-center justify-between">
         <button
           type="button"
@@ -1852,6 +1852,44 @@ export function DishDetailPage({
           {similarDishesSection && <div className="lg:hidden">{similarDishesSection}</div>}
         </div>
       </div>
+
+      {/* Mobile Sticky Bottom Action Bar (1-Thumb Cook / Nearby / Eaten — hidden on Desktop) */}
+      {cookingStep === null && dish && (
+        <div className="lg:hidden fixed bottom-[calc(64px+env(safe-area-inset-bottom))] inset-x-0 z-30 px-4 py-2.5 bg-[var(--tov-glass-nav)] backdrop-blur-xl border-t border-[var(--tov-border-hairline)] flex items-center gap-2">
+          <button
+            type="button"
+            disabled={steps.length === 0}
+            onClick={() => {
+              if (steps.length === 0) return;
+              setTimerSec((steps[0]?.duration_min || 5) * 60);
+              setTimerRunning(false);
+              setCookingStep(0);
+              trackEvent('recipe_view', { dish_id: dish.id || dishId });
+            }}
+            className="flex-1 h-[42px] px-4 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13.5px] font-semibold cursor-pointer active:scale-[0.98] transition-transform truncate disabled:opacity-45"
+          >
+            🍳 Bắt đầu nấu ({prep}p)
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('nearby')}
+            className="h-[42px] px-3.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] text-[12.5px] font-semibold cursor-pointer shrink-0"
+          >
+            Quán gần
+          </button>
+          <button
+            type="button"
+            onClick={logEatenOrCooked}
+            className={`h-[42px] px-3.5 rounded-full text-[12.5px] font-semibold cursor-pointer shrink-0 ${
+              loggedMeal
+                ? 'bg-[var(--tov-herb)] text-white'
+                : 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]'
+            }`}
+          >
+            {loggedMeal ? '✓ Đã ăn' : 'Đã ăn'}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

@@ -525,18 +525,19 @@ export function AuthModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label="Đăng nhập và Đăng ký Taste of Vietnam"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <div className="relative w-full max-w-[480px] max-h-[92vh] overflow-y-auto p-6 sm:p-7 rounded-[26px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] shadow-2xl">
+      <div className="relative w-full max-w-[480px] max-h-[92dvh] overflow-y-auto px-5 pt-3 pb-[max(24px,env(safe-area-inset-bottom))] sm:p-7 rounded-t-[28px] sm:rounded-[26px] bg-[var(--tov-bg-surface)] border-t sm:border border-[var(--tov-border-hairline)] shadow-2xl">
+        <div className="sm:hidden w-10 h-1 rounded-full bg-[var(--tov-border-strong)] mx-auto mb-3" />
         <button
           type="button"
           onClick={onClose}
           aria-label="Đóng hộp thoại"
-          className="absolute top-4 right-4 w-8 h-8 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] flex items-center justify-center text-[13px] font-bold cursor-pointer"
+          className="absolute top-3.5 right-4 w-9 h-9 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] flex items-center justify-center text-[14px] font-bold cursor-pointer"
         >
           ✕
         </button>

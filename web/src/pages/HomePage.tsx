@@ -280,7 +280,7 @@ export function HomePage({
   }
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 pt-3 pb-10 lg:px-10 xl:px-12 lg:pt-6 lg:pb-14 space-y-6 lg:space-y-8">
+    <div className="max-w-[1440px] mx-auto px-4 pt-2.5 pb-10 lg:px-10 xl:px-12 lg:pt-6 lg:pb-14 space-y-4 lg:space-y-8">
       {/* Top Location + Mode Switch Bar (DoorDash / Grubhub / Wolt Pattern) */}
       {pendingOrder && (
         <div className="p-3.5 sm:p-4 rounded-[20px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/30 flex flex-wrap items-center justify-between gap-3">
@@ -385,9 +385,9 @@ export function HomePage({
       </div>
 
       {/* Mobile Compact Greeting + Mode Toggle + Search Pill (DoorDash / Grubhub pattern) */}
-      <div className="lg:hidden space-y-3">
+      <div className="lg:hidden space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <h1 className="font-editorial text-[24px] leading-tight text-[var(--tov-text-primary)]">
+          <h1 className="font-editorial text-[22px] leading-tight text-[var(--tov-text-primary)]">
             {t('home.greeting')}
           </h1>
           <div className="inline-flex sm:hidden p-0.5 rounded-full bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)]">
@@ -414,7 +414,7 @@ export function HomePage({
         <button
           type="button"
           onClick={() => onNavigate('explore')}
-          className="w-full flex items-center gap-2.5 px-4 py-3 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)] text-[13.5px]"
+          className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)] text-[13px]"
         >
           <VnIcon name="search" className="w-4 h-4 shrink-0" />
           <span>Tìm phở, cơm tấm, quán gần Biên Hòa...</span>
@@ -486,7 +486,7 @@ export function HomePage({
           {/* Full-Bleed Crisp Food Photo */}
           <div
             onClick={() => openDishWithTracking(heroDish)}
-            className="relative h-[260px] sm:h-[320px] lg:h-[380px] bg-[var(--tov-bg-elevated)] overflow-hidden cursor-pointer group"
+            className="relative h-[190px] sm:h-[290px] lg:h-[380px] bg-[var(--tov-bg-elevated)] overflow-hidden cursor-pointer group"
           >
             <img
               src={dishImageUrl(heroDish?.img_key, heroId, heroName)}
@@ -521,9 +521,9 @@ export function HomePage({
           </div>
 
           {/* Crisp App Action Panel */}
-          <div className="p-5 lg:p-8 flex flex-col justify-between gap-5">
-            <div className="space-y-3">
-              <div className="flex items-center gap-2 text-[12px] font-semibold text-[var(--tov-brand-primary)]">
+          <div className="p-4 lg:p-8 flex flex-col justify-between gap-3.5 lg:gap-5">
+            <div className="space-y-2 lg:space-y-3">
+              <div className="flex items-center gap-2 text-[11.5px] lg:text-[12px] font-semibold text-[var(--tov-brand-primary)]">
                 <span>{heroRegion}</span>
                 <span className="text-[var(--tov-text-muted)]">·</span>
                 <span className="text-[var(--tov-text-muted)] font-medium">
@@ -531,35 +531,35 @@ export function HomePage({
                 </span>
               </div>
 
-              <h1 className="font-editorial text-[26px] lg:text-[34px] leading-[1.15] text-[var(--tov-text-primary)]">
+              <h1 className="font-editorial text-[22px] sm:text-[26px] lg:text-[34px] leading-[1.15] text-[var(--tov-text-primary)]">
                 {heroName}
               </h1>
 
-              <p className="text-[14px] leading-relaxed text-[var(--tov-text-secondary)] line-clamp-2">
+              <p className="text-[13px] lg:text-[14px] leading-relaxed text-[var(--tov-text-secondary)] line-clamp-2">
                 {heroDish?.description ||
                   heroDish?.reason ||
                   'Hương vị đậm đà chuẩn vị Việt, đã lọc cứng dị ứng và khớp ngân sách bữa ăn hôm nay.'}
               </p>
 
               {/* Crisp Stat Pills */}
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <span className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-elevated)] text-[13px] font-bold text-[var(--tov-text-primary)] tabular-nums">
+              <div className="flex flex-wrap items-center gap-1.5 lg:gap-2 pt-0.5">
+                <span className="px-2.5 lg:px-3 py-1 lg:py-1.5 rounded-[10px] bg-[var(--tov-bg-elevated)] text-[12.5px] lg:text-[13px] font-bold text-[var(--tov-text-primary)] tabular-nums">
                   {heroPrice}
                 </span>
                 {heroPrep ? (
-                  <span className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-elevated)] text-[13px] font-semibold text-[var(--tov-text-secondary)] tabular-nums">
+                  <span className="px-2.5 lg:px-3 py-1 lg:py-1.5 rounded-[10px] bg-[var(--tov-bg-elevated)] text-[12.5px] lg:text-[13px] font-semibold text-[var(--tov-text-secondary)] tabular-nums">
                     {heroPrep} phút
                   </span>
                 ) : null}
                 {heroKcal > 0 && (
-                  <span className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-elevated)] text-[13px] font-semibold text-[var(--tov-text-secondary)] tabular-nums">
+                  <span className="px-2.5 lg:px-3 py-1 lg:py-1.5 rounded-[10px] bg-[var(--tov-bg-elevated)] text-[12.5px] lg:text-[13px] font-semibold text-[var(--tov-text-secondary)] tabular-nums">
                     {Math.round(heroKcal)} kcal
                   </span>
                 )}
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-[var(--tov-border-hairline)]">
+            <div className="flex items-center gap-2 lg:gap-2.5 pt-2.5 border-t border-[var(--tov-border-hairline)]">
               <button
                 type="button"
                 onClick={() =>
@@ -567,7 +567,7 @@ export function HomePage({
                     ? onNavigate('nearby', { placeId: (heroDish as Dish & { nearest_place?: { place_id?: string } })?.nearest_place?.place_id })
                     : onNavigate('dish', { dishId: heroId })
                 }
-                className="flex-1 min-w-[160px] h-[44px] px-5 rounded-[12px] bg-[var(--tov-brand-primary)] hover:bg-[var(--tov-brand-hover)] text-white text-[14px] font-semibold transition-colors cursor-pointer"
+                className="flex-1 min-w-0 h-[42px] lg:h-[44px] px-4 lg:px-5 rounded-[12px] bg-[var(--tov-brand-primary)] hover:bg-[var(--tov-brand-hover)] text-white text-[13.5px] lg:text-[14px] font-semibold transition-colors cursor-pointer truncate"
               >
                 {mode === 'eat_out'
                   ? t('home.dineOutCta')
@@ -580,7 +580,7 @@ export function HomePage({
                 onClick={() =>
                   mode === 'eat_out' ? onNavigate('dish', { dishId: heroId }) : onNavigate('nearby')
                 }
-                className="h-[44px] px-5 rounded-[12px] bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[var(--tov-text-primary)] text-[13.5px] font-semibold transition-colors cursor-pointer"
+                className="h-[42px] lg:h-[44px] px-4 lg:px-5 rounded-[12px] bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[var(--tov-text-primary)] text-[13px] lg:text-[13.5px] font-semibold transition-colors cursor-pointer shrink-0"
               >
                 {mode === 'eat_out' ? t('home.viewRecipe') : t('home.findPlaces')}
               </button>
@@ -823,13 +823,13 @@ export function HomePage({
             Câu chuyện di sản →
           </button>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="flex overflow-x-auto snap-x snap-mandatory gap-3 -mx-4 px-4 pb-1 no-scrollbar sm:grid sm:grid-cols-2 lg:grid-cols-4 sm:gap-4 sm:mx-0 sm:px-0 sm:overflow-visible">
           {REGIONAL_DISCOVERY.map((reg) => (
             <button
               key={reg.id}
               type="button"
               onClick={() => onNavigate('explore', { region: reg.id })}
-              className="relative h-[168px] rounded-[20px] overflow-hidden border border-[var(--tov-border-hairline)] text-left group cursor-pointer"
+              className="w-[242px] shrink-0 snap-start sm:w-auto relative h-[156px] sm:h-[168px] rounded-[20px] overflow-hidden border border-[var(--tov-border-hairline)] text-left group cursor-pointer"
             >
               <img
                 src={dishImageUrl(reg.imgKey)}

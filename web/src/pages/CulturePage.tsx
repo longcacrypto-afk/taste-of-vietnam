@@ -265,13 +265,13 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
     : stories;
 
   return (
-    <div className="max-w-[1440px] mx-auto px-5 pt-5 pb-10 lg:px-[64px] lg:pt-[32px] lg:pb-[64px]">
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-6 border-b border-[var(--tov-border-hairline)]">
-        <div>
+    <div className="max-w-[1440px] mx-auto px-4 pt-3 pb-10 lg:px-[64px] lg:pt-[32px] lg:pb-[64px]">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 lg:gap-4 pb-3.5 lg:pb-6 border-b border-[var(--tov-border-hairline)]">
+        <div className="hidden lg:block">
           <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tov-brand-primary)]">
             DI SẢN · FOOD TRAIL · DỊCH THỰC ĐƠN AI
           </div>
-          <h1 className="font-editorial font-semibold text-[30px] leading-[36px] lg:text-[38px] lg:leading-[44px] text-[var(--tov-text-primary)] mt-1">
+          <h1 className="font-editorial font-semibold text-[38px] leading-[44px] text-[var(--tov-text-primary)] mt-1">
             Văn hóa & Du lịch Ẩm thực Việt
           </h1>
           <p className="text-[14px] text-[var(--tov-text-muted)] mt-1">
@@ -279,19 +279,19 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar lg:flex-wrap pb-0.5 lg:pb-0">
           {(
             [
-              ['heritage', 'Di sản & Biến tấu 3 miền'],
-              ['trail', 'Food Trail & Hộ chiếu QR'],
-              ['translator', 'Dịch Thực Đơn AI & Thẻ gọi món'],
+              ['heritage', '🏮 Di sản 3 miền'],
+              ['trail', '🗺 Food Trail & QR'],
+              ['translator', '🌐 Dịch Thực Đơn'],
             ] as const
           ).map(([id, lbl]) => (
             <button
               key={id}
               type="button"
               onClick={() => setTab(id)}
-              className={`px-4 py-2.5 rounded-full text-[13px] border cursor-pointer transition-colors ${
+              className={`shrink-0 whitespace-nowrap px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full text-[12.5px] sm:text-[13px] border cursor-pointer transition-colors ${
                 tab === id
                   ? 'bg-[var(--tov-espresso)] text-[#FFFFFF] border-transparent font-semibold'
                   : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)]'
@@ -370,32 +370,45 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
           )}
 
           {activeStory && (
-            <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-brand-primary)]/35 space-y-4">
+            <div
+              className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+              onClick={() => setActiveStory(null)}
+            >
+            <div
+              className="w-full sm:max-w-[720px] max-h-[88dvh] overflow-y-auto px-5 pt-3 pb-[max(24px,env(safe-area-inset-bottom))] sm:p-6 rounded-t-[26px] sm:rounded-[26px] bg-[var(--tov-bg-surface)] border-t sm:border border-[var(--tov-brand-primary)]/35 shadow-2xl space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="sm:hidden w-10 h-1 rounded-full bg-[var(--tov-border-strong)] mx-auto" />
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-brand-primary)]">
                     {REGION_LABEL[activeStory.region || ''] || activeStory.region || 'DI SẢN ẨM THỰC VIỆT'}
                   </div>
-                  <h3 className="font-editorial text-[24px] text-[var(--tov-text-primary)] mt-0.5">
+                  <h3 className="font-editorial text-[22px] sm:text-[24px] text-[var(--tov-text-primary)] mt-0.5">
                     {activeStory.title}
                   </h3>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   {activeStory.dish_id && (
                     <button
                       type="button"
-                      onClick={() => onNavigate('dish', { dishId: activeStory.dish_id })}
-                      className="px-3.5 py-1.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12px] font-semibold cursor-pointer"
+                      onClick={() => {
+                        const did = activeStory.dish_id;
+                        setActiveStory(null);
+                        onNavigate('dish', { dishId: did });
+                      }}
+                      className="px-3 py-1.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12px] font-semibold cursor-pointer"
                     >
-                      Xem công thức món →
+                      Công thức →
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => setActiveStory(null)}
-                    className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold cursor-pointer"
+                    className="w-9 h-9 rounded-full bg-[var(--tov-bg-elevated)] text-[14px] font-bold flex items-center justify-center cursor-pointer"
+                    aria-label="Đóng câu chuyện"
                   >
-                    Đóng
+                    ✕
                   </button>
                 </div>
               </div>
@@ -418,6 +431,7 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
                   ))}
                 </div>
               )}
+            </div>
             </div>
           )}
 

@@ -65,6 +65,7 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
   const [quickPantry, setQuickPantry] = useState<string[]>([]);
   const [pantryMatches, setPantryMatches] = useState<Array<{ dish_id?: string; id?: string; name: string; img_key?: string | null; matched_count?: number; missing_count?: number; matched?: string[] }>>([]);
   const [pantryBusy, setPantryBusy] = useState(false);
+  const [mobileTab, setMobileTab] = useState<'inventory' | 'cook'>('inventory');
 
   const PANTRY_CHIPS = ['Trứng', 'Thịt heo', 'Thịt gà', 'Thịt bò', 'Đậu hũ', 'Cà chua', 'Rau muống', 'Bún', 'Cơm', 'Nấm'];
 
@@ -299,14 +300,14 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
   };
 
   return (
-    <div className="max-w-[1440px] mx-auto px-5 pt-5 pb-8 lg:px-[64px] lg:pt-[32px] lg:pb-[64px]">
-      {/* Page Header — Matches Figma 26:112 */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-6 border-b border-[var(--tov-border-hairline)]">
-        <div>
+    <div className="max-w-[1440px] mx-auto px-4 pt-3 pb-8 lg:px-[64px] lg:pt-[32px] lg:pb-[64px]">
+      {/* Page Header — Desktop Editorial + Mobile Compact Quick-Add */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 lg:gap-4 pb-4 lg:pb-6 border-b border-[var(--tov-border-hairline)]">
+        <div className="hidden lg:block">
           <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tov-brand-primary)]">
             TỦ LẠNH THÔNG MINH · GIẢI CỨU NGUYÊN LIỆU
           </div>
-          <h1 className="font-editorial font-semibold text-[30px] leading-[36px] lg:text-[38px] lg:leading-[44px] tracking-[-0.6px] text-[var(--tov-text-primary)] mt-1">
+          <h1 className="font-editorial font-semibold text-[38px] leading-[44px] tracking-[-0.6px] text-[var(--tov-text-primary)] mt-1">
             Tủ lạnh hôm nay có gì?
           </h1>
           <p className="text-[14px] text-[var(--tov-text-muted)] mt-1.5">
@@ -320,15 +321,16 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
             type="text"
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
-            placeholder="Thêm nguyên liệu (vd: Cá lóc, Cà chua)..."
-            className="flex-1 min-w-[200px] sm:w-[250px] px-4 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] focus:outline-none focus:border-[var(--tov-brand-primary)]"
+            placeholder="Thêm đồ vào tủ (vd: Cá lóc, Cà chua)..."
+            className="flex-1 min-w-[170px] sm:w-[250px] px-4 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13.5px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] focus:outline-none focus:border-[var(--tov-brand-primary)]"
           />
           <input
             type="text"
             value={newQty}
             onChange={(e) => setNewQty(e.target.value)}
+            placeholder="SL (vd: 300g)"
             aria-label="Định lượng"
-            className="w-[78px] px-3 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] text-[var(--tov-text-primary)] text-center focus:outline-none focus:border-[var(--tov-brand-primary)]"
+            className="w-[104px] sm:w-[96px] px-3 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] text-center focus:outline-none focus:border-[var(--tov-brand-primary)]"
           />
           <button
             type="submit"
@@ -337,11 +339,33 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
           >
             + Thêm
           </button>
-          <label className="px-4 py-2.5 rounded-full bg-[var(--tov-herb)] text-[#FFFFFF] text-[13px] font-semibold shrink-0 cursor-pointer">
-            {photoBusy ? 'Đang đọc ảnh...' : 'Chụp ảnh tủ lạnh'}
+          <label className="px-3.5 sm:px-4 py-2.5 rounded-full bg-[var(--tov-herb)] text-[#FFFFFF] text-[12.5px] sm:text-[13px] font-semibold shrink-0 cursor-pointer">
+            {photoBusy ? 'Đang đọc...' : '📷 Chụp tủ lạnh'}
             <input type="file" accept="image/*" multiple onChange={handleFridgePhotos} className="hidden" />
           </label>
         </form>
+
+        {/* Native Mobile Segmented Switch */}
+        <div className="lg:hidden grid grid-cols-2 p-1 rounded-full bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)]">
+          <button
+            type="button"
+            onClick={() => setMobileTab('inventory')}
+            className={`py-2 rounded-full text-[12.5px] font-semibold cursor-pointer transition-colors ${
+              mobileTab === 'inventory' ? 'bg-[var(--tov-espresso)] text-white shadow-xs' : 'text-[var(--tov-text-secondary)]'
+            }`}
+          >
+            🧊 Trong tủ ({items.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileTab('cook')}
+            className={`py-2 rounded-full text-[12.5px] font-semibold cursor-pointer transition-colors ${
+              mobileTab === 'cook' ? 'bg-[var(--tov-brand-primary)] text-white shadow-xs' : 'text-[var(--tov-text-secondary)]'
+            }`}
+          >
+            🍳 Gợi ý nấu & Quét mã
+          </button>
+        </div>
       </div>
 
       {/* Priority Rescue Banner for Expiring Ingredients (Backlog-1) */}
@@ -485,9 +509,9 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
         )}
 
       {/* Desktop 2-Col (Left Inventory + Right Soft-Rose Rescue & Bếp Suggestions) */}
-      <div className="mt-6 grid grid-cols-1 lg:grid-cols-[1fr_440px] gap-6 lg:gap-[32px] items-start">
+      <div className="mt-4 lg:mt-6 grid grid-cols-1 lg:grid-cols-[1fr_440px] gap-5 lg:gap-[32px] items-start">
         {/* Left: Compartment Filter Tabs + Hairline Inventory Table */}
-        <section>
+        <section className={mobileTab === 'inventory' ? 'block' : 'hidden lg:block'}>
           <div className="flex items-center gap-2 overflow-x-auto pb-2 no-scrollbar">
             {COMPARTMENTS.map((c) => {
               const active = comp === c.id;
@@ -669,7 +693,7 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
         </section>
 
         {/* Right: Soft-Rose Expiry Rescue Card + Bếp Ceramic Chef Suggestions (Exact Figma 26:112) */}
-        <aside className="space-y-4">
+        <aside className={`${mobileTab === 'cook' ? 'block' : 'hidden lg:block'} space-y-4`}>
           <div className="p-6 rounded-[24px] bg-[var(--tov-brand-soft)] border border-[var(--tov-brand-primary)]/20">
             <div className="flex items-center gap-3">
               <MascotAvatar who="bep" size="w-[52px] h-[52px]" />

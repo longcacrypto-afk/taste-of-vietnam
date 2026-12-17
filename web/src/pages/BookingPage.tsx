@@ -58,6 +58,7 @@ export function BookingPage({ initialPlaceId, onNavigate }: BookingPageProps) {
   const [voucherMsg, setVoucherMsg] = useState<string | null>(null);
   const [payChannel, setPayChannel] = useState<'vietqr' | 'momo' | 'zalopay'>('momo');
   const [payMsg, setPayMsg] = useState<string | null>(null);
+  const [mobileTab, setMobileTab] = useState<'book' | 'vouchers'>('book');
 
   const redeemVoucher = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -214,33 +215,53 @@ export function BookingPage({ initialPlaceId, onNavigate }: BookingPageProps) {
     : myBookings;
 
   return (
-    <div className="max-w-[1440px] mx-auto px-5 pt-5 pb-10 lg:px-[64px] lg:pt-[32px] lg:pb-[64px]">
-      <div className="pb-6 border-b border-[var(--tov-border-hairline)] flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
+    <div className="max-w-[1440px] mx-auto px-4 pt-3 pb-10 lg:px-[64px] lg:pt-[32px] lg:pb-[64px]">
+      <div className="pb-3.5 lg:pb-6 border-b border-[var(--tov-border-hairline)] flex flex-col sm:flex-row sm:items-end justify-between gap-3 lg:gap-4">
+        <div className="hidden lg:block">
           <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tov-brand-primary)]">
             ĐẶT BÀN & VÍ VOUCHER
           </div>
-          <h1 className="font-editorial font-semibold text-[30px] leading-[36px] lg:text-[38px] lg:leading-[44px] text-[var(--tov-text-primary)] mt-1">
+          <h1 className="font-editorial font-semibold text-[38px] leading-[44px] text-[var(--tov-text-primary)] mt-1">
             Đặt chỗ trước & Ưu đãi quán gần
           </h1>
           <p className="text-[14px] text-[var(--tov-text-muted)] mt-1">
             Đặt bàn được lưu trực tiếp tới quán xác minh. Cổng thanh toán trực tuyến và xác nhận SMS hiện chạy ở chế độ mô phỏng Sandbox (không trừ tiền thật).
           </p>
         </div>
+        <div className="lg:hidden grid grid-cols-2 p-1 rounded-full bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)] w-full">
+          <button
+            type="button"
+            onClick={() => setMobileTab('book')}
+            className={`py-2 rounded-full text-[12.5px] font-semibold cursor-pointer transition-colors ${
+              mobileTab === 'book' ? 'bg-[var(--tov-espresso)] text-white shadow-xs' : 'text-[var(--tov-text-secondary)]'
+            }`}
+          >
+            📅 Đặt bàn giữ chỗ
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileTab('vouchers')}
+            className={`py-2 rounded-full text-[12.5px] font-semibold cursor-pointer transition-colors ${
+              mobileTab === 'vouchers' ? 'bg-[var(--tov-brand-primary)] text-white shadow-xs' : 'text-[var(--tov-text-secondary)]'
+            }`}
+          >
+            🎟 Ví Voucher ({vouchers.length})
+          </button>
+        </div>
         <button
           type="button"
           onClick={() => onNavigate('nearby')}
-          className="self-start sm:self-auto px-4 py-2.5 rounded-full border border-[var(--tov-border-hairline)] bg-[var(--tov-bg-surface)] text-[13px] font-semibold text-[var(--tov-text-primary)] cursor-pointer"
+          className="hidden lg:inline-flex self-start sm:self-auto px-4 py-2.5 rounded-full border border-[var(--tov-border-hairline)] bg-[var(--tov-bg-surface)] text-[13px] font-semibold text-[var(--tov-text-primary)] cursor-pointer shrink-0"
         >
           Xem bản đồ quán gần
         </button>
       </div>
 
-      <div className="mt-6 grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-[32px] items-start">
+      <div className="mt-4 lg:mt-6 grid grid-cols-1 lg:grid-cols-2 gap-5 lg:gap-[32px] items-start">
         {/* Left: Table Booking Form (M13-S01) */}
         <form
           onSubmit={submitBooking}
-          className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4"
+          className={`${mobileTab === 'book' ? 'block' : 'hidden lg:block'} p-4 sm:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4`}
         >
           <div className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[var(--tov-herb)]">
             ĐẶT BÀN GIỮ CHỖ · MIỄN PHÍ
@@ -267,14 +288,14 @@ export function BookingPage({ initialPlaceId, onNavigate }: BookingPageProps) {
             </select>
           </label>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3">
             <label className="block">
               <span className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Ngày đến</span>
               <input
                 type="date"
                 value={bookingDate}
                 onChange={(e) => setBookingDate(e.target.value)}
-                className="mt-1.5 w-full px-3.5 py-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px] text-[var(--tov-text-primary)]"
+                className="mt-1.5 w-full px-3.5 py-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px] text-[var(--tov-text-primary)]"
               />
             </label>
             <label className="block">
@@ -285,34 +306,46 @@ export function BookingPage({ initialPlaceId, onNavigate }: BookingPageProps) {
                 max={20}
                 value={guests}
                 onChange={(e) => setGuests(Number(e.target.value))}
-                className="mt-1.5 w-full px-3.5 py-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px] text-[var(--tov-text-primary)]"
+                className="mt-1.5 w-full px-3.5 py-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px] text-[var(--tov-text-primary)]"
               />
             </label>
-            <label className="block">
-              <span className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Giờ đến</span>
-              <select
-                value={timeSlot}
-                disabled={slotsLoading || availableSlots.filter((s) => s.available !== false).length === 0}
-                onChange={(e) => setTimeSlot(e.target.value)}
-                className="mt-1.5 w-full px-3.5 py-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px] text-[var(--tov-text-primary)] disabled:opacity-55"
-              >
-                {slotsLoading ? (
-                  <option value="">Đang tải khung giờ trống...</option>
-                ) : availableSlots.length === 0 ? (
-                  <option value="">Quán nghỉ hoặc hết khung giờ ngày này</option>
-                ) : (
-                  availableSlots.map((s) => {
-                    const rem = s.remaining_tables ?? s.remaining;
-                    return (
-                      <option key={s.time} value={s.time} disabled={s.available === false}>
-                        {s.time}
-                        {typeof rem === 'number' ? ` (còn ${rem} bàn)` : s.available === false ? ' (Hết chỗ)' : ''}
-                      </option>
-                    );
-                  })
-                )}
-              </select>
-            </label>
+          </div>
+
+          <div className="space-y-1.5">
+            <span className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Chọn khung giờ đến</span>
+            {slotsLoading ? (
+              <div className="text-[12.5px] text-[var(--tov-text-muted)] py-2">Đang tải khung giờ trống...</div>
+            ) : availableSlots.length === 0 ? (
+              <div className="text-[12.5px] text-[var(--tov-danger)] py-2">Quán nghỉ hoặc hết khung giờ ngày này</div>
+            ) : (
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 sm:flex-wrap">
+                {availableSlots.map((s) => {
+                  const rem = s.remaining_tables ?? s.remaining;
+                  const disabled = s.available === false;
+                  const active = timeSlot === s.time && !disabled;
+                  return (
+                    <button
+                      key={s.time}
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => setTimeSlot(s.time)}
+                      className={`shrink-0 px-3.5 py-2 rounded-[12px] border text-[12.5px] font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                        active
+                          ? 'bg-[var(--tov-brand-primary)] text-white border-transparent shadow-xs'
+                          : 'bg-[var(--tov-bg-canvas)] text-[var(--tov-text-primary)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)]'
+                      }`}
+                    >
+                      <span>{s.time}</span>
+                      {typeof rem === 'number' && !disabled && (
+                        <span className={`ml-1 text-[10.5px] ${active ? 'text-white/85' : 'text-[var(--tov-text-muted)]'}`}>
+                          ({rem} bàn)
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap gap-3 text-[12.5px] text-[var(--tov-text-secondary)]">
@@ -434,7 +467,7 @@ export function BookingPage({ initialPlaceId, onNavigate }: BookingPageProps) {
         </form>
 
         {/* Right: Voucher Wallet & Sandbox Payment + Delivery Deep-links (M13-S02 + M5-S02) */}
-        <div className="space-y-5">
+        <div className={`${mobileTab === 'vouchers' ? 'block' : 'hidden lg:block'} space-y-5`}>
           <section className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3.5">
             <div className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[var(--tov-brand-primary)]">
               VÍ VOUCHER QUÁN

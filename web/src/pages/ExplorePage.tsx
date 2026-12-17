@@ -232,19 +232,28 @@ export function ExplorePage({
   }
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 pt-4 pb-16 lg:px-10 xl:px-12 lg:py-8 space-y-6">
+    <div className="max-w-[1440px] mx-auto px-4 pt-3 pb-14 lg:px-10 xl:px-12 lg:py-8 space-y-4 lg:space-y-6">
       {/* Header Row */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div>
-          <h1 className="font-editorial text-[26px] lg:text-[32px] leading-tight text-[var(--tov-text-primary)]">
-            Khám phá món ngon
-          </h1>
-          <p className="text-[13.5px] text-[var(--tov-text-muted)] mt-1">
-            Toàn bộ danh mục đã qua lọc cứng dị ứng Lá Guard theo hồ sơ cá nhân.
-          </p>
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-2.5 lg:gap-4">
+        <div className="flex items-center justify-between gap-2 md:block">
+          <div>
+            <h1 className="font-editorial text-[22px] lg:text-[32px] leading-tight text-[var(--tov-text-primary)]">
+              Khám phá món ngon
+            </h1>
+            <p className="hidden sm:block text-[13.5px] text-[var(--tov-text-muted)] mt-1">
+              Toàn bộ danh mục đã qua lọc cứng dị ứng Lá Guard theo hồ sơ cá nhân.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('community', { tab: 'kitchen' })}
+            className="md:hidden inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12px] font-semibold shrink-0 cursor-pointer"
+          >
+            <span>+ Đóng góp</span>
+          </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="hidden md:flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold">
             <VnIcon name="shield" className="w-3.5 h-3.5" />
             Lá Guard 100%
@@ -259,9 +268,9 @@ export function ExplorePage({
         </div>
       </div>
 
-      {/* Module W: Curated Public Collections (GET /api/v1/collections/public) */}
+      {/* Module W: Curated Public Collections (Horizontal snap carousel on mobile, 3-col grid on md+) */}
       {publicCols.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="flex overflow-x-auto snap-x snap-mandatory gap-2.5 -mx-4 px-4 pb-1 no-scrollbar md:grid md:grid-cols-3 md:gap-3 md:mx-0 md:px-0 md:overflow-visible">
           {publicCols.map((col) => {
             const active = activePubColId === col.id;
             return (
@@ -269,7 +278,7 @@ export function ExplorePage({
                 key={col.id}
                 type="button"
                 onClick={() => setActivePubColId(active ? null : col.id)}
-                className={`p-4 rounded-[18px] border text-left transition-all cursor-pointer ${
+                className={`w-[255px] shrink-0 snap-start md:w-auto p-3.5 md:p-4 rounded-[18px] border text-left transition-all cursor-pointer ${
                   active
                     ? 'bg-[var(--tov-brand-soft)] border-[var(--tov-brand-primary)]'
                     : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)]'
@@ -718,7 +727,7 @@ export function ExplorePage({
 
       {/* Floating Comparison Bar (when >= 1 dish selected) */}
       {compareDishes.length > 0 && (
-        <div className="fixed bottom-[78px] lg:bottom-6 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-[680px] p-3 rounded-[18px] bg-[var(--tov-espresso)] text-white shadow-2xl flex items-center justify-between gap-3">
+        <div className="fixed bottom-[calc(74px+env(safe-area-inset-bottom))] lg:bottom-6 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-[680px] p-3 rounded-[18px] bg-[var(--tov-espresso)] text-white shadow-2xl flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0 overflow-x-auto no-scrollbar">
             <span className="text-[12px] font-bold shrink-0 px-2 py-0.5 rounded-full bg-white/15">
               So sánh ({compareDishes.length}/3)

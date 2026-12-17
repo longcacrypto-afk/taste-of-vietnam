@@ -60,6 +60,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
   const [spinning, setSpinning] = useState(false);
   const [loggedEatenId, setLoggedEatenId] = useState<string | null>(null);
   const spinTimerRef = useRef<number | null>(null);
+  const resultRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     return () => {
@@ -230,6 +231,9 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
         recordPick(finalDish, finalPlace);
         setSpinning(false);
         spinTimerRef.current = null;
+        if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+          window.setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 120);
+        }
       }, 1750);
     } catch (e) {
       setSpinning(false);
@@ -273,41 +277,41 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
   };
 
   return (
-    <div className="max-w-[1440px] mx-auto px-5 pt-5 pb-8 lg:px-[64px] lg:pt-[32px] lg:pb-[64px]">
-      {/* Header — Matches Figma 26:213 */}
-      <div className="pb-6 border-b border-[var(--tov-border-hairline)] flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
+    <div className="max-w-[1440px] mx-auto px-4 pt-3 pb-8 lg:px-[64px] lg:pt-[32px] lg:pb-[64px]">
+      {/* Header — Desktop Editorial + Mobile 3-Col Mode Segmented Switch */}
+      <div className="pb-3.5 lg:pb-6 border-b border-[var(--tov-border-hairline)] flex flex-col sm:flex-row sm:items-end justify-between gap-3 lg:gap-4">
+        <div className="hidden lg:block">
           <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tov-brand-primary)]">
             VÒNG QUAY & HỘP MÙ KHẨU VỊ · LỌC CỨNG DỊ ỨNG 100%
           </div>
-          <h1 className="font-editorial font-semibold text-[30px] leading-[36px] lg:text-[38px] lg:leading-[44px] tracking-[-0.6px] text-[var(--tov-text-primary)] mt-1">
+          <h1 className="font-editorial font-semibold text-[38px] leading-[44px] tracking-[-0.6px] text-[var(--tov-text-primary)] mt-1">
             Phân vân quá? Để Măm chọn giúp bạn
           </h1>
           <p className="text-[14px] text-[var(--tov-text-muted)] mt-1.5">
             Chỉ chọn từ món chính an toàn quanh bạn, không bao giờ gợi ý đồ uống hay món chứa chất dị ứng.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="grid grid-cols-3 sm:flex sm:flex-wrap gap-1.5 sm:gap-2 w-full sm:w-auto">
           <button
             type="button"
             onClick={() => setMode('wheel')}
-            className={`px-4 py-2 rounded-full text-[13px] border cursor-pointer ${mode === 'wheel' ? 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold' : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'}`}
+            className={`px-2.5 sm:px-4 py-2 rounded-full text-[12px] sm:text-[13px] border cursor-pointer text-center truncate ${mode === 'wheel' ? 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold' : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'}`}
           >
-            Vòng quay món
+            🎡 Vòng quay
           </button>
           <button
             type="button"
             onClick={() => { setMode('blindbox'); openBlindBox(); }}
-            className={`px-4 py-2 rounded-full text-[13px] border cursor-pointer ${mode === 'blindbox' ? 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold' : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'}`}
+            className={`px-2.5 sm:px-4 py-2 rounded-full text-[12px] sm:text-[13px] border cursor-pointer text-center truncate ${mode === 'blindbox' ? 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold' : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'}`}
           >
-            Hộp mù bất ngờ
+            🎁 Hộp mù
           </button>
           <button
             type="button"
             onClick={() => { setMode('fortune'); openFortune(); }}
-            className={`px-4 py-2 rounded-full text-[13px] border cursor-pointer ${mode === 'fortune' ? 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold' : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'}`}
+            className={`px-2.5 sm:px-4 py-2 rounded-full text-[12px] sm:text-[13px] border cursor-pointer text-center truncate ${mode === 'fortune' ? 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold' : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'}`}
           >
-            Quẻ bói món ăn
+            🎋 Quẻ bói
           </button>
         </div>
       </div>
@@ -430,7 +434,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
         )}
 
         {/* Right Picked Dish Editorial Card */}
-        <div className="p-6 lg:p-7 rounded-[26px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
+        <div ref={resultRef} className="p-5 sm:p-6 lg:p-7 rounded-[26px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
           <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tov-herb)]">
             KẾT QUẢ VÒNG QUAY
           </div>
