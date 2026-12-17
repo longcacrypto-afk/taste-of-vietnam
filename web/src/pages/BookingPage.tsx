@@ -179,7 +179,7 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
       setBookingMsg(`Đã giữ bàn mã ${created.code || 'BK'} cho ${guests} người lúc ${timeSlot} ngày ${bookingDate} tại ${created.place_name || pName} (Sandbox — chưa gửi SMS thật).`);
       toast('Đặt bàn giữ chỗ thành công!', 'herb');
     } catch (err) {
-      setBookingMsg((err as Error).message || `Không thể tạo lượt đặt bàn lúc ${timeSlot}. Hãy thử khung giờ khác.`);
+      setBookingMsg(`Lỗi: ${(err as Error).message || `Không thể tạo lượt đặt bàn lúc ${timeSlot}. Hãy thử khung giờ khác.`}`);
     }
   };
 
@@ -328,7 +328,13 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
           </button>
 
           {bookingMsg && (
-            <div className="p-3.5 rounded-[14px] bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[13px] font-medium">
+            <div
+              className={`p-3.5 rounded-[14px] text-[13px] font-medium ${
+                bookingMsg.startsWith('Lỗi:')
+                  ? 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]'
+                  : 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]'
+              }`}
+            >
               {bookingMsg}
             </div>
           )}
@@ -431,7 +437,11 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
                 Đổi mã
               </button>
             </form>
-            {voucherMsg && <p className="text-[12.5px] font-medium text-[var(--tov-herb)]">{voucherMsg}</p>}
+            {voucherMsg && (
+              <p className={`text-[12.5px] font-medium ${/không|lỗi|hết hạn|sai/i.test(voucherMsg) ? 'text-[var(--tov-danger)]' : 'text-[var(--tov-herb)]'}`}>
+                {voucherMsg}
+              </p>
+            )}
             {vouchers.length === 0 ? (
               <div className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px] text-[var(--tov-text-muted)]">
                 Hiện chưa có voucher ưu đãi nào đang mở từ các quán đối tác.

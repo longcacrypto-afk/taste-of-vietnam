@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { apiDelete, apiGet, apiPatch, apiPost } from '../lib/api';
 import { getDishImage } from '../lib/imageMap';
+import { compressImageToDataUrl } from '../lib/imageUpload';
 import { MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
@@ -54,7 +55,7 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
   const [loading, setLoading] = useState(true);
   const [barcode, setBarcode] = useState('8934601234019');
   const [scanMsg, setScanMsg] = useState<string | null>(null);
-  const [photoDrafts, setPhotoDrafts] = useState<Array<{ name: string; qty: number; unit: string; compartment: string; keep: boolean; allergyWarn?: string }>>([]);
+  const [photoDrafts, setPhotoDrafts] = useState<Array<{ name: string; qty: number; unit: string; compartment: string; expires_in_days?: number; keep: boolean; allergyWarn?: string }>>([]);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [editingItem, setEditingItem] = useState<{ id: string; name: string; quantity: string; unit: string; compartment: string; expires_in_days: string } | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
@@ -65,25 +66,22 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
     e.target.value = '';
     setPhotoBusy(true);
     try {
-      const toDataUrl = (f: File) =>
-        new Promise<string>((resolve) => {
-          const r = new FileReader();
-          r.onload = () => resolve(String(r.result || ''));
-          r.readAsDataURL(f);
-        });
-      const images = await Promise.all(files.map(toDataUrl));
+      const images = await Promise.all(
+        files.map((f) => compressImageToDataUrl(f, { maxDim: 1024, quality: 0.8, maxBytes: 1_100_000 }))
+      );
       const res = await apiPost<{
         items?: Array<{
           name: string;
           quantity?: number;
           unit?: string;
           compartment?: string;
+          expires_in_days?: number;
           allergy?: string[];
           allergen_warning?: string;
           maybe_empty?: boolean;
         }>;
         message?: string;
-      }>('/fridge/photo', { images });
+      }>('/fridge/photo', { images }, { timeoutMs: 30000 });
       if (res.items?.length) {
         setPhotoDrafts(
           res.items.map((x) => ({
@@ -91,6 +89,7 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
             qty: x.quantity || 1,
             unit: x.unit || 'g',
             compartment: x.compartment || 'chill',
+            expires_in_days: x.expires_in_days,
             keep: !x.maybe_empty,
             allergyWarn: x.allergen_warning || (x.allergy?.length ? `Có ${x.allergy.join(', ')}` : undefined),
           }))
@@ -116,6 +115,8 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
 
   const confirmSavePhotoDrafts = async () => {
     const chosen = photoDrafts.filter((d) => d.keep && d.name.trim());
+    let saved = 0;
+    let failed = 0;
     for (const item of chosen) {
       try {
         await apiPost('/fridge/inventory', {
@@ -123,14 +124,20 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
           quantity: item.qty,
           unit: item.unit,
           compartment: item.compartment,
+          ...(item.expires_in_days != null ? { expires_in_days: item.expires_in_days } : {}),
         });
+        saved += 1;
       } catch {
-        // continue
+        failed += 1;
       }
     }
     setPhotoDrafts([]);
-    setScanMsg(`Đã xác nhận và lưu ${chosen.length} nguyên liệu từ ảnh vào Tủ lạnh (ảnh không lưu lên máy chủ).`);
-    toast(`Đã lưu ${chosen.length} nguyên liệu từ ảnh vào Tủ lạnh`, 'herb');
+    setScanMsg(
+      failed > 0
+        ? `Đã lưu ${saved}/${chosen.length} nguyên liệu (${failed} mục không lưu được) — ảnh không lưu lên máy chủ.`
+        : `Đã xác nhận và lưu ${saved} nguyên liệu từ ảnh vào Tủ lạnh (ảnh không lưu lên máy chủ).`
+    );
+    toast(`Đã lưu ${saved}/${chosen.length} nguyên liệu vào Tủ lạnh`, failed > 0 ? 'espresso' : 'herb');
     await loadFridge();
   };
 
@@ -167,12 +174,15 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
   };
 
   const handleRemoveItem = async (id: string) => {
-    setItems((prev) => prev.filter((x) => x.id !== id));
-    toast('Đã đánh dấu dùng hết nguyên liệu', 'espresso');
+    const prev = items;
+    setItems((cur) => cur.filter((x) => x.id !== id));
     try {
       await apiDelete(`/fridge/inventory/${encodeURIComponent(id)}`);
-    } catch {
-      // optimistic delete
+      toast('Đã đánh dấu dùng hết nguyên liệu', 'espresso');
+      await loadFridge();
+    } catch (err) {
+      setItems(prev);
+      toast((err as Error).message || 'Không xóa được nguyên liệu khỏi tủ lạnh', 'danger');
     }
   };
 
@@ -585,11 +595,14 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
             )}
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
+                const names = expiring.length ? expiring.map((e) => e.name) : items.slice(0, 5).map((e) => e.name);
                 onNavigate('mam', {
-                  prompt: `Tủ lạnh còn ${expiring.map((e) => e.name).join(', ') || 'đậu hũ và trứng'}, nấu món gì ngon tối nay?`,
-                })
-              }
+                  prompt: names.length
+                    ? `Tủ lạnh còn ${names.join(', ')}, nấu món gì ngon tối nay?`
+                    : 'Dùng đồ đang có trong tủ lạnh của tôi gợi ý 3 món nấu nhanh',
+                });
+              }}
               className="mt-4 w-full py-3 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13.5px] font-semibold hover:opacity-95 transition-opacity cursor-pointer"
             >
               Nhờ Măm AI lên món giải cứu ngay
@@ -651,12 +664,16 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
                       {s.name}
                     </div>
                     <div className="text-[12px] text-[var(--tov-herb)] font-medium mt-0.5 truncate">
-                      Khớp {s.matched?.length || 2} nguyên liệu
+                      {s.matched?.length ? `Khớp ${s.matched.length} nguyên liệu` : 'Phù hợp tủ lạnh'}
                       {s.missing_count ? ` · Thiếu ${s.missing_count}` : ' · Đủ nấu ngay'}
                     </div>
-                    <div className="text-[11.5px] text-[var(--tov-text-muted)]">
-                      {s.prep_minutes || 25} phút · {s.calories || 380} kcal
-                    </div>
+                    {(s.prep_minutes || s.calories) && (
+                      <div className="text-[11.5px] text-[var(--tov-text-muted)]">
+                        {[s.prep_minutes ? `${s.prep_minutes} phút` : null, s.calories ? `${Math.round(s.calories)} kcal` : null]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </div>
+                    )}
                   </div>
                   <VnIcon name="chevronRight" className="w-4 h-4 text-[var(--tov-text-muted)] shrink-0" />
                 </button>

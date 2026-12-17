@@ -509,14 +509,14 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
       );
       if (intent.tip_id && !intent.sandbox) {
         await apiPost(`/community/tips/${encodeURIComponent(intent.tip_id)}/confirm`, {});
+        setRecipes((prev) =>
+          prev.map((item) =>
+            item.id === recipe.id
+              ? { ...item, tips_received_vnd: (item.tips_received_vnd || 0) + amount }
+              : item
+          )
+        );
       }
-      setRecipes((prev) =>
-        prev.map((item) =>
-          item.id === recipe.id
-            ? { ...item, tips_received_vnd: (item.tips_received_vnd || 0) + amount }
-            : item
-        )
-      );
       setTipDone(
         intent.note ||
           `Đã mô phỏng tặng ${formatVnd(amount)} qua VietQR Sandbox cho ${recipe.author || 'Tác giả'} (không trừ tiền thật).`

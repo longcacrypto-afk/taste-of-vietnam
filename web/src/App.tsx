@@ -25,6 +25,7 @@ const WorkspacesPage = lazy(() => import('./pages/WorkspacesPage').then((m) => (
 interface NavState {
   route: RouteId;
   dishId?: string;
+  placeId?: string;
   prompt?: string;
   region?: string;
   tab?: string;
@@ -221,8 +222,7 @@ export function App() {
     try {
       window.dispatchEvent(new Event('tov-auth-changed'));
     } catch {}
-    refreshSession();
-  }, [refreshSession]);
+  }, []);
 
   const pushPath = useCallback((next: NavState) => {
     const prefix = getBasePrefix();
@@ -237,10 +237,11 @@ export function App() {
   }, []);
 
   const handleNavigate = useCallback(
-    (route: RouteId, extra?: { dishId?: string; prompt?: string; region?: string; tab?: string }) => {
+    (route: RouteId, extra?: { dishId?: string; placeId?: string; prompt?: string; region?: string; tab?: string }) => {
       const next: NavState = {
         route,
         dishId: extra?.dishId,
+        placeId: extra?.placeId,
         prompt: extra?.prompt,
         region: extra?.region,
         tab: extra?.tab,
@@ -249,6 +250,7 @@ export function App() {
         if (
           cur.route === next.route &&
           cur.dishId === next.dishId &&
+          cur.placeId === next.placeId &&
           !next.prompt &&
           cur.region === next.region &&
           cur.tab === next.tab
@@ -304,15 +306,17 @@ export function App() {
       >
       {nav.route === 'home' && (
         <HomePage
+          key={`home-${authMe?.id || 'guest'}`}
           onNavigate={handleNavigate}
           userName={profile?.name || ''}
           dark={dark}
           onToggleTheme={toggleTheme}
         />
       )}
-      {nav.route === 'explore' && <ExplorePage onNavigate={handleNavigate} initialRegion={nav.region} />}
+      {nav.route === 'explore' && <ExplorePage key={`explore-${authMe?.id || 'guest'}`} onNavigate={handleNavigate} initialRegion={nav.region} />}
       {nav.route === 'dish' && (
         <DishDetailPage
+          key={`dish-${authMe?.id || 'guest'}`}
           dishId={nav.dishId || 'DISH-101'}
           onNavigate={handleNavigate}
           onBack={handleBack}
@@ -320,16 +324,17 @@ export function App() {
       )}
       {nav.route === 'mam' && (
         <MamAiPage
+          key={`mam-${authMe?.id || 'guest'}`}
           initialPrompt={nav.prompt}
           onClearInitialPrompt={() => setNav((prev) => ({ ...prev, prompt: undefined }))}
           onNavigate={handleNavigate}
         />
       )}
-      {nav.route === 'nearby' && <NearbyPage onNavigate={handleNavigate} />}
-      {nav.route === 'weekly' && <WeeklyPage onNavigate={handleNavigate} />}
-      {nav.route === 'fridge' && <FridgePage onNavigate={handleNavigate} />}
-      {nav.route === 'spin' && <SpinPage onNavigate={handleNavigate} />}
-      {nav.route === 'saved' && <SavedPage onNavigate={handleNavigate} />}
+      {nav.route === 'nearby' && <NearbyPage key={`nearby-${authMe?.id || 'guest'}`} initialPlaceId={nav.placeId} onNavigate={handleNavigate} />}
+      {nav.route === 'weekly' && <WeeklyPage key={`weekly-${authMe?.id || 'guest'}`} onNavigate={handleNavigate} />}
+      {nav.route === 'fridge' && <FridgePage key={`fridge-${authMe?.id || 'guest'}`} onNavigate={handleNavigate} />}
+      {nav.route === 'spin' && <SpinPage key={`spin-${authMe?.id || 'guest'}`} onNavigate={handleNavigate} />}
+      {nav.route === 'saved' && <SavedPage key={`saved-${authMe?.id || 'guest'}`} onNavigate={handleNavigate} />}
       {nav.route === 'profile' && (
         <ProfilePage
           profile={profile}

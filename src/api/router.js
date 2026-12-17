@@ -642,19 +642,39 @@ async function routeApiRequest(store, method, pathname, searchParams, body = {},
     return { status: 200, data: res };
   }
 
-  // M7-S07: Giám sát Chống Click Tặc (Anti-Fraud Click Guard — 60 giây cooldown)
+  // M7-S07: Giám sát Chống Click Tặc (Anti-Fraud Click Guard — 60 giây cooldown, dữ liệu thật)
   if (pathname === '/api/v1/ads/fraud-logs' && method === 'GET') {
+    if (typeof repo.listFraudLogs === 'function') {
+      const real = await repo.listFraudLogs(50);
+      return {
+        status: 200,
+        data: {
+          total_fraud_blocked: real.total_fraud_blocked,
+          cooldown_window_seconds: 60,
+          logs: real.logs,
+          summary: {
+            guard_uptime: '100%',
+            total_clicks_screened: real.total_clicks_screened,
+            fraud_rate_pct: real.total_clicks_screened > 0
+              ? Number(((real.total_fraud_blocked / real.total_clicks_screened) * 100).toFixed(1))
+              : 0
+          }
+        }
+      };
+    }
     const fraudLogs = (store.fraudLog || []).slice(0, 50);
+    const totalScreened = (store.campaigns || []).reduce((s, c) => s + Number(c.clicks || 0), 0) + fraudLogs.length;
     return {
       status: 200,
       data: {
         total_fraud_blocked: fraudLogs.length,
         cooldown_window_seconds: 60,
-        logs: fraudLogs.length > 0 ? fraudLogs : [
-          { id: 'fraud-001', campaign_id: 'CMP-701', fingerprint: 'fp-bot-002', reason: 'Trùng lặp click trong 60 giây', blocked_at: new Date().toISOString() },
-          { id: 'fraud-002', campaign_id: 'CMP-702', fingerprint: 'fp-bot-003', reason: 'Tốc độ click bất thường (> 5 lần/phút)', blocked_at: new Date(Date.now() - 3600000).toISOString() },
-        ],
-        summary: { guard_uptime: '100%', total_clicks_screened: 1842, fraud_rate_pct: 2.3 }
+        logs: fraudLogs,
+        summary: {
+          guard_uptime: '100%',
+          total_clicks_screened: totalScreened,
+          fraud_rate_pct: totalScreened > 0 ? Number(((fraudLogs.length / totalScreened) * 100).toFixed(1)) : 0
+        }
       }
     };
   }
@@ -848,7 +868,14 @@ async function routeApiRequest(store, method, pathname, searchParams, body = {},
       patch.title = title;
     }
     if (body.prep_time_minutes !== undefined) patch.prep_time_minutes = cleanNumber(body.prep_time_minutes, 1, 1440, rec.prep_time_minutes);
-    if (body.calories !== undefined) patch.calories = cleanNumber(body.calories, 0, 10000, rec.calories);
+    if (body.difficulty !== undefined) patch.difficulty = cleanText(body.difficulty, 32) || rec.difficulty;
+    if (body.calories !== undefined) patch.calories = body.calories === null ? null : cleanNumber(body.calories, 0, 10000, rec.calories);
+    if (body.ingredients !== undefined) {
+      if (!Array.isArray(body.ingredients)) return { status: 400, data: { error: 'Danh sách nguyên liệu không hợp lệ' } };
+      const cleanedIngs = body.ingredients.map(x => cleanText(x, 80)).filter(Boolean).slice(0, 40);
+      if (cleanedIngs.length < 1) return { status: 400, data: { error: 'Công thức cần ít nhất 1 nguyên liệu' } };
+      patch.ingredients = cleanedIngs;
+    }
     if (body.zero_waste_tag !== undefined) patch.zero_waste_tag = cleanText(body.zero_waste_tag, 40) || null;
     const updated=await mutate(patch);
     if (!updated) return {status:403,data:{error:'Quyền quản trị đã thay đổi'}};

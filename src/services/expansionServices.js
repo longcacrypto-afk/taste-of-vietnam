@@ -56,6 +56,15 @@ export function recordCampaignClick(store, campaignId, fingerprint = 'device-def
   if (now - lastClick < 60000) {
     // Filtered as abnormal duplicate click -> free of charge for merchant!
     cmp.filtered_fraud_clicks = (cmp.filtered_fraud_clicks || 0) + 1;
+    store.fraudLog = store.fraudLog || [];
+    store.fraudLog.unshift({
+      id: `fraud-${now}-${Math.random().toString(36).slice(2, 6)}`,
+      campaign_id: cmp.id,
+      fingerprint,
+      reason: 'Trùng lặp click trong 60 giây',
+      blocked_at: new Date(now).toISOString(),
+    });
+    if (store.fraudLog.length > 200) store.fraudLog.length = 200;
     return {
       campaign_id: cmp.id,
       charged: false,

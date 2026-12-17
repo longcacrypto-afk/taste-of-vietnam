@@ -1022,11 +1022,19 @@ export async function batchApproveAiProposals(repo, actor, body) {
 
   const approved = [];
   const skipped = [];
+  const useSavepoint = repo.kind === 'postgres' && repo.inAtomic && typeof repo.q === 'function';
+  let spIdx = 0;
   for (const id of ids) {
+    const sp = `sp_batch_${++spIdx}`;
     try {
+      if (useSavepoint) await repo.q(`SAVEPOINT ${sp}`);
       const r = await decideAiProposal(repo, actor, id, 'approve', { publish_now: publishNow, reason });
+      if (useSavepoint) await repo.q(`RELEASE SAVEPOINT ${sp}`);
       approved.push({ proposal_id: id, entity_id: r.data.created?.id, name: r.data.created?.name });
     } catch (e) {
+      if (useSavepoint) {
+        try { await repo.q(`ROLLBACK TO SAVEPOINT ${sp}`); } catch { /* ignore */ }
+      }
       skipped.push({ proposal_id: id, error: e?.message || 'Không thể duyệt' });
     }
   }

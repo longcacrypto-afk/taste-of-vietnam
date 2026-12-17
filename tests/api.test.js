@@ -599,7 +599,9 @@ test('AUDIT-GAPS: M1 PDPD export, M6 daily-special, M7 fraud-logs, M9 RBAC & M10
   assert.equal(listSpecialRes.status, 200);
   assert.ok(listSpecialRes.data.daily_special.some(d => d.id === 'DISH-101'));
 
-  // M7-S07: Anti-Fraud Click Guard Logs
+  // M7-S07: Anti-Fraud Click Guard Logs (real duplicate click within 60s window)
+  await call(store, 'POST', '/api/v1/ads/campaigns/CMP-701/click', new URLSearchParams(), { fingerprint: 'fp-dup-test' });
+  await call(store, 'POST', '/api/v1/ads/campaigns/CMP-701/click', new URLSearchParams(), { fingerprint: 'fp-dup-test' });
   const fraudRes = await call(store, 'GET', '/api/v1/ads/fraud-logs', new URLSearchParams());
   assert.equal(fraudRes.status, 200);
   assert.equal(fraudRes.data.cooldown_window_seconds, 60);

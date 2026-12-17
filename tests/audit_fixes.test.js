@@ -167,3 +167,72 @@ test('M6 Merchant Claims: approving a claim auto-upgrades a consumer-role user t
   assert.equal(approveRes.status, 200);
   assert.equal(userObj.role, 'merchant', 'Consumer user must be auto-upgraded to merchant on claim approval');
 });
+
+test('M20 Community: PATCH /api/v1/community/recipes/:id persists ingredients and difficulty', async () => {
+  const store = createInitialStore();
+  const userAuth = await login(store, '0900000094');
+
+  const created = await handleApiRequest(store, 'POST', '/api/v1/community/recipes', q(), {
+    title: 'Canh bí đỏ đậu phộng',
+    ingredients: ['Bí đỏ 300g', 'Đậu phộng 50g'],
+    prep_time_minutes: 25,
+    difficulty: 'Dễ',
+  }, userAuth.headers);
+  assert.equal(created.status, 201);
+  const recId = created.data.id;
+
+  const patched = await handleApiRequest(store, 'PATCH', `/api/v1/community/recipes/${encodeURIComponent(recId)}`, q(), {
+    difficulty: 'Trung bình',
+    ingredients: ['Bí đỏ 400g', 'Đậu phộng 80g', 'Ngò gai'],
+  }, userAuth.headers);
+  assert.equal(patched.status, 200);
+  assert.equal(patched.data.difficulty, 'Trung bình');
+  assert.deepEqual(patched.data.ingredients, ['Bí đỏ 400g', 'Đậu phộng 80g', 'Ngò gai']);
+});
+
+test('Auth: Guest to real password account registration preserves module_records (Fridge items)', async () => {
+  const store = createInitialStore();
+  const guestRes = await handleApiRequest(store, 'POST', '/api/v1/auth/guest', q(), {});
+  assert.equal(guestRes.status, 200);
+  const guestHeaders = { authorization: `Bearer ${guestRes.data.access_token}` };
+
+  const addFridge = await handleApiRequest(store, 'POST', '/api/v1/fridge/inventory', q(), {
+    name: 'Trứng gà ta',
+    quantity: 6,
+    unit: 'quả',
+    compartment: 'chill',
+  }, guestHeaders);
+  assert.equal(addFridge.status, 201);
+
+  const regRes = await handleApiRequest(store, 'POST', '/api/v1/auth/register', q(), {
+    name: 'Khách Nâng Cấp',
+    email: 'upgrade.guest@tasteofvn.vn',
+    password: 'StrongPassword123!',
+    account_type: 'user',
+  }, guestHeaders);
+  assert.equal(regRes.status, 201);
+  const userHeaders = { authorization: `Bearer ${regRes.data.access_token}` };
+
+  const invAfter = await handleApiRequest(store, 'GET', '/api/v1/fridge/inventory', q(), {}, userHeaders);
+  assert.equal(invAfter.status, 200);
+  assert.ok(invAfter.data.items.some(i => i.name === 'Trứng gà ta'), 'Guest fridge item must migrate to real account');
+});
+
+test('Admin RBAC & Ads Fraud: createAdminUser defaults role to consumer; /ads/fraud-logs never fabricates fake rows', async () => {
+  const store = createInitialStore();
+  const adminAuth = await loginAdmin(store);
+
+  const created = await handleApiRequest(store, 'POST', '/api/v1/admin/users', q(), {
+    name: 'Người dùng mặc định',
+    email: 'default.consumer@tasteofvn.vn',
+    reason: 'Tạo tài khoản mặc định kiểm thử',
+  }, adminAuth.headers);
+  assert.equal(created.status, 201);
+  assert.equal(created.data.user.role, 'consumer');
+
+  store.fraudLog = [];
+  const fraudRes = await handleApiRequest(store, 'GET', '/api/v1/ads/fraud-logs', q(), {}, adminAuth.headers);
+  assert.equal(fraudRes.status, 200);
+  assert.equal(fraudRes.data.total_fraud_blocked, 0);
+  assert.deepEqual(fraudRes.data.logs, []);
+});

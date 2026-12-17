@@ -139,7 +139,7 @@ export function attachLocalFilePersistence(store, repo, filePath = localDbPath()
     }
   };
 
-  const WRITE_RE = /^(create|update|delete|save|set|put|add|mutate|record|register|login|lock|unlock|bootstrap|approve|reject|confirm|consume|purge|restore|anonymize|like|tip|prune|upsert|remove)/i;
+  const WRITE_RE = /^(create|update|delete|save|set|put|add|mutate|record|register|login|lock|unlock|bootstrap|approve|reject|confirm|consume|purge|restore|anonymize|like|tip|prune|upsert|remove|report|complete|assign|unpause)/i;
 
   const proxied = new Proxy(repo, {
     get(target, prop, receiver) {

@@ -77,13 +77,21 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
   const isLoggedIn = Boolean(authMe && !authMe.guest);
 
   useEffect(() => {
-    apiGet<{ items?: Array<{ read?: boolean; is_read?: boolean; read_at?: string | null }> }>('/notifications')
+    apiGet<{
+      unread_count?: number;
+      inbox?: Array<{ read?: boolean; is_read?: boolean; read_at?: string | null; status?: string }>;
+      items?: Array<{ read?: boolean; is_read?: boolean; read_at?: string | null; status?: string }>;
+    }>('/notifications')
       .then((res) => {
-        const list = res.items || [];
+        if (typeof res.unread_count === 'number') {
+          setUnreadAlerts(res.unread_count);
+          return;
+        }
+        const list = res.inbox || (res.items || []).filter((n) => n.status !== 'scheduled');
         setUnreadAlerts(list.filter((n) => !(n.read || n.is_read || n.read_at)).length);
       })
       .catch(() => setUnreadAlerts(0));
-  }, [route]);
+  }, [route, authMe?.id]);
 
   const mobileSubTitle = MOBILE_SUBPAGE_TITLE[route]?.[lang] || null;
 

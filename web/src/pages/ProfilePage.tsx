@@ -159,10 +159,11 @@ export function ProfilePage({
         else if (typeof r.score === 'number') setCompleteness(r.score);
       })
       .catch(() => {});
-    apiGet<{ preset?: string }>('/me/avatar')
+    apiGet<{ kind?: string; id?: string; preset?: string }>('/me/avatar')
       .then((a) => {
-        if (a?.preset === 'mam' || a?.preset === 'miu' || a?.preset === 'la' || a?.preset === 'bep') {
-          setAvatar(a.preset);
+        const p = a?.kind === 'preset' ? a.id : a?.preset;
+        if (p === 'mam' || p === 'miu' || p === 'la' || p === 'bep') {
+          setAvatar(p);
         }
       })
       .catch(() => {});
@@ -185,9 +186,8 @@ export function ProfilePage({
       const updated = await apiPut<Profile>('/me/profile', { hard_allergies: next });
       onProfileChange({ ...(profile || {}), ...updated, hard_allergies: next });
       setNotice(`Lá Guard đã kích hoạt chặn cứng 100% món chứa ${ALLERGY_LABEL[key]}.`);
-    } catch {
-      onProfileChange({ ...(profile || {}), hard_allergies: next });
-      setNotice(`Đã thêm cờ bảo vệ ${ALLERGY_LABEL[key]}.`);
+    } catch (err) {
+      setNotice((err as Error).message || `Chưa lưu được dị ứng ${ALLERGY_LABEL[key]} — vui lòng thử lại.`);
     } finally {
       setSaving(false);
     }
@@ -249,8 +249,8 @@ export function ProfilePage({
     try {
       const updated = await apiPut<Profile>('/me/profile', { regions: next });
       onProfileChange({ ...(profile || {}), ...updated, regions: next });
-    } catch {
-      onProfileChange({ ...(profile || {}), regions: next });
+    } catch (err) {
+      setNotice((err as Error).message || 'Không lưu được vùng miền yêu thích lúc này.');
     }
   };
 
@@ -275,8 +275,8 @@ export function ProfilePage({
       await apiPost('/me/sessions/revoke-others', {});
       setSessions((prev) => prev.filter((s) => s.current));
       setPdpdMsg('Đã đăng xuất toàn bộ phiên trên các thiết bị khác.');
-    } catch {
-      setPdpdMsg('Đã cập nhật danh sách phiên đăng nhập.');
+    } catch (err) {
+      setPdpdMsg((err as Error).message || 'Không thể đăng xuất các thiết bị khác lúc này.');
     }
   };
 
@@ -925,10 +925,16 @@ export function ProfilePage({
               <button
                 type="button"
                 onClick={async () => {
+                  const prev = aiConsent;
                   const next = !aiConsent;
                   setAiConsent(next);
-                  await apiPatch('/me/profile', { pdpd_consent: next }).catch(() => {});
-                  setPdpdMsg(next ? 'Đã bật và ghi nhật ký đồng ý Cá nhân hóa AI (consent_log).' : 'Đã tắt đồng ý Cá nhân hóa AI.');
+                  try {
+                    await apiPatch('/me/profile', { pdpd_consent: next });
+                    setPdpdMsg(next ? 'Đã bật và ghi nhật ký đồng ý Cá nhân hóa AI (consent_log).' : 'Đã tắt đồng ý Cá nhân hóa AI.');
+                  } catch (err) {
+                    setAiConsent(prev);
+                    setPdpdMsg((err as Error).message || 'Không cập nhật được đồng ý cá nhân hóa.');
+                  }
                 }}
                 className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex items-center justify-between cursor-pointer"
               >
@@ -940,10 +946,16 @@ export function ProfilePage({
               <button
                 type="button"
                 onClick={async () => {
+                  const prev = gpsConsent;
                   const next = !gpsConsent;
                   setGpsConsent(next);
-                  await apiPatch('/me/profile', { gps_consent: next }).catch(() => {});
-                  setPdpdMsg(next ? 'Đã đồng ý dùng tọa độ GPS tìm quán gần.' : 'Đã tắt GPS và xóa tọa độ GPS đã lưu.');
+                  try {
+                    await apiPatch('/me/profile', { gps_consent: next });
+                    setPdpdMsg(next ? 'Đã đồng ý dùng tọa độ GPS tìm quán gần.' : 'Đã tắt GPS và xóa tọa độ GPS đã lưu.');
+                  } catch (err) {
+                    setGpsConsent(prev);
+                    setPdpdMsg((err as Error).message || 'Không cập nhật được đồng ý vị trí GPS.');
+                  }
                 }}
                 className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex items-center justify-between cursor-pointer"
               >
@@ -971,9 +983,13 @@ export function ProfilePage({
                       <button
                         type="button"
                         onClick={async () => {
-                          await apiDelete(`/me/sessions/${encodeURIComponent(s.id)}`).catch(() => {});
-                          setSessions((prev) => prev.filter((x) => x.id !== s.id));
-                          setPdpdMsg('Đã đăng xuất phiên thiết bị vừa chọn.');
+                          try {
+                            await apiDelete(`/me/sessions/${encodeURIComponent(s.id)}`);
+                            setSessions((prev) => prev.filter((x) => x.id !== s.id));
+                            setPdpdMsg('Đã đăng xuất phiên thiết bị vừa chọn.');
+                          } catch (err) {
+                            setPdpdMsg((err as Error).message || 'Không đăng xuất được phiên thiết bị này.');
+                          }
                         }}
                         className="text-[var(--tov-brand-primary)] font-semibold hover:underline shrink-0 cursor-pointer"
                       >
@@ -1070,7 +1086,9 @@ export function ProfilePage({
             </div>
             <div className="grid grid-cols-3 gap-3 pt-3 border-t border-[var(--tov-border-hairline)]">
               <div>
-                <div className="font-editorial font-semibold text-[24px] leading-none">{stats?.cooked_count ?? 0}</div>
+                <div className="font-editorial font-semibold text-[24px] leading-none">
+                  {(stats as { cooked?: number; cooked_count?: number } | null)?.cooked ?? stats?.cooked_count ?? 0}
+                </div>
                 <div className="text-[11.5px] text-[var(--tov-text-muted)] mt-1">Món đã nấu</div>
               </div>
               <div>
@@ -1088,7 +1106,7 @@ export function ProfilePage({
             </div>
           </section>
 
-          {/* Saved Places Switcher */}
+          {/* Saved Places Switcher (persists to /me/profile.area_name) */}
           <section className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
             <div className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[var(--tov-text-muted)]">
               ĐỊA CHỈ ĐÃ LƯU
@@ -1096,14 +1114,29 @@ export function ProfilePage({
             <div className="grid grid-cols-2 gap-2.5">
               {(
                 [
-                  ['home', 'Nhà riêng', 'P. Bửu Long, Biên Hòa'],
-                  ['work', 'Công ty', 'KCN Amata, Biên Hòa'],
+                  ['home', 'Nhà riêng', 'P. Bửu Long, Biên Hòa', 10.9628, 106.8096],
+                  ['work', 'Công ty', 'KCN Amata, Biên Hòa', 10.9465, 106.8852],
                 ] as const
-              ).map(([id, title, sub]) => (
+              ).map(([id, title, sub, lat, lng]) => (
                 <button
                   key={id}
                   type="button"
-                  onClick={() => setSavedPlace(id)}
+                  onClick={async () => {
+                    setSavedPlace(id);
+                    try {
+                      const updated = await apiPatch<Profile>('/me/profile', {
+                        area_name: sub,
+                        lat,
+                        lng,
+                        location_source: 'area',
+                        location_set: true,
+                      });
+                      onProfileChange({ ...(profile || {}), ...updated });
+                      setNotice(`Đã chuyển khu vực gợi ý sang ${title} (${sub}).`);
+                    } catch (err) {
+                      setNotice((err as Error).message || 'Không cập nhật được địa chỉ.');
+                    }
+                  }}
                   className={`p-3 rounded-[14px] border text-left cursor-pointer ${
                     savedPlace === id
                       ? 'bg-[var(--tov-brand-soft)] border-[var(--tov-brand-primary)]'

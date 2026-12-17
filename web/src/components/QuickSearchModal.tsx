@@ -8,7 +8,7 @@ import { RouteId } from './Shell';
 interface QuickSearchModalProps {
   open: boolean;
   onClose: () => void;
-  onNavigate: (r: RouteId, extra?: { dishId?: string; prompt?: string; tab?: string }) => void;
+  onNavigate: (r: RouteId, extra?: { dishId?: string; placeId?: string; prompt?: string; tab?: string }) => void;
 }
 
 const FEATURES: Array<{ id: RouteId; tab?: string; label: string; keywords: string }> = [
@@ -109,7 +109,7 @@ export function QuickSearchModal({ open, onClose, onNavigate }: QuickSearchModal
     } else if (entry.kind === 'dish') {
       onNavigate('dish', { dishId: entry.dish.id || entry.dish.dish_id });
     } else if (entry.kind === 'place') {
-      onNavigate('nearby');
+      onNavigate('nearby', { placeId: entry.place.id || entry.place.place_id });
     } else {
       onNavigate(entry.feature.id, entry.feature.tab ? { tab: entry.feature.tab } : undefined);
     }

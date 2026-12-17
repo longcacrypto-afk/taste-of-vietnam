@@ -152,7 +152,7 @@ async function createAdminUser(repo, actor, body) {
   if (email && await repo.findUserByEmail(email)) throw new PolicyError(409, 'Email này đã tồn tại trong hệ thống');
   if (phone && await repo.findUserByPhone(phone)) throw new PolicyError(409, 'Số điện thoại này đã tồn tại trong hệ thống');
 
-  const rawRole = SIMPLE_ROLES[body.role] || body.role || 'user';
+  const rawRole = SIMPLE_ROLES[body.role] || body.role || 'consumer';
   if (!ROLES.some(r => r.id === rawRole)) throw new PolicyError(400, 'Vai trò không hợp lệ');
 
   const rawPw = typeof body.password === 'string' && body.password.trim()
@@ -683,9 +683,29 @@ export async function handleAdminConsole(repo, actor, method, path, q, body, sto
   // AI Data Copilot & Bulk Dish Import
   if (p === '/dishes/import' && method === 'POST') return importDishesBulk(repo, actor, body);
   if (p === '/ai-proposals' && method === 'GET') return ok(await listAiProposals(repo, q));
-  if (p === '/ai-proposals' && method === 'POST') return { status: 201, data: await submitAgentProposal(repo, actor, body) };
-  if (p === '/ai-proposals/generate' && method === 'POST') return { status: 201, data: await generateAiProposals(repo, actor, body) };
-  if (p === '/ai-proposals/enrich-dish' && method === 'POST') return enrichDishWithAi(repo, actor, body);
+  if (p === '/ai-proposals' && method === 'POST') {
+    const out = await submitAgentProposal(repo, actor, body);
+    return {
+      status: 201,
+      data: out,
+      audit: { action: 'CREATE_AI_PROPOSAL', target: out.proposal?.id || 'ai_proposal', after: { entity_type: out.proposal?.entity_type, source: out.proposal?.source }, reason: 'Đề xuất AI mới từ Agent' }
+    };
+  }
+  if (p === '/ai-proposals/generate' && method === 'POST') {
+    const out = await generateAiProposals(repo, actor, body);
+    return {
+      status: 201,
+      data: out,
+      audit: { action: 'GENERATE_AI_PROPOSALS', target: 'ai_proposals', after: { count: out.count, entity_type: body.entity_type || 'dish' }, reason: cleanText(body.topic, 120) || 'Tạo đề xuất AI' }
+    };
+  }
+  if (p === '/ai-proposals/enrich-dish' && method === 'POST') {
+    const out = await enrichDishWithAi(repo, actor, body);
+    return {
+      ...out,
+      audit: { action: 'ENRICH_DISH_AI', target: out.data?.proposal?.id || body.dish_id || 'dish_update', after: { dish_id: body.dish_id }, reason: 'AI làm giàu công thức món' }
+    };
+  }
   if (p === '/ai-proposals/batch-approve' && method === 'POST') return batchApproveAiProposals(repo, actor, body);
   m = p.match(/^\/ai-proposals\/([^/]+)$/);
   if (m && method === 'PATCH') return ok(await updateAiProposal(repo, decodeURIComponent(m[1]), body));

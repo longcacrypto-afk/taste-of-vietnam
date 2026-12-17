@@ -50,27 +50,44 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
   const [bmr, setBmr] = useState<number | null>(null);
   const [tdee, setTdee] = useState<number | null>(null);
   const [recommendation, setRecommendation] = useState<string | null>(null);
-  const [lowGiDishes, setLowGiDishes] = useState<Array<{ dish_id: string; name: string; calories?: number; gi_estimate?: number; tip?: string }>>([]);
+  const [lowGiDishes, setLowGiDishes] = useState<Array<{ dish_id: string; name: string; calories?: number; gi_estimate?: number; gi_note?: string; is_demo?: boolean; tip?: string }>>([]);
+  const [serverMacros, setServerMacros] = useState<{
+    intake?: { protein_g?: number; carbs_g?: number; fat_g?: number } | null;
+    targets?: { protein_g?: number; carbs_g?: number; fat_g?: number } | null;
+  } | null>(null);
+  const [fastCarbWarnings, setFastCarbWarnings] = useState<string[]>([]);
+  const [syncSteps, setSyncSteps] = useState<string>('5000');
+  const [syncBurnKcal, setSyncBurnKcal] = useState<string>('220');
 
   const loadNutrition = async () => {
     try {
-      const h = await apiGet<{
-        target_calories_daily?: number;
-        daily_calorie_target?: number;
-        bmr?: number | null;
-        tdee?: number | null;
-        recommendation?: string;
-        low_gi?: boolean;
-        blood_sugar_support?: boolean;
-        low_gi_dishes?: Array<{ dish_id: string; name: string; calories?: number; gi_estimate?: number; tip?: string }>;
-        body_profile?: { sex?: 'male' | 'female'; age?: number; height_cm?: number; weight_kg?: number; goal?: 'cut' | 'maintain' | 'bulk'; low_gi?: boolean } | null;
-      }>('/health/nutrition-profile');
-      const goalVal = h.target_calories_daily || h.daily_calorie_target;
+      const [h, prof] = await Promise.all([
+        apiGet<{
+          target_calories_daily?: number;
+          daily_calorie_target?: number;
+          bmr?: number | null;
+          tdee?: number | null;
+          recommendation?: string;
+          low_gi?: boolean;
+          blood_sugar_support?: boolean;
+          low_gi_dishes?: Array<{ dish_id: string; name: string; calories?: number; gi_estimate?: number; gi_note?: string; is_demo?: boolean; tip?: string }>;
+          intake_today_macros_g?: { protein_g?: number; carbs_g?: number; fat_g?: number } | null;
+          macro_targets_g?: { protein_g?: number; carbs_g?: number; fat_g?: number } | null;
+          fast_carb_warnings?: string[];
+          body_profile?: { sex?: 'male' | 'female'; age?: number; height_cm?: number; weight_kg?: number; goal?: 'cut' | 'maintain' | 'bulk'; low_gi?: boolean } | null;
+        }>('/health/nutrition-profile'),
+        apiGet<{ kcal_goal?: number }>('/me/profile').catch((): { kcal_goal?: number } => ({})),
+      ]);
+      const goalVal = h.target_calories_daily || h.daily_calorie_target || prof.kcal_goal;
       if (goalVal) setTargetKcal(goalVal);
       setBmr(h.bmr ?? null);
       setTdee(h.tdee ?? null);
       if (h.recommendation) setRecommendation(h.recommendation);
       if (Array.isArray(h.low_gi_dishes)) setLowGiDishes(h.low_gi_dishes);
+      if (h.intake_today_macros_g || h.macro_targets_g) {
+        setServerMacros({ intake: h.intake_today_macros_g, targets: h.macro_targets_g });
+      }
+      if (Array.isArray(h.fast_carb_warnings)) setFastCarbWarnings(h.fast_carb_warnings);
       const bp = h.body_profile;
       if (bp) {
         if (bp.sex === 'male' || bp.sex === 'female') setSex(bp.sex);
@@ -145,21 +162,26 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
 
   const pct = Math.min(100, Math.round((consumed / Math.max(1000, targetKcal)) * 100));
 
-  // Macro targets scaled cleanly from targetKcal (30% Protein, 45% Slow Carbs, 25% Healthy Fats)
+  // Prefer real M19 backend macro_targets_g & intake_today_macros_g (30% Protein, 50% Carbs, 20% Fat)
   const macros = useMemo(() => {
-    const pGoal = Math.round((targetKcal * 0.3) / 4);
-    const cGoal = Math.round((targetKcal * 0.45) / 4);
-    const fGoal = Math.round((targetKcal * 0.25) / 9);
-    const ratio = Math.min(1.15, consumed / Math.max(1000, targetKcal));
-    const pCur = Math.round(pGoal * ratio);
-    const cCur = Math.round(cGoal * ratio * (lowGi ? 0.92 : 1.0));
-    const fCur = Math.round(fGoal * ratio);
+    const pGoal = serverMacros?.targets?.protein_g || Math.round((targetKcal * 0.3) / 4);
+    const cGoal = serverMacros?.targets?.carbs_g || Math.round((targetKcal * 0.5) / 4);
+    const fGoal = serverMacros?.targets?.fat_g || Math.round((targetKcal * 0.2) / 9);
+    const hasServerIntake =
+      serverMacros?.intake &&
+      (typeof serverMacros.intake.protein_g === 'number' ||
+        typeof serverMacros.intake.carbs_g === 'number' ||
+        typeof serverMacros.intake.fat_g === 'number');
+    const ratio = consumed > 0 ? Math.min(1.15, consumed / Math.max(1000, targetKcal)) : 0;
+    const pCur = hasServerIntake ? Math.round(serverMacros!.intake!.protein_g || 0) : Math.round(pGoal * ratio);
+    const cCur = hasServerIntake ? Math.round(serverMacros!.intake!.carbs_g || 0) : Math.round(cGoal * ratio);
+    const fCur = hasServerIntake ? Math.round(serverMacros!.intake!.fat_g || 0) : Math.round(fGoal * ratio);
     return [
-      { lbl: 'Đạm (Protein) · 30%', val: `${pCur}g / ${pGoal}g`, w: Math.min(100, Math.round((pCur / pGoal) * 100)), bar: 'bg-[var(--tov-herb)]' },
-      { lbl: 'Tinh bột chậm (Low-GI) · 45%', val: `${cCur}g / ${cGoal}g`, w: Math.min(100, Math.round((cCur / cGoal) * 100)), bar: 'bg-[var(--tov-brand-primary)]' },
-      { lbl: 'Chất béo lành mạnh · 25%', val: `${fCur}g / ${fGoal}g`, w: Math.min(100, Math.round((fCur / fGoal) * 100)), bar: 'bg-[var(--tov-espresso)]' },
+      { lbl: 'Đạm (Protein) · 30%', val: `${pCur}g / ${pGoal}g`, w: Math.min(100, Math.round((pCur / Math.max(1, pGoal)) * 100)), bar: 'bg-[var(--tov-herb)]' },
+      { lbl: lowGi ? 'Tinh bột chậm (Low-GI) · 50%' : 'Tinh bột (Carbs) · 50%', val: `${cCur}g / ${cGoal}g`, w: Math.min(100, Math.round((cCur / Math.max(1, cGoal)) * 100)), bar: 'bg-[var(--tov-brand-primary)]' },
+      { lbl: 'Chất béo lành mạnh · 20%', val: `${fCur}g / ${fGoal}g`, w: Math.min(100, Math.round((fCur / Math.max(1, fGoal)) * 100)), bar: 'bg-[var(--tov-espresso)]' },
     ];
-  }, [targetKcal, consumed, lowGi]);
+  }, [targetKcal, consumed, lowGi, serverMacros]);
 
   const weekBars = useMemo(() => {
     const byDay = new Map<string, number>();
@@ -183,16 +205,19 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
   }, [history, dishKcalById]);
 
   const handleSync = async () => {
+    const stepsNum = Math.max(0, Math.round(Number(syncSteps) || 0));
+    const burnNum = Math.max(0, Math.round(Number(syncBurnKcal) || 0));
     try {
       const res = await apiPost<{ source_label?: string; daily_steps?: number; active_calories_burned?: number }>(
         '/health/sync',
-        { source: 'apple_health', daily_steps: 6420, active_calories_burned: 280 }
+        { source: 'apple_health', daily_steps: stepsNum, active_calories_burned: burnNum }
       );
       setSyncMsg(
-        `Đã đồng bộ ${(res.daily_steps ?? 6420).toLocaleString('vi-VN')} bước chân & tiêu hao ${res.active_calories_burned ?? 280} kcal (${res.source_label || 'Apple Health Sandbox'}).`
+        `Đã đồng bộ ${(res.daily_steps ?? stepsNum).toLocaleString('vi-VN')} bước chân & tiêu hao ${res.active_calories_burned ?? burnNum} kcal (${res.source_label || 'Health Sandbox'}).`
       );
-    } catch {
-      setSyncMsg('Đã đồng bộ 6.420 bước chân & tiêu hao 280 kcal từ Apple Health / Health Connect (Chế độ Sandbox).');
+      await loadNutrition();
+    } catch (err) {
+      setSyncMsg((err as Error).message || 'Không đồng bộ được dữ liệu vận động lúc này.');
     }
   };
 
@@ -471,6 +496,37 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
             >
               {lowGi ? 'Đang bật' : 'Đã tắt'}
             </button>
+            {fastCarbWarnings.length > 0 && (
+              <div className="p-3.5 rounded-[14px] bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] space-y-1">
+                <div className="font-bold">Lưu ý tinh bột nhanh hôm nay:</div>
+                {fastCarbWarnings.map((w, i) => (
+                  <div key={i}>• {w}</div>
+                ))}
+              </div>
+            )}
+            <div className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center gap-2 text-[12px]">
+              <span className="font-semibold text-[var(--tov-text-muted)]">Vận động (Sandbox):</span>
+              <input
+                type="number"
+                min={0}
+                max={50000}
+                value={syncSteps}
+                onChange={(e) => setSyncSteps(e.target.value)}
+                aria-label="Số bước chân hôm nay"
+                className="w-24 px-2.5 py-1 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px]"
+              />
+              <span className="text-[var(--tov-text-muted)]">bước</span>
+              <input
+                type="number"
+                min={0}
+                max={5000}
+                value={syncBurnKcal}
+                onChange={(e) => setSyncBurnKcal(e.target.value)}
+                aria-label="Calo tiêu hao"
+                className="w-20 px-2.5 py-1 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px]"
+              />
+              <span className="text-[var(--tov-text-muted)]">kcal</span>
+            </div>
           </div>
         </section>
 
@@ -496,7 +552,7 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
                   const id = d.dish_id || d.id;
                   return (
                     <option key={id} value={id}>
-                      {d.dish_name || d.name} ({d.calories || 450} kcal)
+                      {d.dish_name || d.name}{d.calories ? ` (${Math.round(d.calories)} kcal)` : ''}
                     </option>
                   );
                 })}

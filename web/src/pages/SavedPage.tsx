@@ -149,8 +149,8 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
       toast(`Đã tạo bộ sưu tập "${newColName.trim()}"`, 'herb');
       setNewColName('');
       await loadAll();
-    } catch {
-      // ignore
+    } catch (err) {
+      toast((err as Error).message || 'Không tạo được bộ sưu tập lúc này', 'danger');
     } finally {
       setCreating(false);
     }
@@ -309,8 +309,16 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
                   <VnIcon name="bookmark" className="w-4 h-4" />
                 </button>
               </div>
-              <div className="mt-2.5 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-brand-primary)]">
-                {REGION_LABEL[d.region || ''] || 'Việt Nam'} · {d.prep_minutes || 25} phút
+              <div className="mt-2.5 flex items-center gap-1.5 flex-wrap text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-brand-primary)]">
+                <span>
+                  {REGION_LABEL[d.region || ''] || 'Việt Nam'}
+                  {d.prep_minutes ? ` · ${d.prep_minutes} phút` : ''}
+                </span>
+                {d.is_demo && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[9.5px] text-[var(--tov-text-muted)] normal-case">
+                    Dữ liệu demo
+                  </span>
+                )}
               </div>
               <button
                 type="button"
@@ -402,7 +410,8 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
                   {d.name}
                 </button>
                 <div className="text-[12.5px] text-[var(--tov-text-muted)] mt-0.5">
-                  {formatVnd(d.ref_price || d.price_vnd)} · {d.prep_minutes || 25} phút
+                  {formatVnd(d.ref_price || d.price_vnd)}
+                  {d.prep_minutes ? ` · ${d.prep_minutes} phút` : ''}
                 </div>
               </article>
             ))}

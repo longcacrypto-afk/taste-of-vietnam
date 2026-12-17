@@ -50,6 +50,7 @@ export class MemoryRepository {
     if (guest) {
       for (const key of ['orderRedirects', 'userReports']) for (const row of this.store[key] || []) if (row.user_id === guestId) row.user_id = next.id;
       for (const row of this.store.communityRecipes || []) if (row.author_id === guestId) row.author_id = next.id;
+      for (const row of this.store.moduleRecords || []) if (row.owner_id === guestId) row.owner_id = next.id;
       delete users[guestId];
     }
     return next;
@@ -135,6 +136,7 @@ export class MemoryRepository {
         for (const row of this.store[key] || []) if (row.user_id === guestId) row.user_id = id;
       }
       for (const row of this.store.communityRecipes || []) if (row.author_id === guestId) row.author_id = id;
+      for (const row of this.store.moduleRecords || []) if (row.owner_id === guestId) row.owner_id = id;
       delete users[guestId];
     }
     return created;

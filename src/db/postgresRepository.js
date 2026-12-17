@@ -77,7 +77,8 @@ function dishColumns(d) {
     safety_status: 'safety_status', name: 'name', region: 'region', meal_slots: 'meal_slots', ref_price: 'estimated_price_vnd', calories: 'calories',
     prep_minutes: 'prep_time_minutes', difficulty: 'difficulty', spice_level: 'spice_level',
     allergen_tags: 'allergen_flags', diet_flags: 'diet_flags', weather_fit: 'weather_fit', tags: 'tags', is_soup: 'is_soup',
-    img_key: 'img_key', description: 'description', base_servings: 'base_servings', market_cost_base: 'market_cost_base'
+    img_key: 'img_key', description: 'description', base_servings: 'base_servings', market_cost_base: 'market_cost_base',
+    is_demo: 'is_demo', category: 'category'
   };
   const jsonCols = { cms: 'cms', macros: 'macros', ingredients: 'ingredients', steps: 'recipe_steps', recipe_meta: 'recipe_meta' };
   const cols = {};
@@ -263,6 +264,7 @@ export class PostgresRepository {
         await c.query('UPDATE place_reports SET user_id=$1 WHERE user_id=$2', [id,guestId]);
         await c.query('UPDATE community_recipes SET author_id=$1 WHERE author_id=$2', [id,guestId]);
         await c.query('UPDATE ad_clicks SET user_id=$1 WHERE user_id=$2', [id,guestId]);
+        await c.query('UPDATE module_records SET owner_id=$1 WHERE owner_id=$2', [id,guestId]);
         await c.query('DELETE FROM users WHERE id=$1', [guestId]);
       }
       return userFromRow((await c.query('UPDATE users SET profile=$2,email=$3,identity_verified=$4,updated_at=NOW() WHERE id=$1 RETURNING *', [id,JSON.stringify(profile),identity.email,identity.identity_verified])).rows[0]);
@@ -355,6 +357,7 @@ export class PostgresRepository {
         await c.query('UPDATE place_reports SET user_id=$1 WHERE user_id=$2', [id, guestId]);
         await c.query('UPDATE community_recipes SET author_id=$1 WHERE author_id=$2', [id, guestId]);
         await c.query('UPDATE ad_clicks SET user_id=$1 WHERE user_id=$2', [id, guestId]);
+        await c.query('UPDATE module_records SET owner_id=$1 WHERE owner_id=$2', [id, guestId]);
         await c.query('DELETE FROM users WHERE id=$1', [guestId]);
         const updated = await c.query('UPDATE users SET profile=$2, updated_at=NOW() WHERE id=$1 RETURNING *', [id, JSON.stringify(finalProfile)]);
         return userFromRow(updated.rows[0]);
@@ -520,7 +523,16 @@ export class PostgresRepository {
   }
 
   async updateDish(id, patch) {
-    if (['allergen_tags', 'diet_flags', 'ingredients', 'steps'].some(k => patch[k] !== undefined)) patch = { ...patch, safety_status: 'pending' };
+    const revokesSafety = ['allergen_tags', 'diet_flags', 'ingredients', 'steps'].some(k => patch[k] !== undefined);
+    if (revokesSafety) {
+      const existing = await this.getDish(id);
+      if (!existing) return null;
+      const baseCms = { ...(existing.cms || {}), ...(patch.cms || {}) };
+      delete baseCms.verified_at;
+      delete baseCms.verified_by;
+      baseCms.status = 'draft';
+      patch = { ...patch, safety_status: 'pending', cms: baseCms };
+    }
     const cols = dishColumns(patch);
     const keys = Object.keys(cols);
     if (!keys.length) return this.getDish(id);
@@ -907,13 +919,36 @@ export class PostgresRepository {
   }
 
   async updateRecipe(id, patch) {
-    const map = { title: 'title', prep_time_minutes: 'prep_time_minutes', calories: 'calories', zero_waste_tag: 'zero_waste_tag' };
+    const map = { title: 'title', prep_time_minutes: 'prep_time_minutes', difficulty: 'difficulty', calories: 'calories', ingredients: 'ingredients', zero_waste_tag: 'zero_waste_tag' };
     const keys = Object.keys(map).filter(k => patch[k] !== undefined);
     if (!keys.length) return this.getRecipe(id);
     const r = await this.q(
       `UPDATE community_recipes SET ${keys.map((k, i) => `${map[k]} = $${i + 2}`).join(', ')} WHERE id = $1 RETURNING *`,
-      [id, ...keys.map(k => patch[k])]);
+      [id, ...keys.map(k => (k === 'ingredients' ? JSON.stringify(patch[k] || []) : patch[k]))]);
     return r.rows[0] ? recipeFromRow(r.rows[0]) : null;
+  }
+
+  async listFraudLogs(limit = 50) {
+    const [logsR, countR] = await Promise.all([
+      this.q(
+        `SELECT id, campaign_id, ip_hash, clicked_at FROM ad_clicks WHERE NOT is_valid ORDER BY clicked_at DESC LIMIT $1`,
+        [Math.max(1, Math.min(200, Number(limit) || 50))]
+      ),
+      this.q(
+        `SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE NOT is_valid)::int AS blocked FROM ad_clicks`
+      )
+    ]);
+    return {
+      total_clicks_screened: Number(countR.rows[0]?.total || 0),
+      total_fraud_blocked: Number(countR.rows[0]?.blocked || 0),
+      logs: logsR.rows.map(r => ({
+        id: r.id,
+        campaign_id: r.campaign_id,
+        fingerprint: r.ip_hash,
+        reason: 'Trùng lặp click trong 60 giây',
+        blocked_at: r.clicked_at instanceof Date ? r.clicked_at.toISOString() : r.clicked_at
+      }))
+    };
   }
 
   async deleteRecipe(id) {

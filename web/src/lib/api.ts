@@ -129,13 +129,19 @@ export function ensureGuestSession(force = false): Promise<string | null> {
   return guestReady;
 }
 
-async function apiRequest<T>(method: string, path: string, body?: unknown, retried = false): Promise<T> {
+async function apiRequest<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  retried = false,
+  timeoutMs = 15000
+): Promise<T> {
   const token = await ensureGuestSession(false);
   const headers: Record<string, string> = {};
   if (token) headers['Authorization'] = `Bearer ${token}`;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 15000);
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   let res: Response;
   try {
     res = await fetch('/api/v1' + path, {
@@ -157,19 +163,19 @@ async function apiRequest<T>(method: string, path: string, body?: unknown, retri
     storeToken(null);
     guestReady = null;
     await ensureGuestSession(true);
-    return apiRequest<T>(method, path, body, true);
+    return apiRequest<T>(method, path, body, true, timeoutMs);
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
   return data as T;
 }
 
-export function apiGet<T>(path: string): Promise<T> {
-  return apiRequest<T>('GET', path);
+export function apiGet<T>(path: string, opts?: { timeoutMs?: number }): Promise<T> {
+  return apiRequest<T>('GET', path, undefined, false, opts?.timeoutMs);
 }
 
-export function apiPost<T>(path: string, body: unknown): Promise<T> {
-  return apiRequest<T>('POST', path, body);
+export function apiPost<T>(path: string, body: unknown, opts?: { timeoutMs?: number }): Promise<T> {
+  return apiRequest<T>('POST', path, body, false, opts?.timeoutMs);
 }
 
 export function apiPut<T>(path: string, body: unknown): Promise<T> {

@@ -13,15 +13,22 @@ interface NotifItem {
   body?: string;
   message?: string;
   type?: string;
+  status?: string;
   read?: boolean;
   is_read?: boolean;
   read_at?: string | null;
   created_at?: string;
+  scheduled_for?: string;
+  is_demo?: boolean;
   dish_id?: string;
+  dishes?: Array<{ dish_id?: string; id?: string; name?: string }>;
+  booking?: { id?: string; place_name?: string; date?: string; time?: string };
 }
 
 export function AlertsPage({ onNavigate }: AlertsPageProps) {
-  const [notifs, setNotifs] = useState<NotifItem[]>([]);
+  const [inbox, setInbox] = useState<NotifItem[]>([]);
+  const [upcoming, setUpcoming] = useState<NotifItem[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [lunch, setLunch] = useState('10:30');
   const [dinner, setDinner] = useState('17:00');
   const [prefs, setPrefs] = useState({
@@ -31,14 +38,18 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
     weather_aware: true,
     lunar_vegan_reminder: false,
   });
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
   const loadAlerts = async () => {
     try {
       const [nRes, sRes] = await Promise.all([
-        apiGet<{ items?: NotifItem[]; notifications?: NotifItem[] }>('/notifications').catch(
-          (): { items?: NotifItem[]; notifications?: NotifItem[] } => ({ items: [] })
-        ),
+        apiGet<{
+          inbox?: NotifItem[];
+          upcoming?: NotifItem[];
+          items?: NotifItem[];
+          notifications?: NotifItem[];
+          unread_count?: number;
+        }>('/notifications').catch(() => ({ inbox: [] as NotifItem[], upcoming: [] as NotifItem[], items: [] as NotifItem[], notifications: [] as NotifItem[], unread_count: 0 })),
         apiGet<{
           lunch?: string;
           dinner?: string;
@@ -50,8 +61,16 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
           meal_reminders?: { lunch?: string; dinner?: string };
         }>('/me/notification-settings').catch(() => ({})),
       ]);
-      const list = nRes.items || nRes.notifications || [];
-      setNotifs(list);
+      const allItems = nRes.items || nRes.notifications || [];
+      const inboxList = Array.isArray(nRes.inbox) ? nRes.inbox : allItems.filter((n) => n.status !== 'scheduled');
+      const upcomingList = Array.isArray(nRes.upcoming) ? nRes.upcoming : allItems.filter((n) => n.status === 'scheduled');
+      setInbox(inboxList);
+      setUpcoming(upcomingList);
+      setUnreadCount(
+        typeof nRes.unread_count === 'number'
+          ? nRes.unread_count
+          : inboxList.filter((n) => !(n.read || n.is_read || n.read_at)).length
+      );
       const s = sRes as Record<string, unknown>;
       if (typeof s.lunch === 'string') setLunch(s.lunch);
       else if (typeof (s.meal_reminders as { lunch?: string } | undefined)?.lunch === 'string') setLunch((s.meal_reminders as { lunch: string }).lunch);
@@ -74,52 +93,55 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
   }, []);
 
   const markAllRead = async () => {
-    setNotifs((prev) => prev.map((n) => ({ ...n, read: true, is_read: true, read_at: new Date().toISOString() })));
     try {
       await apiPost('/notifications/read-all', {});
-    } catch {
-      // ignore
+      setInbox((prev) => prev.map((n) => ({ ...n, read: true, is_read: true, read_at: new Date().toISOString() })));
+      setUnreadCount(0);
+    } catch (err) {
+      setNotice({ ok: false, text: (err as Error).message || 'Không đánh dấu đã đọc được lúc này.' });
     }
   };
 
   const markOneRead = async (id: string) => {
-    setNotifs((prev) => prev.map((n) => (n.id === id ? { ...n, read: true, is_read: true, read_at: new Date().toISOString() } : n)));
     try {
       await apiPost(`/notifications/${encodeURIComponent(id)}/read`, {});
-    } catch {
-      // ignore
+      setInbox((prev) => prev.map((n) => (n.id === id ? { ...n, read: true, is_read: true, read_at: new Date().toISOString() } : n)));
+      setUnreadCount((c) => Math.max(0, c - 1));
+    } catch (err) {
+      setNotice({ ok: false, text: (err as Error).message || 'Không cập nhật được trạng thái thông báo.' });
     }
   };
 
   const togglePref = async (k: keyof typeof prefs) => {
+    const prev = prefs;
     const next = { ...prefs, [k]: !prefs[k] };
     setPrefs(next);
     try {
       await apiPut('/me/notification-settings', { ...next, lunch, dinner });
-      setNotice('Đã lưu tùy chỉnh thông báo (Push Sandbox).');
+      setNotice({ ok: true, text: 'Đã lưu tùy chỉnh thông báo (Push Sandbox).' });
     } catch (err) {
-      setNotice((err as Error).message || 'Không lưu được tùy chỉnh lúc này.');
+      setPrefs(prev);
+      setNotice({ ok: false, text: (err as Error).message || 'Không lưu được tùy chỉnh lúc này.' });
     }
   };
 
   const sendTestAlert = async () => {
     try {
       await apiPost('/notifications/test', { slot: 'lunch' });
-      setNotice('Đã gửi 1 thông báo gợi ý thử nghiệm vào danh sách (Sandbox).');
+      setNotice({ ok: true, text: 'Đã gửi 1 thông báo gợi ý thử nghiệm vào danh sách (Sandbox).' });
       await loadAlerts();
     } catch (err) {
-      setNotice((err as Error).message || 'Không thể gửi thông báo thử nghiệm lúc này.');
+      setNotice({ ok: false, text: (err as Error).message || 'Không thể gửi thông báo thử nghiệm lúc này.' });
     }
   };
-
-  const unreadCount = notifs.filter((n) => !(n.read || n.is_read || n.read_at)).length;
 
   const saveSchedule = async () => {
     try {
       await apiPut('/me/meal-schedule', { lunch, dinner, max_per_day: 2 });
-      setNotice(`Đã lưu lịch nhắc bữa ăn: Trưa ${lunch} · Tối ${dinner} (Thông báo đẩy chế độ Sandbox).`);
-    } catch {
-      setNotice('Đã lưu lịch nhắc tạm thời trên thiết bị (Sandbox).');
+      setNotice({ ok: true, text: `Đã lưu lịch nhắc bữa ăn: Trưa ${lunch} · Tối ${dinner} (Thông báo đẩy chế độ Sandbox).` });
+      await loadAlerts();
+    } catch (err) {
+      setNotice({ ok: false, text: (err as Error).message || 'Giờ nhắc không hợp lệ — kiểm tra lại giờ trưa phải trước giờ tối.' });
     }
   };
 
@@ -161,55 +183,113 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
       </div>
 
       <div className="mt-6 grid grid-cols-1 lg:grid-cols-[1fr_420px] gap-6 lg:gap-[32px] items-start">
-        {/* Left Notification Feed */}
-        <section className="space-y-3">
-          {notifs.length === 0 ? (
+        {/* Left Notification Feed: Inbox + Upcoming Scheduled Reminders */}
+        <section className="space-y-4">
+          {inbox.length === 0 ? (
             <div className="p-8 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-center space-y-2">
               <div className="font-editorial text-[20px] text-[var(--tov-text-primary)]">
-                Chưa có thông báo nào
+                Chưa có thông báo mới
               </div>
               <p className="text-[13px] text-[var(--tov-text-muted)]">
-                Bạn sẽ nhận tối đa 2 gợi ý bữa ăn mỗi ngày đúng giờ đã cài đặt, hoặc bấm "+ Gửi nhắc thử (Sandbox)" ở trên để kiểm tra.
+                Bạn sẽ nhận tối đa 2 gợi ý bữa ăn mỗi ngày đúng giờ đã cài đặt, hoặc bấm &ldquo;+ Gửi nhắc thử (Sandbox)&rdquo; ở trên để kiểm tra.
               </p>
             </div>
           ) : (
-            notifs.map((n) => {
-            const unread = !(n.read || n.is_read || n.read_at);
-            return (
-              <div
-                key={n.id}
-                onClick={() => unread && markOneRead(n.id)}
-                className={`p-5 rounded-[22px] border transition-colors ${
-                  unread
-                    ? 'bg-[var(--tov-bg-surface)] border-[var(--tov-brand-primary)]/40 cursor-pointer'
-                    : 'bg-[var(--tov-bg-surface)]/70 border-[var(--tov-border-hairline)]'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      {unread && <span className="w-2 h-2 rounded-full bg-[var(--tov-brand-primary)]" />}
-                      <h3 className="font-semibold text-[15px] text-[var(--tov-text-primary)]">
-                        {n.title || 'Thông báo từ Măm AI'}
-                      </h3>
+            <div className="space-y-3">
+              {inbox.map((n) => {
+                const unread = !(n.read || n.is_read || n.read_at);
+                const dishChips = Array.isArray(n.dishes) && n.dishes.length > 0
+                  ? n.dishes
+                  : n.dish_id
+                    ? [{ dish_id: n.dish_id, name: 'Xem món' }]
+                    : [];
+                return (
+                  <div
+                    key={n.id}
+                    onClick={() => unread && markOneRead(n.id)}
+                    className={`p-5 rounded-[22px] border transition-colors ${
+                      unread
+                        ? 'bg-[var(--tov-bg-surface)] border-[var(--tov-brand-primary)]/40 cursor-pointer'
+                        : 'bg-[var(--tov-bg-surface)]/70 border-[var(--tov-border-hairline)]'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {unread && <span className="w-2 h-2 rounded-full bg-[var(--tov-brand-primary)]" />}
+                          <h3 className="font-semibold text-[15px] text-[var(--tov-text-primary)]">
+                            {n.title || 'Thông báo từ Măm AI'}
+                          </h3>
+                          {n.is_demo && (
+                            <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10px] font-semibold text-[var(--tov-text-muted)]">
+                              Dữ liệu demo
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[13.5px] text-[var(--tov-text-secondary)] mt-1.5 leading-relaxed">
+                          {n.body || n.message}
+                        </p>
+                        {dishChips.length > 0 && (
+                          <div className="mt-2.5 flex flex-wrap gap-1.5">
+                            {dishChips.map((d, di) => {
+                              const did = d.dish_id || d.id;
+                              if (!did) return null;
+                              return (
+                                <button
+                                  key={did + di}
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onNavigate('dish', { dishId: did });
+                                  }}
+                                  className="px-3 py-1 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[12px] font-semibold cursor-pointer"
+                                >
+                                  {d.name || 'Xem món'} →
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                        {n.booking && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onNavigate('booking');
+                            }}
+                            className="mt-2.5 px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold cursor-pointer"
+                          >
+                            Xem đặt bàn {n.booking.place_name ? `· ${n.booking.place_name}` : ''} →
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <p className="text-[13.5px] text-[var(--tov-text-secondary)] mt-1.5 leading-relaxed">
-                      {n.body || n.message}
-                    </p>
                   </div>
-                  {n.dish_id && (
-                    <button
-                      type="button"
-                      onClick={() => onNavigate('dish', { dishId: n.dish_id })}
-                      className="px-3.5 py-1.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[12px] font-semibold shrink-0 cursor-pointer"
-                    >
-                      Xem món
-                    </button>
-                  )}
-                </div>
+                );
+              })}
+            </div>
+          )}
+
+          {upcoming.length > 0 && (
+            <div className="space-y-2.5 pt-2">
+              <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-text-muted)] px-1">
+                Lịch nhắc sắp tới (Chế độ Sandbox)
               </div>
-            );
-          })
+              {upcoming.map((u) => (
+                <div
+                  key={u.id}
+                  className="p-4 rounded-[18px] bg-[var(--tov-bg-subtle)] border border-[var(--tov-border-hairline)] flex items-start justify-between gap-3"
+                >
+                  <div>
+                    <div className="text-[14px] font-semibold text-[var(--tov-text-primary)]">{u.title || 'Nhắc bữa sắp tới'}</div>
+                    <p className="text-[12.5px] text-[var(--tov-text-muted)] mt-0.5">{u.body || u.message}</p>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[11px] font-semibold text-[var(--tov-text-secondary)] shrink-0">
+                    Đã lên lịch
+                  </span>
+                </div>
+              ))}
+            </div>
           )}
         </section>
 
@@ -251,7 +331,11 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
             >
               Lưu lịch nhắc bữa ăn
             </button>
-            {notice && <p className="mt-2.5 text-[12px] font-medium text-[var(--tov-herb)]">{notice}</p>}
+            {notice && (
+              <p className={`mt-2.5 text-[12px] font-medium ${notice.ok ? 'text-[var(--tov-herb)]' : 'text-[var(--tov-danger)]'}`}>
+                {notice.text}
+              </p>
+            )}
           </div>
 
           <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { apiGet, apiPost } from '../lib/api';
+import { ALLERGY_LABEL, apiGet, apiPost, REGION_LABEL } from '../lib/api';
 import { getDishImage } from '../lib/imageMap';
 import { MascotAvatar } from '../lib/icons';
 import { RouteId } from '../components/Shell';
@@ -15,7 +15,10 @@ interface StoryItem {
   summary?: string;
   dish_id?: string;
   img_key?: string;
+  read_min?: number;
   read_minutes?: number;
+  is_demo?: boolean;
+  variants?: Array<{ region: string; title?: string; description?: string; note?: string }>;
 }
 
 interface TrailStop {
@@ -24,27 +27,60 @@ interface TrailStop {
   name?: string;
   place_name?: string;
   dish_name?: string;
+  dish_id?: string;
   address?: string;
   img_key?: string;
-  qr_token?: string;
+  stamped?: boolean;
+  allergy_conflict?: boolean;
+  allergy_conflict_tags?: string[];
+  safe_alternative?: { dish_id?: string; name?: string } | null;
+}
+
+interface TrailItem {
+  id: string;
+  title: string;
+  city?: string;
+  is_demo?: boolean;
+  stops?: TrailStop[];
 }
 
 export function CulturePage({ onNavigate }: CulturePageProps) {
   const [tab, setTab] = useState<'heritage' | 'trail' | 'translator'>('heritage');
   const [stories, setStories] = useState<StoryItem[]>([]);
-  const [trails, setTrails] = useState<Array<{ id: string; title: string; city?: string; stops?: TrailStop[] }>>([]);
+  const [storyRegion, setStoryRegion] = useState<string>('');
+  const [trails, setTrails] = useState<TrailItem[]>([]);
+  const [activeTrailIdx, setActiveTrailIdx] = useState(0);
   const [lang, setLang] = useState<'en' | 'ko' | 'ja' | 'zh'>('en');
   const [menuInput, setMenuInput] = useState('Bún Bò Huế Đặc Biệt - 55k\nPhở Bò Tái Nạm - 45k\nGỏi Cuốn Tôm Thịt - 30k');
   const [orderDish, setOrderDish] = useState('Phở Bò Tái Nạm');
   const [orderSpice, setOrderSpice] = useState<'không cay' | 'ít cay' | 'cay vừa'>('ít cay');
   const [orderAllergens, setOrderAllergens] = useState<string[]>(['Tôm / Hải sản', 'Đậu phộng']);
+  const [phrases, setPhrases] = useState<Array<{ vi?: string; translated?: string; phonetic?: string; category?: string }>>([]);
   const [translated, setTranslated] = useState<
-    Array<{ vi: string; translated: string; note?: string; priceHint?: string; warning?: string }>
+    Array<{
+      vi: string;
+      translated: string;
+      note?: string;
+      priceHint?: string;
+      warning?: string;
+      userConflict?: boolean;
+      statusLabel?: string;
+    }>
   >([]);
+  const [translateMeta, setTranslateMeta] = useState<{ fxIsDemo?: boolean; error?: string | null }>({});
   const [translating, setTranslating] = useState(false);
-  const [checkinMsg, setCheckinMsg] = useState<string | null>(null);
+  const [qrInput, setQrInput] = useState('');
+  const [checkinMsg, setCheckinMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [stamps, setStamps] = useState(0);
-  const [activeStory, setActiveStory] = useState<{ title: string; body?: string[]; region?: string } | null>(null);
+  const [totalStops, setTotalStops] = useState(0);
+  const [stampedStopIds, setStampedStopIds] = useState<Set<string>>(new Set());
+  const [activeStory, setActiveStory] = useState<{
+    title: string;
+    body?: string[];
+    region?: string;
+    dish_id?: string;
+    variants?: Array<{ region: string; title?: string; description?: string; note?: string }>;
+  } | null>(null);
 
   const orderSentence = `Cho tôi một phần ${orderDish}, ${orderSpice}${
     orderAllergens.includes('Hành lá / Rau mùi') ? ', không hành ngò' : ''
@@ -54,37 +90,80 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
       : ''
   }`;
 
-  const handlePassportCheckin = async (stop?: TrailStop) => {
-    const targetStop = stop || trails[0]?.stops?.[0];
-    const token = targetStop?.qr_token || '';
+  const activeTrail = trails[activeTrailIdx] || trails[0] || null;
+
+  const refreshPassport = async () => {
     try {
-      const res = await apiPost<{ total_stamps?: number; place_name?: string; already_stamped?: boolean }>(
-        '/tourism/passport/checkin',
-        { qr_token: token, trail_id: trails[0]?.id, stop_id: targetStop?.id }
-      );
-      if (typeof res.total_stamps === 'number') setStamps(res.total_stamps);
-      setCheckinMsg(
-        res.already_stamped
+      const p = await apiGet<{
+        stamped_count?: number;
+        total_stops?: number;
+        stamps?: Array<{ stop_id?: string; place_id?: string }>;
+      }>('/tourism/passport');
+      if (typeof p.stamped_count === 'number') setStamps(p.stamped_count);
+      else if (Array.isArray(p.stamps)) setStamps(p.stamps.length);
+      if (typeof p.total_stops === 'number') setTotalStops(p.total_stops);
+      if (Array.isArray(p.stamps)) {
+        setStampedStopIds(new Set(p.stamps.map((s) => s.stop_id || s.place_id || '').filter(Boolean)));
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const handlePassportCheckin = async (stop?: TrailStop) => {
+    const token = qrInput.trim();
+    if (!token) {
+      setCheckinMsg({ ok: false, text: 'Vui lòng nhập hoặc quét mã QR đặt tại quầy quán xác minh để đóng dấu.' });
+      return;
+    }
+    try {
+      const res = await apiPost<{
+        stamped_count?: number;
+        total_stamps?: number;
+        place_name?: string;
+        already_stamped?: boolean;
+      }>('/tourism/passport/checkin', {
+        qr_token: token,
+        trail_id: activeTrail?.id,
+        stop_id: stop?.id,
+      });
+      if (typeof res.stamped_count === 'number') setStamps(res.stamped_count);
+      else if (typeof res.total_stamps === 'number') setStamps(res.total_stamps);
+      setQrInput('');
+      setCheckinMsg({
+        ok: true,
+        text: res.already_stamped
           ? `Bạn đã đóng dấu tại ${res.place_name || 'trạm này'} trước đó rồi!`
-          : `Đã đóng dấu đặc sản ${res.place_name || 'Biên Hòa'} vào Hộ chiếu Ẩm thực!`
-      );
+          : `Đã đóng dấu đặc sản ${res.place_name || 'địa phương'} vào Hộ chiếu Ẩm thực!`,
+      });
+      await refreshPassport();
     } catch (err) {
-      setCheckinMsg((err as Error).message || 'Không thể check-in trạm này — vui lòng kiểm tra mã QR hợp lệ.');
+      setCheckinMsg({
+        ok: false,
+        text: (err as Error).message || 'Mã QR không hợp lệ hoặc bạn chưa ở gần quán — vui lòng kiểm tra lại.',
+      });
     }
   };
 
   const openStoryDetail = async (st: StoryItem) => {
     try {
-      const full = await apiGet<{ title?: string; body?: string[]; region?: string; summary?: string }>(
-        `/stories/${encodeURIComponent(st.id)}`
-      );
+      const full = await apiGet<{
+        title?: string;
+        body?: string[];
+        region?: string;
+        summary?: string;
+        dish_id?: string;
+        variants?: Array<{ region: string; title?: string; description?: string; note?: string }>;
+      }>(`/stories/${encodeURIComponent(st.id)}`);
       setActiveStory({
         title: full.title || st.title,
         body: Array.isArray(full.body) && full.body.length ? full.body : [full.summary || st.summary || ''],
         region: full.region || st.region,
+        dish_id: full.dish_id || st.dish_id,
+        variants: full.variants || st.variants,
       });
     } catch {
-      setActiveStory({ title: st.title, body: [st.summary || ''], region: st.region });
+      setActiveStory({ title: st.title, body: [st.summary || ''], region: st.region, dish_id: st.dish_id, variants: st.variants });
     }
   };
 
@@ -100,67 +179,26 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
     apiGet<{ items?: StoryItem[]; stories?: StoryItem[] }>('/stories')
       .then((r) => setStories(r.items || r.stories || []))
       .catch(() => {});
-    apiGet<{ items?: Array<{ id: string; title: string; city?: string; stops?: TrailStop[] }>; trails?: Array<{ id: string; title: string; city?: string; stops?: TrailStop[] }> }>('/tourism/trails')
+    apiGet<{ items?: TrailItem[]; trails?: TrailItem[] }>('/tourism/trails')
       .then((r) => setTrails(r.items || r.trails || []))
       .catch(() => {});
-    apiGet<{ total_stamps?: number; stamps?: unknown[] }>('/tourism/passport')
-      .then((p) => {
-        if (typeof p.total_stamps === 'number') setStamps(p.total_stamps);
-        else if (Array.isArray(p.stamps)) setStamps(p.stamps.length);
-      })
-      .catch(() => {});
+    refreshPassport();
   }, []);
 
-  const localTranslateMenu = (text: string, target: 'en' | 'ko' | 'ja' | 'zh') => {
-    const mapByLang: Record<'en' | 'ko' | 'ja' | 'zh', Array<[RegExp, string, string?]>> = {
-      en: [
-        [/bún bò huế/i, 'Hue-Style Spicy Beef & Lemongrass Noodle Soup', 'Lá Guard: Contains fermented shrimp paste (shellfish)'],
-        [/phở bò/i, 'Vietnamese Beef Noodle Soup in Slow-Simmered Star Anise Broth'],
-        [/gỏi cuốn/i, 'Fresh Vietnamese Shrimp & Pork Spring Rolls', 'Lá Guard: Contains shrimp & peanut dipping sauce'],
-        [/cơm tấm/i, 'Saigon Grilled Pork Chop Broken Rice with Pickled Veggies'],
-        [/bánh mì/i, 'Crispy Vietnamese Baguette Sandwich with Grilled Pork & Herbs'],
-      ],
-      ko: [
-        [/bún bò huế/i, '후에식 매콤한 소고기 레몬그라스 쌀국수', 'Lá Guard: 새우젓(갑각류) 포함'],
-        [/phở bò/i, '진한 사골 육수 베트남 소고기 쌀국수 (퍼 보)'],
-        [/gỏi cuốn/i, '신선한 베트남 새우 돼지고기 월남쌈 (고이 꾸온)', 'Lá Guard: 새우·땅콩 소스 포함'],
-        [/cơm tấm/i, '사이공 숯불 돼지갈비 덮밥 (껌떰)'],
-        [/bánh mì/i, '바삭한 베트남 구운 고기 바게트 샌드위치 (반미)'],
-      ],
-      ja: [
-        [/bún bò huế/i, 'フエ風ピリ辛牛肉レモングラス麺（ブンボーフエ）', 'Lá Guard: エビ発酵ペースト（甲殻類）を含む'],
-        [/phở bò/i, 'じっくり煮込んだ牛骨スープの牛肉フォー'],
-        [/gỏi cuốn/i, 'エビと豚肉のベトナム生春巻き（ゴイクオン）', 'Lá Guard: エビ・ピーナッツダレを含む'],
-        [/cơm tấm/i, 'サイゴン風炭火焼き豚の砕き米プレート（コムタム）'],
-        [/bánh mì/i, 'ベトナム風サクサク焼肉バゲットサンド（バインミー）'],
-      ],
-      zh: [
-        [/bún bò huế/i, '顺化香茅微辣牛肉米粉（含虾酱）', 'Lá Guard：含有发酵虾酱（甲壳类过敏原）'],
-        [/phở bò/i, '河内慢炖牛骨汤生熟牛肉河粉'],
-        [/gỏi cuốn/i, '越式鲜虾猪肉米纸春卷', 'Lá Guard：含有鲜虾及花生蘸酱'],
-        [/cơm tấm/i, '西贡炭烤猪排碎米饭配酸甜鱼露'],
-        [/bánh mì/i, '越式酥脆烤肉法棍三明治'],
-      ],
-    };
-    const dict = mapByLang[target];
-    return text
-      .split('\n')
-      .map((l) => l.trim())
-      .filter(Boolean)
-      .map((line) => {
-        const hit = dict.find(([re]) => re.test(line));
-        return {
-          vi: line,
-          translated: hit ? hit[1] : `[${target.toUpperCase()}] Traditional Vietnamese dish — ${line}`,
-          warning: hit?.[2],
-        };
-      });
-  };
+  useEffect(() => {
+    apiGet<{ phrases?: Array<{ vi?: string; translated?: string; phonetic?: string; category?: string }>; items?: Array<{ vi?: string; translated?: string; phonetic?: string; category?: string }> }>(
+      `/translate/phrases?lang=${lang}`
+    )
+      .then((r) => setPhrases(r.phrases || r.items || []))
+      .catch(() => setPhrases([]));
+  }, [lang]);
 
   const handleTranslate = async () => {
     setTranslating(true);
+    setTranslateMeta({});
     try {
       const res = await apiPost<{
+        fx_is_demo?: boolean;
         items?: Array<{
           line?: string;
           original?: string;
@@ -169,63 +207,44 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
           translated?: string;
           translated_title?: string;
           cultural_note?: string;
+          status_label?: string;
           price_hint?: { amount?: string; currency?: string };
+          user_allergy_conflict?: boolean;
+          user_allergy_warning_vi?: string;
+          possible_allergen_warning?: string;
           allergen_note?: string;
           allergen_warning?: string;
           allergen_warning_vi?: string;
         }>;
       }>('/translate/menu', { text: menuInput, target_lang: lang });
-      if (res.items?.length) {
-        setTranslated(
-          res.items.map((x) => ({
-            vi: x.line || x.catalogue_name || x.original_vietnamese_name || x.original || '',
-            translated: x.translated_title || x.translated || x.catalogue_name || '',
-            note: x.cultural_note,
-            priceHint: x.price_hint?.amount ? `${x.price_hint.amount}${x.price_hint.currency ? ` ${x.price_hint.currency}` : ''}` : undefined,
-            warning: x.allergen_warning || x.allergen_warning_vi || x.allergen_note || undefined,
-          }))
-        );
-      } else {
-        setTranslated(localTranslateMenu(menuInput, lang));
-      }
-    } catch {
-      setTranslated(localTranslateMenu(menuInput, lang));
+      setTranslateMeta({ fxIsDemo: Boolean(res.fx_is_demo), error: null });
+      setTranslated(
+        (res.items || []).map((x) => ({
+          vi: x.line || x.catalogue_name || x.original_vietnamese_name || x.original || '',
+          translated: x.translated_title || x.translated || x.catalogue_name || '',
+          note: x.cultural_note,
+          statusLabel: x.status_label,
+          priceHint: x.price_hint?.amount ? `${x.price_hint.amount}${x.price_hint.currency ? ` ${x.price_hint.currency}` : ''}` : undefined,
+          userConflict: Boolean(x.user_allergy_conflict),
+          warning:
+            x.user_allergy_warning_vi ||
+            x.possible_allergen_warning ||
+            x.allergen_warning ||
+            x.allergen_warning_vi ||
+            x.allergen_note ||
+            undefined,
+        }))
+      );
+    } catch (err) {
+      setTranslateMeta({ error: (err as Error).message || 'Không dịch được thực đơn lúc này — vui lòng thử lại.' });
     } finally {
       setTranslating(false);
     }
   };
 
-  const displayStories: StoryItem[] = stories.length
-    ? stories
-    : [
-        {
-          id: 'st-1',
-          title: 'Hành trình trăm năm của tô Phở Hà Nội',
-          region: 'Miền Bắc',
-          summary: 'Từ gánh phở đêm phố cổ với nước dùng ninh xương ống, quế hồi, thảo quả nướng thơm.',
-          dish_id: 'DISH-101',
-          img_key: '298',
-          read_minutes: 4,
-        },
-        {
-          id: 'st-2',
-          title: 'Bún Bò Huế và nghệ thuật cân bằng sả, ruốc, ớt',
-          region: 'Miền Trung',
-          summary: 'Nét tinh tế cung đình kết hợp gia vị mạnh mẽ đặc trưng của vùng đất Cố Đô.',
-          dish_id: 'DISH-103',
-          img_key: '310',
-          read_minutes: 3,
-        },
-        {
-          id: 'st-3',
-          title: 'Cơm Tấm Sài Gòn — Từ hạt gạo vỡ tới biểu tượng phương Nam',
-          region: 'Miền Nam',
-          summary: 'Hương sườn nướng mật ong than hoa, bì thính và chén nước mắm kẹo chua ngọt.',
-          dish_id: 'DISH-102',
-          img_key: '304',
-          read_minutes: 4,
-        },
-      ];
+  const filteredStories = storyRegion
+    ? stories.filter((s) => (s.region || '').toLowerCase() === storyRegion.toLowerCase())
+    : stories;
 
   return (
     <div className="max-w-[1440px] mx-auto px-5 pt-5 pb-10 lg:px-[64px] lg:pt-[32px] lg:pb-[64px]">
@@ -269,57 +288,118 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
       {/* TAB 1: HERITAGE & 3-REGION COMPARATOR (M14-S01..S02) */}
       {tab === 'heritage' && (
         <div className="mt-6 space-y-8">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {displayStories.slice(0, 3).map((s) => (
-              <article key={s.id} className="group">
+          <div className="flex flex-wrap items-center gap-2">
+            {[
+              ['', 'Tất cả miền'],
+              ['bac', 'Miền Bắc'],
+              ['trung', 'Miền Trung'],
+              ['nam', 'Miền Nam'],
+            ].map(([code, lbl]) => (
+              <button
+                key={code || 'all'}
+                type="button"
+                onClick={() => setStoryRegion(code)}
+                className={`px-3.5 py-1.5 rounded-full text-[12.5px] font-semibold border cursor-pointer ${
+                  storyRegion === code
+                    ? 'bg-[var(--tov-espresso)] text-white border-transparent'
+                    : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)]'
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+
+          {filteredStories.length === 0 ? (
+            <div className="p-8 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-center text-[13.5px] text-[var(--tov-text-muted)]">
+              Chưa có câu chuyện di sản trong khu vực này.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {filteredStories.map((s) => (
+                <article key={s.id} className="group">
                   <button
                     type="button"
                     onClick={() => openStoryDetail(s)}
                     className="block w-full text-left cursor-pointer"
                   >
-                  <div className="aspect-[16/10] rounded-[20px] overflow-hidden bg-[var(--tov-bg-elevated)]">
-                    <img
-                      src={getDishImage(s.img_key, s.dish_id || s.id)}
-                      alt={s.title}
-                      className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
-                    />
-                  </div>
-                  <div className="mt-3 text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
-                    {s.region || 'Di sản Việt'} · {s.read_minutes || 4} phút đọc
-                  </div>
-                  <h2 className="font-editorial font-semibold text-[22px] leading-[28px] text-[var(--tov-text-primary)] group-hover:text-[var(--tov-brand-primary)] mt-1">
-                    {s.title}
-                  </h2>
-                  <p className="text-[13.5px] text-[var(--tov-text-secondary)] mt-1.5 leading-relaxed">{s.summary}</p>
-                </button>
-              </article>
-            ))}
-          </div>
+                    <div className="aspect-[16/10] rounded-[20px] overflow-hidden bg-[var(--tov-bg-elevated)]">
+                      <img
+                        src={getDishImage(s.img_key, s.dish_id || s.id)}
+                        alt={s.title}
+                        className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                      />
+                    </div>
+                    <div className="mt-3 flex items-center gap-2 flex-wrap text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
+                      <span>
+                        {REGION_LABEL[s.region || ''] || s.region || 'Di sản Việt'}
+                        {s.read_min || s.read_minutes ? ` · ${s.read_min || s.read_minutes} phút đọc` : ''}
+                      </span>
+                      {s.is_demo && (
+                        <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[9.5px] text-[var(--tov-text-muted)] normal-case">
+                          Dữ liệu demo
+                        </span>
+                      )}
+                    </div>
+                    <h2 className="font-editorial font-semibold text-[22px] leading-[28px] text-[var(--tov-text-primary)] group-hover:text-[var(--tov-brand-primary)] mt-1">
+                      {s.title}
+                    </h2>
+                    <p className="text-[13.5px] text-[var(--tov-text-secondary)] mt-1.5 leading-relaxed">{s.summary}</p>
+                  </button>
+                </article>
+              ))}
+            </div>
+          )}
 
           {activeStory && (
-            <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-brand-primary)]/35 space-y-3">
+            <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-brand-primary)]/35 space-y-4">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-brand-primary)]">
-                    {activeStory.region || 'DI SẢN ẨM THỰC VIỆT'}
+                    {REGION_LABEL[activeStory.region || ''] || activeStory.region || 'DI SẢN ẨM THỰC VIỆT'}
                   </div>
                   <h3 className="font-editorial text-[24px] text-[var(--tov-text-primary)] mt-0.5">
                     {activeStory.title}
                   </h3>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveStory(null)}
-                  className="px-3 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold cursor-pointer"
-                >
-                  Đóng
-                </button>
+                <div className="flex items-center gap-2">
+                  {activeStory.dish_id && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('dish', { dishId: activeStory.dish_id })}
+                      className="px-3.5 py-1.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12px] font-semibold cursor-pointer"
+                    >
+                      Xem công thức món →
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setActiveStory(null)}
+                    className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold cursor-pointer"
+                  >
+                    Đóng
+                  </button>
+                </div>
               </div>
               <div className="space-y-2.5 text-[14px] leading-relaxed text-[var(--tov-text-secondary)]">
                 {(activeStory.body || []).map((p, i) => (
                   <p key={i}>{p}</p>
                 ))}
               </div>
+              {activeStory.variants && activeStory.variants.length > 0 && (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-[var(--tov-border-hairline)]">
+                  {activeStory.variants.map((v, vi) => (
+                    <div key={vi} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
+                      <div className="font-editorial font-semibold text-[18px] text-[var(--tov-brand-primary)]">
+                        {v.title || REGION_LABEL[v.region] || v.region}
+                      </div>
+                      <p className="text-[13px] text-[var(--tov-text-secondary)] mt-1.5 leading-relaxed">
+                        {v.description || v.note}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -350,47 +430,99 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
       {tab === 'trail' && (
         <div className="mt-6 grid grid-cols-1 lg:grid-cols-[1fr_420px] gap-6 lg:gap-[32px] items-start">
           <div className="space-y-4">
-            <h2 className="font-editorial font-semibold text-[26px] text-[var(--tov-text-primary)]">
-              {trails[0]?.title || 'Food Trail 1 Ngày Tại Biên Hòa — Dọc Sông Đồng Nai'}
-            </h2>
-            {(trails[0]?.stops?.length
-              ? trails[0].stops
-              : [
-                  { time: '07:00 · Trạm 1', place_name: 'Phở Gia Truyền Phát Tài', dish_name: 'Phở Bò Tái Nạm Hà Nội', address: '128 Huỳnh Văn Nghệ, P. Bửu Long', img_key: '298' },
-                  { time: '11:45 · Trạm 2', place_name: 'Cơm Tấm Bụi Sài Gòn', dish_name: 'Cơm Tấm Sườn Bì Chả', address: '82 Nguyễn Ái Quốc, P. Tân Tiến', img_key: '304' },
-                  { time: '16:00 · Trạm 3', place_name: 'Tiệm Bánh Mì Cô Ba', dish_name: 'Bánh Mì Thịt Nướng Sài Gòn', address: '19 Cách Mạng Tháng 8, Biên Hòa', img_key: '470' },
-                  { time: '19:00 · Trạm 4', place_name: 'Bánh Xèo Phương Nam', dish_name: 'Bánh Xèo Miền Tây Rau Rừng', address: '215 Võ Thị Sáu, P. Quyết Thắng', img_key: '310' },
-                ]
-            ).map((st, idx) => (
-              <div key={idx} className="p-4 rounded-[20px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex items-center gap-4">
-                <img
-                  src={getDishImage(st.img_key, String(idx))}
-                  alt={st.place_name || st.name || ''}
-                  className="w-[76px] h-[76px] rounded-[14px] object-cover shrink-0"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--tov-brand-primary)]">
-                    {st.time || `Trạm ${idx + 1}`}
-                  </div>
-                  <div className="font-editorial font-semibold text-[19px] text-[var(--tov-text-primary)] truncate">
-                    {st.place_name || st.name}
-                  </div>
-                  <div className="text-[13px] text-[var(--tov-text-secondary)] truncate">
-                    {st.dish_name ? `${st.dish_name} · ` : ''}
-                    {st.address || 'Biên Hòa, Đồng Nai'}
-                  </div>
-                </div>
-                {st.qr_token && (
+            {trails.length > 1 && (
+              <div className="flex flex-wrap gap-2">
+                {trails.map((tr, i) => (
                   <button
+                    key={tr.id}
                     type="button"
-                    onClick={() => handlePassportCheckin(st)}
-                    className="px-3.5 py-2 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold shrink-0 cursor-pointer hover:opacity-90"
+                    onClick={() => setActiveTrailIdx(i)}
+                    className={`px-3.5 py-1.5 rounded-full text-[12.5px] font-semibold border cursor-pointer ${
+                      i === activeTrailIdx
+                        ? 'bg-[var(--tov-brand-soft)] border-[var(--tov-brand-primary)] text-[var(--tov-brand-primary)]'
+                        : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'
+                    }`}
                   >
-                    Đóng dấu QR
+                    {tr.title}
                   </button>
-                )}
+                ))}
               </div>
-            ))}
+            )}
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="font-editorial font-semibold text-[26px] text-[var(--tov-text-primary)]">
+                {activeTrail?.title || 'Chưa có hành trình Food Trail'}
+              </h2>
+              {activeTrail?.is_demo && (
+                <span className="px-2.5 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[11px] font-semibold text-[var(--tov-text-muted)]">
+                  Dữ liệu demo
+                </span>
+              )}
+            </div>
+            {!activeTrail?.stops?.length ? (
+              <div className="p-8 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-center text-[13.5px] text-[var(--tov-text-muted)]">
+                Chưa có trạm dừng Food Trail nào đang hoạt động.
+              </div>
+            ) : (
+              activeTrail.stops.map((st, idx) => {
+                const isStamped = Boolean(st.stamped || (st.id && stampedStopIds.has(st.id)));
+                return (
+                  <div key={st.id || idx} className="p-4 rounded-[20px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-2.5">
+                    <div className="flex items-center gap-4">
+                      <img
+                        src={getDishImage(st.img_key, st.dish_id || String(idx))}
+                        alt={st.place_name || st.name || ''}
+                        className="w-[76px] h-[76px] rounded-[14px] object-cover shrink-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--tov-brand-primary)]">
+                            {st.time || `Trạm ${idx + 1}`}
+                          </span>
+                          {isStamped && (
+                            <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10.5px] font-bold">
+                              ✓ Đã đóng dấu
+                            </span>
+                          )}
+                        </div>
+                        <div className="font-editorial font-semibold text-[19px] text-[var(--tov-text-primary)] truncate">
+                          {st.place_name || st.name}
+                        </div>
+                        <div className="text-[13px] text-[var(--tov-text-secondary)] truncate">
+                          {st.dish_name ? `${st.dish_name} · ` : ''}
+                          {st.address || 'Chưa cập nhật địa chỉ'}
+                        </div>
+                      </div>
+                    </div>
+                    {st.allergy_conflict && (
+                      <div className="p-3 rounded-[12px] bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold space-y-1">
+                        <div>
+                          🛡 Cảnh báo Lá Guard: Món trạm này chứa dị nguyên bạn khai báo
+                          {st.allergy_conflict_tags?.length
+                            ? ` (${st.allergy_conflict_tags.map((t) => ALLERGY_LABEL[t] || t).join(', ')})`
+                            : ''}.
+                        </div>
+                        {st.safe_alternative?.name && (
+                          <div className="text-[var(--tov-herb)]">
+                            Gợi ý thay thế an toàn:{' '}
+                            {st.safe_alternative.dish_id ? (
+                              <button
+                                type="button"
+                                onClick={() => onNavigate('dish', { dishId: st.safe_alternative!.dish_id })}
+                                className="underline font-bold cursor-pointer"
+                              >
+                                {st.safe_alternative.name} →
+                              </button>
+                            ) : (
+                              st.safe_alternative.name
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
           </div>
 
           <aside className="p-6 rounded-[26px] bg-[var(--tov-espresso)] text-[#FFFFFF] space-y-5">
@@ -401,24 +533,38 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
                   HỘ CHIẾU ẨM THỰC VIỆT NAM
                 </div>
                 <h3 className="font-editorial font-semibold text-[26px] leading-tight mt-0.5">
-                  {stamps} / 63 Tỉnh Thành
+                  {stamps} / {totalStops || activeTrail?.stops?.length || 0} Trạm
                 </h3>
               </div>
             </div>
             <div className="h-2 rounded-full bg-white/10 overflow-hidden">
-              <div className="h-full rounded-full bg-[#6BD095]" style={{ width: `${Math.round((stamps / 63) * 100)}%` }} />
+              <div
+                className="h-full rounded-full bg-[#6BD095]"
+                style={{ width: `${Math.min(100, Math.round((stamps / Math.max(1, totalStops || activeTrail?.stops?.length || 1)) * 100))}%` }}
+              />
             </div>
             <p className="text-[13px] text-[#CFC5BA]">
-              Quét mã QR tại các quán xác minh trên hành trình để đóng dấu đặc sản và mở khóa danh hiệu Thổ Địa.
+              Nhập hoặc quét mã QR tại quầy của các quán xác minh trên hành trình để đóng dấu đặc sản vào Hộ chiếu Ẩm thực.
             </p>
+            <input
+              type="text"
+              value={qrInput}
+              onChange={(e) => setQrInput(e.target.value)}
+              placeholder="Nhập mã QR tại quán..."
+              className="w-full px-4 py-2.5 rounded-full bg-white/10 border border-white/20 text-[13px] text-white placeholder:text-white/50 focus:outline-none focus:border-[#6BD095]"
+            />
             <button
               type="button"
               onClick={() => handlePassportCheckin()}
               className="w-full py-3 rounded-full bg-[#6BD095] text-[#13110F] text-[13.5px] font-semibold cursor-pointer"
             >
-              Đóng dấu Check-in QR Biên Hòa (+1)
+              Đóng dấu Check-in QR
             </button>
-            {checkinMsg && <div className="text-[12.5px] text-[#6BD095] font-medium">{checkinMsg}</div>}
+            {checkinMsg && (
+              <div className={`text-[12.5px] font-medium ${checkinMsg.ok ? 'text-[#6BD095]' : 'text-[#FCA5A5]'}`}>
+                {checkinMsg.text}
+              </div>
+            )}
             <button
               type="button"
               onClick={() => onNavigate('nearby')}
@@ -474,9 +620,27 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
               {translating ? 'Đang dịch thực đơn...' : 'Dịch & Kiểm tra dị ứng Lá Guard'}
             </button>
 
+            {translateMeta.error && (
+              <div className="p-3 rounded-[14px] bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12.5px] font-semibold">
+                {translateMeta.error}
+              </div>
+            )}
+            {translateMeta.fxIsDemo && translated.length > 0 && (
+              <div className="text-[11px] text-[var(--tov-text-muted)]">
+                Tỷ giá quy đổi mang tính tham khảo (Dữ liệu demo).
+              </div>
+            )}
+
             <div className="space-y-2.5 pt-2">
               {translated.map((t, i) => (
-                <div key={i} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-1">
+                <div
+                  key={i}
+                  className={`p-4 rounded-[16px] border space-y-1 ${
+                    t.userConflict
+                      ? 'bg-[var(--tov-danger-soft)]/40 border-[var(--tov-danger)]/40'
+                      : 'bg-[var(--tov-bg-canvas)] border-[var(--tov-border-hairline)]'
+                  }`}
+                >
                   <div className="flex items-baseline justify-between gap-2">
                     <div className="font-semibold text-[14.5px] text-[var(--tov-text-primary)]">{t.vi}</div>
                     {t.priceHint && (
@@ -485,10 +649,22 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
                       </span>
                     )}
                   </div>
-                  <div className="text-[13.5px] font-semibold text-[var(--tov-herb)]">{t.translated}</div>
+                  {t.translated ? (
+                    <div className="text-[13.5px] font-semibold text-[var(--tov-herb)]">{t.translated}</div>
+                  ) : (
+                    <div className="text-[12.5px] italic text-[var(--tov-text-muted)]">
+                      {t.statusLabel || 'Chưa có trong từ điển — vui lòng hỏi trực tiếp quán về thành phần.'}
+                    </div>
+                  )}
                   {t.note && <div className="text-[12.5px] text-[var(--tov-text-secondary)]">{t.note}</div>}
                   {t.warning && (
-                    <div className="mt-1.5 inline-block px-2.5 py-0.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11.5px] font-semibold">
+                    <div
+                      className={`mt-1.5 inline-block px-2.5 py-0.5 rounded-full text-[11.5px] font-semibold ${
+                        t.userConflict
+                          ? 'bg-[var(--tov-danger)] text-white'
+                          : 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]'
+                      }`}
+                    >
                       {t.warning}
                     </div>
                   )}
@@ -571,6 +747,21 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
             >
               Phát âm mẫu tiếng Việt (Audio)
             </button>
+            {phrases.length > 0 && (
+              <div className="pt-3 border-t border-white/15 space-y-2">
+                <div className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-white/60">
+                  Mẫu câu giao tiếp nhanh ({lang.toUpperCase()})
+                </div>
+                <div className="space-y-1.5 max-h-[160px] overflow-y-auto pr-1">
+                  {phrases.slice(0, 5).map((ph, pi) => (
+                    <div key={pi} className="p-2.5 rounded-[12px] bg-white/8 text-[12px]">
+                      <div className="font-semibold text-white">{ph.vi}</div>
+                      {ph.translated && <div className="text-white/75">{ph.translated}</div>}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

@@ -6,6 +6,7 @@ import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
 
 interface NearbyPageProps {
+  initialPlaceId?: string;
   onNavigate: (r: RouteId, extra?: { dishId?: string; prompt?: string; tab?: string }) => void;
 }
 
@@ -20,14 +21,18 @@ interface PlaceReview {
   reply?: { text: string; label?: string } | null;
 }
 
-interface PlaceItem extends Place {
+interface PlaceItem extends Omit<Place, 'open_status'> {
   is_verified?: boolean;
+  is_demo?: boolean;
   is_open_override?: boolean;
+  is_currently_open?: boolean;
+  open_status?: string | { status?: string; label?: string; open?: boolean };
   open_hour?: number;
   close_hour?: number;
   review_count?: number;
+  allergy_hidden_count?: number;
   phone?: string;
-  links?: { grabfood?: string; maps?: string };
+  links?: { grabfood?: string; shopeefood?: string; maps?: string };
   menu?: Array<{ dish_id: string; name: string; price?: number; available?: boolean }>;
 }
 
@@ -38,17 +43,49 @@ const FILTERS = [
   { id: 'top', label: 'Đánh giá ≥ 4.6' },
 ] as const;
 
-export function NearbyPage({ onNavigate }: NearbyPageProps) {
+const RADII = [
+  { m: 1500, label: '1.5km' },
+  { m: 3000, label: '3km' },
+  { m: 5000, label: '5km' },
+  { m: 10000, label: '10km' },
+] as const;
+
+export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
   const { toast } = useAppUi();
   const [places, setPlaces] = useState<PlaceItem[]>([]);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]['id']>('all');
+  const [radiusM, setRadiusM] = useState<number>(3000);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialPlaceId || null);
   const [loading, setLoading] = useState(true);
+  const [geoCoords, setGeoCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [geoLabel, setGeoLabel] = useState<string | null>(null);
+  const [mapCenterLabel, setMapCenterLabel] = useState<string>('Khu vực hiện tại');
+  const [showAllMenu, setShowAllMenu] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [reportReason, setReportReason] = useState<'closed' | 'wrong_price' | 'wrong_location' | 'wrong_menu' | 'other'>('closed');
-  const [reportMsg, setReportMsg] = useState<string | null>(null);
+  const [reportEvidence, setReportEvidence] = useState('');
+  const [reportMsg, setReportMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    if (initialPlaceId) setSelectedId(initialPlaceId);
+  }, [initialPlaceId]);
+
+  const isPlaceOpen = (p: PlaceItem) => {
+    if (typeof p.is_currently_open === 'boolean') return p.is_currently_open;
+    if (p.is_open_override === false) return false;
+    if (typeof p.open_status === 'string') return p.open_status !== 'closed';
+    if (p.open_status && typeof p.open_status === 'object') {
+      if (typeof p.open_status.open === 'boolean') return p.open_status.open;
+      return p.open_status.status !== 'closed';
+    }
+    return true;
+  };
+
+  const openStatusLabel = (p: PlaceItem) => {
+    if (p.open_status && typeof p.open_status === 'object' && p.open_status.label) return p.open_status.label;
+    return isPlaceOpen(p) ? 'Đang mở' : 'Tạm nghỉ';
+  };
 
   const REPORT_OPTIONS: Array<{ code: 'closed' | 'wrong_price' | 'wrong_location' | 'wrong_menu' | 'other'; label: string }> = [
     { code: 'closed', label: 'Quán tạm đóng cửa hôm nay' },
@@ -57,18 +94,18 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
     { code: 'wrong_menu', label: 'Hết món chính / Sai thực đơn' },
   ];
 
-  const trackPlaceRedirect = (provider: 'maps' | 'grabfood' | 'call') => {
+  const trackPlaceRedirect = (provider: 'maps' | 'grabfood' | 'shopeefood' | 'call') => {
     if (!selected) return;
     const pid = selected.id || selected.place_id || '';
     const dishId = selected.menu?.[0]?.dish_id;
     const partner = provider === 'call' ? 'phone' : provider;
     trackEvent(
       provider === 'maps' ? 'direction_click' : provider === 'call' ? 'call_click' : 'order_click',
-      { place_id: pid, dish_id: dishId, partner }
+      { place_id: pid, ...(dishId ? { dish_id: dishId } : {}), partner }
     );
     apiPost('/orders/redirect', {
       place_id: pid,
-      dish_id: dishId,
+      ...(dishId ? { dish_id: dishId } : {}),
       partner,
     }).catch(() => {});
   };
@@ -85,36 +122,55 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
   const submitPlaceReport = async () => {
     if (!selected) return;
     const lbl = REPORT_OPTIONS.find((r) => r.code === reportReason)?.label || reportReason;
+    const ev = reportEvidence.trim() || lbl;
     try {
       await apiPost(`/places/${encodeURIComponent(selected.id || selected.place_id || '')}/reports`, {
         reason: reportReason,
-        note: lbl,
+        evidence: ev,
       });
       trackEvent('report_issue', { place_id: selected.id || selected.place_id, reason: reportReason });
-      setReportMsg(`Đã gửi báo cáo "${lbl}" cho đội ngũ kiểm duyệt Admin.`);
+      setReportMsg({ ok: true, text: `Đã gửi báo cáo "${lbl}" cho đội ngũ kiểm duyệt Admin.` });
+      setReportEvidence('');
       toast('Đã gửi báo cáo xác minh quán', 'herb');
       setReportOpen(false);
     } catch (err) {
-      setReportMsg((err as Error).message || 'Không gửi được báo cáo lúc này.');
+      setReportMsg({ ok: false, text: (err as Error).message || 'Không gửi được báo cáo lúc này.' });
     }
   };
 
-  const loadPlaces = useCallback((lat?: number, lng?: number) => {
-    setLoading(true);
-    const qs = Number.isFinite(lat) && Number.isFinite(lng) ? `?lat=${lat}&lng=${lng}&limit=24` : '?limit=24';
-    apiGet<{ items?: PlaceItem[]; places?: PlaceItem[] }>(`/places${qs}`)
-      .then((res) => {
-        const list = res.items || res.places || [];
-        setPlaces(list);
-        if (list[0]) setSelectedId((cur) => cur || list[0].id || list[0].place_id || null);
-      })
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, []);
+  const loadPlaces = useCallback(
+    (lat?: number, lng?: number, rad = radiusM, openOnly = filter === 'open') => {
+      setLoading(true);
+      const params = new URLSearchParams({ limit: '40', radius_m: String(rad) });
+      if (!openOnly) params.set('open_only', 'false');
+      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        params.set('lat', String(lat));
+        params.set('lng', String(lng));
+      }
+      apiGet<{ items?: PlaceItem[]; places?: PlaceItem[]; center?: { lat?: number; lng?: number; radius_m?: number } | null }>(
+        `/places?${params.toString()}`
+      )
+        .then((res) => {
+          const list = res.items || res.places || [];
+          setPlaces(list);
+          if (res.center && Number.isFinite(res.center.lat) && Number.isFinite(res.center.lng)) {
+            setMapCenterLabel(`${Number(res.center.lat).toFixed(3)}, ${Number(res.center.lng).toFixed(3)}`);
+          } else {
+            setMapCenterLabel('Biên Hòa · Trung tâm');
+          }
+          if (list[0]) setSelectedId((cur) => cur || list[0].id || list[0].place_id || null);
+        })
+        .catch((err) => {
+          toast((err as Error).message || 'Không tải được danh sách quán quanh bạn', 'danger');
+        })
+        .finally(() => setLoading(false));
+    },
+    [radiusM, filter, toast]
+  );
 
   useEffect(() => {
-    loadPlaces();
-  }, [loadPlaces]);
+    loadPlaces(geoCoords?.lat, geoCoords?.lng, radiusM, filter === 'open');
+  }, [loadPlaces, geoCoords, radiusM, filter]);
 
   const requestMyGps = () => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
@@ -125,12 +181,12 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
       (pos) => {
         const lat = Number(pos.coords.latitude.toFixed(5));
         const lng = Number(pos.coords.longitude.toFixed(5));
+        setGeoCoords({ lat, lng });
         setGeoLabel(`${lat}, ${lng}`);
-        loadPlaces(lat, lng);
         toast('Đã cập nhật danh sách quán theo vị trí GPS của bạn!', 'herb');
       },
       () => {
-        toast('Bạn chưa cấp quyền GPS — đang giữ tâm mặc định Biên Hòa.', 'espresso');
+        toast('Bạn chưa cấp quyền GPS — đang giữ khu vực mặc định.', 'espresso');
       },
       { timeout: 8000 }
     );
@@ -138,10 +194,10 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
 
   const filtered = useMemo(() => {
     const norm = (s: string) =>
-      s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
     const q = norm(searchQuery.trim());
     return places.filter((p) => {
-      if (filter === 'open' && p.is_open_override === false) return false;
+      if (filter === 'open' && !isPlaceOpen(p)) return false;
       if (filter === 'ac' && !p.has_ac) return false;
       if (filter === 'top' && (p.rating || 0) < 4.6) return false;
       if (q) {
@@ -333,6 +389,18 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
               </button>
             );
           })}
+          <select
+            value={radiusM}
+            onChange={(e) => setRadiusM(Number(e.target.value))}
+            aria-label="Chọn bán kính tìm quán"
+            className="px-3 py-2 rounded-full text-[12.5px] font-semibold bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[var(--tov-text-primary)] cursor-pointer"
+          >
+            {RADII.map((r) => (
+              <option key={r.m} value={r.m}>
+                Bán kính {r.label}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 
@@ -363,15 +431,16 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
               {filtered.map((p) => {
                 const pid = p.id || p.place_id || p.name;
                 const active = selected && (selected.id || selected.place_id) === pid;
-                const leadPrice = p.menu?.[0]?.price || p.dish_price_vnd || p.ref_price || 45000;
+                const leadPrice = p.menu?.[0]?.price || p.dish_price_vnd || p.ref_price || null;
                 const hours =
                   p.hours ||
-                  (p.open_hour != null && p.close_hour != null ? `${p.open_hour}:00 – ${p.close_hour}:00` : '06:30 – 21:00');
+                  (p.open_hour != null && p.close_hour != null ? `${p.open_hour}:00 – ${p.close_hour}:00` : null);
+                const open = isPlaceOpen(p);
                 return (
                   <button
                     key={pid}
                     type="button"
-                    onClick={() => setSelectedId(pid)}
+                    onClick={() => { setSelectedId(pid); setShowAllMenu(false); }}
                     className={`w-full text-left p-3.5 rounded-[20px] bg-[var(--tov-bg-surface)] border transition-all flex gap-3.5 items-center cursor-pointer ${
                       active
                         ? 'border-[var(--tov-brand-primary)] ring-1 ring-[var(--tov-brand-primary)]/20'
@@ -387,12 +456,17 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className={`text-[10.5px] font-semibold uppercase tracking-[0.08em] ${p.is_open_override === false || p.open_status === 'closed' ? 'text-[var(--tov-text-muted)]' : 'text-[var(--tov-herb)]'}`}>
-                          {p.is_open_override === false || p.open_status === 'closed' ? 'Tạm nghỉ' : 'Đang mở'} · {hours}
+                        <span className={`text-[10.5px] font-semibold uppercase tracking-[0.08em] ${!open ? 'text-[var(--tov-text-muted)]' : 'text-[var(--tov-herb)]'}`}>
+                          {openStatusLabel(p)}{hours ? ` · ${hours}` : ''}
                         </span>
                         {p.is_sponsored && (
                           <span className="px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]">
                             Tài trợ
+                          </span>
+                        )}
+                        {p.is_demo && (
+                          <span className="px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]">
+                            Dữ liệu demo
                           </span>
                         )}
                       </div>
@@ -400,18 +474,22 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
                         {p.name}
                       </h3>
                       <p className="text-[12px] text-[var(--tov-text-muted)] truncate mt-0.5">
-                        {p.address || 'Trung tâm Biên Hòa, Đồng Nai'}
+                        {p.address || 'Chưa cập nhật địa chỉ'}
                       </p>
                       <div className="mt-2 flex items-center justify-between text-[12px]">
                         <span className="font-semibold text-[var(--tov-text-primary)]">
-                          Từ {formatVnd(leadPrice)}
+                          {leadPrice ? `Từ ${formatVnd(leadPrice)}` : 'Xem thực đơn'}
                         </span>
                         <span className="text-[var(--tov-text-muted)] inline-flex items-center gap-2">
-                          <span className="inline-flex items-center gap-0.5 text-[var(--tov-text-primary)] font-medium">
-                            <VnIcon name="star" className="w-3.5 h-3.5 text-[var(--tov-brand-primary)]" />
-                            {(p.rating || 4.7).toFixed(1)}
-                          </span>
-                          <span>· {formatDistance(p.distance_m ?? 480)}</span>
+                          {typeof p.rating === 'number' && p.rating > 0 && (
+                            <span className="inline-flex items-center gap-0.5 text-[var(--tov-text-primary)] font-medium">
+                              <VnIcon name="star" className="w-3.5 h-3.5 text-[var(--tov-brand-primary)]" />
+                              {p.rating.toFixed(1)}
+                            </span>
+                          )}
+                          {typeof p.distance_m === 'number' && p.distance_m > 0 && (
+                            <span>· {formatDistance(p.distance_m)}</span>
+                          )}
                         </span>
                       </div>
                     </div>
@@ -480,13 +558,13 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
             {filtered.map((p, i) => {
               const pid = p.id || p.place_id || p.name;
               const active = selected && (selected.id || selected.place_id) === pid;
-              const price = p.menu?.[0]?.price || p.dish_price_vnd || p.ref_price || 45000;
+              const price = p.menu?.[0]?.price || p.dish_price_vnd || p.ref_price || null;
               const pos = projectPin(p, i);
               return (
                 <button
                   key={pid}
                   type="button"
-                  onClick={() => setSelectedId(pid)}
+                  onClick={() => { setSelectedId(pid); setShowAllMenu(false); }}
                   style={{ left: pos.left, top: pos.top }}
                   className={`absolute -translate-x-1/2 -translate-y-1/2 px-3 py-1.5 rounded-full text-[12px] font-semibold shadow-md transition-transform cursor-pointer ${
                     active
@@ -494,7 +572,7 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
                       : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-primary)] border border-[var(--tov-border-hairline)] hover:scale-105 z-10'
                   }`}
                 >
-                  {Math.round(price / 1000)}k
+                  {price ? `${Math.round(price / 1000)}k` : p.name.slice(0, 8)}
                 </button>
               );
             })}
@@ -502,7 +580,7 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
             {/* Map Top-Left Pill */}
             <div className="absolute top-4 left-4 px-3.5 py-1.5 rounded-full bg-[var(--tov-bg-surface)]/95 backdrop-blur border border-[var(--tov-border-hairline)] text-[12px] font-medium text-[var(--tov-text-primary)] inline-flex items-center gap-1.5">
               <VnIcon name="pin" className="w-3.5 h-3.5 text-[var(--tov-brand-primary)]" />
-              <span>Trung tâm Biên Hòa · Bán kính 3km</span>
+              <span>{geoLabel ? `GPS (${geoLabel})` : mapCenterLabel} · Bán kính {radiusM >= 1000 ? `${radiusM / 1000}km` : `${radiusM}m`}</span>
             </div>
           </div>
 
@@ -523,18 +601,25 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
                     {selected.address || 'Biên Hòa, Đồng Nai'}
                   </p>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  {selected.links?.maps && (
-                    <a
-                      href={selected.links.maps}
-                      target="_blank"
-                      rel="noreferrer"
-                      onClick={() => trackPlaceRedirect('maps')}
-                      className="px-4 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13px] font-semibold hover:opacity-95 transition-opacity"
-                    >
-                      Chỉ đường
-                    </a>
-                  )}
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {(() => {
+                    const mapsUrl =
+                      selected.links?.maps ||
+                      (selected.lat != null && selected.lng != null
+                        ? `https://www.google.com/maps/search/?api=1&query=${selected.lat},${selected.lng}`
+                        : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${selected.name} ${selected.address || ''}`)}`);
+                    return (
+                      <a
+                        href={mapsUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={() => trackPlaceRedirect('maps')}
+                        className="px-4 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13px] font-semibold hover:opacity-95 transition-opacity"
+                      >
+                        Chỉ đường
+                      </a>
+                    );
+                  })()}
                   <button
                     type="button"
                     onClick={() => onNavigate('booking')}
@@ -565,6 +650,17 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
                     className="px-3.5 py-1.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] font-semibold"
                   >
                     Đặt GrabFood →
+                  </a>
+                )}
+                {selected.links?.shopeefood && (
+                  <a
+                    href={selected.links.shopeefood}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={() => trackPlaceRedirect('shopeefood')}
+                    className="px-3.5 py-1.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] font-semibold"
+                  >
+                    Đặt ShopeeFood →
                   </a>
                 )}
                 {selected.phone && (
@@ -606,6 +702,13 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
                       </button>
                     ))}
                   </div>
+                  <input
+                    type="text"
+                    value={reportEvidence}
+                    onChange={(e) => setReportEvidence(e.target.value)}
+                    placeholder="Ghi chú thêm (vd: mới đi ngang qua thấy đóng cửa, giá 50k)..."
+                    className="w-full px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                  />
                   <button
                     type="button"
                     onClick={submitPlaceReport}
@@ -615,16 +718,38 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
                   </button>
                 </div>
               )}
-              {reportMsg && <div className="mt-2.5 text-[12.5px] font-medium text-[var(--tov-herb)]">{reportMsg}</div>}
+              {reportMsg && (
+                <div className={`mt-2.5 text-[12.5px] font-medium ${reportMsg.ok ? 'text-[var(--tov-herb)]' : 'text-[var(--tov-danger)]'}`}>
+                  {reportMsg.text}
+                </div>
+              )}
+
+              {/* Lá Guard allergy_hidden_count banner (Rule 4) */}
+              {typeof selected.allergy_hidden_count === 'number' && selected.allergy_hidden_count > 0 && (
+                <div className="mt-4 p-3 rounded-[14px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/25 text-[12px] font-semibold text-[var(--tov-herb)]">
+                  🛡 Lá Guard đã ẩn {selected.allergy_hidden_count} món trong thực đơn quán này vì trùng dị ứng bạn khai báo.
+                </div>
+              )}
 
               {/* Menu Rows */}
               {selected.menu && selected.menu.length > 0 && (
                 <div className="mt-4">
-                  <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--tov-text-muted)] mb-2">
-                    Món tiêu biểu trong thực đơn
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--tov-text-muted)]">
+                      Món tiêu biểu trong thực đơn ({selected.menu.length})
+                    </div>
+                    {selected.menu.length > 4 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllMenu((v) => !v)}
+                        className="text-[11.5px] font-semibold text-[var(--tov-brand-primary)] cursor-pointer"
+                      >
+                        {showAllMenu ? 'Thu gọn' : `Xem tất cả ${selected.menu.length} món`}
+                      </button>
+                    )}
                   </div>
                   <div className="divide-y divide-[var(--tov-border-hairline)]">
-                    {selected.menu.slice(0, 4).map((m) => (
+                    {(showAllMenu ? selected.menu : selected.menu.slice(0, 4)).map((m) => (
                       <div key={m.dish_id + m.name} className="py-2.5 flex items-center justify-between gap-3">
                         <button
                           type="button"
@@ -650,7 +775,9 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
                       Đánh giá xác thực GPS
                     </span>
                     <span className="px-2 py-0.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11.5px] font-bold tabular-nums">
-                      ★ {(placeAvgRating ?? selected.rating ?? 4.7).toFixed(1)} ({placeReviews.length})
+                      {placeAvgRating ?? selected.rating
+                        ? `★ ${(placeAvgRating ?? selected.rating)!.toFixed(1)} (${placeReviews.length})`
+                        : `Chưa có đánh giá (${placeReviews.length})`}
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
