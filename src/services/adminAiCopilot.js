@@ -592,10 +592,11 @@ export async function updateAiProposal(repo, id, body) {
 
   const [existingDishes, existingPlaces] = await Promise.all([repo.listDishes(), repo.listPlaces()]);
   const fallbackDishId = existingDishes[0]?.id || 'DISH-101';
+  const isDishLike = cur.entity_type === 'dish' || cur.entity_type === 'dish_update';
   const merged = { ...(cur.payload || {}), ...(body.payload || body) };
-  const draft = cur.entity_type === 'dish' ? normalizeDishDraft(merged) : normalizePlaceDraft(merged, fallbackDishId);
+  const draft = isDishLike ? normalizeDishDraft(merged) : normalizePlaceDraft(merged, fallbackDishId);
   if (!draft) throw new PolicyError(400, 'Dữ liệu chỉnh sửa không hợp lệ');
-  const dup = findDuplicate(cur.entity_type, draft, existingDishes, existingPlaces);
+  const dup = cur.entity_type === 'dish_update' ? null : findDuplicate(cur.entity_type, draft, existingDishes, existingPlaces);
   const next = await ms.update(id, { payload: draft, duplicate_warning: dup, updated_at: new Date().toISOString() });
   return { proposal: next };
 }

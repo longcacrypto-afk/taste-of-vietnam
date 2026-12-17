@@ -87,3 +87,83 @@ test('Admin W: GET/POST/PATCH/DELETE /api/v1/admin/collections manages real publ
   const listAfter = await handleApiRequest(store, 'GET', '/api/v1/admin/collections', q(), {}, headers);
   assert.ok(!listAfter.data.items.some(c => c.id === colId));
 });
+
+test('Admin AI Copilot: PATCH /api/v1/admin/ai-proposals/:id edits a dish_update proposal cleanly', async () => {
+  const store = createInitialStore();
+  const { headers } = await loginAdmin(store);
+
+  const enrichRes = await handleApiRequest(store, 'POST', '/api/v1/admin/ai-proposals/enrich-dish', q(), {
+    dish_id: 'DISH-101',
+    instructions: 'Bổ sung mô tả chi tiết hơn',
+  }, headers);
+  assert.equal(enrichRes.status, 201);
+  const prop = enrichRes.data.proposal || enrichRes.data;
+  assert.equal(prop.entity_type, 'dish_update');
+  const propId = prop.id;
+
+  const editRes = await handleApiRequest(store, 'PATCH', `/api/v1/admin/ai-proposals/${encodeURIComponent(propId)}`, q(), {
+    payload: {
+      ...prop.payload,
+      description: 'Mô tả món ăn đã được admin biên tập lại trước khi duyệt.',
+      ref_price: 55000,
+    },
+  }, headers);
+  assert.equal(editRes.status, 200);
+  const edited = editRes.data.proposal || editRes.data;
+  assert.equal(edited.payload.ref_price, 55000);
+  assert.match(edited.payload.description, /admin biên tập lại/);
+});
+
+test('Admin M9: PATCH /api/v1/admin/reports/:id resolves a user place report cleanly', async () => {
+  const store = createInitialStore();
+  const userAuth = await login(store, '0900000092');
+  const adminAuth = await loginAdmin(store);
+
+  const placeId = store.places[0].id;
+  const repRes = await handleApiRequest(store, 'POST', `/api/v1/places/${encodeURIComponent(placeId)}/reports`, q(), {
+    reason: 'Đóng cửa',
+    detail: 'Quán tạm nghỉ sửa chữa sáng nay',
+  }, userAuth.headers);
+  assert.equal(repRes.status, 200);
+  const reportId = repRes.data.id || repRes.data.report?.id;
+  assert.ok(reportId, 'Report id should be returned');
+
+  const resolveRes = await handleApiRequest(store, 'PATCH', `/api/v1/admin/reports/${encodeURIComponent(reportId)}`, q(), {
+    status: 'resolved',
+    reason: 'Đã đối chiếu và cập nhật tình trạng quán',
+  }, adminAuth.headers);
+  assert.equal(resolveRes.status, 200);
+  assert.equal(resolveRes.data.report?.status || resolveRes.data.status, 'resolved');
+});
+
+test('M6 Merchant Claims: approving a claim auto-upgrades a consumer-role user to merchant', async () => {
+  const store = createInitialStore();
+  const userAuth = await login(store, '0900000093');
+  const adminAuth = await loginAdmin(store);
+
+  // Explicitly ensure user has canonical 'consumer' role (as created by /auth/register)
+  const userObj = userAuth.user;
+  assert.ok(userObj);
+  userObj.role = 'consumer';
+
+  // Pick a claimable place that does not already have an owner
+  const claimableRes = await handleApiRequest(store, 'GET', '/api/v1/merchant/claimable', q(), {}, userAuth.headers);
+  const unowned = (claimableRes.data.items || []).find(p => !p.has_owner) || store.places[store.places.length - 1];
+  const placeId = unowned.id;
+  const claimRes = await handleApiRequest(store, 'POST', '/api/v1/merchant/claim', q(), {
+    place_id: placeId,
+    contact_name: 'Chủ Quán Test',
+    place_phone: unowned.phone || '0901234567',
+    license_no: 'GPKD-2026-01',
+    note: 'Chủ quán xác nhận sở hữu',
+  }, userAuth.headers);
+  assert.equal(claimRes.status, 201);
+  const claimId = claimRes.data.claim?.id || claimRes.data.id;
+  assert.ok(claimId, 'Claim id should be returned');
+
+  const approveRes = await handleApiRequest(store, 'POST', `/api/v1/admin/claims/${encodeURIComponent(claimId)}/approve`, q(), {
+    reason: 'Giấy phép kinh doanh hợp lệ',
+  }, adminAuth.headers);
+  assert.equal(approveRes.status, 200);
+  assert.equal(userObj.role, 'merchant', 'Consumer user must be auto-upgraded to merchant on claim approval');
+});

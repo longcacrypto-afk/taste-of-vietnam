@@ -146,7 +146,7 @@ async function access(ctx) {
   mine = mine.filter(m => !m.user_id || m.user_id === u.id);
   // An account that was granted a place (claim approved by an admin, or invited as staff by
   // phone) becomes a merchant account, so the role gates and the "Quản lý quán" entry open.
-  if (mine.length && u.role === 'user' && !u.guest) {
+  if (mine.length && (u.role === 'user' || u.role === 'consumer') && !u.guest) {
     await raw(ctx).setUserRole(u.id, 'merchant');
     u.role = 'merchant';
   }
@@ -681,7 +681,7 @@ async function route(ctx) {
     await ms.update(claim.id, { membership_id: membership.id });
     // Same response as before; the approved account also gets the merchant role so its
     // "Quản lý quán" entry and the /merchant/* gate open at its next request.
-    if (claimant.role === 'user') await raw(ctx).setUserRole(claimant.id, 'merchant');
+    if (claimant.role === 'user' || claimant.role === 'consumer') await raw(ctx).setUserRole(claimant.id, 'merchant');
     return { status: 200, data: { claim: { ...next, membership_id: membership.id }, membership: staffOut(membership) } };
   }
 

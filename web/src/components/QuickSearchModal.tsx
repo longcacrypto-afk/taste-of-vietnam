@@ -46,6 +46,15 @@ export function QuickSearchModal({ open, onClose, onNavigate }: QuickSearchModal
   const [activeIdx, setActiveIdx] = useState(0);
 
   useEffect(() => {
+    const reset = () => {
+      setDishes([]);
+      setPlaces([]);
+    };
+    window.addEventListener('tov-auth-changed', reset);
+    return () => window.removeEventListener('tov-auth-changed', reset);
+  }, []);
+
+  useEffect(() => {
     if (!open) return;
     setActiveIdx(0);
     if (dishes.length === 0) {
@@ -60,7 +69,8 @@ export function QuickSearchModal({ open, onClose, onNavigate }: QuickSearchModal
     }
   }, [open, dishes.length, places.length]);
 
-  const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const norm = (s: string) =>
+    s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
 
   const matchedDishes = useMemo(() => {
     const q = norm(query.trim());
@@ -227,7 +237,8 @@ export function QuickSearchModal({ open, onClose, onNavigate }: QuickSearchModal
                           {d.name || d.dish_name}
                         </div>
                         <div className="text-[12px] text-[var(--tov-text-muted)]">
-                          {REGION_LABEL[d.region || ''] || 'Món Việt'} · {formatVnd(d.ref_price ?? d.price_vnd)} · {d.calories || 450} kcal
+                          {REGION_LABEL[d.region || ''] || 'Món Việt'} · {formatVnd(d.ref_price ?? d.price_vnd)}
+                          {d.calories ? ` · ${Math.round(d.calories)} kcal` : ''}
                         </div>
                       </div>
                     </button>
@@ -268,9 +279,11 @@ export function QuickSearchModal({ open, onClose, onNavigate }: QuickSearchModal
                           </div>
                         </div>
                       </div>
-                      <span className="text-[12px] font-bold text-[var(--tov-herb)] shrink-0">
-                        ★ {(p.rating || 4.7).toFixed(1)}
-                      </span>
+                      {typeof p.rating === 'number' && p.rating > 0 && (
+                        <span className="text-[12px] font-bold text-[var(--tov-herb)] shrink-0">
+                          ★ {p.rating.toFixed(1)}
+                        </span>
+                      )}
                     </button>
                   );
                 })}

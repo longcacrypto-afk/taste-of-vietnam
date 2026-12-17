@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import { apiGet, Dish, formatVnd, REGION_LABEL } from '../lib/api';
+import React, { useEffect, useRef, useState } from 'react';
+import { apiGet, apiPost, Dish, formatDistance, formatVnd, Place, REGION_LABEL } from '../lib/api';
 import { getDishImage } from '../lib/imageMap';
 import { MascotAvatar, VnIcon } from '../lib/icons';
+import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
 
 interface SpinPageProps {
@@ -30,48 +31,76 @@ const DEFAULT_SLICES = [
   'Bánh Xèo',
 ];
 
+interface SpinRes {
+  picked_dish?: Dish | null;
+  dish?: Dish | null;
+  item?: Dish | null;
+  items?: Dish[];
+  nearest_place?: Place | null;
+  candidates?: Array<{ dish_id: string; name: string }>;
+  reasons?: unknown[];
+  fortune?: unknown;
+  message?: unknown;
+  quote?: unknown;
+}
+
 export function SpinPage({ onNavigate }: SpinPageProps) {
+  const { toast } = useAppUi();
   const [mode, setMode] = useState<'wheel' | 'blindbox' | 'fortune'>('wheel');
   const [spinFilter, setSpinFilter] = useState<'all' | 'budget' | 'fast' | 'bac' | 'trung' | 'nam'>('all');
   const [allDishes, setAllDishes] = useState<Dish[]>([]);
-  const [slices, setSlices] = useState<string[]>(DEFAULT_SLICES);
+  const [wheelItems, setWheelItems] = useState<Array<{ dish_id: string; name: string }>>(
+    DEFAULT_SLICES.map((name, i) => ({ dish_id: `init-${i}`, name }))
+  );
   const [picked, setPicked] = useState<Dish | null>(null);
+  const [nearestPlace, setNearestPlace] = useState<Place | null>(null);
   const [recentPicked, setRecentPicked] = useState<Dish[]>([]);
-  const [fortuneLine, setFortuneLine] = useState<string>('Trời Biên Hòa mát dịu, một tô nước dùng nóng hổi sẽ làm ấm lòng bữa nay!');
+  const [fortuneLine, setFortuneLine] = useState<string>('Bấm nút bên dưới để Măm rút ngẫu nhiên một món ăn an toàn dị ứng từ thực đơn thật.');
   const [rotation, setRotation] = useState(0);
   const [spinning, setSpinning] = useState(false);
+  const [loggedEatenId, setLoggedEatenId] = useState<string | null>(null);
+  const spinTimerRef = useRef<number | null>(null);
 
-  const recordPick = (d: Dish | null) => {
+  useEffect(() => {
+    return () => {
+      if (spinTimerRef.current !== null) window.clearTimeout(spinTimerRef.current);
+    };
+  }, []);
+
+  const shortSliceName = (name: string) => (name || 'Món Việt').split(' ').slice(0, 3).join(' ');
+
+  const recordPick = (d: Dish | null, place?: Place | null) => {
     if (!d) return;
     setPicked(d);
+    setNearestPlace(place ?? null);
     const id = d.id || d.dish_id;
     setRecentPicked((prev) => [d, ...prev.filter((x) => (x.id || x.dish_id) !== id)].slice(0, 5));
   };
 
-  const pickFortuneText = (
-    res: { fortune?: unknown; quote?: unknown; message?: unknown; reasons?: unknown[] },
-    d: Dish | null
-  ) => {
+  const pickFortuneText = (res: SpinRes, d: Dish | null) => {
     for (const v of [res.fortune, res.quote, res.message]) {
       if (typeof v === 'string' && v.trim()) return v.trim();
     }
+    if (Array.isArray(res.reasons)) {
+      const firstStr = res.reasons.find((r) => typeof r === 'string' && r.trim());
+      if (typeof firstStr === 'string') return firstStr.trim();
+    }
     if (d?.description) return d.description;
     if (d?.name || d?.dish_name) {
-      return `Quẻ hôm nay gọi tên ${d.name || d.dish_name} — hợp khẩu vị và đã lọc cứng dị ứng Lá Guard 100%!`;
+      return `Măm chọn món ${d.name || d.dish_name} — hợp khẩu vị và đã lọc cứng dị ứng Lá Guard 100%!`;
     }
-    return fortuneLine;
+    return 'Chưa tìm thấy món phù hợp bộ lọc hiện tại — thử nới bộ lọc hoặc hỏi Măm AI.';
   };
 
   const openFortune = async () => {
     setSpinning(true);
     try {
-      const res = await apiGet<{ picked_dish?: Dish; dish?: Dish; item?: Dish; fortune?: unknown; message?: unknown; quote?: unknown; reasons?: unknown[] }>('/suggestions/fortune');
+      const res = await apiGet<SpinRes>('/suggestions/fortune');
       const d = res.picked_dish || res.dish || res.item || null;
-      if (d) recordPick(d);
+      if (d) recordPick(d, res.nearest_place);
       setFortuneLine(pickFortuneText(res, d));
-    } catch {
-      await openBlindBox();
-      return;
+    } catch (e) {
+      toast((e as Error).message || 'Không thể gieo quẻ lúc này', 'danger');
     } finally {
       setSpinning(false);
     }
@@ -80,76 +109,151 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
   const openBlindBox = async () => {
     setSpinning(true);
     try {
-      const res = await apiGet<{ picked_dish?: Dish; dish?: Dish; item?: Dish; fortune?: unknown; message?: unknown; reasons?: unknown[] }>('/suggestions/blind-box');
+      const res = await apiGet<SpinRes>('/suggestions/blind-box');
       const d = res.picked_dish || res.dish || res.item || null;
-      if (d) recordPick(d);
+      if (d) recordPick(d, res.nearest_place);
       setFortuneLine(pickFortuneText(res, d));
-    } catch {
-      const fallback = await apiGet<{ picked_dish?: Dish; dish?: Dish; item?: Dish }>('/suggestions/spin').catch(() => ({ picked_dish: undefined, dish: undefined, item: undefined }));
-      const fb = fallback.picked_dish || fallback.dish || fallback.item || null;
-      if (fb) {
-        recordPick(fb);
-        setFortuneLine(pickFortuneText({}, fb));
-      }
+    } catch (e) {
+      toast((e as Error).message || 'Không thể mở Hộp Mù lúc này', 'danger');
     } finally {
       setSpinning(false);
     }
   };
 
   useEffect(() => {
-    apiGet<{ items?: Dish[]; dishes?: Dish[] }>('/dishes?limit=50')
-      .then((res) => {
-        const list = res.items || res.dishes || [];
-        setAllDishes(list);
-        if (list.length >= 6) {
-          setSlices(list.slice(0, 8).map((d) => (d.name || d.dish_name || 'Món Việt').split(' ').slice(0, 3).join(' ')));
-          setPicked(list[0]);
-        }
-      })
-      .catch(() => {});
+    Promise.all([
+      apiGet<{ items?: Dish[]; dishes?: Dish[] }>('/dishes?limit=80').catch(() => ({ items: [] as Dish[], dishes: [] as Dish[] })),
+      apiGet<SpinRes>('/suggestions/spin').catch(() => ({} as SpinRes)),
+    ]).then(([dishRes, spinRes]) => {
+      const list = dishRes.items || dishRes.dishes || [];
+      setAllDishes(list);
+      const serverCands = (spinRes.candidates || []).slice(0, 8);
+      if (serverCands.length >= 2) {
+        setWheelItems(serverCands.map((c) => ({ dish_id: c.dish_id, name: shortSliceName(c.name) })));
+      } else if (list.length >= 4) {
+        setWheelItems(list.slice(0, 8).map((d) => ({ dish_id: d.id || d.dish_id || '', name: shortSliceName(d.name || d.dish_name || 'Món Việt') })));
+      }
+      if (spinRes.picked_dish) {
+        setPicked(spinRes.picked_dish);
+        setNearestPlace(spinRes.nearest_place || null);
+      } else if (list[0]) {
+        setPicked(list[0]);
+      }
+    });
   }, []);
 
-  const filteredPool = allDishes.filter((d) => {
+  const dishById = new Map(allDishes.map((d) => [d.id || d.dish_id || '', d]));
+
+  const matchesFilter = (d: Dish | undefined) => {
+    if (!d) return spinFilter === 'all';
     const price = d.ref_price ?? d.price_vnd ?? 45000;
     const prep = d.recipe_time_min || d.prep_minutes || 25;
     if (spinFilter === 'budget') return price <= 40000;
     if (spinFilter === 'fast') return prep <= 25;
     if (spinFilter === 'bac' || spinFilter === 'trung' || spinFilter === 'nam') return d.region === spinFilter;
     return true;
-  });
+  };
+
+  const filteredPool = allDishes.filter(matchesFilter);
 
   useEffect(() => {
-    const src = filteredPool.length >= 4 ? filteredPool : allDishes;
-    if (src.length >= 4) {
-      setSlices(src.slice(0, 8).map((d) => (d.name || d.dish_name || 'Món Việt').split(' ').slice(0, 3).join(' ')));
+    const src = spinFilter === 'all' ? allDishes : filteredPool;
+    if (src.length >= 2) {
+      setWheelItems(
+        src.slice(0, 8).map((d) => ({
+          dish_id: d.id || d.dish_id || '',
+          name: shortSliceName(d.name || d.dish_name || 'Món Việt'),
+        }))
+      );
     }
   }, [spinFilter, allDishes]);
 
   const handleSpin = async () => {
     if (spinning) return;
     setSpinning(true);
-    const extraTurns = 5 * 360 + Math.floor(Math.random() * 360);
-    setRotation((prev) => prev + extraTurns);
-
     try {
-      if (spinFilter !== 'all' && filteredPool.length > 0) {
-        const chosen = filteredPool[Math.floor(Math.random() * filteredPool.length)];
-        setTimeout(() => {
-          recordPick(chosen);
-          setSpinning(false);
-        }, 1700);
+      const qs = spinFilter === 'budget' ? '?budget_max=40000' : '';
+      const res = await apiGet<SpinRes>(`/suggestions/spin${qs}`);
+      const serverCands = res.candidates || [];
+      let chosen: Dish | null = res.picked_dish || res.dish || res.item || res.items?.[0] || null;
+      let place: Place | null = res.nearest_place || null;
+
+      let activeWheel: Array<{ dish_id: string; name: string }> = serverCands.slice(0, 8);
+      if (spinFilter !== 'all' && spinFilter !== 'budget') {
+        const filteredSafe = serverCands.filter((c) => matchesFilter(dishById.get(c.dish_id)));
+        if (filteredSafe.length > 0) {
+          activeWheel = filteredSafe.slice(0, 8);
+          if (!chosen || !filteredSafe.some((c) => c.dish_id === (chosen!.dish_id || chosen!.id))) {
+            const pickMeta = filteredSafe[Math.floor(Math.random() * filteredSafe.length)];
+            chosen = dishById.get(pickMeta.dish_id) || chosen;
+            place = null;
+          }
+        } else if (filteredPool.length > 0) {
+          activeWheel = filteredPool.slice(0, 8).map((d) => ({ dish_id: d.id || d.dish_id || '', name: d.name || d.dish_name || 'Món Việt' }));
+          chosen = filteredPool[Math.floor(Math.random() * filteredPool.length)];
+          place = null;
+        }
+      }
+
+      if (!chosen) {
+        setSpinning(false);
+        toast('Không còn món an toàn phù hợp bộ lọc này.', 'espresso');
         return;
       }
-      const res = await apiGet<{ picked_dish?: Dish; dish?: Dish; item?: Dish; items?: Dish[] }>('/suggestions/spin');
-      const d = res.picked_dish || res.dish || res.item || res.items?.[0] || null;
-      setTimeout(() => {
-        if (d) recordPick(d);
+
+      const chosenId = chosen.dish_id || chosen.id || '';
+      const chosenShort = shortSliceName(chosen.name || chosen.dish_name || 'Món Việt');
+      let nextSlices = activeWheel.map((c) => ({ dish_id: c.dish_id, name: shortSliceName(c.name) }));
+      if (nextSlices.length < 2) {
+        nextSlices = wheelItems.slice();
+      }
+      let targetIdx = nextSlices.findIndex((s) => s.dish_id === chosenId);
+      if (targetIdx < 0) {
+        nextSlices = [{ dish_id: chosenId, name: chosenShort }, ...nextSlices.slice(0, 7)];
+        targetIdx = 0;
+      }
+      setWheelItems(nextSlices);
+
+      const stepDeg = 360 / nextSlices.length;
+      const targetMidDeg = targetIdx * stepDeg + stepDeg / 2;
+      const desiredMod = (360 - (targetMidDeg % 360)) % 360;
+      setRotation((prev) => {
+        const curMod = ((prev % 360) + 360) % 360;
+        const delta = (desiredMod - curMod + 360) % 360;
+        return prev + 5 * 360 + delta;
+      });
+
+      const finalDish = chosen;
+      const finalPlace = place;
+      if (spinTimerRef.current !== null) window.clearTimeout(spinTimerRef.current);
+      spinTimerRef.current = window.setTimeout(() => {
+        recordPick(finalDish, finalPlace);
         setSpinning(false);
-      }, 1700);
-    } catch {
-      setTimeout(() => setSpinning(false), 1700);
+        spinTimerRef.current = null;
+      }, 1750);
+    } catch (e) {
+      setSpinning(false);
+      toast((e as Error).message || 'Không thể quay món lúc này — thử lại sau.', 'danger');
     }
   };
+
+  const markPickedEaten = async () => {
+    if (!picked) return;
+    const id = picked.dish_id || picked.id;
+    try {
+      await apiPost('/suggestions/feedback', {
+        dish_id: id,
+        action: 'eaten',
+        ...(nearestPlace?.id ? { place_id: nearestPlace.id } : {}),
+      });
+      setLoggedEatenId(id);
+      toast(`Đã ghi nhận "${picked.name || picked.dish_name}" vào lịch sử ăn uống!`, 'herb');
+    } catch (e) {
+      toast((e as Error).message || 'Không ghi nhận được món đã ăn', 'danger');
+    }
+  };
+
+  const slices = wheelItems.map((w) => w.name);
 
   const count = slices.length;
   const angleStep = 360 / count;
@@ -192,7 +296,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
           </button>
           <button
             type="button"
-            onClick={() => setMode('blindbox')}
+            onClick={() => { setMode('blindbox'); openBlindBox(); }}
             className={`px-4 py-2 rounded-full text-[13px] border cursor-pointer ${mode === 'blindbox' ? 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold' : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'}`}
           >
             Hộp mù bất ngờ
@@ -207,7 +311,8 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
         </div>
       </div>
 
-      {/* Filter Strip before Spinning */}
+      {/* Filter Strip before Spinning (Wheel mode only) */}
+      {mode === 'wheel' && (
       <div className="mt-5 flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
         {(
           [
@@ -233,6 +338,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
           </button>
         ))}
       </div>
+      )}
 
       {/* Desktop 2-Col (Left Interactive Wheel + Right Picked Dish Showcase) */}
       <div className="mt-8 grid grid-cols-1 lg:grid-cols-[1fr_480px] gap-8 lg:gap-[48px] items-center">
@@ -241,7 +347,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
           <div className="p-8 rounded-[28px] bg-[var(--tov-espresso)] text-[#FFFFFF] text-center space-y-5">
             <MascotAvatar who="mam" size="w-[100px] h-[100px] mx-auto" />
             <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#E86F3E]">
-              {mode === 'fortune' ? 'QUẺ BÓI ẨM THỰC HÔM NAY · ĐẠI CÁT' : 'HỘP MÙ KHẨU VỊ · AN TOÀN DỊ ỨNG'}
+              {mode === 'fortune' ? 'QUẺ BÓI ẨM THỰC HÔM NAY · LỌC CỨNG DỊ ỨNG' : 'HỘP MÙ KHẨU VỊ · AN TOÀN DỊ ỨNG'}
             </div>
             <div className="font-editorial font-semibold text-[26px] leading-[34px] max-w-[420px] mx-auto">
               “{fortuneLine}”
@@ -354,6 +460,27 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
                 {picked.reason || picked.description || 'Món ăn hài hòa hương vị truyền thống, phù hợp khẩu vị và ngân sách hôm nay.'}
               </p>
 
+              {nearestPlace && (
+                <div className="mt-3 p-3 rounded-[14px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/20 flex items-center justify-between gap-2 text-[12.5px]">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-[var(--tov-herb)] truncate">
+                      📍 {nearestPlace.name || nearestPlace.place_name}
+                    </div>
+                    <div className="text-[11.5px] text-[var(--tov-text-secondary)] truncate">
+                      {nearestPlace.address || 'Quán xác minh đang mở'}
+                      {nearestPlace.distance_m ? ` · ${formatDistance(nearestPlace.distance_m)}` : ''}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('nearby')}
+                    className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-surface)] text-[var(--tov-herb)] text-[11.5px] font-semibold shrink-0 cursor-pointer"
+                  >
+                    Xem quán
+                  </button>
+                </div>
+              )}
+
               <div className="mt-5 flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
@@ -364,8 +491,19 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
                 </button>
                 <button
                   type="button"
+                  onClick={markPickedEaten}
+                  className={`py-3 px-4 rounded-full text-[13px] font-semibold border cursor-pointer transition-colors ${
+                    loggedEatenId === (picked.dish_id || picked.id)
+                      ? 'bg-[var(--tov-herb)] text-white border-transparent'
+                      : 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] border-[var(--tov-herb)]/25'
+                  }`}
+                >
+                  {loggedEatenId === (picked.dish_id || picked.id) ? '✓ Đã ăn' : 'Đã ăn món này'}
+                </button>
+                <button
+                  type="button"
                   onClick={() => onNavigate('nearby')}
-                  className="py-3 px-5 rounded-full border border-[var(--tov-border-hairline)] text-[13.5px] font-medium text-[var(--tov-text-primary)] hover:border-[var(--tov-brand-primary)] transition-colors cursor-pointer"
+                  className="py-3 px-4 rounded-full border border-[var(--tov-border-hairline)] text-[13px] font-medium text-[var(--tov-text-primary)] hover:border-[var(--tov-brand-primary)] transition-colors cursor-pointer"
                 >
                   Tìm quán gần
                 </button>

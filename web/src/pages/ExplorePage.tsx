@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { apiDelete, apiGet, apiPost, Dish, formatVnd, REGION_LABEL } from '../lib/api';
+import { ALLERGY_LABEL, apiDelete, apiGet, apiPost, Dish, formatVnd, REGION_LABEL } from '../lib/api';
 import { dishImageUrl } from '../lib/imageMap';
 import { MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
@@ -95,7 +95,7 @@ export function ExplorePage({
   const filtered = useMemo(() => {
     const b = BUDGETS.find((x) => x.id === budget) || BUDGETS[0];
     const norm = (s: string) =>
-      s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
     const q = norm(query.trim());
     const activeColDishSet = activePubColId
       ? new Set((publicCols.find((c) => c.id === activePubColId)?.dishes || []).map((x) => x.id))
@@ -216,11 +216,18 @@ export function ExplorePage({
                   <span className="text-[10.5px] font-bold uppercase tracking-[0.08em] text-[var(--tov-brand-primary)]">
                     Bộ sưu tập · {col.dish_count ?? col.dishes?.length ?? 0} món
                   </span>
-                  {col.is_demo && (
-                    <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10px] font-semibold text-[var(--tov-text-muted)]">
-                      Dữ liệu demo
-                    </span>
-                  )}
+                  <div className="flex items-center gap-1">
+                    {typeof col.hidden_by_allergy === 'number' && col.hidden_by_allergy > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[10px] font-semibold text-[var(--tov-herb)]">
+                        Đã ẩn {col.hidden_by_allergy} món dị ứng
+                      </span>
+                    )}
+                    {col.is_demo && (
+                      <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10px] font-semibold text-[var(--tov-text-muted)]">
+                        Dữ liệu demo
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <div className="font-editorial font-semibold text-[16px] text-[var(--tov-text-primary)] mt-1 truncate">
                   {col.title}
@@ -412,6 +419,7 @@ export function ExplorePage({
               setFastOnly(false);
               setSavedOnly(false);
               setQuery('');
+              setActivePubColId(null);
             }}
             className="mt-1 px-5 py-2.5 rounded-full bg-[var(--tov-espresso)] text-white text-[13px] font-semibold cursor-pointer"
           >
@@ -463,7 +471,7 @@ export function ExplorePage({
                         </span>
                       </div>
                       <div className="text-[12px] text-[var(--tov-text-muted)]">
-                        {reg} · {prep} phút · {d.calories || 450} kcal
+                        {reg} · {prep} phút{d.calories ? ` · ${Math.round(d.calories)} kcal` : ''}
                       </div>
                       <div className="flex items-center gap-2 pt-1">
                         <button
@@ -541,7 +549,7 @@ export function ExplorePage({
                       </span>
                     </div>
                     <div className="text-[12px] text-[var(--tov-text-muted)] truncate">
-                      {reg} · {d.calories || 450} kcal
+                      {reg}{d.calories ? ` · ${Math.round(d.calories)} kcal` : ''}
                     </div>
                     <div className="flex items-center justify-between gap-1.5 pt-1">
                       <button
@@ -689,7 +697,7 @@ export function ExplorePage({
                 <div className="p-3 rounded-[12px] bg-[var(--tov-bg-subtle)] text-center">
                   <div className="text-[11px] text-[var(--tov-text-muted)]">Năng lượng</div>
                   <div className="text-[14px] font-bold text-[var(--tov-text-primary)] tabular-nums mt-0.5">
-                    {quickViewDish.calories || 450} kcal
+                    {quickViewDish.calories ? `${Math.round(quickViewDish.calories)} kcal` : 'Đang cập nhật'}
                   </div>
                 </div>
               </div>
@@ -783,11 +791,20 @@ export function ExplorePage({
                         </div>
                         <div className="flex justify-between">
                           <span className="text-[var(--tov-text-muted)]">Calo</span>
-                          <strong className="tabular-nums">{d.calories || 450} kcal</strong>
+                          <strong className="tabular-nums">{d.calories ? `${Math.round(d.calories)} kcal` : 'Đang cập nhật'}</strong>
                         </div>
-                        <div className="flex justify-between">
-                          <span className="text-[var(--tov-text-muted)]">Dị ứng</span>
-                          <strong className="text-[var(--tov-herb)]">Lá Guard ✓</strong>
+                        <div className="flex justify-between gap-2">
+                          <span className="text-[var(--tov-text-muted)] shrink-0">Dị nguyên</span>
+                          {(() => {
+                            const tags = ((d as Dish & { allergen_tags?: string[] }).allergen_tags || []).filter(Boolean);
+                            return tags.length > 0 ? (
+                              <strong className="text-[var(--tov-danger)] text-right truncate">
+                                {tags.map((t) => ALLERGY_LABEL[t] || t).join(', ')}
+                              </strong>
+                            ) : (
+                              <strong className="text-[var(--tov-herb)]">Không có 9 dị nguyên ✓</strong>
+                            );
+                          })()}
                         </div>
                       </div>
                       <button

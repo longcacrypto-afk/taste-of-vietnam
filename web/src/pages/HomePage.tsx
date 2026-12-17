@@ -80,7 +80,7 @@ export function HomePage({
 }) {
   const { toast, t, lang } = useAppUi();
   const [todayList, setTodayList] = useState<Dish[]>([]);
-  const [weatherLabel, setWeatherLabel] = useState<string>('Biên Hòa');
+  const [weatherLabel, setWeatherLabel] = useState<string>('Khu vực của bạn');
   const [catalog, setCatalog] = useState<Dish[]>([]);
   const [totalDishes, setTotalDishes] = useState<number>(0);
   const [mode, setMode] = useState<'eat_out' | 'cook'>('eat_out');
@@ -88,21 +88,30 @@ export function HomePage({
   const [conciergePrompt, setConciergePrompt] = useState('');
   const [savedIds, setSavedIds] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
+  const [refreshOffset, setRefreshOffset] = useState(0);
 
-  async function loadSuggestions(targetMode: 'eat_out' | 'cook' = mode) {
+  async function loadSuggestions(targetMode: 'eat_out' | 'cook' = mode, isRefresh = false) {
     setLoading(true);
     try {
       const t0 = performance.now();
       const [todayRes, catRes] = await Promise.all([
         apiGet<{
           items?: Dish[];
-          weather?: { temp_c?: number; temperature_c?: number; label?: string; summary?: string };
-          live_weather?: { temp_c?: number; temperature_c?: number; label?: string };
+          area_name?: string;
+          location_name?: string;
+          weather?: { temp_c?: number; temperature_c?: number; label?: string; summary?: string; area_name?: string };
+          live_weather?: { temp_c?: number; temperature_c?: number; label?: string; area_name?: string };
         }>(`/suggestions/today?mode=${targetMode}`),
         apiGet<{ items?: Dish[]; total?: number }>('/dishes?limit=24&page=1'),
       ]);
       const items = todayRes.items || [];
       setTodayList(items);
+      if (isRefresh) {
+        setRefreshOffset((o) => o + 1);
+        trackEvent('suggestion_swiped', { mode: targetMode, count: items.length });
+      } else {
+        setRefreshOffset(0);
+      }
       if (items.length > 0) {
         trackEvent('suggestion_shown', {
           items: items.length,
@@ -112,10 +121,13 @@ export function HomePage({
         });
       }
       const w = todayRes.live_weather || todayRes.weather;
+      const areaPrefix = (w?.area_name || todayRes.area_name || todayRes.location_name || '').trim() || 'Biên Hòa';
       const temp = w?.temp_c ?? w?.temperature_c;
       if (typeof temp === 'number' && Number.isFinite(temp)) {
         const lbl = (w?.label || '').trim();
-        setWeatherLabel(lbl && lbl.includes('°C') ? `Biên Hòa · ${lbl}` : `Biên Hòa · ${Math.round(temp)}°C${lbl ? ` · ${lbl}` : ''}`);
+        setWeatherLabel(lbl && lbl.includes('°C') ? `${areaPrefix} · ${lbl}` : `${areaPrefix} · ${Math.round(temp)}°C${lbl ? ` · ${lbl}` : ''}`);
+      } else if (areaPrefix) {
+        setWeatherLabel(areaPrefix);
       }
       setCatalog(catRes.items || []);
       setTotalDishes(catRes.total || catRes.items?.length || 0);
@@ -150,8 +162,9 @@ export function HomePage({
         merged.push(d);
       }
     }
-    const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    return merged.filter((d) => {
+    const norm = (s: string) =>
+      s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+    const filtered = merged.filter((d) => {
       const n = norm(d.dish_name || d.name || '');
       const price = d.ref_price ?? d.price_vnd ?? 45000;
       const prep = d.recipe_time_min || d.prep_minutes || 25;
@@ -159,10 +172,15 @@ export function HomePage({
       if (category === 'rice') return /(com|thit kho|ca kho|canh)/.test(n);
       if (category === 'quick') return prep <= 20;
       if (category === 'budget') return price <= 40000;
-      if (category === 'veg') return /(chay|canh|goi|dau hu|rau)/.test(n) || (d.calories || 500) <= 420;
+      if (category === 'veg') return /(chay|canh|goi|dau hu|rau)/.test(n) || (d.calories ? d.calories <= 420 : false);
       return true;
     });
-  }, [todayList, catalog, category]);
+    if (refreshOffset > 0 && filtered.length > 1) {
+      const shift = refreshOffset % filtered.length;
+      return [...filtered.slice(shift), ...filtered.slice(0, shift)];
+    }
+    return filtered;
+  }, [todayList, catalog, category, refreshOffset]);
 
   const heroDish = pool[0] || todayList[0] || catalog[0] || null;
   const gridDishes = pool.slice(1, 9);
@@ -180,6 +198,18 @@ export function HomePage({
   const heroPrep = heroDish?.recipe_time_min || heroDish?.prep_minutes || 25;
   const heroRegion = heroDish?.region ? REGION_LABEL[heroDish.region] || 'Ẩm thực Việt' : 'Ẩm thực Việt';
 
+  function openDishWithTracking(d: Dish) {
+    const id = d.dish_id || d.id;
+    if (d.is_sponsored) {
+      const campId = (d as Dish & { campaign_id?: string }).campaign_id;
+      trackEvent('ad_click', { dish_id: id, ...(campId ? { campaign_id: campId } : {}) });
+      if (campId) {
+        apiPost(`/ads/campaigns/${encodeURIComponent(campId)}/click`, {}).catch(() => {});
+      }
+    }
+    onNavigate('dish', { dishId: id });
+  }
+
   async function toggleQuickSave(e: React.MouseEvent, id: string) {
     e.stopPropagation();
     const nextSaved = !savedIds[id];
@@ -192,8 +222,9 @@ export function HomePage({
         await apiDelete(`/me/collections/${encodeURIComponent(id)}`);
         toast('Đã bỏ lưu món khỏi Bộ sưu tập', 'espresso');
       }
-    } catch {
-      // ignore if demo
+    } catch (err) {
+      setSavedIds((prev) => ({ ...prev, [id]: !nextSaved }));
+      toast((err as Error).message || 'Không cập nhật được bộ sưu tập', 'danger');
     }
   }
 
@@ -376,7 +407,7 @@ export function HomePage({
         >
           {/* Full-Bleed Crisp Food Photo */}
           <div
-            onClick={() => onNavigate('dish', { dishId: heroId })}
+            onClick={() => openDishWithTracking(heroDish)}
             className="relative h-[260px] sm:h-[320px] lg:h-[380px] bg-[var(--tov-bg-elevated)] overflow-hidden cursor-pointer group"
           >
             <img
@@ -385,10 +416,15 @@ export function HomePage({
               className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/15 pointer-events-none" />
-            <div className="absolute top-4 left-4 flex items-center gap-2">
+            <div className="absolute top-4 left-4 flex flex-wrap items-center gap-2">
               <span className="px-3 py-1 rounded-full bg-black/65 backdrop-blur-md text-white text-[11.5px] font-semibold">
                 {t('home.topPick')}
               </span>
+              {heroDish?.is_sponsored && (
+                <span className="px-2.5 py-1 rounded-full bg-[#0F0F12]/80 backdrop-blur-md text-white text-[11px] font-semibold">
+                  Tài trợ
+                </span>
+              )}
               <span className="px-2.5 py-1 rounded-full bg-[var(--tov-herb)] text-white text-[11px] font-semibold">
                 An toàn dị ứng
               </span>
@@ -435,9 +471,11 @@ export function HomePage({
                 <span className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-elevated)] text-[13px] font-semibold text-[var(--tov-text-secondary)] tabular-nums">
                   {heroPrep} phút
                 </span>
-                <span className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-elevated)] text-[13px] font-semibold text-[var(--tov-text-secondary)] tabular-nums">
-                  {heroKcal} kcal
-                </span>
+                {heroKcal > 0 && (
+                  <span className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-elevated)] text-[13px] font-semibold text-[var(--tov-text-secondary)] tabular-nums">
+                    {Math.round(heroKcal)} kcal
+                  </span>
+                )}
               </div>
             </div>
 
@@ -503,7 +541,7 @@ export function HomePage({
           <div className="flex items-center gap-3 text-[13px]">
             <button
               type="button"
-              onClick={() => loadSuggestions(mode)}
+              onClick={() => loadSuggestions(mode, true)}
               className="px-3 py-1.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] font-semibold hover:opacity-85 cursor-pointer"
             >
               {t('home.refresh')}
@@ -528,11 +566,11 @@ export function HomePage({
             return (
               <div
                 key={id || i}
-                onClick={() => onNavigate('dish', { dishId: id })}
+                onClick={() => openDishWithTracking(d)}
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') onNavigate('dish', { dishId: id });
+                  if (e.key === 'Enter') openDishWithTracking(d);
                 }}
                 className="group text-left flex flex-col gap-2.5 cursor-pointer"
               >
@@ -574,7 +612,7 @@ export function HomePage({
                     </span>
                   </div>
                   <div className="text-[12px] text-[var(--tov-text-muted)] truncate">
-                    {region} · {d.calories || 480} kcal
+                    {region}{d.calories ? ` · ${Math.round(d.calories)} kcal` : ''}
                   </div>
                 </div>
               </div>

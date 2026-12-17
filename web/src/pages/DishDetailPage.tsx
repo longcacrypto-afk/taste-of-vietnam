@@ -43,14 +43,18 @@ export function DishDetailPage({
     setLoggedMeal(true);
     const id = dish?.id || dishId;
     try {
-      await Promise.all([
-        apiPost('/suggestions/feedback', { dish_id: id, action: 'eaten' }),
-        apiPost(`/dishes/${encodeURIComponent(id)}/cooked`, { servings }).catch(() => null),
-      ]);
+      // M2 /cooked already creates the 'eaten' eating_history entry + cook_log (avoid double-logging).
+      await apiPost(`/dishes/${encodeURIComponent(id)}/cooked`, { servings });
+      toast('Đã ghi nhận món đã nấu vào lịch sử ăn uống & chỉ số hôm nay!', 'herb');
     } catch {
-      // ignore
+      try {
+        await apiPost('/suggestions/feedback', { dish_id: id, action: 'eaten' });
+        toast('Đã ghi nhận món vào lịch sử ăn uống hôm nay!', 'herb');
+      } catch (e) {
+        setLoggedMeal(false);
+        toast((e as Error).message || 'Không thể ghi nhận bữa ăn lúc này', 'danger');
+      }
     }
-    toast('Đã ghi nhận món vào lịch sử ăn uống & chỉ số hôm nay!', 'herb');
   }
   const [cookingStep, setCookingStep] = useState<number | null>(null);
   const [completedSteps, setCompletedSteps] = useState<Record<number, boolean>>({});
@@ -72,6 +76,56 @@ export function DishDetailPage({
   const [recipeTimeline, setRecipeTimeline] = useState<
     Array<{ step?: number; start_min?: number; end_min?: number; type?: string; duration_min?: number }>
   >([]);
+  const [scaledMarketCost, setScaledMarketCost] = useState<number | null>(null);
+  const [recipeTiming, setRecipeTiming] = useState<{
+    total_min?: number;
+    ready_at?: string | { time?: string; day_offset?: number } | null;
+    saved_by_parallel_min?: number;
+  } | null>(null);
+  const [wakeLockOn, setWakeLockOn] = useState(false);
+  const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
+
+  const toggleWakeLock = useCallback(async () => {
+    const nav = typeof navigator !== 'undefined' ? (navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }) : null;
+    if (wakeLockOn) {
+      try {
+        await wakeLockRef.current?.release();
+      } catch {
+        // ignore
+      }
+      wakeLockRef.current = null;
+      setWakeLockOn(false);
+      return;
+    }
+    if (!nav?.wakeLock?.request) {
+      toast('Trình duyệt hiện tại chưa hỗ trợ khóa sáng màn hình (Wake Lock).', 'espresso');
+      return;
+    }
+    try {
+      wakeLockRef.current = await nav.wakeLock.request('screen');
+      setWakeLockOn(true);
+      toast('Đã bật giữ sáng màn hình khi đang nấu!', 'herb');
+    } catch {
+      toast('Không thể bật giữ sáng màn hình lúc này.', 'espresso');
+    }
+  }, [wakeLockOn, toast]);
+
+  useEffect(() => {
+    if (cookingStep === null && wakeLockRef.current) {
+      wakeLockRef.current.release().catch(() => {});
+      wakeLockRef.current = null;
+      setWakeLockOn(false);
+    }
+  }, [cookingStep]);
+
+  useEffect(() => {
+    return () => {
+      if (wakeLockRef.current) {
+        wakeLockRef.current.release().catch(() => {});
+        wakeLockRef.current = null;
+      }
+    };
+  }, []);
 
   // Voice narration + 30s lazy-reader summary state
   const [voicePlaying, setVoicePlaying] = useState(false);
@@ -128,10 +182,11 @@ export function DishDetailPage({
     setWeeklyBusy(true);
     try {
       const id = dish?.id || dishId;
-      const payload =
-        weeklySlot === 'breakfast'
-          ? { action: 'set', pos: 'single', dish_id: id }
-          : { action: 'add', dish_id: id };
+      const payload = {
+        action: 'set',
+        pos: weeklySlot === 'breakfast' ? 'single' : 'main',
+        dish_id: id,
+      };
       await apiPost(`/meal-plans/weekly/days/${encodeURIComponent(weeklyDate)}/meals/${encodeURIComponent(weeklySlot)}`, payload);
       const slotVi = weeklySlot === 'breakfast' ? 'Bữa sáng' : weeklySlot === 'lunch' ? 'Bữa trưa' : 'Bữa tối';
       toast(`Đã thêm "${dish?.name || 'món này'}" vào ${slotVi} ngày ${weeklyDate} & cập nhật giỏ đi chợ!`, 'herb');
@@ -162,10 +217,32 @@ export function DishDetailPage({
   }
 
   useEffect(() => {
-    if (!timerRunning || timerSec <= 0) return;
+    if (!timerRunning) return;
+    if (timerSec <= 0) {
+      setTimerRunning(false);
+      toast('⏰ Hết giờ bước nấu! Kiểm tra bếp ngay nhé.', 'herb');
+      try {
+        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = 880;
+          gain.gain.value = 0.08;
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + 0.25);
+        }
+      } catch {
+        // ignore audio restriction
+      }
+      return;
+    }
     const t = setInterval(() => setTimerSec((s) => Math.max(0, s - 1)), 1000);
     return () => clearInterval(t);
-  }, [timerRunning, timerSec]);
+  }, [timerRunning, timerSec, toast]);
 
   useEffect(() => {
     const id = dishId || 'DISH-101';
@@ -186,14 +263,34 @@ export function DishDetailPage({
 
   useEffect(() => {
     const id = dishId || 'DISH-101';
-    apiGet<Dish>(`/dishes/${encodeURIComponent(id)}?servings=${servings}`)
-      .then((res) => setDish(res))
+    const now = new Date();
+    const startClock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    apiGet<Dish & { scaled_market_cost_vnd?: number }>(`/dishes/${encodeURIComponent(id)}?servings=${servings}`)
+      .then((res) => {
+        setDish(res);
+        if (typeof res.scaled_market_cost_vnd === 'number' && res.scaled_market_cost_vnd > 0) {
+          setScaledMarketCost(res.scaled_market_cost_vnd);
+        }
+      })
       .catch(() => undefined);
-    apiGet<{ steps?: Array<{ step?: number; start_min?: number; end_min?: number; type?: string; duration_min?: number }> }>(
-      `/dishes/${encodeURIComponent(id)}/recipe?servings=${servings}`
+    apiGet<{
+      steps?: Array<{ step?: number; start_min?: number; end_min?: number; type?: string; duration_min?: number }>;
+      scaled_market_cost_vnd?: number | null;
+      timing?: { total_min?: number; ready_at?: string | { time?: string; day_offset?: number } | null; saved_by_parallel_min?: number };
+    }>(
+      `/dishes/${encodeURIComponent(id)}/recipe?servings=${servings}&start=${encodeURIComponent(startClock)}`
     )
-      .then((rec) => setRecipeTimeline(rec.steps || []))
-      .catch(() => setRecipeTimeline([]));
+      .then((rec) => {
+        setRecipeTimeline(rec.steps || []);
+        if (typeof rec.scaled_market_cost_vnd === 'number' && rec.scaled_market_cost_vnd > 0) {
+          setScaledMarketCost(rec.scaled_market_cost_vnd);
+        }
+        setRecipeTiming(rec.timing || null);
+      })
+      .catch(() => {
+        setRecipeTimeline([]);
+        setRecipeTiming(null);
+      });
     apiGet<{ items?: Dish[]; similar?: Dish[] }>(`/dishes/${encodeURIComponent(id)}/similar`)
       .then((r) => setSimilarDishes((r.items || r.similar || []).slice(0, 4)))
       .catch(() => setSimilarDishes([]));
@@ -405,7 +502,18 @@ export function DishDetailPage({
               Đã hoàn thành {doneCount}/{steps.length} bước · {servings} khẩu phần
             </p>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={toggleWakeLock}
+              className={`px-3.5 py-2 rounded-full border text-[12.5px] font-semibold cursor-pointer transition-colors ${
+                wakeLockOn
+                  ? 'bg-[var(--tov-herb-soft)] border-[var(--tov-herb)] text-[var(--tov-herb)]'
+                  : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)]'
+              }`}
+            >
+              {wakeLockOn ? '☀ Giữ sáng: Bật' : '☀ Giữ sáng màn hình'}
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -923,21 +1031,55 @@ export function DishDetailPage({
             <p className="text-[14px] leading-[22px] text-[var(--tov-text-secondary)]">
               {dish?.description || (dish ? 'Công thức đã qua kiểm lọc dị ứng Lá Guard.' : 'Đang tải mô tả món ăn...')}
             </p>
-            {/* Real Lá Guard Allergen Safety Pill */}
+            {/* Real Lá Guard Personal Allergy Conflict Banner (Rule 4) + Allergen Safety Pill */}
             {(() => {
-              const allergens = ((dish as Dish & { allergen_tags?: string[] })?.allergen_tags || []).filter(Boolean);
+              const dExt = dish as (Dish & { allergen_tags?: string[]; allergy_conflict?: string[]; allergy_unknown?: boolean }) | null;
+              const conflicts = (dExt?.allergy_conflict || []).filter(Boolean);
+              const unknownAllergy = Boolean(dExt?.allergy_unknown);
+              const allergens = (dExt?.allergen_tags || []).filter(Boolean);
               return (
-                <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                  {allergens.length > 0 ? (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[11.5px] font-semibold">
-                      <span>🛡 Lá Guard · Chứa dị nguyên:</span>
-                      <span>{allergens.map((a) => ALLERGY_LABEL[a] || a).join(', ')}</span>
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11.5px] font-semibold">
-                      <span>🛡 Lá Guard · Không chứa 9 dị nguyên phổ biến</span>
-                    </span>
+                <div className="space-y-2 pt-1">
+                  {(conflicts.length > 0 || unknownAllergy) && (
+                    <div className="p-3.5 rounded-[14px] bg-[var(--tov-danger-soft)] border border-[var(--tov-danger)]/40 text-[var(--tov-danger)] text-[13px] font-semibold flex items-start gap-2.5">
+                      <VnIcon name="shield" className="w-4 h-4 shrink-0 mt-0.5" />
+                      <div>
+                        {conflicts.length > 0 ? (
+                          <>
+                            Cảnh báo Lá Guard: Món này chứa dị nguyên bạn đã khai báo ({conflicts.map((a) => ALLERGY_LABEL[a] || a).join(', ')}). Măm không khuyến nghị ăn hoặc nấu món này.
+                          </>
+                        ) : (
+                          <>
+                            Cảnh báo Lá Guard: Món này chưa xác minh đầy đủ dị nguyên với hồ sơ dị ứng của bạn — vui lòng kiểm tra kỹ nguyên liệu trước khi dùng.
+                          </>
+                        )}
+                      </div>
+                    </div>
                   )}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {allergens.length > 0 ? (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[11.5px] font-semibold">
+                        <span>🛡 Lá Guard · Chứa dị nguyên:</span>
+                        <span>{allergens.map((a) => ALLERGY_LABEL[a] || a).join(', ')}</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11.5px] font-semibold">
+                        <span>🛡 Lá Guard · Không chứa 9 dị nguyên phổ biến</span>
+                      </span>
+                    )}
+                    {(() => {
+                      const readyText =
+                        typeof recipeTiming?.ready_at === 'string'
+                          ? recipeTiming.ready_at
+                          : recipeTiming?.ready_at?.time || null;
+                      if (!readyText) return null;
+                      return (
+                        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] text-[11.5px] font-semibold tabular-nums">
+                          <span>⏱ Nấu ngay xong lúc {readyText}</span>
+                          {recipeTiming?.saved_by_parallel_min ? ` (tiết kiệm ${recipeTiming.saved_by_parallel_min}p song song)` : ''}
+                        </span>
+                      );
+                    })()}
+                  </div>
                 </div>
               );
             })()}
@@ -1274,31 +1416,45 @@ export function DishDetailPage({
             </div>
           )}
 
-          {/* Upgraded Self-Cook vs Dine-Out Comparison (UP-01) */}
-          <div className="grid grid-cols-2 gap-3 pt-1">
-            <div className="p-4 rounded-[18px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/20">
-              <div className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-[var(--tov-herb)]">
-                TỰ NẤU ({servings} NGƯỜI)
+          {/* Upgraded Self-Cook vs Dine-Out Comparison (Real DB market_cost_base — ZERO fabricated 0.7x) */}
+          {(() => {
+            const dineTotal = dish?.ref_price ? dish.ref_price * servings : null;
+            const cookTotal = scaledMarketCost && scaledMarketCost > 0 ? scaledMarketCost : null;
+            const savingsPct =
+              cookTotal && dineTotal && cookTotal < dineTotal
+                ? Math.round(((dineTotal - cookTotal) / dineTotal) * 100)
+                : null;
+            return (
+              <div className="grid grid-cols-2 gap-3 pt-1">
+                <div className="p-4 rounded-[18px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/20">
+                  <div className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-[var(--tov-herb)]">
+                    TỰ NẤU ({servings} NGƯỜI)
+                  </div>
+                  <div className="font-editorial font-semibold text-[22px] text-[var(--tov-text-primary)] mt-0.5 tabular-nums">
+                    {cookTotal ? formatVnd(cookTotal) : 'Tính theo chợ'}
+                  </div>
+                  <div className="text-[11.5px] text-[var(--tov-herb)] mt-0.5">
+                    {savingsPct != null && savingsPct > 0
+                      ? `Tiết kiệm ~${savingsPct}% · ${prep || recipeTiming?.total_min || 0} phút`
+                      : cookTotal
+                        ? `Giá nguyên liệu ước tính · ${prep || recipeTiming?.total_min || 0} phút`
+                        : 'Cập nhật từ định lượng nguyên liệu'}
+                  </div>
+                </div>
+                <div className="p-4 rounded-[18px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
+                  <div className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-[var(--tov-brand-primary)]">
+                    ĐI ĂN QUÁN ({servings} NGƯỜI)
+                  </div>
+                  <div className="font-editorial font-semibold text-[22px] text-[var(--tov-text-primary)] mt-0.5 tabular-nums">
+                    {dineTotal ? formatVnd(dineTotal) : 'Chưa có giá'}
+                  </div>
+                  <div className="text-[11.5px] text-[var(--tov-text-muted)] mt-0.5">
+                    {dishPlaces.length > 0 ? `${dishPlaces.length} quán xác minh đang mở` : 'Giá tham khảo tại quán'}
+                  </div>
+                </div>
               </div>
-              <div className="font-editorial font-semibold text-[22px] text-[var(--tov-text-primary)] mt-0.5 tabular-nums">
-                {dish?.ref_price ? formatVnd(Math.round(dish.ref_price * 0.7 * servings)) : 'Chưa có giá'}
-              </div>
-              <div className="text-[11.5px] text-[var(--tov-herb)] mt-0.5">
-                {dish?.ref_price ? `Tiết kiệm ~30% · ${prep || 20} phút` : 'Cập nhật từ công thức'}
-              </div>
-            </div>
-            <div className="p-4 rounded-[18px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
-              <div className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-[var(--tov-brand-primary)]">
-                ĐI ĂN QUÁN ({servings} NGƯỜI)
-              </div>
-              <div className="font-editorial font-semibold text-[22px] text-[var(--tov-text-primary)] mt-0.5 tabular-nums">
-                {dish?.ref_price ? formatVnd(dish.ref_price * servings) : 'Chưa có giá'}
-              </div>
-              <div className="text-[11.5px] text-[var(--tov-text-muted)] mt-0.5">
-                Quán xác minh đang mở
-              </div>
-            </div>
-          </div>
+            );
+          })()}
 
           <div className="flex flex-col sm:flex-row gap-2.5">
             <button

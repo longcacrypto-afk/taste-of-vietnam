@@ -105,6 +105,7 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
   const [servings, setServings] = useState<number>(2);
   const [mealsPerDay, setMealsPerDay] = useState<2 | 3>(2);
   const [showAllGroceries, setShowAllGroceries] = useState(false);
+  const [groupByAisle, setGroupByAisle] = useState(false);
   const [loading, setLoading] = useState(true);
   const [regenerating, setRegenerating] = useState(false);
   const [extraName, setExtraName] = useState('');
@@ -693,7 +694,18 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                 Cần mua tuần này
               </h2>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setGroupByAisle((v) => !v)}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border cursor-pointer transition-colors ${
+                  groupByAisle
+                    ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] border-[var(--tov-herb)]/35'
+                    : 'bg-[var(--tov-bg-canvas)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)]'
+                }`}
+              >
+                {groupByAisle ? '✓ Quầy chợ' : 'Quầy chợ'}
+              </button>
               <button
                 type="button"
                 onClick={copyGroceryList}
@@ -729,6 +741,75 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
               <p className="py-6 text-[13px] text-[var(--tov-text-muted)] text-center">
                 Đang đồng bộ nguyên liệu từ thực đơn tuần...
               </p>
+            ) : groupByAisle ? (
+              (() => {
+                const groups = new Map<string, GroceryItem[]>();
+                groceries.forEach((item) => {
+                  const key = (item.aisle || '').trim() || 'Nguyên liệu khác';
+                  const list = groups.get(key) || [];
+                  list.push(item);
+                  groups.set(key, list);
+                });
+                return Array.from(groups.entries()).map(([aisle, list]) => (
+                  <div key={aisle} className="py-2.5 first:pt-1">
+                    <div className="text-[10.5px] font-bold uppercase tracking-[0.09em] text-[var(--tov-brand-primary)] mb-1 flex items-center justify-between">
+                      <span>{aisle}</span>
+                      <span className="text-[var(--tov-text-muted)]">{list.length}</span>
+                    </div>
+                    <div className="divide-y divide-[var(--tov-border-hairline)]/60">
+                      {list.map((item) => {
+                        const done = Boolean(item.checked || item.bought);
+                        const isCustom = Boolean(item.extra || item.id.startsWith('X-'));
+                        return (
+                          <div key={item.id} className="w-full py-2 flex items-center justify-between gap-2 group">
+                            <button
+                              type="button"
+                              onClick={() => toggleGrocery(item)}
+                              className="flex-1 flex items-center gap-3 min-w-0 text-left cursor-pointer"
+                            >
+                              <span
+                                className={`w-5 h-5 rounded-[6px] border flex items-center justify-center shrink-0 transition-colors ${
+                                  done
+                                    ? 'bg-[var(--tov-herb)] border-[var(--tov-herb)] text-white'
+                                    : 'border-[var(--tov-border-hairline)] group-hover:border-[var(--tov-brand-primary)]'
+                                }`}
+                              >
+                                {done && <VnIcon name="check" className="w-3.5 h-3.5" />}
+                              </span>
+                              <div className="min-w-0">
+                                <div className={`text-[13.5px] font-medium truncate ${done ? 'line-through text-[var(--tov-text-muted)]' : 'text-[var(--tov-text-primary)]'}`}>
+                                  {item.name}
+                                </div>
+                                <div className="text-[11.5px] text-[var(--tov-text-muted)]">
+                                  {item.to_buy_amount ?? item.amount} {item.to_buy_unit ?? item.unit}
+                                  {item.in_fridge ? ' · Đã có sẵn một phần' : ''}
+                                </div>
+                              </div>
+                            </button>
+                            <div className="flex items-center gap-2 shrink-0">
+                              {item.est_cost_vnd ? (
+                                <span className="text-[12.5px] font-semibold text-[var(--tov-text-secondary)]">
+                                  {formatVnd(item.est_cost_vnd)}
+                                </span>
+                              ) : null}
+                              {isCustom && (
+                                <button
+                                  type="button"
+                                  title="Xóa mục tự thêm"
+                                  onClick={() => deleteExtraGrocery(item.id)}
+                                  className="text-[11.5px] text-[var(--tov-text-muted)] hover:text-[var(--tov-danger)] px-1 cursor-pointer"
+                                >
+                                  ✕
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ));
+              })()
             ) : (
               (showAllGroceries ? groceries : groceries.slice(0, 16)).map((item) => {
                 const done = Boolean(item.checked || item.bought);
@@ -788,7 +869,7 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
               })
             )}
           </div>
-          {groceries.length > 16 && (
+          {!groupByAisle && groceries.length > 16 && (
             <button
               type="button"
               onClick={() => setShowAllGroceries((v) => !v)}

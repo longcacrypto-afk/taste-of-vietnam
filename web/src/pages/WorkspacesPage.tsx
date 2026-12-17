@@ -14,6 +14,16 @@ export function WorkspacesPage() {
     return 'admin';
   })();
   const [space, setSpace] = useState<SpaceId>(initialTab);
+  const selectSpace = (next: SpaceId) => {
+    setSpace(next);
+    try {
+      const u = new URL(window.location.href);
+      u.searchParams.set('tab', next);
+      window.history.replaceState({}, '', u.pathname + u.search);
+    } catch {
+      // ignore
+    }
+  };
   const [authInfo, setAuthInfo] = useState<{ role: string; email?: string | null; storage?: string; postgres?: boolean }>({ role: 'guest' });
   const [dishCount, setDishCount] = useState(0);
   const [placeCount, setPlaceCount] = useState(0);
@@ -50,9 +60,11 @@ export function WorkspacesPage() {
       ? 'Super Admin'
       : authInfo.role === 'admin' || authInfo.role === 'ops_admin' || authInfo.role === 'content_moderator'
       ? authInfo.role
-      : authInfo.role === 'merchant' || authInfo.role === 'owner'
+      : authInfo.role === 'merchant' || authInfo.role === 'owner' || authInfo.role === 'merchant_owner'
       ? 'Chủ quán'
-      : authInfo.role === 'user'
+      : authInfo.role === 'merchant_staff'
+      ? 'Nhân viên quán'
+      : authInfo.role === 'user' || authInfo.role === 'consumer'
       ? 'Thành viên'
       : 'Khách / Chưa đăng nhập';
 
@@ -93,7 +105,7 @@ export function WorkspacesPage() {
               <button
                 key={id}
                 type="button"
-                onClick={() => setSpace(id)}
+                onClick={() => selectSpace(id)}
                 className={`px-3.5 py-1.5 rounded-[9px] text-[13px] cursor-pointer transition-all ${
                   space === id
                     ? 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-primary)] font-semibold shadow-xs'

@@ -23,7 +23,9 @@ export function AnalyticsWorkspace() {
   const [authMe, setAuthMe] = useState<{ id?: string; role?: string; guest?: boolean } | null>(null);
   const [authConfig, setAuthConfig] = useState<AuthConfig | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [aiOnlyFail, setAiOnlyFail] = useState(false);
 
   // Real M10 + M17 states
   const [liveDishes, setLiveDishes] = useState(0);
@@ -41,8 +43,9 @@ export function AnalyticsWorkspace() {
 
   const isSuperAdmin = authMe?.role === 'super_admin';
 
-  const loadAll = useCallback(async (winDays: 7 | 30, evName: string) => {
-    setAuthLoading(true);
+  const loadAll = useCallback(async (winDays: 7 | 30, evName: string, isInitial = false) => {
+    if (isInitial) setAuthLoading(true);
+    else setRefreshing(true);
     try {
       const [me, cfg, ds, pl] = await Promise.all([
         apiGet<{ id?: string; role?: string; guest?: boolean }>('/auth/me').catch(() => null),
@@ -80,11 +83,12 @@ export function AnalyticsWorkspace() {
       }
     } finally {
       setAuthLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
-    loadAll(days, eventFilter);
+    loadAll(days, eventFilter, !authMe);
   }, [days, eventFilter, loadAll]);
 
   const handleQuickAdminLogin = async () => {
@@ -111,7 +115,8 @@ export function AnalyticsWorkspace() {
     try {
       const run = await apiPost<any>('/analytics/ai-performance/run', {});
       setAiPerf((prev: any) => ({ ...(prev || {}), ...run, accuracy_pct: run.nlu?.accuracy_pct, benchmark_size: run.nlu?.cases, details: run.nlu?.details }));
-      toast(`Đã chạy lại Benchmark NLU (${run.nlu?.accuracy_pct}%) & Safety Audit (0 vi phạm dị ứng)`, 'herb');
+      const vios = run.safety?.allergy_violations ?? 0;
+      toast(`Đã chạy lại Benchmark NLU (${run.nlu?.accuracy_pct}%) & Safety Audit (${vios} vi phạm dị ứng)`, vios > 0 ? 'danger' : 'herb');
     } catch (e) {
       toast((e as Error).message || 'Không thể chạy benchmark', 'danger');
     } finally {
@@ -192,6 +197,23 @@ export function AnalyticsWorkspace() {
       </aside>
 
       <div className="space-y-5 min-w-0">
+        <div className="flex lg:hidden items-center justify-between px-3 py-2 rounded-[16px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--tov-text-muted)]">
+            Khung thời gian {refreshing ? '· đang tải...' : ''}
+          </span>
+          <div className="inline-flex rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] p-0.5 text-[11px]">
+            {([7, 30] as const).map((d) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => setDays(d)}
+                className={`px-2.5 py-0.5 rounded-full font-semibold cursor-pointer ${days === d ? 'bg-[var(--tov-espresso)] text-white' : ''}`}
+              >
+                {d} ngày
+              </button>
+            ))}
+          </div>
+        </div>
         {view === 'overview' && (
           <div className="space-y-4">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
@@ -305,7 +327,7 @@ export function AnalyticsWorkspace() {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[13px]">
               {[
                 ['NLU Accuracy', `${aiPerf?.nlu?.accuracy_pct ?? aiPerf?.accuracy_pct ?? 0}%`, `${aiPerf?.nlu?.passed ?? 0}/${aiPerf?.nlu?.cases ?? 0} câu (Mục tiêu ≥ ${aiPerf?.nlu?.target_pct ?? 90}%)`],
-                ['Vi phạm dị ứng', `${aiPerf?.safety?.allergy_violations ?? 0}`, `0.0% · ${aiPerf?.safety?.items ?? 0} món kiểm thử`],
+                ['Vi phạm dị ứng', `${aiPerf?.safety?.allergy_violations ?? 0}`, `${Number(aiPerf?.safety?.allergy_violation_pct ?? 0).toFixed(1)}% · ${aiPerf?.safety?.items ?? 0} món kiểm thử`],
                 ['Quán đóng cửa bị lọt', `${aiPerf?.safety?.closed_place_violations ?? 0}`, `${aiPerf?.safety?.lists ?? 0} danh sách kiểm thử`],
                 ['Vượt trần 1/3 Tài trợ', `${aiPerf?.safety?.lists_over_sponsor_cap ?? 0}`, `P95: ${aiPerf?.safety?.latency_p95_ms ?? '—'} ms`],
               ].map(([k, v, sub]) => (
@@ -317,15 +339,27 @@ export function AnalyticsWorkspace() {
               ))}
             </div>
             {(aiPerf?.details || []).length > 0 && (
-              <div className="divide-y divide-[var(--tov-border-hairline)] text-[12.5px] max-h-[300px] overflow-y-auto">
-                {(aiPerf.details || []).slice(0, 12).map((d: any, i: number) => (
-                  <div key={d.id || i} className="py-2 flex items-center justify-between gap-2">
-                    <span className="truncate">{d.query}</span>
-                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${d.passed ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]'}`}>
-                      {d.passed ? 'PASS' : `FAIL (${(d.failed_fields || []).join(',')})`}
-                    </span>
-                  </div>
-                ))}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-[12px]">
+                  <span className="font-semibold text-[var(--tov-text-muted)]">Chi tiết câu kiểm thử NLU ({aiPerf.details.length})</span>
+                  <button
+                    type="button"
+                    onClick={() => setAiOnlyFail((v) => !v)}
+                    className={`px-3 py-1 rounded-full text-[11.5px] font-semibold cursor-pointer ${aiOnlyFail ? 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]' : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)]'}`}
+                  >
+                    {aiOnlyFail ? 'Đang lọc câu FAIL' : 'Chỉ xem câu FAIL'}
+                  </button>
+                </div>
+                <div className="divide-y divide-[var(--tov-border-hairline)] text-[12.5px] max-h-[300px] overflow-y-auto">
+                  {(aiPerf.details || []).filter((d: any) => !aiOnlyFail || !d.passed).map((d: any, i: number) => (
+                    <div key={d.id || i} className="py-2 flex items-center justify-between gap-2">
+                      <span className="truncate">{d.query}</span>
+                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${d.passed ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]'}`}>
+                        {d.passed ? 'PASS' : `FAIL (${(d.failed_fields || []).join(',')})`}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
           </div>
@@ -410,11 +444,33 @@ export function AnalyticsWorkspace() {
           <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-editorial font-semibold text-[24px]">Live Event Explorer — 14 Standard Events ({eventsData?.total_stored ?? 0} tổng)</h2>
-              {eventFilter && (
-                <button type="button" onClick={() => setEventFilter('')} className="px-3 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold cursor-pointer">
-                  Bỏ lọc: {eventFilter} ✕
-                </button>
-              )}
+              <div className="flex items-center gap-2">
+                {eventFilter && (
+                  <button type="button" onClick={() => setEventFilter('')} className="px-3 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold cursor-pointer">
+                    Bỏ lọc: {eventFilter} ✕
+                  </button>
+                )}
+                {(eventsData?.recent || []).length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const header = 'id,name,platform,actor,ts';
+                      const lines = (eventsData.recent || []).map((r: any) => [r.id || '', r.name || '', r.platform || '', r.actor || '', r.ts || ''].join(','));
+                      const blob = new Blob(['\uFEFF' + [header, ...lines].join('\n')], { type: 'text/csv;charset=utf-8;' });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `analytics-events-${days}d.csv`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                      toast('Đã xuất CSV danh sách sự kiện', 'herb');
+                    }}
+                    className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11.5px] font-semibold cursor-pointer"
+                  >
+                    ⬇ Xuất CSV
+                  </button>
+                )}
+              </div>
             </div>
             <div className="flex flex-wrap gap-2 text-[12px]">
               {(eventsData?.catalog || []).map((ev: any) => (
@@ -455,6 +511,18 @@ export function AnalyticsWorkspace() {
               </div>
               {tourism?.is_demo && <span className="px-2.5 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[11px] font-semibold text-[var(--tov-text-muted)]">Gồm ô nền demo</span>}
             </div>
+            {tourism?.kpis && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[12.5px]">
+                {Object.entries(tourism.kpis).slice(0, 4).map(([k, v]: [string, any]) => (
+                  <div key={k} className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
+                    <div className="text-[11px] font-semibold uppercase text-[var(--tov-text-muted)]">{v?.label || k}</div>
+                    <div className="font-editorial font-bold text-[22px] mt-0.5 tabular-nums">
+                      {typeof v === 'object' ? (v?.value ?? 0).toLocaleString('vi-VN') : String(v)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {(tourism?.areas || []).map((a: any) => (
                 <div
@@ -502,7 +570,7 @@ export function AnalyticsWorkspace() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-editorial font-semibold text-[24px]">Tài trợ Công thức Nhãn hàng FMCG ({fmcgData?.total ?? 0})</h2>
               <span className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[11px] font-semibold text-[var(--tov-text-muted)]">
-                CTR TB: {fmcgData?.summary?.ctr_pct ?? 0}% · Dữ liệu demo
+                CTR TB: {fmcgData?.summary?.ctr_pct ?? 0}%{fmcgData?.is_demo ? ' · Dữ liệu demo' : ''}
               </span>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">

@@ -228,7 +228,19 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
   const [bulkOpenTime, setBulkOpenTime] = useState('06:30');
   const [bulkCloseTime, setBulkCloseTime] = useState('21:30');
 
-  const [ocrQueue, setOcrQueue] = useState<Array<{ id: string; place_id?: string; place_name?: string; items?: unknown[]; status?: string; created_at?: string }>>([]);
+  const [ocrQueue, setOcrQueue] = useState<Array<{
+    id: string;
+    place_id?: string;
+    place_name?: string;
+    extracted_name?: string;
+    extracted_price?: number;
+    matched_dish_id?: string;
+    confidence?: number;
+    version?: number;
+    items?: unknown[];
+    status?: string;
+    created_at?: string;
+  }>>([]);
 
   // Editorial Collections (W) CRUD, Pagination & Report Detail Drawer
   const [collections, setCollections] = useState<Array<{ id: string; title: string; slug?: string; description?: string; dish_ids?: string[]; published?: boolean; is_demo?: boolean }>>([]);
@@ -270,7 +282,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
         apiGet<{ users?: any[] }>('/admin/users?guests=include&limit=100').catch((): { users?: any[] } => ({ users: [] })),
         apiGet<{ logs?: any[]; items?: any[]; total?: number }>(`/admin/audit-logs?${auditQs}`).catch((): { logs?: any[]; items?: any[]; total?: number } => ({ logs: [], total: 0 })),
         apiGet<any>('/admin/demo-data').catch(() => null),
-        apiGet<{ items?: any[]; queue?: any[] }>('/admin/ocr-review').catch((): { items?: any[]; queue?: any[] } => ({ items: [] })),
+        apiGet<{ items?: any[]; queue?: any[] }>('/admin/ocr-review?status=pending_review').catch((): { items?: any[]; queue?: any[] } => ({ items: [] })),
         apiGet<any>('/system/cache').catch(() => null),
         apiGet<any>(`/admin/ai-proposals?status=${encodeURIComponent(aiStatusFilter)}`).catch(() => null),
         apiGet<any>('/admin/system/health').catch(() => null),
@@ -1057,7 +1069,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
   const handleReportResolve = async (id: string, status: 'resolved' | 'rejected') => {
     setBusy(true);
     try {
-      await apiPost(`/admin/reports/${encodeURIComponent(id)}`, {
+      await apiPatch(`/admin/reports/${encodeURIComponent(id)}`, {
         status,
         reason: reportReason.trim() || (status === 'resolved' ? 'Đã kiểm tra & xử lý báo cáo' : 'Không đủ cơ sở xử lý'),
       });
@@ -2275,6 +2287,7 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                           type="button"
                           disabled={busy}
                           onClick={async () => {
+                            if (!window.confirm(`Xóa bộ sưu tập "${c.title}"?`)) return;
                             setBusy(true);
                             try {
                               await apiDelete(`/admin/collections/${encodeURIComponent(c.id)}?reason=${encodeURIComponent('Xóa bộ sưu tập từ Admin CMS')}`);
@@ -2316,7 +2329,7 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                     <div>
                       <div className="font-semibold text-[14.5px]">{d.name} ({d.id})</div>
                       <div className="text-[12px] text-[var(--tov-text-muted)]">
-                        Trạng thái CMS: {d.cms?.status || 'legacy'} · An toàn: {d.safety_status || 'pending'}
+                        Trạng thái CMS: {d.cms_status || d.cms?.status || 'published'} · An toàn: {d.safety_status || 'pending'}
                       </div>
                     </div>
                     <div className="flex gap-2">
@@ -2518,9 +2531,16 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                         type="button"
                         disabled={busy}
                         onClick={async () => {
-                          await apiPost(`/admin/places/${encodeURIComponent(p.id)}/visibility`, { hidden: !isHidden, reason: 'Cập nhật hiển thị quán từ Admin CMS' });
-                          toast(isHidden ? 'Đã hiện lại quán' : 'Đã ẩn quán khỏi tìm kiếm', 'herb');
-                          loadAdminData();
+                          setBusy(true);
+                          try {
+                            await apiPost(`/admin/places/${encodeURIComponent(p.id)}/visibility`, { hidden: !isHidden, reason: 'Cập nhật hiển thị quán từ Admin CMS' });
+                            toast(isHidden ? 'Đã hiện lại quán' : 'Đã ẩn quán khỏi tìm kiếm', 'herb');
+                            await loadAdminData();
+                          } catch (err) {
+                            toast((err as Error).message || 'Không cập nhật được hiển thị quán', 'danger');
+                          } finally {
+                            setBusy(false);
+                          }
                         }}
                         className="px-3 py-1 rounded-full border border-[var(--tov-border-hairline)] text-[11.5px] font-semibold cursor-pointer"
                       >
@@ -2762,7 +2782,7 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                         <div className="font-semibold flex flex-wrap items-center gap-2">
                           <span>{c.place_name || c.place_id}</span>
                           <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px]">{c.status}</span>
-                          {c.evidence?.place_phone_matches && (
+                          {(c.checks?.place_phone_matches || c.evidence?.place_phone_matches) && (
                             <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10.5px] font-semibold">
                               ✓ SĐT khớp danh bạ quán
                             </span>
@@ -2800,9 +2820,9 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
 
         {view === 'ocr' && (
           <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
-            <h2 className="font-editorial font-semibold text-[24px]">Hàng đợi Duyệt AI Menu OCR ({ocrQueue.length || stats?.ocr?.pending_review || 0} chờ duyệt)</h2>
+            <h2 className="font-editorial font-semibold text-[24px]">Hàng đợi Duyệt AI Menu OCR ({ocrQueue.length} chờ duyệt)</h2>
             <p className="text-[13.5px] text-[var(--tov-text-secondary)]">
-              Các thực đơn chủ quán tải ảnh lên sẽ tự tách món và gắn thẻ dị ứng sơ bộ, sau đó hiện tại đây để Admin đối chiếu trước khi xuất bản.
+              Các món thực đơn chủ quán tách từ OCR sẽ hiển thị tại đây để Admin đối chiếu mã món chuẩn & giá bán trước khi xuất bản.
             </p>
             {ocrQueue.length === 0 ? (
               <p className="text-[13px] text-[var(--tov-text-muted)]">Hiện chưa có bản quét OCR nào chờ kiểm duyệt.</p>
@@ -2810,10 +2830,20 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
               <div className="space-y-2.5">
                 {ocrQueue.map((item) => (
                   <div key={item.id} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-3 text-[13px]">
-                    <div>
-                      <div className="font-semibold">{item.place_name || item.place_id || item.id}</div>
+                    <div className="space-y-0.5">
+                      <div className="font-semibold flex flex-wrap items-center gap-2">
+                        <span>{item.extracted_name || item.place_name || item.id}</span>
+                        {item.extracted_price ? (
+                          <span className="text-[var(--tov-brand-primary)] font-bold tabular-nums">{formatVnd(item.extracted_price)}</span>
+                        ) : null}
+                        {typeof item.confidence === 'number' && (
+                          <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px]">
+                            Độ tin cậy {Math.round(item.confidence * 100)}%
+                          </span>
+                        )}
+                      </div>
                       <div className="text-[12px] text-[var(--tov-text-muted)]">
-                        Trạng thái: {item.status || 'pending_review'} · {item.items?.length || 0} món tách được
+                        Quán: {item.place_name || item.place_id || 'Chưa rõ'} · Mã khớp: {item.matched_dish_id || 'Chưa khớp'} · Phiên bản v{item.version ?? 1}
                       </div>
                     </div>
                     <div className="flex gap-2">
@@ -2821,11 +2851,25 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                         type="button"
                         disabled={busy}
                         onClick={async () => {
-                          await apiPost('/admin/ocr-review', { id: item.id, action: 'approve' });
-                          toast('Đã duyệt bản quét OCR thực đơn', 'herb');
-                          loadAdminData();
+                          setBusy(true);
+                          try {
+                            await apiPost('/admin/ocr-review', {
+                              ocr_id: item.id,
+                              decision: 'approved',
+                              version: item.version ?? 1,
+                              dish_id: item.matched_dish_id || dishes[0]?.id || 'DISH-101',
+                              price: Number(item.extracted_price) || 45000,
+                              reason: 'Admin đối chiếu & duyệt món từ OCR',
+                            });
+                            toast(`Đã duyệt món "${item.extracted_name || item.id}" vào thực đơn quán`, 'herb');
+                            await loadAdminData();
+                          } catch (err) {
+                            toast((err as Error).message || 'Không duyệt được bản quét OCR', 'danger');
+                          } finally {
+                            setBusy(false);
+                          }
                         }}
-                        className="px-3.5 py-1.5 rounded-full bg-[var(--tov-herb)] text-white text-[12px] font-semibold cursor-pointer"
+                        className="px-3.5 py-1.5 rounded-full bg-[var(--tov-herb)] text-white text-[12px] font-semibold cursor-pointer disabled:opacity-50"
                       >
                         Duyệt
                       </button>
@@ -2833,11 +2877,23 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                         type="button"
                         disabled={busy}
                         onClick={async () => {
-                          await apiPost('/admin/ocr-review', { id: item.id, action: 'reject' });
-                          toast('Đã từ chối bản quét OCR', 'espresso');
-                          loadAdminData();
+                          setBusy(true);
+                          try {
+                            await apiPost('/admin/ocr-review', {
+                              ocr_id: item.id,
+                              decision: 'rejected',
+                              version: item.version ?? 1,
+                              reason: 'Tên món hoặc giá tách OCR chưa khớp thực tế',
+                            });
+                            toast('Đã từ chối bản quét OCR', 'espresso');
+                            await loadAdminData();
+                          } catch (err) {
+                            toast((err as Error).message || 'Không từ chối được bản quét OCR', 'danger');
+                          } finally {
+                            setBusy(false);
+                          }
                         }}
-                        className="px-3.5 py-1.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer"
+                        className="px-3.5 py-1.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer disabled:opacity-50"
                       >
                         Từ chối
                       </button>
@@ -2926,9 +2982,16 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                           type="button"
                           disabled={busy}
                           onClick={async () => {
-                            await apiPost(`/admin/places/${encodeURIComponent(r.place_id)}/unpause`, { reason: reportReason.trim() || 'Đã xác minh quán hoạt động trở lại' });
-                            toast(`Đã mở lại quán ${r.place_id}`, 'herb');
-                            loadAdminData();
+                            setBusy(true);
+                            try {
+                              await apiPost(`/admin/places/${encodeURIComponent(r.place_id)}/unpause`, { reason: reportReason.trim() || 'Đã xác minh quán hoạt động trở lại' });
+                              toast(`Đã mở lại quán ${r.place_id}`, 'herb');
+                              await loadAdminData();
+                            } catch (err) {
+                              toast((err as Error).message || 'Không mở lại được quán', 'danger');
+                            } finally {
+                              setBusy(false);
+                            }
                           }}
                           className="px-3.5 py-1.5 rounded-full bg-[var(--tov-espresso)] text-white text-[12px] font-semibold cursor-pointer"
                         >
@@ -2937,14 +3000,18 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                       )}
                     </div>
                   </div>
-                  {isExp && (
+                  {isExp && (() => {
+                    const rep = detail?.report || detail || r;
+                    return (
                     <div className="p-3 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px] text-[var(--tov-text-secondary)] space-y-1">
-                      <div><strong>Mã báo cáo:</strong> {r.id} · <strong>Mã quán:</strong> {r.place_id}</div>
-                      {detail?.reporter && <div><strong>Người báo cáo:</strong> {detail.reporter.name || detail.reporter.id}</div>}
-                      {detail?.place && <div><strong>Địa chỉ quán:</strong> {detail.place.address || 'Chưa rõ'} · Trạng thái quán: {detail.place.paused ? 'Đang tạm dừng' : 'Đang mở'}</div>}
-                      {detail?.resolution && <div><strong>Kết quả xử lý:</strong> {detail.resolution}</div>}
+                      <div><strong>Mã báo cáo:</strong> {rep.id || r.id} · <strong>Mã quán:</strong> {rep.place_id || r.place_id}</div>
+                      {rep.reporter_id && <div><strong>Người báo cáo:</strong> {rep.reporter_id}</div>}
+                      {rep.note && <div><strong>Nội dung báo cáo:</strong> {rep.note}</div>}
+                      {rep.reviewed_by && <div><strong>Người xử lý:</strong> {rep.reviewed_by} {rep.reviewed_at ? `(${new Date(rep.reviewed_at).toLocaleString('vi-VN')})` : ''}</div>}
+                      {rep.resolution_reason && <div><strong>Lý do xử lý:</strong> {rep.resolution_reason}</div>}
                     </div>
-                  )}
+                    );
+                  })()}
                 </div>
                 );
               })
@@ -2962,20 +3029,22 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                   <div className="font-semibold flex flex-wrap items-center gap-2">
                     <span>{c.name || c.title || c.id}</span>
                     <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px]">{c.status}</span>
+                    {c.plan && <span className="px-2 py-0.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[10.5px] font-semibold">{c.plan}</span>}
                   </div>
                   <div className="text-[12px] text-[var(--tov-text-muted)]">
                     {c.place_name ? `Quán: ${c.place_name} · ` : ''}
                     {c.dish_name ? `Món: ${c.dish_name} · ` : ''}
-                    Ngân sách: {formatVnd(c.budget_vnd || c.daily_budget || 0)}
+                    {c.radius_m ? `Bán kính: ${(c.radius_m / 1000).toFixed(1)}km · ` : ''}
+                    Chi phí gói: {formatVnd(c.price_vnd || c.budget_vnd || c.daily_budget || 0)}
                   </div>
-                  {c.pre_checks && (
+                  {Array.isArray(c.checks) && c.checks.length > 0 && (
                     <div className="flex flex-wrap gap-1.5 text-[10.5px] font-semibold">
-                      {Object.entries(c.pre_checks).map(([k, ok]) => (
+                      {c.checks.map((ch: { key: string; ok: boolean; label?: string }) => (
                         <span
-                          key={k}
-                          className={`px-2 py-0.5 rounded-full ${ok ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]'}`}
+                          key={ch.key}
+                          className={`px-2 py-0.5 rounded-full ${ch.ok ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]'}`}
                         >
-                          {ok ? '✓' : '✕'} {k}
+                          {ch.ok ? '✓' : '✕'} {ch.label || ch.key}
                         </span>
                       ))}
                     </div>
@@ -2987,9 +3056,16 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                       type="button"
                       disabled={busy}
                       onClick={async () => {
-                        await apiPost(`/admin/ads/${encodeURIComponent(c.id)}/moderate`, { decision: 'active', reason: 'Đạt chuẩn nhãn Tài trợ & Lá Guard' });
-                        toast('Đã kích hoạt chiến dịch quảng cáo', 'herb');
-                        loadAdminData();
+                        setBusy(true);
+                        try {
+                          await apiPost(`/admin/ads/${encodeURIComponent(c.id)}/moderate`, { decision: 'active', reason: 'Đạt chuẩn nhãn Tài trợ & Lá Guard' });
+                          toast('Đã kích hoạt chiến dịch quảng cáo', 'herb');
+                          await loadAdminData();
+                        } catch (err) {
+                          toast((err as Error).message || 'Không duyệt được chiến dịch', 'danger');
+                        } finally {
+                          setBusy(false);
+                        }
                       }}
                       className="px-3.5 py-1.5 rounded-full bg-[var(--tov-herb)] text-white text-[12px] font-semibold cursor-pointer"
                     >
@@ -3001,9 +3077,16 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                       type="button"
                       disabled={busy}
                       onClick={async () => {
-                        await apiPost(`/admin/ads/${encodeURIComponent(c.id)}/moderate`, { decision: 'paused', reason: 'Tạm dừng rà soát chất lượng' });
-                        toast('Đã tạm dừng chiến dịch', 'espresso');
-                        loadAdminData();
+                        setBusy(true);
+                        try {
+                          await apiPost(`/admin/ads/${encodeURIComponent(c.id)}/moderate`, { decision: 'paused', reason: 'Tạm dừng rà soát chất lượng' });
+                          toast('Đã tạm dừng chiến dịch', 'espresso');
+                          await loadAdminData();
+                        } catch (err) {
+                          toast((err as Error).message || 'Không tạm dừng được chiến dịch', 'danger');
+                        } finally {
+                          setBusy(false);
+                        }
                       }}
                       className="px-3.5 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] text-[12px] font-semibold cursor-pointer"
                     >
@@ -3015,9 +3098,16 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                       type="button"
                       disabled={busy}
                       onClick={async () => {
-                        await apiPost(`/admin/ads/${encodeURIComponent(c.id)}/moderate`, { decision: 'rejected', reason: 'Chưa đạt quy định hiển thị' });
-                        toast('Đã từ chối chiến dịch quảng cáo', 'espresso');
-                        loadAdminData();
+                        setBusy(true);
+                        try {
+                          await apiPost(`/admin/ads/${encodeURIComponent(c.id)}/moderate`, { decision: 'rejected', reason: 'Chưa đạt quy định hiển thị' });
+                          toast('Đã từ chối chiến dịch quảng cáo', 'espresso');
+                          await loadAdminData();
+                        } catch (err) {
+                          toast((err as Error).message || 'Không từ chối được chiến dịch', 'danger');
+                        } finally {
+                          setBusy(false);
+                        }
                       }}
                       className="px-3.5 py-1.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer"
                     >
@@ -3162,13 +3252,25 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                     {!u.guest && (
                       <div className="flex flex-wrap items-center gap-2">
                         <select
-                          defaultValue={u.group || 'user'}
+                          value={
+                            ['consumer', 'merchant_owner', 'merchant_staff', 'content_moderator', 'ops_admin', 'super_admin'].includes(u.role)
+                              ? u.role
+                              : u.role === 'merchant'
+                                ? 'merchant_owner'
+                                : u.role === 'admin'
+                                  ? 'super_admin'
+                                  : 'consumer'
+                          }
+                          disabled={busy}
                           onChange={(e) => handleRoleChange(u.id, e.target.value)}
                           className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12px]"
                         >
-                          <option value="user">Người dùng</option>
-                          <option value="owner">Chủ quán</option>
-                          <option value="admin">Quản trị viên</option>
+                          <option value="consumer">Người dùng (consumer)</option>
+                          <option value="merchant_owner">Chủ quán (merchant_owner)</option>
+                          <option value="merchant_staff">Nhân viên quán (merchant_staff)</option>
+                          <option value="content_moderator">Kiểm duyệt (content_moderator)</option>
+                          <option value="ops_admin">Vận hành (ops_admin)</option>
+                          <option value="super_admin">Quản trị cao nhất (super_admin)</option>
                         </select>
                         <button
                           type="button"
@@ -3435,19 +3537,52 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                     <option value="IMPORT_DISHES">IMPORT_DISHES</option>
                     <option value="CREATE_DISH">CREATE_DISH</option>
                     <option value="UPDATE_DISH">UPDATE_DISH</option>
+                    <option value="VERIFY_DISH">VERIFY_DISH</option>
+                    <option value="PUBLISH_DISH">PUBLISH_DISH</option>
+                    <option value="HIDE_DISH">HIDE_DISH</option>
+                    <option value="SHOW_DISH">SHOW_DISH</option>
+                    <option value="ARCHIVE_DISH">ARCHIVE_DISH</option>
+                    <option value="DELETE_DISH">DELETE_DISH</option>
+                    <option value="UPDATE_DISH_ALLERGENS">UPDATE_DISH_ALLERGENS</option>
                     <option value="RESTORE_DISH">RESTORE_DISH</option>
+                    <option value="CREATE_COLLECTION">CREATE_COLLECTION</option>
+                    <option value="UPDATE_COLLECTION">UPDATE_COLLECTION</option>
+                    <option value="DELETE_COLLECTION">DELETE_COLLECTION</option>
                     <option value="CREATE_PLACE">CREATE_PLACE</option>
                     <option value="MENU_PLACE">MENU_PLACE</option>
                     <option value="HOURS_PLACE">HOURS_PLACE</option>
                     <option value="APPROVE_PLACE">APPROVE_PLACE</option>
+                    <option value="ARCHIVE_PLACE">ARCHIVE_PLACE</option>
+                    <option value="APPROVE_CLAIM">APPROVE_CLAIM</option>
+                    <option value="REJECT_CLAIM">REJECT_CLAIM</option>
+                    <option value="REVIEW_REPORT">REVIEW_REPORT</option>
                     <option value="MODERATE_AD">MODERATE_AD</option>
                     <option value="ASSIGN_ROLE">ASSIGN_ROLE</option>
                     <option value="CREATE_USER">CREATE_USER</option>
+                    <option value="LOCK_USER">LOCK_USER</option>
+                    <option value="UNLOCK_USER">UNLOCK_USER</option>
                     <option value="RESET_USER_PASSWORD">RESET_USER_PASSWORD</option>
                     <option value="UPLOAD_MEDIA">UPLOAD_MEDIA</option>
                     <option value="DELETE_MEDIA">DELETE_MEDIA</option>
                     <option value="IMPORT_STARTER_CATALOG">IMPORT_STARTER_CATALOG</option>
+                    <option value="PURGE_DEMO_DATA">PURGE_DEMO_DATA</option>
                   </select>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const header = 'timestamp,action,role,actor_id,target,reason';
+                      const rows = auditLogs.map((l) =>
+                        [l.timestamp || '', l.action || '', l.role || '', l.actor_id || l.actor || '', l.target || '', l.reason || '']
+                          .map(csvEscape)
+                          .join(',')
+                      );
+                      downloadCsvFile('taste-of-vietnam-audit-logs.csv', [header, ...rows].join('\n'));
+                      toast(`Đã xuất ${auditLogs.length} dòng Nhật ký Audit (CSV)`, 'herb');
+                    }}
+                    className="px-3 py-1.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold cursor-pointer"
+                  >
+                    ⬇ Xuất CSV
+                  </button>
                   <button type="button" onClick={loadAdminData} className="px-3.5 py-1.5 rounded-full border border-[var(--tov-border-hairline)] text-[12px] font-semibold cursor-pointer">
                     Làm mới
                   </button>

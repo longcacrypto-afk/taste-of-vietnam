@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { apiGet, apiPost, formatVnd, setAuthToken } from '../../lib/api';
+import { apiGet, apiPatch, apiPost, formatVnd, setAuthToken } from '../../lib/api';
 import { dishImageUrl } from '../../lib/imageMap';
 import { useAppUi } from '../../lib/i18n';
 import { AuthConfig, AuthPanel } from '../AuthModal';
@@ -14,7 +14,7 @@ const NAV: Array<{ id: AdsView; label: string }> = [
   { id: 'billing', label: 'Ví VietQR Sandbox & Hóa đơn' },
 ];
 
-const ADS_ROLES = new Set(['merchant', 'merchant_owner', 'merchant_staff', 'super_admin', 'admin']);
+const ADS_ROLES = new Set(['merchant', 'merchant_owner', 'merchant_staff', 'super_admin']);
 
 export function AdsWorkspace() {
   const { toast } = useAppUi();
@@ -41,7 +41,10 @@ export function AdsWorkspace() {
   const [wizSlots, setWizSlots] = useState<string[]>(['lunch', 'dinner']);
   const [wizWeather, setWizWeather] = useState<string[]>(['rain_cool']);
   const [wizPlan, setWizPlan] = useState<'ctx30' | 'cpa_daily'>('ctx30');
+  const [wizDays, setWizDays] = useState(30);
   const [wizDailyBudget, setWizDailyBudget] = useState(50000);
+  const [livePreview, setLivePreview] = useState<any>(null);
+  const [editingCmp, setEditingCmp] = useState<{ id: string; radius_m: number; budget_vnd: number } | null>(null);
 
   // Topup state
   const [topupCampaignId, setTopupCampaignId] = useState('');
@@ -122,6 +125,24 @@ export function AdsWorkspace() {
   const eligibleDishes: any[] = builder?.dishes || [];
   const selectedDish = eligibleDishes.find((d) => `${d.place_id}::${d.dish_id}` === wizDishKey) || eligibleDishes.find((d) => d.eligible) || null;
 
+  useEffect(() => {
+    if (!canAccess || view !== 'wizard' || !selectedDish) return;
+    let alive = true;
+    apiPost<any>('/ads/campaigns/builder', {
+      place_id: selectedDish.place_id,
+      dish_id: selectedDish.dish_id,
+      radius_m: wizRadius,
+      meal_slots: wizSlots,
+      weather: wizWeather,
+      plan: wizPlan,
+      days: wizDays,
+      daily_budget_vnd: wizPlan === 'cpa_daily' ? wizDailyBudget : undefined,
+    })
+      .then((res) => { if (alive) setLivePreview(res); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [canAccess, view, selectedDish?.place_id, selectedDish?.dish_id, wizRadius, wizSlots, wizWeather, wizPlan, wizDays, wizDailyBudget]);
+
   const launchCampaign = async () => {
     if (!selectedDish) {
       toast('Chưa có món đủ điều kiện quảng bá', 'danger');
@@ -137,7 +158,7 @@ export function AdsWorkspace() {
         meal_slots: wizSlots,
         weather: wizWeather,
         plan: wizPlan,
-        days: 30,
+        days: wizDays,
         daily_budget_vnd: wizPlan === 'cpa_daily' ? wizDailyBudget : undefined,
       });
       toast(res.review || 'Đã gửi chiến dịch chờ duyệt M9!', 'herb');
@@ -260,8 +281,8 @@ export function AdsWorkspace() {
               {[
                 ['ROAS Ước tính', overview?.kpis?.roas ? `${overview.kpis.roas}x` : '—', `CTR ${overview?.kpis?.ctr_pct ?? 0}% · ${overview?.kpis?.clicks ?? 0} click`],
                 ['Chiến dịch đang chạy', `${overview?.counts?.active ?? 0}/${overview?.counts?.total ?? 0}`, `${overview?.counts?.pending_review ?? 0} chờ duyệt M9`],
-                ['Số dư thật', formatVnd(overview?.balance?.real_vnd || 0), 'Chỉ cộng qua PayOS webhook'],
-                ['Tín dụng Sandbox', formatVnd(overview?.balance?.sandbox_vnd || 0), 'Mô phỏng · không tiền thật'],
+                ['Số dư thật', overview?.balance?.real_vnd ? formatVnd(overview.balance.real_vnd) : '0đ', 'Chỉ cộng qua PayOS webhook'],
+                ['Tín dụng Sandbox', overview?.balance?.sandbox_vnd ? formatVnd(overview.balance.sandbox_vnd) : '0đ', 'Mô phỏng · không tiền thật'],
               ].map(([k, v, sub]) => (
                 <div key={String(k)} className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
                   <div className="text-[11px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-text-muted)]">{k}</div>
@@ -313,61 +334,115 @@ export function AdsWorkspace() {
                 + Tạo chiến dịch
               </button>
             </div>
-            {campaigns.map((c) => (
-              <div key={c.id} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <div className="font-semibold text-[14.5px] flex flex-wrap items-center gap-2">
-                    <span>{c.title}</span>
-                    <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[11px]">{c.status_label}</span>
+            {campaigns.length === 0 ? (
+              <p className="text-[13px] text-[var(--tov-text-muted)]">
+                Chưa có chiến dịch quảng bá nào. Bấm "+ Tạo chiến dịch" để khởi tạo chiến dịch tuân thủ trần 1/3 & Lá Guard.
+              </p>
+            ) : campaigns.map((c) => (
+              <div key={c.id} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="font-semibold text-[14.5px] flex flex-wrap items-center gap-2">
+                      <span>{c.title}</span>
+                      <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[11px]">{c.status_label}</span>
+                    </div>
+                    <div className="text-[12.5px] text-[var(--tov-text-muted)] mt-0.5">
+                      {c.dish_name} · {c.place_name} · Bán kính {(c.radius_m / 1000).toFixed(1)}km · {c.impressions} hiển thị · {c.clicks} click (CTR {c.ctr_pct}%) · Số dư: {formatVnd(c.balance_vnd)} {c.sandbox_credit_vnd > 0 ? `+ ${formatVnd(c.sandbox_credit_vnd)} Sandbox` : ''}
+                    </div>
                   </div>
-                  <div className="text-[12.5px] text-[var(--tov-text-muted)] mt-0.5">
-                    {c.dish_name} · {c.place_name} · Bán kính {(c.radius_m / 1000).toFixed(1)}km · {c.impressions} hiển thị · {c.clicks} click (CTR {c.ctr_pct}%) · Số dư: {formatVnd(c.balance_vnd)} {c.sandbox_credit_vnd > 0 ? `+ ${formatVnd(c.sandbox_credit_vnd)} Sandbox` : ''}
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  {c.can_pause && (
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={async () => {
-                        setBusy(true);
-                        try {
-                          await apiPost(`/ads/campaigns/${encodeURIComponent(c.id)}/pause`, {});
-                          toast('Đã tạm dừng chiến dịch', 'espresso');
-                          await loadAll();
-                        } catch (e) {
-                          toast((e as Error).message, 'danger');
-                        } finally {
-                          setBusy(false);
-                        }
-                      }}
-                      className="px-3.5 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold cursor-pointer"
+                      onClick={() =>
+                        setEditingCmp(
+                          editingCmp?.id === c.id
+                            ? null
+                            : { id: c.id, radius_m: c.radius_m || 3000, budget_vnd: c.budget_vnd || 50000 }
+                        )
+                      }
+                      className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold cursor-pointer"
                     >
-                      Tạm dừng
+                      {editingCmp?.id === c.id ? 'Đóng' : 'Sửa'}
                     </button>
-                  )}
-                  {c.can_resume && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={async () => {
-                        setBusy(true);
-                        try {
-                          await apiPost(`/ads/campaigns/${encodeURIComponent(c.id)}/resume`, {});
-                          toast('Đã chạy lại chiến dịch', 'herb');
-                          await loadAll();
-                        } catch (e) {
-                          toast((e as Error).message, 'danger');
-                        } finally {
-                          setBusy(false);
-                        }
-                      }}
-                      className="px-3.5 py-1.5 rounded-full bg-[var(--tov-herb)] text-white text-[12px] font-semibold cursor-pointer"
-                    >
-                      Chạy lại
-                    </button>
-                  )}
+                    {c.can_pause && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          setBusy(true);
+                          try {
+                            await apiPost(`/ads/campaigns/${encodeURIComponent(c.id)}/pause`, {});
+                            toast('Đã tạm dừng chiến dịch', 'espresso');
+                            await loadAll();
+                          } catch (e) {
+                            toast((e as Error).message, 'danger');
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                        className="px-3.5 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold cursor-pointer"
+                      >
+                        Tạm dừng
+                      </button>
+                    )}
+                    {c.can_resume && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          setBusy(true);
+                          try {
+                            await apiPost(`/ads/campaigns/${encodeURIComponent(c.id)}/resume`, {});
+                            toast('Đã chạy lại chiến dịch', 'herb');
+                            await loadAll();
+                          } catch (e) {
+                            toast((e as Error).message, 'danger');
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                        className="px-3.5 py-1.5 rounded-full bg-[var(--tov-herb)] text-white text-[12px] font-semibold cursor-pointer"
+                      >
+                        Chạy lại
+                      </button>
+                    )}
+                  </div>
                 </div>
+                {editingCmp && editingCmp.id === c.id && (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      setBusy(true);
+                      try {
+                        await apiPatch(`/ads/campaigns/${encodeURIComponent(c.id)}`, {
+                          radius_m: editingCmp.radius_m,
+                          budget_vnd: editingCmp.budget_vnd,
+                        });
+                        toast('Đã cập nhật bán kính & ngân sách chiến dịch', 'herb');
+                        setEditingCmp(null);
+                        await loadAll();
+                      } catch (err) {
+                        toast((err as Error).message || 'Không cập nhật được chiến dịch', 'danger');
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                    className="pt-2.5 border-t border-[var(--tov-border-hairline)] flex flex-wrap items-center gap-2 text-[12.5px]"
+                  >
+                    <label className="flex items-center gap-1.5">
+                      <span className="text-[var(--tov-text-muted)]">Bán kính (m):</span>
+                      <input type="number" min={1000} max={5000} step={500} value={editingCmp.radius_m} onChange={(e) => setEditingCmp({ ...editingCmp, radius_m: Number(e.target.value) })} className="w-24 px-2.5 py-1 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]" />
+                    </label>
+                    <label className="flex items-center gap-1.5">
+                      <span className="text-[var(--tov-text-muted)]">Ngân sách/ngày (đ):</span>
+                      <input type="number" min={20000} max={1000000} step={10000} value={editingCmp.budget_vnd} onChange={(e) => setEditingCmp({ ...editingCmp, budget_vnd: Number(e.target.value) })} className="w-28 px-2.5 py-1 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]" />
+                    </label>
+                    <button type="submit" disabled={busy} className="px-3.5 py-1.5 rounded-full bg-[var(--tov-brand-primary)] text-white font-semibold cursor-pointer">
+                      Lưu thay đổi
+                    </button>
+                  </form>
+                )}
               </div>
             ))}
           </div>
@@ -436,7 +511,7 @@ export function AdsWorkspace() {
                         <button
                           key={w.key}
                           type="button"
-                          onClick={() => setWizWeather([w.key])}
+                          onClick={() => setWizWeather((p) => (p.includes(w.key) ? (p.length > 1 ? p.filter((x) => x !== w.key) : p) : [...p, w.key]))}
                           className={`px-3.5 py-1.5 rounded-full text-[12.5px] font-semibold cursor-pointer ${on ? 'bg-[var(--tov-brand-primary)] text-white' : 'bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]'}`}
                         >
                           {w.emoji} {w.label}
@@ -464,10 +539,23 @@ export function AdsWorkspace() {
                     </button>
                   ))}
                 </div>
-                {wizPlan === 'cpa_daily' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[12px] font-semibold text-[var(--tov-text-muted)] mb-1">Trần ngân sách ngày (20.000đ – 1.000.000đ)</label>
-                    <input type="number" step={10000} min={20000} max={1000000} value={wizDailyBudget} onChange={(e) => setWizDailyBudget(Number(e.target.value))} className="w-full px-4 py-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[14px]" />
+                    <label className="block text-[12px] font-semibold text-[var(--tov-text-muted)] mb-1">Thời lượng chiến dịch (7 – 30 ngày)</label>
+                    <input type="number" min={7} max={30} value={wizDays} onChange={(e) => setWizDays(Math.max(7, Math.min(30, Number(e.target.value) || 30)))} className="w-full px-4 py-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[14px]" />
+                  </div>
+                  {wizPlan === 'cpa_daily' && (
+                    <div>
+                      <label className="block text-[12px] font-semibold text-[var(--tov-text-muted)] mb-1">Trần ngân sách ngày (20.000đ – 1.000.000đ)</label>
+                      <input type="number" step={10000} min={20000} max={1000000} value={wizDailyBudget} onChange={(e) => setWizDailyBudget(Number(e.target.value))} className="w-full px-4 py-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[14px]" />
+                    </div>
+                  )}
+                </div>
+                {livePreview?.quote && (
+                  <div className="p-3.5 rounded-[16px] bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12.5px] flex flex-wrap gap-x-4 gap-y-1 font-medium">
+                    <span>Dự toán gói: <strong>{formatVnd(livePreview.quote.total_vnd)}</strong></span>
+                    {livePreview.quote.ref_cpa_vnd ? <span>CPA tham chiếu: <strong>{formatVnd(livePreview.quote.ref_cpa_vnd)}</strong></span> : null}
+                    {livePreview.quote.est_actions_per_day ? <span>Ước tính: <strong>~{livePreview.quote.est_actions_per_day} lượt/ngày</strong></span> : null}
                   </div>
                 )}
               </div>
@@ -489,10 +577,15 @@ export function AdsWorkspace() {
                     </div>
                   </div>
                   <div className="p-4 rounded-[18px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/20 text-[var(--tov-herb)] text-[13px] space-y-1.5 font-medium">
-                    <div className="font-bold text-[11.5px] uppercase tracking-[0.08em]">Checklist tuân thủ từ Server M7</div>
-                    {(builder?.checks || []).map((ck: any) => (
-                      <div key={ck.key}>{ck.ok ? '✓' : '✕'} {ck.label}</div>
+                    <div className="font-bold text-[11.5px] uppercase tracking-[0.08em]">Checklist tuân thủ từ Server M7 (trực tiếp cho món đã chọn)</div>
+                    {(livePreview?.checks || builder?.checks || []).map((ck: any) => (
+                      <div key={ck.key} className={ck.ok ? '' : 'text-[var(--tov-danger)] font-semibold'}>{ck.ok ? '✓' : '✕'} {ck.label}</div>
                     ))}
+                    {livePreview?.quote?.total_vnd ? (
+                      <div className="pt-2 mt-2 border-t border-[var(--tov-herb)]/20 text-[12.5px]">
+                        Tổng dự toán ({wizDays} ngày): <strong>{formatVnd(livePreview.quote.total_vnd)}</strong>
+                      </div>
+                    ) : null}
                   </div>
                 </div>
               </div>
@@ -626,15 +719,26 @@ export function AdsWorkspace() {
                 Lịch sử hóa đơn ({invoices.length})
               </div>
               <div className="divide-y divide-[var(--tov-border-hairline)]">
-                {invoices.map((inv) => (
+                {invoices.length === 0 ? (
+                  <p className="py-4 text-[13px] text-[var(--tov-text-muted)]">Chưa có hóa đơn nạp tiền nào.</p>
+                ) : invoices.map((inv) => (
                   <div key={inv.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-[13px]">
                     <div>
                       <span className="font-semibold">{inv.number || inv.id}</span>
                       <span className="text-[var(--tov-text-muted)] ml-2">· {inv.label}</span>
                     </div>
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-bold tabular-nums">{formatVnd(inv.amount_vnd)}</span>
                       <span className="px-2.5 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[11px] font-semibold">{inv.status_label}</span>
+                      {inv.status === 'PENDING_PAYMENT' && inv.qr && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveQr({ invoice: inv, qr: inv.qr, sandbox_available: invoicesData?.sandbox_available, note: 'Mã VietQR của hóa đơn đang chờ thanh toán' })}
+                          className="px-3 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[11px] font-semibold cursor-pointer"
+                        >
+                          Xem QR
+                        </button>
+                      )}
                       {inv.status === 'PENDING_PAYMENT' && invoicesData?.sandbox_available && (
                         <button
                           type="button"

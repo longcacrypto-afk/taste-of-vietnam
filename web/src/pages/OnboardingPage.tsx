@@ -31,16 +31,25 @@ const BUDGET_OPTIONS = [
   { min: 65000, max: 150000, title: 'Thoải mái · 65.000đ – 150.000đ', desc: 'Nhà hàng gia đình, lẩu, có máy lạnh' },
 ];
 
-const AREAS = [
-  'Biên Hòa · Trung tâm (Bán kính 3km)',
-  'TP. Hồ Chí Minh · Quận 1 / Bình Thạnh',
-  'Hà Nội · Hoàn Kiếm / Cầu Giấy',
-  'Đà Nẵng · Hải Châu / Sơn Trà',
+interface AreaOption {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  place_count?: number;
+}
+
+const FALLBACK_AREAS: AreaOption[] = [
+  { id: 'bien-hoa', name: 'Biên Hòa · Trung tâm (Bán kính 3km)', lat: 10.9574, lng: 106.8426 },
+  { id: 'tphcm-q1', name: 'TP. Hồ Chí Minh · Quận 1 / Bình Thạnh', lat: 10.7769, lng: 106.7009 },
+  { id: 'ha-noi', name: 'Hà Nội · Hoàn Kiếm / Cầu Giấy', lat: 21.0285, lng: 105.8542 },
+  { id: 'da-nang', name: 'Đà Nẵng · Hải Châu / Sơn Trà', lat: 16.0544, lng: 108.2022 },
 ];
 
 export function OnboardingPage({ profile, onProfileChange, onNavigate }: OnboardingPageProps) {
   const { toast } = useAppUi();
   const [step, setStep] = useState(0); // 0: Real Account Register/Login, 1..5: Taste steps, 6: Location
+  const [areaOptions, setAreaOptions] = useState<AreaOption[]>(FALLBACK_AREAS);
 
   useEffect(() => {
     apiGet<AuthMe>('/auth/me')
@@ -48,46 +57,82 @@ export function OnboardingPage({ profile, onProfileChange, onNavigate }: Onboard
         if (me && !me.guest) setStep((s) => (s === 0 ? 1 : s));
       })
       .catch(() => {});
+    apiGet<{ items?: AreaOption[] }>('/areas')
+      .then((res) => {
+        const list = (res.items || []).filter((a) => Number.isFinite(a.lat) && Number.isFinite(a.lng));
+        if (list.length > 0) {
+          setAreaOptions(list);
+          setSelectedArea((prev) => prev || list[0]);
+        }
+      })
+      .catch(() => {});
   }, []);
+
+  const lockedAllergies = Array.isArray(profile?.hard_allergies) ? profile.hard_allergies : [];
   const [regions, setRegions] = useState<string[]>(profile?.regions?.length ? profile.regions : ['nam', 'bac']);
   const [spice, setSpice] = useState<number>(profile?.spice_level ?? 1);
-  const [allergies, setAllergies] = useState<string[]>(profile?.hard_allergies || []);
+  const [allergies, setAllergies] = useState<string[]>(lockedAllergies);
   const [diet, setDiet] = useState<string>(profile?.diet_mode || 'balanced');
   const [budgetIdx, setBudgetIdx] = useState(1);
-  const [area, setArea] = useState(AREAS[0]);
+  const [selectedArea, setSelectedArea] = useState<AreaOption>(FALLBACK_AREAS[0]);
   const [saving, setSaving] = useState(false);
+
+  // Sync local state whenever profile loads or updates (e.g. after Step 0 login) — NEVER wipe existing allergies!
+  useEffect(() => {
+    if (!profile) return;
+    if (Array.isArray(profile.regions) && profile.regions.length > 0) setRegions(profile.regions);
+    if (typeof profile.spice_level === 'number') setSpice(profile.spice_level);
+    if (Array.isArray(profile.hard_allergies) && profile.hard_allergies.length > 0) {
+      setAllergies((prev) => Array.from(new Set([...profile.hard_allergies!, ...prev])));
+    }
+    if (profile.diet_mode) setDiet(profile.diet_mode);
+    if (typeof profile.budget_max === 'number') {
+      const idx = BUDGET_OPTIONS.findIndex((b) => profile.budget_max! <= b.max);
+      if (idx >= 0) setBudgetIdx(idx);
+    }
+  }, [profile]);
 
   const toggleRegion = (r: string) =>
     setRegions((prev) => (prev.includes(r) ? prev.filter((x) => x !== r) : [...prev, r]));
 
-  const addAllergy = (a: string) => {
-    if (!allergies.includes(a)) setAllergies((prev) => [...prev, a]);
+  const toggleAllergy = (a: string) => {
+    if (lockedAllergies.includes(a)) {
+      toast('Dị ứng đã lưu được Lá Guard khóa cứng để đảm bảo an toàn.', 'espresso');
+      return;
+    }
+    setAllergies((prev) => (prev.includes(a) ? prev.filter((x) => x !== a) : [...prev, a]));
   };
 
   const finishOnboarding = async () => {
     setSaving(true);
     const b = BUDGET_OPTIONS[budgetIdx] || BUDGET_OPTIONS[1];
+    const safeAllergies = Array.from(new Set([...lockedAllergies, ...allergies]));
+    const areaChoice = selectedArea || areaOptions[0] || FALLBACK_AREAS[0];
     try {
       const updated = await apiPut<Profile>('/me/profile', {
         regions,
         spice_level: spice,
-        hard_allergies: allergies,
+        hard_allergies: safeAllergies,
+        allergies_reviewed: true,
         diet_mode: diet === 'low_gi' ? 'low_carb' : diet,
         budget_min: b.min,
         budget_max: b.max,
-        area_name: area,
+        area_name: areaChoice.name,
+        lat: areaChoice.lat,
+        lng: areaChoice.lng,
         location_source: 'area',
+        location_set: true,
       });
       if (diet === 'low_carb' || diet === 'low_gi') {
         await apiPut('/health/profile', { low_gi: true }).catch(() => {});
       }
       onProfileChange({ ...(profile || {}), ...updated });
       toast('Đã lưu hồ sơ khẩu vị & Lá Guard an toàn dị ứng!', 'herb');
-    } catch {
-      // keep local updates
+      onNavigate('home');
+    } catch (e) {
+      toast((e as Error).message || 'Không lưu được hồ sơ khẩu vị — vui lòng thử lại.', 'danger');
     } finally {
       setSaving(false);
-      onNavigate('home');
     }
   };
 
@@ -222,11 +267,12 @@ export function OnboardingPage({ profile, onProfileChange, onNavigate }: Onboard
             <div className="flex flex-wrap gap-2">
               {Object.entries(ALLERGY_LABEL).map(([k, lbl]) => {
                 const on = allergies.includes(k);
+                const locked = lockedAllergies.includes(k);
                 return (
                   <button
                     key={k}
                     type="button"
-                    onClick={() => addAllergy(k)}
+                    onClick={() => toggleAllergy(k)}
                     className={`px-4 py-2.5 rounded-full text-[13px] border inline-flex items-center gap-1.5 cursor-pointer ${
                       on
                         ? 'bg-[var(--tov-herb)] text-[#FFFFFF] border-transparent font-semibold'
@@ -234,11 +280,14 @@ export function OnboardingPage({ profile, onProfileChange, onNavigate }: Onboard
                     }`}
                   >
                     <VnIcon name={on ? 'check' : 'shield'} className="w-3.5 h-3.5" />
-                    <span>{lbl}</span>
+                    <span>{lbl}{locked ? ' (đã khóa)' : ''}</span>
                   </button>
                 );
               })}
             </div>
+            <p className="text-[12px] text-[var(--tov-text-muted)]">
+              Bạn có thể bấm chọn/bỏ chọn trước khi bấm Hoàn tất. Sau khi lưu, dị ứng sẽ được Lá Guard khóa bảo vệ 100%.
+            </p>
           </div>
         )}
 
@@ -307,20 +356,23 @@ export function OnboardingPage({ profile, onProfileChange, onNavigate }: Onboard
               Ưu tiên dữ liệu quán đã xác minh tại Biên Hòa và các thành phố lớn.
             </p>
             <div className="space-y-2.5">
-              {AREAS.map((a) => {
-                const on = area === a;
+              {areaOptions.map((a) => {
+                const on = selectedArea?.id === a.id || selectedArea?.name === a.name;
                 return (
                   <button
-                    key={a}
+                    key={a.id}
                     type="button"
-                    onClick={() => setArea(a)}
+                    onClick={() => setSelectedArea(a)}
                     className={`w-full p-4 rounded-[16px] border text-left flex items-center justify-between cursor-pointer ${
                       on
                         ? 'bg-[var(--tov-herb-soft)] border-[var(--tov-herb)] font-semibold text-[var(--tov-herb)]'
                         : 'bg-[var(--tov-bg-canvas)] border-[var(--tov-border-hairline)] text-[var(--tov-text-primary)]'
                     }`}
                   >
-                    <span>{a}</span>
+                    <span>
+                      {a.name}
+                      {a.place_count ? ` (${a.place_count} quán xác minh)` : ''}
+                    </span>
                     {on && <VnIcon name="check" className="w-4 h-4" />}
                   </button>
                 );

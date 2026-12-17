@@ -72,6 +72,8 @@ export function AuthPanel({
         if (defaultAccountType === 'admin' && !c.has_super_admin) {
           setTab('register');
           setAccountType('admin');
+        } else if (defaultAccountType === 'admin' && c.has_super_admin) {
+          setAccountType('user');
         }
       })
       .catch(() => {});
@@ -163,11 +165,13 @@ export function AuthPanel({
           )}
         </div>
         <h2 className="font-editorial font-semibold text-[26px] leading-tight text-[var(--tov-text-primary)]">
-          {title || (tab === 'login' ? 'Đăng nhập tài khoản' : 'Tạo tài khoản mới')}
+          {title || (tab === 'forgot' ? 'Khôi phục mật khẩu' : tab === 'login' ? 'Đăng nhập tài khoản' : 'Tạo tài khoản mới')}
         </h2>
         <p className="text-[13px] text-[var(--tov-text-secondary)]">
           {subtitle ||
-            (tab === 'login'
+            (tab === 'forgot'
+              ? 'Nhập Email đã đăng ký để nhận mã xác thực 6 số đặt lại mật khẩu mới.'
+              : tab === 'login'
               ? 'Đăng nhập bằng Email hoặc Số điện thoại đã đăng ký để đồng bộ hồ sơ khẩu vị, Lá Guard dị ứng, thực đơn tuần và lịch sử ăn.'
               : 'Mọi dữ liệu món yêu thích, dị ứng Lá Guard và thực đơn tuần của bạn sẽ được lưu vĩnh viễn vào cơ sở dữ liệu.')}
         </p>
@@ -399,7 +403,7 @@ export function AuthPanel({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[12px] font-semibold text-[var(--tov-text-muted)] mb-1">Email *</label>
+              <label className="block text-[12px] font-semibold text-[var(--tov-text-muted)] mb-1">Email (hoặc dùng SĐT)</label>
               <input
                 type="email"
                 autoComplete="email"
@@ -424,7 +428,16 @@ export function AuthPanel({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[12px] font-semibold text-[var(--tov-text-muted)] mb-1">Mật khẩu (≥ 8 ký tự) *</label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Mật khẩu (≥ 8 ký tự) *</label>
+                <button
+                  type="button"
+                  onClick={() => setShowPw((v) => !v)}
+                  className="text-[11px] font-semibold text-[var(--tov-text-secondary)] cursor-pointer"
+                >
+                  {showPw ? 'Ẩn' : 'Hiện'}
+                </button>
+              </div>
               <input
                 type={showPw ? 'text' : 'password'}
                 autoComplete="new-password"
