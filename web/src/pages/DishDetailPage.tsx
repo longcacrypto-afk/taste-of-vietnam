@@ -189,6 +189,11 @@ export function DishDetailPage({
     setWeeklyBusy(true);
     try {
       const id = dish?.id || dishId;
+      // Auto-enable 3 meals/day when user schedules a Breakfast dish on a 2-meal plan
+      if (weeklySlot === 'breakfast' && !weeklySlotsAvail.includes('breakfast')) {
+        await apiPost('/meal-plans/weekly', { meals_per_day: 3 });
+        setWeeklySlotsAvail(['breakfast', 'lunch', 'dinner']);
+      }
       await apiPut('/meal-plans/weekly', {
         days: [{ date: weeklyDate, meals: { [weeklySlot]: id } }],
       });
@@ -1532,9 +1537,9 @@ export function DishDetailPage({
                   onChange={(e) => setWeeklySlot(e.target.value as 'breakfast' | 'lunch' | 'dinner')}
                   className="px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
                 >
-                  {weeklySlotsAvail.includes('breakfast') && <option value="breakfast">Bữa sáng</option>}
-                  {weeklySlotsAvail.includes('lunch') && <option value="lunch">Bữa trưa</option>}
-                  {weeklySlotsAvail.includes('dinner') && <option value="dinner">Bữa tối</option>}
+                  <option value="breakfast">🌅 Bữa sáng</option>
+                  <option value="lunch">☀️ Bữa trưa</option>
+                  <option value="dinner">🌙 Bữa tối</option>
                 </select>
                 <button
                   type="button"

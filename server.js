@@ -127,7 +127,7 @@ export function createAppServer() {
     // 2. REST API Gateway (/api/v1/*)
     if (pathname.startsWith('/api/v1/')) {
       let body = {};
-      if (['POST', 'PUT', 'PATCH'].includes(req.method)) {
+      if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
         const limit = bodyLimitFor(pathname);
         const buf = await readBody(req, limit);
         if (buf === null) return sendTooLarge(req, res, limit);

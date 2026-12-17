@@ -452,3 +452,91 @@ test('Pass 6: Admin importStarterCatalog preserves market_cost_base, base_servin
     assert.ok(Number(d.base_servings) >= 1, `${d.name} must preserve base_servings`);
   }
 });
+
+test('Pass 7 P0 Fix: Community place suggestion writes canonical payload & Admin can approve it into real places', async () => {
+  const store = createInitialStore();
+  const userAuth = await login(store, '0900000099');
+  const adminAuth = await loginAdmin(store);
+
+  const created = await handleApiRequest(store, 'POST', '/api/v1/community/place-suggestions', q(), {
+    name: 'Quán Hủ Tiếu Chú Bảy Biên Hòa',
+    address: '108 Phạm Văn Thuận, P. Tân Mai, Biên Hòa',
+    phone: '0909333444',
+    signature_dishes: 'Hủ tiếu xương heo',
+    price_range: '40k-50k',
+  }, userAuth.headers);
+  assert.equal(created.status, 201);
+
+  const queue = await handleApiRequest(store, 'GET', '/api/v1/admin/ai-proposals', q('status=pending_review'), {}, adminAuth.headers);
+  const prop = (queue.data.items || []).find(x => x.id === created.data.id);
+  assert.ok(prop && prop.payload?.name === 'Quán Hủ Tiếu Chú Bảy Biên Hòa', 'Community suggestion must populate canonical payload.name');
+
+  const approved = await handleApiRequest(store, 'POST', `/api/v1/admin/ai-proposals/${encodeURIComponent(prop.id)}/approve`, q(), {
+    publish_now: true,
+    reason: 'Đã xác minh địa chỉ thực địa Biên Hòa',
+  }, adminAuth.headers);
+  assert.equal(approved.status, 200);
+  assert.ok(store.places.some(p => p.name === 'Quán Hủ Tiếu Chú Bảy Biên Hòa' && p.is_verified), 'Approved community place must be created & verified');
+});
+
+test('Pass 7 Extended Admin CMS: M20 Recipes, M12 Reviews, M13 Vouchers/Bookings, M14 Stories, M15 Trails, M8 Broadcast & Allergen Audit', async () => {
+  const store = createInitialStore();
+  const userAuth = await login(store, '0900000094');
+  const adminAuth = await loginAdmin(store);
+
+  // 1. Standalone catalogue allergen audit
+  const auditRes = await handleApiRequest(store, 'GET', '/api/v1/admin/allergen-audit', q(), {}, adminAuth.headers);
+  assert.equal(auditRes.status, 200);
+  assert.equal(auditRes.data.missing_count, 0);
+
+  // 2. M20 Community recipe moderation
+  const rec = await handleApiRequest(store, 'POST', '/api/v1/community/recipes', q(), {
+    title: 'Mì trộn muối ớt thử kiểm duyệt',
+    ingredients: ['Mì trứng 1 gói', 'Tôm khô 20g'],
+    prep_time_minutes: 10,
+  }, userAuth.headers);
+  assert.equal(rec.status, 201);
+  const listRec = await handleApiRequest(store, 'GET', '/api/v1/admin/community/recipes', q('q=muoi ot'), {}, adminAuth.headers);
+  assert.equal(listRec.status, 200);
+  assert.ok(listRec.data.recipes.some(r => r.id === rec.data.id));
+  const delRec = await handleApiRequest(store, 'DELETE', `/api/v1/admin/community/recipes/${encodeURIComponent(rec.data.id)}`, q(), { reason: 'Kiểm duyệt xóa bài thử nghiệm' }, adminAuth.headers);
+  assert.equal(delRec.status, 200);
+
+  // 3. M12 GPS Review moderation
+  const place = store.places[0];
+  const rev = await handleApiRequest(store, 'POST', `/api/v1/places/${encodeURIComponent(place.id)}/reviews`, q(), {
+    lat: place.lat, lng: place.lng, rating: 3, text: 'Đánh giá spam cần kiểm duyệt xóa',
+  }, userAuth.headers);
+  assert.equal(rev.status, 200);
+  const delRev = await handleApiRequest(store, 'DELETE', `/api/v1/admin/reviews/${encodeURIComponent(rev.data.id)}`, q(), { reason: 'Gỡ đánh giá spam' }, adminAuth.headers);
+  assert.equal(delRev.status, 200);
+
+  // 4. M13 Vouchers CRUD + Bookings list
+  const vCreate = await handleApiRequest(store, 'POST', '/api/v1/admin/vouchers', q(), {
+    code: 'TESTBH25', title: 'Giảm 25k đặc biệt Biên Hòa', discount_type: 'amount', discount_vnd: 25000, min_bill_vnd: 100000,
+  }, adminAuth.headers);
+  assert.equal(vCreate.status, 201);
+  const vPatch = await handleApiRequest(store, 'PATCH', `/api/v1/admin/vouchers/${encodeURIComponent(vCreate.data.id)}`, q(), { active: false }, adminAuth.headers);
+  assert.equal(vPatch.status, 200);
+  assert.equal(vPatch.data.active, false);
+  const bkList = await handleApiRequest(store, 'GET', '/api/v1/admin/bookings', q(), {}, adminAuth.headers);
+  assert.equal(bkList.status, 200);
+
+  // 5. M14 Story & M15 Trail CRUD
+  const stCreate = await handleApiRequest(store, 'POST', '/api/v1/admin/stories', q(), {
+    title: 'Gỏi Cá Tân Mai Biên Hòa', region: 'Miền Nam', summary: 'Đặc sản ven sông Đồng Nai trứ danh nhiều thế hệ.', body: 'Đoạn 1\nĐoạn 2',
+  }, adminAuth.headers);
+  assert.equal(stCreate.status, 201);
+  const trCreate = await handleApiRequest(store, 'POST', '/api/v1/admin/trails', q(), {
+    title: 'Food Tour Sáng Biên Hòa', city: 'Biên Hòa',
+    stops: [{ slot: 'sang', time: '07:30', place_id: place.id, dish_id: 'DISH-101', note: 'Phở sáng' }],
+  }, adminAuth.headers);
+  assert.equal(trCreate.status, 201);
+
+  // 6. M8 System Notification Broadcast
+  const bc = await handleApiRequest(store, 'POST', '/api/v1/admin/notifications/broadcast', q(), {
+    title: 'Chào đón thực đơn bữa sáng', body: 'Tính năng thực đơn 3 bữa kèm bữa sáng đã mở cho mọi người dùng!', target_role: 'all',
+  }, adminAuth.headers);
+  assert.equal(bc.status, 201);
+  assert.ok(bc.data.sent >= 1);
+});

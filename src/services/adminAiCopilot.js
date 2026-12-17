@@ -593,7 +593,7 @@ export async function updateAiProposal(repo, id, body) {
   const [existingDishes, existingPlaces] = await Promise.all([repo.listDishes(), repo.listPlaces()]);
   const fallbackDishId = existingDishes[0]?.id || 'DISH-101';
   const isDishLike = cur.entity_type === 'dish' || cur.entity_type === 'dish_update';
-  const merged = { ...(cur.payload || {}), ...(body.payload || body) };
+  const merged = { ...(cur.payload || cur.draft || {}), ...(body.payload || body) };
   const draft = isDishLike ? normalizeDishDraft(merged) : normalizePlaceDraft(merged, fallbackDishId);
   if (!draft) throw new PolicyError(400, 'Dữ liệu chỉnh sửa không hợp lệ');
   const dup = cur.entity_type === 'dish_update' ? null : findDuplicate(cur.entity_type, draft, existingDishes, existingPlaces);
@@ -737,7 +737,12 @@ export async function decideAiProposal(repo, actor, id, decision, body) {
   }
 
   // Place approval
-  const p = cur.payload || {};
+  const p = cur.payload || cur.draft || {};
+  const existingDishesForMenu = await repo.listDishes();
+  const fallbackDish = existingDishesForMenu.find(d => d.category !== 'drink') || existingDishesForMenu[0];
+  const resolvedMenu = Array.isArray(p.menu) && p.menu.length
+    ? p.menu
+    : (fallbackDish ? [{ dish_id: fallbackDish.id, name: fallbackDish.name, price: Number(fallbackDish.ref_price) || 45000, available: true }] : []);
   let place = await placeInput(repo, {
     name: p.name,
     address: p.address,
@@ -745,7 +750,7 @@ export async function decideAiProposal(repo, actor, id, decision, body) {
     lat: p.lat,
     lng: p.lng,
     opening_hours: p.opening_hours || DEFAULT_HOURS,
-    menu: p.menu,
+    menu: resolvedMenu,
     source: { author: `${cur.source_agent} (Admin duyệt)`, url: '', license: 'Khảo sát kiểm duyệt bởi Admin' },
     evidence
   });

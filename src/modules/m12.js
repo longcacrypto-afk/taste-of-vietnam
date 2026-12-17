@@ -388,8 +388,21 @@ export default {
       const safeLng = Number.isFinite(lng) && Math.abs(lng) <= 180 ? lng : 106.8426;
       const contributor = memberName(ctx.authUser, 1);
       const existingPlaces = await ctx.repo.listPlaces();
+      const existingDishes = await ctx.repo.listDishes();
+      const leadDish = existingDishes.find(d => d.category !== 'drink') || existingDishes[0];
       const duplicate = existingPlaces.find(p => String(p.name || '').trim().toLowerCase() === name.toLowerCase());
       const propId = `PROP-USR-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`;
+      const placePayload = {
+        name,
+        address,
+        lat: safeLat,
+        lng: safeLng,
+        phone: phone || undefined,
+        menu: leadDish ? [{ dish_id: leadDish.id, name: signatureDishes || leadDish.name, price: Number(leadDish.ref_price) || 45000, available: true }] : [],
+        source_author: contributor,
+        source_license: 'Community user contribution',
+        evidence: [signatureDishes && `Món gợi ý: ${signatureDishes}`, priceRange && `Giá: ${priceRange}`, hoursNote && `Giờ: ${hoursNote}`, note].filter(Boolean).join(' | ') || 'Đề xuất trực tiếp từ người dùng ứng dụng'
+      };
       const rec = await ms.insert({
         module: 'M9',
         kind: 'ai_proposal',
@@ -403,18 +416,10 @@ export default {
           submitted_by: userId,
           submitted_by_name: contributor,
           prompt: [signatureDishes && `Món đặc trưng: ${signatureDishes}`, priceRange && `Mức giá: ${priceRange}`, hoursNote && `Giờ mở cửa: ${hoursNote}`, note].filter(Boolean).join(' · ') || 'Người dùng đề xuất quán mới',
-          duplicate_warning: duplicate ? `Có thể trùng với quán "${duplicate.name}" (${duplicate.id})` : null,
+          duplicate_warning: duplicate ? { id: duplicate.id, name: duplicate.name, similarity: 1 } : null,
           allergen_warnings: [],
-          draft: {
-            name,
-            address,
-            lat: safeLat,
-            lng: safeLng,
-            phone: phone || undefined,
-            source_author: contributor,
-            source_license: 'Community user contribution',
-            evidence: [signatureDishes && `Món gợi ý: ${signatureDishes}`, priceRange && `Giá: ${priceRange}`, hoursNote && `Giờ: ${hoursNote}`, note].filter(Boolean).join(' | ') || 'Đề xuất trực tiếp từ người dùng ứng dụng'
-          }
+          payload: placePayload,
+          draft: placePayload
         }
       });
       return {
@@ -438,11 +443,11 @@ export default {
         .slice(0, 30)
         .map(r => ({
           id: r.id,
-          name: r.draft?.name || 'Quán đề xuất',
-          address: r.draft?.address || '',
+          name: r.payload?.name || r.draft?.name || 'Quán đề xuất',
+          address: r.payload?.address || r.draft?.address || '',
           status: r.status || 'pending_review',
           note: r.prompt || '',
-          review_reason: r.review_reason || null,
+          review_reason: r.reject_reason || r.review_reason || null,
           created_at: r.created_at
         }));
       return { status: 200, data: { total: rows.length, items: rows } };

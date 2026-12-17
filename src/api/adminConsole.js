@@ -72,10 +72,10 @@ const maskPhone = p => (p ? String(p).replace(/^(\+84)(\d{2})\d+(\d{3})$/, '0$2*
 // ── stats ────────────────────────────────────────────────────────────────────
 async function stats(repo) {
   const ms = moduleStore(repo);
-  const [users, dishes, places, campaigns, reports, ocr, convs, sessions, bookings, claims, redirects, aiProposals] = await Promise.all([
+  const [users, dishes, places, campaigns, reports, ocr, convs, sessions, bookings, claims, redirects, aiProposals, recipes, reviews, vouchers, stories, trails] = await Promise.all([
     repo.listUsersForAdmin(), repo.listDishes(), repo.listPlaces(), repo.listCampaigns(), repo.listUserReports(), repo.listOcrQueue(),
     ms.list('M3', 'conversation'), ms.list('M3', 'chat_session'), ms.list('M13', 'booking'), ms.list('M6', 'claim'), repo.countOrderRedirects(),
-    ms.list('M9', 'ai_proposal')]);
+    ms.list('M9', 'ai_proposal'), repo.listRecipes(), ms.list('M12', 'review'), ms.list('M13', 'voucher'), ms.list('M14', 'story'), ms.list('M15', 'trail')]);
   const real = users.filter(u => !u.guest);
   const byGroup = { user: 0, owner: 0, admin: 0 };
   for (const u of real) byGroup[roleGroup(u.role)] = (byGroup[roleGroup(u.role)] || 0) + 1;
@@ -104,7 +104,10 @@ async function stats(repo) {
     claims: { pending_review: count(claims, c => c.status === 'pending_review'), total: claims.length },
     reports: { pending: count(reports, r => ['pending_review', 'auto_paused'].includes(r.status)), total: reports.length },
     ocr: { pending_review: count(ocr, o => o.status === 'pending_review') },
-    ai_proposals: { pending_review: count(aiProposals, x => x.status === 'pending_review'), total: aiProposals.length }
+    ai_proposals: { pending_review: count(aiProposals, x => x.status === 'pending_review'), total: aiProposals.length },
+    community: { recipes: recipes.length, reviews: reviews.length },
+    vouchers: { total: vouchers.length, active: count(vouchers, v => v.active !== false) },
+    heritage: { stories: stories.length, trails: trails.length }
   };
 }
 
@@ -247,7 +250,9 @@ function dishAllergenView(d) {
 const REGION_KEYS = { bac: ['bac', 'miền bắc', 'mien bac'], trung: ['trung', 'miền trung', 'mien trung'], nam: ['nam', 'miền nam', 'mien nam'] };
 const dishRow = d => ({ id: d.id, name: d.name, region: d.region || null, category: d.category || 'dish', img_key: d.img_key || null,
   allergen_tags: effectiveAllergens(d), calories: d.calories ?? null, ref_price: d.ref_price ?? null, is_demo: d.is_demo === true,
-  hidden: d.admin_hidden === true, has_embedding: d.has_embedding === true, cms_status: d.cms?.status || null, safety_status: d.safety_status || null, has_recipe: (d.steps || []).length > 0 });
+  hidden: d.admin_hidden === true, has_embedding: d.has_embedding === true, cms_status: d.cms?.status || null,
+  cms: { status: d.cms?.status || null, version: d.cms?.version ?? 1 },
+  safety_status: d.safety_status || null, has_recipe: (d.steps || []).length > 0 });
 
 async function listDishes(repo, q) {
   let rows = await repo.listDishes();
@@ -334,9 +339,10 @@ async function dishAllergens(repo, id, body) {
 // ── places ───────────────────────────────────────────────────────────────────
 const placeStatus = p => (p.admin_hidden === true ? 'hidden' : p.cms?.status === 'archived' ? 'archived' : p.is_open_override === false ? 'paused'
   : p.is_verified === true ? 'verified' : 'pending');
-const placeRow = p => ({ id: p.id, name: p.name, address: p.address || '', status: placeStatus(p), hidden: p.admin_hidden === true,
+const placeRow = p => ({ id: p.id, name: p.name, address: p.address || '', phone: p.phone || '', status: placeStatus(p), hidden: p.admin_hidden === true,
   is_verified: p.is_verified === true, paused: p.is_open_override === false, report_count: p.closed_report_count || 0,
-  menu_count: (p.menu || []).length, img_key: p.img_key || null, lat: p.lat ?? null, lng: p.lng ?? null });
+  menu_count: (p.menu || []).length, img_key: p.img_key || null, lat: p.lat ?? null, lng: p.lng ?? null,
+  cms: { status: p.cms?.status || null, version: p.cms?.version ?? 1 } });
 
 async function listPlaces(repo, q) {
   let rows = (await repo.listPlaces()).map(placeRow);
@@ -653,6 +659,290 @@ async function deleteAdminCollection(repo, id, body = {}) {
   return changed({ deleted: true, id }, 'DELETE_COLLECTION', id, before, null, cleanText(body.reason || `Xóa bộ sưu tập "${before.title}"`, 300));
 }
 
+// ── Extended Platform CMS & Moderation (M20 Recipes, M12 Reviews, M13 Bookings/Vouchers, M14 Stories, M15 Trails, M8 Broadcast) ──
+async function listAdminCommunityRecipes(repo, q) {
+  let rows = await repo.listRecipes();
+  const term = cleanText(q.get('q') || '', 80);
+  if (term) {
+    const t = fold(term);
+    rows = rows.filter(r => fold(r.title).includes(t) || fold(r.author).includes(t) || fold(r.zero_waste_tag).includes(t));
+  }
+  rows = rows.map(r => ({
+    ...r,
+    inferred_allergens: effectiveAllergens({ name: r.title, ingredients: (r.ingredients || []).map(x => (typeof x === 'string' ? { name: x } : x)) })
+  }));
+  const p = pageOf(rows, q, 50);
+  return ok({ ...p, recipes: p.items });
+}
+
+async function deleteAdminCommunityRecipe(repo, id, body = {}, q = null) {
+  const rawReason = body.reason || q?.get('reason') || 'Gỡ công thức cộng đồng từ Admin CMS';
+  const reason = reasonOf({ reason: rawReason }, 3);
+  const rows = await repo.listRecipes();
+  const before = rows.find(r => r.id === id);
+  if (!before) throw new PolicyError(404, 'Không tìm thấy công thức cộng đồng');
+  await repo.deleteRecipe(id);
+  return changed({ deleted: true, id }, 'DELETE_COMMUNITY_RECIPE', id, before, null, reason);
+}
+
+async function listAdminReviews(repo, q) {
+  const ms = moduleStore(repo);
+  let rows = await ms.list('M12', 'review');
+  const placeId = cleanText(q.get('place_id') || '', 64);
+  if (placeId) rows = rows.filter(r => r.place_id === placeId);
+  const term = cleanText(q.get('q') || '', 80);
+  if (term) {
+    const t = fold(term);
+    rows = rows.filter(r => fold(r.text).includes(t) || fold(r.author_name).includes(t) || fold(r.place_name).includes(t));
+  }
+  rows.sort((a, b) => String(b.visited_at || b.created_at || '').localeCompare(String(a.visited_at || a.created_at || '')));
+  const p = pageOf(rows, q, 50);
+  return ok({ ...p, reviews: p.items });
+}
+
+async function deleteAdminReview(repo, id, body = {}, q = null) {
+  const rawReason = body.reason || q?.get('reason') || 'Gỡ đánh giá quán từ Admin CMS';
+  const reason = reasonOf({ reason: rawReason }, 3);
+  const ms = moduleStore(repo);
+  const before = await ms.get(id);
+  if (!before || before.module !== 'M12' || before.kind !== 'review') throw new PolicyError(404, 'Không tìm thấy đánh giá quán');
+  await ms.remove(id);
+  return changed({ deleted: true, id }, 'DELETE_REVIEW', id, before, null, reason);
+}
+
+async function listAdminBookings(repo, q) {
+  const ms = moduleStore(repo);
+  let rows = await ms.list('M13', 'booking');
+  const status = cleanText(q.get('status') || '', 24);
+  if (status && status !== 'all') rows = rows.filter(b => (b.status || 'confirmed') === status);
+  const term = cleanText(q.get('q') || '', 80);
+  if (term) {
+    const t = fold(term);
+    rows = rows.filter(b => fold(b.place_name).includes(t) || fold(b.code).includes(t) || fold(b.note).includes(t));
+  }
+  rows.sort((a, b) => String(b.created_at || b.date || '').localeCompare(String(a.created_at || a.date || '')));
+  const p = pageOf(rows, q, 50);
+  return ok({ ...p, bookings: p.items });
+}
+
+async function listAdminVouchers(repo) {
+  const rows = await moduleStore(repo).list('M13', 'voucher');
+  rows.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+  return ok({ total: rows.length, items: rows, vouchers: rows });
+}
+
+async function createAdminVoucher(repo, actor, body = {}) {
+  const code = cleanText(body.code || '', 32).toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  if (code.length < 3) throw new PolicyError(400, 'Mã voucher tối thiểu 3 ký tự (chữ/số)');
+  const title = cleanText(body.title || '', 140);
+  if (title.length < 4) throw new PolicyError(400, 'Tiêu đề ưu đãi tối thiểu 4 ký tự');
+  const ms = moduleStore(repo);
+  const existing = await ms.list('M13', 'voucher');
+  if (existing.some(v => String(v.code || '').toUpperCase() === code)) throw new PolicyError(409, `Mã voucher "${code}" đã tồn tại`);
+  const discountType = ['amount', 'percent', 'gift'].includes(body.discount_type) ? body.discount_type : 'amount';
+  const discountVnd = discountType === 'amount' ? Math.max(0, Math.round(Number(body.discount_vnd) || 20000)) : 0;
+  const percent = discountType === 'percent' ? Math.min(80, Math.max(1, Math.round(Number(body.percent) || 10))) : undefined;
+  const maxDiscount = discountType === 'percent' ? Math.max(0, Math.round(Number(body.max_discount_vnd) || 40000)) : undefined;
+  const minBill = Math.max(0, Math.round(Number(body.min_bill_vnd) || 100000));
+  const placeIds = Array.isArray(body.place_ids) ? body.place_ids.map(x => cleanText(x, 40)).filter(Boolean).slice(0, 20) : [];
+  const daysValid = Math.min(365, Math.max(1, Math.round(Number(body.days_valid) || 30)));
+  const expiresAt = body.expires_at && Number.isFinite(Date.parse(body.expires_at))
+    ? body.expires_at
+    : new Date(Date.now() + daysValid * 86400000).toISOString();
+  const id = `VC-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+  const data = {
+    code,
+    title,
+    description: cleanText(body.description || 'Áp dụng tại quán đối tác xác minh.', 300),
+    place_ids: placeIds,
+    discount_type: discountType,
+    discount_vnd: discountVnd,
+    ...(percent != null ? { percent } : {}),
+    ...(maxDiscount != null ? { max_discount_vnd: maxDiscount } : {}),
+    ...(discountType === 'gift' ? { gift: cleanText(body.gift || 'Quà tặng kèm', 80) } : {}),
+    min_bill_vnd: minBill,
+    expires_at: expiresAt,
+    active: body.active !== false
+  };
+  const created = await ms.insert({ module: 'M13', kind: 'voucher', id, ownerId: actor.id, isDemo: false, data });
+  return changed(created, 'CREATE_VOUCHER', id, null, created, cleanText(body.reason || `Tạo voucher ${code}`, 300), 201);
+}
+
+async function updateAdminVoucher(repo, id, body = {}) {
+  const ms = moduleStore(repo);
+  const before = await ms.get(id);
+  if (!before || before.module !== 'M13' || before.kind !== 'voucher') throw new PolicyError(404, 'Không tìm thấy voucher');
+  const patch = {};
+  if (body.title !== undefined) {
+    const t = cleanText(body.title, 140);
+    if (t.length < 4) throw new PolicyError(400, 'Tiêu đề tối thiểu 4 ký tự');
+    patch.title = t;
+  }
+  if (body.description !== undefined) patch.description = cleanText(body.description, 300);
+  if (body.discount_vnd !== undefined && Number.isFinite(Number(body.discount_vnd))) patch.discount_vnd = Math.max(0, Math.round(Number(body.discount_vnd)));
+  if (body.min_bill_vnd !== undefined && Number.isFinite(Number(body.min_bill_vnd))) patch.min_bill_vnd = Math.max(0, Math.round(Number(body.min_bill_vnd)));
+  if (typeof body.active === 'boolean') patch.active = body.active;
+  const after = await ms.update(id, patch);
+  return changed(after, 'UPDATE_VOUCHER', id, before, after, cleanText(body.reason || `Cập nhật voucher ${after.code || id}`, 300));
+}
+
+async function deleteAdminVoucher(repo, id, body = {}) {
+  const ms = moduleStore(repo);
+  const before = await ms.get(id);
+  if (!before || before.module !== 'M13' || before.kind !== 'voucher') throw new PolicyError(404, 'Không tìm thấy voucher');
+  await ms.remove(id);
+  return changed({ deleted: true, id }, 'DELETE_VOUCHER', id, before, null, cleanText(body.reason || `Xóa voucher ${before.code || id}`, 300));
+}
+
+async function listAdminStories(repo) {
+  const rows = await moduleStore(repo).list('M14', 'story');
+  return ok({ total: rows.length, items: rows, stories: rows });
+}
+
+async function createAdminStory(repo, actor, body = {}) {
+  const title = cleanText(body.title || '', 160);
+  if (title.length < 4) throw new PolicyError(400, 'Tiêu đề câu chuyện tối thiểu 4 ký tự');
+  const summary = cleanText(body.summary || '', 400);
+  if (summary.length < 8) throw new PolicyError(400, 'Tóm tắt câu chuyện tối thiểu 8 ký tự');
+  const slug = cleanText(body.slug || '', 80) || removeVietnameseTones(title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 64) || `story-${Date.now()}`;
+  const paragraphs = Array.isArray(body.body)
+    ? body.body.map(x => cleanText(x, 1200)).filter(Boolean).slice(0, 12)
+    : String(body.body || summary).split(/\r?\n/).map(x => cleanText(x, 1200)).filter(Boolean).slice(0, 12);
+  const id = `STORY-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+  const data = {
+    slug,
+    dish_id: cleanText(body.dish_id || '', 40) || null,
+    title,
+    tag: cleanText(body.tag || 'Di sản Ẩm thực', 60),
+    region: cleanText(body.region || 'Toàn quốc', 40),
+    read_min: Math.min(30, Math.max(1, Math.round(Number(body.read_min) || 3))),
+    img_key: cleanText(body.img_key || '', 512) || '298',
+    summary,
+    body: paragraphs.length ? paragraphs : [summary],
+    variants: Array.isArray(body.variants) ? body.variants.slice(0, 6) : []
+  };
+  const created = await moduleStore(repo).insert({ module: 'M14', kind: 'story', id, ownerId: actor.id, isDemo: false, data });
+  return changed(created, 'CREATE_STORY', id, null, created, cleanText(body.reason || `Tạo bài di sản "${title}"`, 300), 201);
+}
+
+async function updateAdminStory(repo, id, body = {}) {
+  const ms = moduleStore(repo);
+  const before = await ms.get(id);
+  if (!before || before.module !== 'M14' || before.kind !== 'story') throw new PolicyError(404, 'Không tìm thấy bài viết di sản');
+  const patch = {};
+  if (body.title !== undefined) {
+    const t = cleanText(body.title, 160);
+    if (t.length < 4) throw new PolicyError(400, 'Tiêu đề tối thiểu 4 ký tự');
+    patch.title = t;
+  }
+  if (body.summary !== undefined) patch.summary = cleanText(body.summary, 400);
+  if (body.tag !== undefined) patch.tag = cleanText(body.tag, 60);
+  if (body.region !== undefined) patch.region = cleanText(body.region, 40);
+  if (body.dish_id !== undefined) patch.dish_id = cleanText(body.dish_id, 40) || null;
+  if (body.img_key !== undefined) patch.img_key = cleanText(body.img_key, 512);
+  if (body.body !== undefined) {
+    patch.body = Array.isArray(body.body)
+      ? body.body.map(x => cleanText(x, 1200)).filter(Boolean).slice(0, 12)
+      : String(body.body || '').split(/\r?\n/).map(x => cleanText(x, 1200)).filter(Boolean).slice(0, 12);
+  }
+  const after = await ms.update(id, patch);
+  return changed(after, 'UPDATE_STORY', id, before, after, cleanText(body.reason || `Cập nhật bài di sản "${after.title}"`, 300));
+}
+
+async function deleteAdminStory(repo, id, body = {}) {
+  const ms = moduleStore(repo);
+  const before = await ms.get(id);
+  if (!before || before.module !== 'M14' || before.kind !== 'story') throw new PolicyError(404, 'Không tìm thấy bài viết di sản');
+  await ms.remove(id);
+  return changed({ deleted: true, id }, 'DELETE_STORY', id, before, null, cleanText(body.reason || `Xóa bài di sản "${before.title}"`, 300));
+}
+
+async function listAdminTrails(repo) {
+  const rows = await moduleStore(repo).list('M15', 'trail');
+  return ok({ total: rows.length, items: rows, trails: rows });
+}
+
+async function createAdminTrail(repo, actor, body = {}) {
+  const title = cleanText(body.title || '', 160);
+  if (title.length < 4) throw new PolicyError(400, 'Tên hành trình tối thiểu 4 ký tự');
+  const stopsRaw = Array.isArray(body.stops) ? body.stops : [];
+  if (!stopsRaw.length) throw new PolicyError(400, 'Hành trình cần ít nhất 1 trạm dừng');
+  const slug = cleanText(body.slug || '', 80) || removeVietnameseTones(title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 64) || `trail-${Date.now()}`;
+  const stops = stopsRaw.slice(0, 8).map((s, idx) => ({
+    id: cleanText(s.id || '', 40) || `STOP-${crypto.randomBytes(3).toString('hex').toUpperCase()}-${idx + 1}`,
+    slot: ['sang', 'trua', 'xe', 'toi'].includes(s.slot) ? s.slot : ['sang', 'trua', 'xe', 'toi'][idx % 4],
+    time: cleanText(s.time || '', 10) || ['07:30', '12:00', '15:30', '18:30'][idx % 4],
+    place_id: cleanText(s.place_id || '', 40),
+    dish_id: cleanText(s.dish_id || '', 40),
+    qr_token: cleanText(s.qr_token || '', 32) || `QR-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
+    note: cleanText(s.note || '', 260)
+  })).filter(s => s.place_id && s.dish_id);
+  if (!stops.length) throw new PolicyError(400, 'Mỗi trạm dừng cần chọn quán và món ăn hợp lệ');
+  const id = `TRAIL-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+  const data = {
+    slug,
+    city: cleanText(body.city || 'Biên Hòa — Đồng Nai', 80),
+    img_key: cleanText(body.img_key || '', 512) || '298',
+    title,
+    subtitle: cleanText(body.subtitle || `Hành trình ${stops.length} trạm trải nghiệm ẩm thực địa phương`, 240),
+    badge: cleanText(body.badge || 'Nhà Thám Hiểm Ẩm Thực', 80),
+    stops
+  };
+  const created = await moduleStore(repo).insert({ module: 'M15', kind: 'trail', id, ownerId: actor.id, isDemo: false, data });
+  return changed(created, 'CREATE_TRAIL', id, null, created, cleanText(body.reason || `Tạo hành trình Food Trail "${title}"`, 300), 201);
+}
+
+async function deleteAdminTrail(repo, id, body = {}) {
+  const ms = moduleStore(repo);
+  const before = await ms.get(id);
+  if (!before || before.module !== 'M15' || before.kind !== 'trail') throw new PolicyError(404, 'Không tìm thấy hành trình Food Trail');
+  await ms.remove(id);
+  return changed({ deleted: true, id }, 'DELETE_TRAIL', id, before, null, cleanText(body.reason || `Xóa hành trình "${before.title}"`, 300));
+}
+
+async function broadcastSystemNotification(repo, actor, body = {}) {
+  const title = cleanText(body.title || '', 120);
+  const message = cleanText(body.body || body.message || '', 400);
+  if (title.length < 3 || message.length < 5) throw new PolicyError(400, 'Cần nhập tiêu đề (≥3 ký tự) và nội dung thông báo (≥5 ký tự)');
+  const users = (await repo.listUsersForAdmin()).filter(u => !u.guest && !u.locked_at);
+  const targetRole = cleanText(body.target_role || 'all', 24);
+  const recipients = targetRole === 'all' ? users : users.filter(u => roleGroup(u.role) === targetRole || u.role === targetRole);
+  const ms = moduleStore(repo);
+  const nowIso = new Date().toISOString();
+  let sent = 0;
+  for (const u of recipients.slice(0, 200)) {
+    const nid = `N-BC-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+    await ms.insert({
+      module: 'M8',
+      kind: 'notification',
+      id: nid,
+      ownerId: u.id,
+      isDemo: false,
+      data: {
+        slot: 'broadcast',
+        type: 'system_broadcast',
+        status: 'sent',
+        title,
+        body: message,
+        read: false,
+        read_at: null,
+        sent_at: nowIso,
+        created_at: nowIso
+      }
+    });
+    sent++;
+  }
+  return changed(
+    { sent, target_role: targetRole, title, sandbox_push: true, note: 'Đã gửi vào Hộp thư Thông báo trong ứng dụng; thông báo đẩy thiết bị hiện ở chế độ Sandbox.' },
+    'BROADCAST_NOTIFICATION',
+    targetRole,
+    null,
+    { title, sent, target_role: targetRole },
+    cleanText(body.reason || `Gửi thông báo hệ thống: ${title}`, 300),
+    201
+  );
+}
+
 /** null when the path is not a console route (handleAdminRoute keeps dispatching). */
 export async function handleAdminConsole(repo, actor, method, path, q, body, store) {
   const p = path.slice('/api/v1/admin'.length);
@@ -674,6 +964,7 @@ export async function handleAdminConsole(repo, actor, method, path, q, body, sto
   let m = p.match(/^\/users\/([^/]+)\/(role|lock|unlock|reset-password)$/);
   if (m && method === 'POST') return userAction(repo, actor, decodeURIComponent(m[1]), m[2], body);
   if (p === '/catalog/dishes' && method === 'GET') return ok(await listDishes(repo, q));
+  if (p === '/allergen-audit' && method === 'GET') return ok(await catalogueAllergenAudit(repo));
   m = p.match(/^\/dishes\/([^/]+)\/(visibility|allergens)$/);
   if (m) {
     const id = decodeURIComponent(m[1]);
@@ -723,5 +1014,28 @@ export async function handleAdminConsole(repo, actor, method, path, q, body, sto
   if (m && method === 'PATCH') return ok(await updateAiProposal(repo, decodeURIComponent(m[1]), body));
   m = p.match(/^\/ai-proposals\/([^/]+)\/(approve|reject)$/);
   if (m && method === 'POST') return decideAiProposal(repo, actor, decodeURIComponent(m[1]), m[2], body);
+  // Extended Platform CMS & Moderation (M20, M12, M13, M14, M15, M8)
+  if (p === '/community/recipes' && method === 'GET') return listAdminCommunityRecipes(repo, q);
+  m = p.match(/^\/community\/recipes\/([^/]+)$/);
+  if (m && method === 'DELETE') return deleteAdminCommunityRecipe(repo, decodeURIComponent(m[1]), body, q);
+  if (p === '/reviews' && method === 'GET') return listAdminReviews(repo, q);
+  m = p.match(/^\/reviews\/([^/]+)$/);
+  if (m && method === 'DELETE') return deleteAdminReview(repo, decodeURIComponent(m[1]), body, q);
+  if (p === '/bookings' && method === 'GET') return listAdminBookings(repo, q);
+  if (p === '/vouchers' && method === 'GET') return listAdminVouchers(repo);
+  if (p === '/vouchers' && method === 'POST') return createAdminVoucher(repo, actor, body);
+  m = p.match(/^\/vouchers\/([^/]+)$/);
+  if (m && method === 'PATCH') return updateAdminVoucher(repo, decodeURIComponent(m[1]), body);
+  if (m && method === 'DELETE') return deleteAdminVoucher(repo, decodeURIComponent(m[1]), body);
+  if (p === '/stories' && method === 'GET') return listAdminStories(repo);
+  if (p === '/stories' && method === 'POST') return createAdminStory(repo, actor, body);
+  m = p.match(/^\/stories\/([^/]+)$/);
+  if (m && method === 'PATCH') return updateAdminStory(repo, decodeURIComponent(m[1]), body);
+  if (m && method === 'DELETE') return deleteAdminStory(repo, decodeURIComponent(m[1]), body);
+  if (p === '/trails' && method === 'GET') return listAdminTrails(repo);
+  if (p === '/trails' && method === 'POST') return createAdminTrail(repo, actor, body);
+  m = p.match(/^\/trails\/([^/]+)$/);
+  if (m && method === 'DELETE') return deleteAdminTrail(repo, decodeURIComponent(m[1]), body);
+  if (p === '/notifications/broadcast' && method === 'POST') return broadcastSystemNotification(repo, actor, body);
   return null;
 }

@@ -93,10 +93,10 @@ interface GroceryItem {
 }
 
 const SLOT_LABEL: Record<string, string> = {
-  breakfast: 'Bữa sáng',
+  breakfast: '🌅 Bữa sáng · Nhanh gọn đầu ngày',
   lunch: 'Bữa trưa · Mâm cơm gia đình',
   dinner: 'Bữa tối · Mâm cơm sum vầy',
-  sang: 'Bữa sáng',
+  sang: '🌅 Bữa sáng · Nhanh gọn đầu ngày',
   trua: 'Bữa trưa · Mâm cơm gia đình',
   toi: 'Bữa tối · Mâm cơm sum vầy',
 };
@@ -119,6 +119,7 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
   const [pickerTarget, setPickerTarget] = useState<{ key: string; slotKey: string; pos?: string } | null>(null);
   const [pickerQuery, setPickerQuery] = useState('');
   const [pickerRegion, setPickerRegion] = useState('');
+  const [pickerMealFilter, setPickerMealFilter] = useState<'slot' | 'all'>('slot');
   const [pickerOptions, setPickerOptions] = useState<PlanDish[]>([]);
 
   const mutateTray = async (
@@ -144,16 +145,24 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
     }
   };
 
-  const regenerateDay = async () => {
+  const regenerateDay = async (onlySlot?: string) => {
     const date = activeDay?.date;
     if (!date) return;
     setRegenerating(true);
     try {
-      const updated = await apiPost<WeeklyPlanRes>(`/meal-plans/weekly/days/${encodeURIComponent(date)}/regenerate`, {});
+      const updated = await apiPost<WeeklyPlanRes>(
+        `/meal-plans/weekly/days/${encodeURIComponent(date)}/regenerate`,
+        onlySlot ? { slot: onlySlot } : {}
+      );
       if (updated && updated.days) setPlan(updated);
       const g = await apiGet<{ items?: GroceryItem[] }>('/groceries/consolidated').catch(() => null);
       if (g?.items) setGroceries(g.items);
-      toast(`Đã gợi ý lại thực đơn cho ${activeDay?.day || 'ngày này'} (giữ các món đã ghim)!`, 'herb');
+      toast(
+        onlySlot === 'breakfast'
+          ? `Đã đổi gợi ý Bữa sáng cho ${activeDay?.day || 'ngày này'}!`
+          : `Đã gợi ý lại thực đơn cho ${activeDay?.day || 'ngày này'} (giữ các món đã ghim)!`,
+        'herb'
+      );
     } catch {
       toast('Không thể đổi lại thực đơn ngày này lúc này', 'espresso');
     } finally {
@@ -161,10 +170,16 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
     }
   };
 
-  const ensurePickerOptions = async (reg = pickerRegion): Promise<PlanDish[]> => {
+  const ensurePickerOptions = async (reg = pickerRegion, slotOverride?: string, mealMode: 'slot' | 'all' = pickerMealFilter): Promise<PlanDish[]> => {
     try {
-      const qs = new URLSearchParams({ limit: '30' });
+      const qs = new URLSearchParams({ limit: '40' });
       if (reg) qs.set('region', reg);
+      const effectiveSlot = slotOverride ?? pickerTarget?.slotKey;
+      if (mealMode === 'slot' && effectiveSlot && ['breakfast', 'lunch', 'dinner'].includes(effectiveSlot)) {
+        qs.set('meal', effectiveSlot);
+      } else {
+        qs.set('meal', 'all');
+      }
       const res = await apiGet<{ items?: PlanDish[]; options?: PlanDish[] }>(`/meal-plans/weekly/options?${qs.toString()}`);
       const list = res.items || res.options || [];
       if (list.length) {
@@ -174,15 +189,18 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
     } catch {
       // fallback
     }
-    const dRes = await apiGet<{ items?: PlanDish[] }>('/dishes?limit=30').catch(() => ({ items: [] as PlanDish[] }));
+    const dRes = await apiGet<{ items?: PlanDish[] }>('/dishes?limit=40').catch(() => ({ items: [] as PlanDish[] }));
     const list = dRes.items || [];
     setPickerOptions(list);
     return list;
   };
 
   const openDishPicker = async (posKey: string, slotKey: string, pos?: string) => {
+    const defaultMode: 'slot' | 'all' = slotKey === 'breakfast' ? 'slot' : 'all';
     setPickerTarget({ key: posKey, slotKey, pos });
-    await ensurePickerOptions();
+    setPickerMealFilter(defaultMode);
+    setPickerQuery('');
+    await ensurePickerOptions(pickerRegion, slotKey, defaultMode);
   };
 
   const randomSwapPosition = async (posKey: string, slotKey: string, pos: string | undefined, currentId: string) => {
@@ -256,14 +274,39 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
   const handleRegenerate = async (nextServings?: number, nextMealsPerDay?: 2 | 3) => {
     const targetServings = nextServings ?? servings;
     const targetMpd = nextMealsPerDay ?? mealsPerDay;
+    setServings(targetServings);
+    setMealsPerDay(targetMpd);
     setRegenerating(true);
     try {
-      await apiPost('/meal-plans/weekly', { servings: targetServings, meals_per_day: targetMpd });
+      const updated = await apiPost<WeeklyPlanRes>('/meal-plans/weekly', {
+        servings: targetServings,
+        meals_per_day: targetMpd,
+      });
       setSwappedDishes({});
-      await loadData();
-      toast(`Đã tạo thực đơn 7 ngày (${targetMpd} bữa/ngày · ${targetServings} người)`, 'herb');
-    } catch (e) {
-      toast((e as Error).message || 'Không tạo được thực đơn tuần', 'danger');
+      if (updated && updated.days) {
+        setPlan(updated);
+        const g = await apiGet<{ items?: GroceryItem[] }>('/groceries/consolidated').catch(() => null);
+        if (g?.items) setGroceries(g.items);
+      } else {
+        await loadData();
+      }
+      toast(
+        targetMpd === 3
+          ? `Đã bật thực đơn 3 bữa/ngày (Sáng · Trưa · Tối · ${targetServings} người)!`
+          : `Đã cập nhật thực đơn 2 bữa/ngày (Trưa · Tối · ${targetServings} người)`,
+        'herb'
+      );
+    } catch {
+      // Preview fallback if unauthenticated visitor
+      try {
+        const preview = await apiGet<WeeklyPlanRes>(
+          `/meal-plans/weekly?servings=${targetServings}&meals_per_day=${targetMpd}`
+        );
+        setPlan(preview);
+        toast(`Đang xem thực đơn ${targetMpd === 3 ? '3 bữa (+Sáng)' : '2 bữa'} cho ${targetServings} người`, 'herb');
+      } catch (e) {
+        toast((e as Error).message || 'Không tạo được thực đơn tuần', 'danger');
+      }
     } finally {
       setRegenerating(false);
     }
@@ -376,17 +419,15 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
               <button
                 key={mpd}
                 type="button"
-                onClick={() => {
-                  setMealsPerDay(mpd);
-                  handleRegenerate(servings, mpd);
-                }}
-                className={`px-3 py-1 rounded-full text-[12px] font-semibold cursor-pointer transition-colors ${
+                disabled={regenerating}
+                onClick={() => handleRegenerate(servings, mpd)}
+                className={`px-3.5 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer transition-colors ${
                   mealsPerDay === mpd
-                    ? 'bg-[var(--tov-herb)] text-white'
+                    ? 'bg-[var(--tov-herb)] text-white shadow-xs'
                     : 'text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)]'
                 }`}
               >
-                {mpd === 2 ? '2 bữa' : '3 bữa (+Sáng)'}
+                {mpd === 2 ? 'Trưa & Tối (2 bữa)' : '🌅 Sáng · Trưa · Tối (3 bữa)'}
               </button>
             ))}
           </div>
@@ -459,28 +500,28 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
         {/* Left: Active Day Meals */}
         <div className="space-y-5">
           {/* Herb-Mint Budget & Nutrition Strip */}
-          <div className="p-5 rounded-[20px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/20 grid grid-cols-3 gap-4">
-            <div>
-              <div className="text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-herb)]">
+          <div className="p-4 sm:p-5 rounded-[20px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/20 grid grid-cols-3 gap-2.5 sm:gap-4">
+            <div className="min-w-0">
+              <div className="text-[10px] sm:text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-herb)]">
                 Dự toán cả tuần
               </div>
-              <div className="font-editorial font-semibold text-[22px] text-[var(--tov-text-primary)] mt-0.5">
+              <div className="font-editorial font-semibold text-[16px] sm:text-[22px] text-[var(--tov-text-primary)] mt-0.5 tabular-nums truncate">
                 {plan?.total_cost_vnd ? formatVnd(plan.total_cost_vnd) : 'Chưa tính'}
               </div>
             </div>
-            <div>
-              <div className="text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-herb)]">
+            <div className="min-w-0">
+              <div className="text-[10px] sm:text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-herb)]">
                 Năng lượng tuần
               </div>
-              <div className="font-editorial font-semibold text-[22px] text-[var(--tov-text-primary)] mt-0.5">
+              <div className="font-editorial font-semibold text-[16px] sm:text-[22px] text-[var(--tov-text-primary)] mt-0.5 tabular-nums truncate">
                 {(plan?.total_calories ?? 0).toLocaleString('vi-VN')} kcal
               </div>
             </div>
-            <div>
-              <div className="text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-herb)]">
+            <div className="min-w-0">
+              <div className="text-[10px] sm:text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-herb)]">
                 Đang sẵn tủ lạnh
               </div>
-              <div className="font-editorial font-semibold text-[22px] text-[var(--tov-text-primary)] mt-0.5">
+              <div className="font-editorial font-semibold text-[16px] sm:text-[22px] text-[var(--tov-text-primary)] mt-0.5 tabular-nums truncate">
                 {inFridgeCount} món
               </div>
             </div>
@@ -493,45 +534,108 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
               ))}
             </div>
           ) : (
-            activeMeals.map((meal) => (
+            <>
+              {/* 1-Click Breakfast Opt-in Card when currently on 2-meal plan */}
+              {!activeMeals.some((m) => m.key === 'breakfast' || m.key === 'sang') && (
+                <section className="p-5 rounded-[22px] bg-gradient-to-r from-[#FFF7ED] via-[#FFFBF5] to-[var(--tov-bg-surface)] dark:from-[#291D12] dark:via-[#1B1815] dark:to-[var(--tov-bg-surface)] border border-[#FDBA74]/45 dark:border-[#9A3412]/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#C2410C] dark:text-[#FDBA74]">
+                      🌅 BỮA SÁNG · ĐANG TẮT (CHẾ ĐỘ 2 BỮA)
+                    </div>
+                    <h2 className="font-editorial font-semibold text-[19px] text-[var(--tov-text-primary)]">
+                      Thêm lựa chọn Bữa sáng vào thực đơn cả tuần?
+                    </h2>
+                    <p className="text-[13px] text-[var(--tov-text-secondary)]">
+                      Tự động gợi ý 7 bữa sáng Việt nhanh gọn (Phở, Bún, Bánh mì, Xôi, Cháo...) đã lọc cứng dị ứng Lá Guard và gộp thẳng vào giỏ đi chợ.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={regenerating}
+                    onClick={() => handleRegenerate(servings, 3)}
+                    className="px-4 py-2.5 rounded-full bg-[#EA580C] hover:bg-[#C2410C] text-white text-[13px] font-semibold shrink-0 cursor-pointer transition-colors shadow-xs"
+                  >
+                    + Bật Bữa sáng (3 bữa/ngày)
+                  </button>
+                </section>
+              )}
+
+              {activeMeals.map((meal) => {
+                const isBreakfast = meal.key === 'breakfast' || meal.key === 'sang';
+                return (
               <section
                 key={meal.key}
-                className="p-5 lg:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
+                className={`p-5 lg:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border ${
+                  isBreakfast
+                    ? 'border-[#FDBA74]/55 dark:border-[#9A3412]/60'
+                    : 'border-[var(--tov-border-hairline)]'
+                }`}
               >
-                <div className="flex items-center justify-between pb-3.5 border-b border-[var(--tov-border-hairline)]">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 border-b border-[var(--tov-border-hairline)]">
                   <div>
-                    <div className="text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
-                      {activeDay?.day || 'Hôm nay'}
+                    <div className={`text-[11px] font-semibold uppercase tracking-[0.11em] ${isBreakfast ? 'text-[#EA580C] dark:text-[#FDBA74]' : 'text-[var(--tov-brand-primary)]'}`}>
+                      {activeDay?.day || 'Hôm nay'}{isBreakfast ? ' · BUỔI SÁNG' : ''}
                     </div>
                     <h2 className="font-editorial font-semibold text-[22px] text-[var(--tov-text-primary)]">
                       {meal.label}
                     </h2>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {([
-                      ['rau', '+ Rau'],
-                      ['canh', '+ Canh'],
-                      ['man', '+ Mặn'],
-                    ] as const).map(([roleCode, roleLbl]) => (
-                      <button
-                        key={roleCode}
-                        type="button"
-                        onClick={() => mutateTray(meal.key, { action: 'add', role: roleCode }, `Đã thêm vị trí ${roleLbl.replace('+ ', '')} vào mâm cơm!`)}
-                        className="px-2.5 py-1 rounded-full text-[11.5px] font-semibold bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] cursor-pointer hover:opacity-90"
-                      >
-                        {roleLbl}
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      disabled={regenerating}
-                      onClick={regenerateDay}
-                      className="px-3 py-1 rounded-full text-[11.5px] font-semibold border border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)] hover:border-[var(--tov-brand-primary)] cursor-pointer"
-                    >
-                      🔄 Đổi cả ngày
-                    </button>
+                    {isBreakfast ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => mutateTray(meal.key, { action: 'add', role: 'trang_mieng' }, 'Đã thêm món tráng miệng vào bữa sáng!')}
+                          className="px-2.5 py-1 rounded-full text-[11.5px] font-semibold bg-[#FFF7ED] dark:bg-[#9A3412]/30 text-[#C2410C] dark:text-[#FDBA74] cursor-pointer hover:opacity-90"
+                        >
+                          + Tráng miệng
+                        </button>
+                        <button
+                          type="button"
+                          disabled={regenerating}
+                          onClick={() => regenerateDay('breakfast')}
+                          className="px-3 py-1 rounded-full text-[11.5px] font-semibold border border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)] hover:border-[var(--tov-brand-primary)] cursor-pointer"
+                        >
+                          🔄 Đổi món sáng
+                        </button>
+                        <button
+                          type="button"
+                          disabled={regenerating}
+                          onClick={() => handleRegenerate(servings, 2)}
+                          className="px-2.5 py-1 rounded-full text-[11.5px] font-medium text-[var(--tov-text-muted)] hover:text-[var(--tov-danger)] cursor-pointer"
+                          title="Chuyển về thực đơn 2 bữa (Trưa & Tối)"
+                        >
+                          Ẩn bữa sáng
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        {([
+                          ['rau', '+ Rau'],
+                          ['canh', '+ Canh'],
+                          ['man', '+ Mặn'],
+                        ] as const).map(([roleCode, roleLbl]) => (
+                          <button
+                            key={roleCode}
+                            type="button"
+                            onClick={() => mutateTray(meal.key, { action: 'add', role: roleCode }, `Đã thêm vị trí ${roleLbl.replace('+ ', '')} vào mâm cơm!`)}
+                            className="px-2.5 py-1 rounded-full text-[11.5px] font-semibold bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] cursor-pointer hover:opacity-90"
+                          >
+                            {roleLbl}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          disabled={regenerating}
+                          onClick={() => regenerateDay()}
+                          className="px-3 py-1 rounded-full text-[11.5px] font-semibold border border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)] hover:border-[var(--tov-brand-primary)] cursor-pointer"
+                        >
+                          🔄 Đổi cả ngày
+                        </button>
+                      </>
+                    )}
                     {meal.cost ? (
-                      <span className="text-[13px] font-semibold text-[var(--tov-text-secondary)]">
+                      <span className="text-[13px] font-semibold text-[var(--tov-text-secondary)] tabular-nums">
                         ~{formatVnd(meal.cost)}
                       </span>
                     ) : null}
@@ -680,7 +784,39 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                         Đóng ✕
                       </button>
                     </div>
-                    <div className="flex flex-wrap gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {isBreakfast && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPickerMealFilter('slot');
+                              ensurePickerOptions(pickerRegion, 'breakfast', 'slot');
+                            }}
+                            className={`px-2.5 py-1 rounded-full text-[11.5px] border cursor-pointer ${
+                              pickerMealFilter === 'slot'
+                                ? 'bg-[#EA580C] text-white border-transparent font-semibold'
+                                : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'
+                            }`}
+                          >
+                            🌅 Món sáng
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPickerMealFilter('all');
+                              ensurePickerOptions(pickerRegion, 'breakfast', 'all');
+                            }}
+                            className={`px-2.5 py-1 rounded-full text-[11.5px] border cursor-pointer ${
+                              pickerMealFilter === 'all'
+                                ? 'bg-[#EA580C] text-white border-transparent font-semibold'
+                                : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'
+                            }`}
+                          >
+                            Tất cả món
+                          </button>
+                        </>
+                      )}
                       {(
                         [
                           ['', 'Mọi miền'],
@@ -695,7 +831,7 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                           type="button"
                           onClick={() => {
                             setPickerRegion(reg);
-                            ensurePickerOptions(reg);
+                            ensurePickerOptions(reg, meal.key, pickerMealFilter);
                           }}
                           className={`px-2.5 py-1 rounded-full text-[11.5px] border cursor-pointer ${
                             pickerRegion === reg
@@ -710,17 +846,17 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                     <input
                       value={pickerQuery}
                       onChange={(e) => setPickerQuery(e.target.value)}
-                      placeholder="Tìm món thay thế (vd: Cá kho tộ, Canh rau)..."
+                      placeholder={isBreakfast ? 'Tìm món sáng (vd: Phở, Bánh mì, Xôi, Cháo, Bún)...' : 'Tìm món thay thế (vd: Cá kho tộ, Canh rau)...'}
                       className="w-full px-3.5 py-2 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px]"
                     />
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[180px] overflow-y-auto">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[210px] overflow-y-auto">
                       {pickerOptions
                         .filter((opt) => {
                           if (!pickerQuery.trim()) return true;
                           const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
                           return norm(opt.name || '').includes(norm(pickerQuery.trim()));
                         })
-                        .slice(0, 8)
+                        .slice(0, 12)
                         .map((opt, oi) => (
                           <button
                             key={(opt.id || opt.dish_id || '') + oi}
@@ -735,11 +871,19 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                               );
                               if (!ok) setSwappedDishes((prev) => ({ ...prev, [target.key]: opt }));
                             }}
-                            className="p-2.5 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-left text-[13px] cursor-pointer"
+                            className="p-2 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-left text-[13px] flex items-center gap-2.5 cursor-pointer"
                           >
-                            <div className="font-semibold truncate">{opt.name}</div>
-                            <div className="text-[11.5px] text-[var(--tov-text-muted)]">
-                              {opt.calories ? `${opt.calories} kcal` : 'Món Việt an toàn'}
+                            <img
+                              src={getDishImage(opt.img_key, opt.dish_id || opt.id, opt.name)}
+                              alt={opt.name}
+                              className="w-10 h-10 rounded-[9px] object-cover shrink-0 bg-[var(--tov-bg-elevated)]"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="font-semibold truncate">{opt.name}</div>
+                              <div className="text-[11.5px] text-[var(--tov-text-muted)] tabular-nums">
+                                {opt.calories ? `${opt.calories} kcal` : 'Món Việt an toàn'}
+                                {opt.cost_vnd ? ` · ${formatVnd(opt.cost_vnd)}` : ''}
+                              </div>
                             </div>
                           </button>
                         ))}
@@ -747,7 +891,9 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                   </div>
                 )}
               </section>
-            ))
+                );
+              })}
+            </>
           )}
         </div>
 

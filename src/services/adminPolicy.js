@@ -53,6 +53,7 @@ export const ADMIN_ROUTES = [
   ['PATCH', /^\/api\/v1\/admin\/collections\/[^/]+$/, 'dishes'],
   ['DELETE', /^\/api\/v1\/admin\/collections\/[^/]+$/, 'dishes'],
   ['GET', /^\/api\/v1\/admin\/catalog\/dishes$/, 'dishes'],
+  ['GET', /^\/api\/v1\/admin\/allergen-audit$/, 'dishes'],
   ['GET', /^\/api\/v1\/admin\/dishes\/[^/]+\/allergens$/, 'dishes'],
   ['POST', /^\/api\/v1\/admin\/dishes\/[^/]+\/(visibility|allergens)$/, 'dishes'],
   ['GET', /^\/api\/v1\/admin\/catalog\/places$/, 'places'],
@@ -69,7 +70,26 @@ export const ADMIN_ROUTES = [
   ['POST', /^\/api\/v1\/admin\/ai-proposals\/enrich-dish$/, 'dishes'],
   ['POST', /^\/api\/v1\/admin\/ai-proposals\/batch-approve$/, 'dishes'],
   ['PATCH', /^\/api\/v1\/admin\/ai-proposals\/[^/]+$/, 'dishes'],
-  ['POST', /^\/api\/v1\/admin\/ai-proposals\/[^/]+\/(approve|reject)$/, 'dishes']
+  ['POST', /^\/api\/v1\/admin\/ai-proposals\/[^/]+\/(approve|reject)$/, 'dishes'],
+  // Extended Platform CMS & Moderation (M8/M12/M13/M14/M15/M20)
+  ['GET', /^\/api\/v1\/admin\/community\/recipes$/, 'dishes'],
+  ['DELETE', /^\/api\/v1\/admin\/community\/recipes\/[^/]+$/, 'dishes'],
+  ['GET', /^\/api\/v1\/admin\/reviews$/, 'reports'],
+  ['DELETE', /^\/api\/v1\/admin\/reviews\/[^/]+$/, 'reports'],
+  ['GET', /^\/api\/v1\/admin\/bookings$/, 'places'],
+  ['GET', /^\/api\/v1\/admin\/vouchers$/, 'places'],
+  ['POST', /^\/api\/v1\/admin\/vouchers$/, 'places'],
+  ['PATCH', /^\/api\/v1\/admin\/vouchers\/[^/]+$/, 'places'],
+  ['DELETE', /^\/api\/v1\/admin\/vouchers\/[^/]+$/, 'places'],
+  ['GET', /^\/api\/v1\/admin\/stories$/, 'dishes'],
+  ['POST', /^\/api\/v1\/admin\/stories$/, 'dishes'],
+  ['PATCH', /^\/api\/v1\/admin\/stories\/[^/]+$/, 'dishes'],
+  ['DELETE', /^\/api\/v1\/admin\/stories\/[^/]+$/, 'dishes'],
+  ['GET', /^\/api\/v1\/admin\/trails$/, 'places'],
+  ['POST', /^\/api\/v1\/admin\/trails$/, 'places'],
+  ['PATCH', /^\/api\/v1\/admin\/trails\/[^/]+$/, 'places'],
+  ['DELETE', /^\/api\/v1\/admin\/trails\/[^/]+$/, 'places'],
+  ['POST', /^\/api\/v1\/admin\/notifications\/broadcast$/, 'rbac']
 ];
 export function adminAllowed(method, path, role) {
   const rule = ADMIN_ROUTES.find(([m, re]) => m === method && re.test(path));

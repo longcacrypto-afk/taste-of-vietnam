@@ -190,8 +190,8 @@ export function apiPatch<T>(path: string, body: unknown): Promise<T> {
   return apiRequest<T>('PATCH', path, body);
 }
 
-export function apiDelete<T>(path: string): Promise<T> {
-  return apiRequest<T>('DELETE', path);
+export function apiDelete<T>(path: string, body?: unknown): Promise<T> {
+  return apiRequest<T>('DELETE', path, body);
 }
 
 export type StandardEventName =
