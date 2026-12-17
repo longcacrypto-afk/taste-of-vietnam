@@ -195,7 +195,7 @@ export function HomePage({
   const heroId = heroDish?.dish_id || heroDish?.id || '';
   const heroPrice = formatVnd(heroDish?.ref_price ?? heroDish?.price_vnd);
   const heroKcal = heroDish?.calories || 0;
-  const heroPrep = heroDish?.recipe_time_min || heroDish?.prep_minutes || 25;
+  const heroPrep = heroDish?.recipe_time_min || heroDish?.prep_minutes || null;
   const heroRegion = heroDish?.region ? REGION_LABEL[heroDish.region] || 'Ẩm thực Việt' : 'Ẩm thực Việt';
 
   function openDishWithTracking(d: Dish) {
@@ -468,9 +468,11 @@ export function HomePage({
                 <span className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-elevated)] text-[13px] font-bold text-[var(--tov-text-primary)] tabular-nums">
                   {heroPrice}
                 </span>
-                <span className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-elevated)] text-[13px] font-semibold text-[var(--tov-text-secondary)] tabular-nums">
-                  {heroPrep} phút
-                </span>
+                {heroPrep ? (
+                  <span className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-elevated)] text-[13px] font-semibold text-[var(--tov-text-secondary)] tabular-nums">
+                    {heroPrep} phút
+                  </span>
+                ) : null}
                 {heroKcal > 0 && (
                   <span className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-elevated)] text-[13px] font-semibold text-[var(--tov-text-secondary)] tabular-nums">
                     {Math.round(heroKcal)} kcal
@@ -562,7 +564,7 @@ export function HomePage({
             const name = d.dish_name || d.name;
             const price = formatVnd(d.ref_price ?? d.price_vnd);
             const region = REGION_LABEL[d.region || ''] || 'Món Việt';
-            const prep = d.recipe_time_min || d.prep_minutes || 25;
+            const prep = d.recipe_time_min || d.prep_minutes || null;
             return (
               <div
                 key={id || i}
@@ -597,9 +599,11 @@ export function HomePage({
                       className={`w-3.5 h-3.5 ${savedIds[id] ? 'text-[var(--tov-brand-primary)]' : ''}`}
                     />
                   </button>
-                  <span className="absolute bottom-2.5 left-2.5 px-2 py-0.5 rounded-[8px] bg-white/92 text-[#0F0F12] text-[11px] font-bold tabular-nums shadow-xs">
-                    {prep} phút
-                  </span>
+                  {prep ? (
+                    <span className="absolute bottom-2.5 left-2.5 px-2 py-0.5 rounded-[8px] bg-white/92 text-[#0F0F12] text-[11px] font-bold tabular-nums shadow-xs">
+                      {prep} phút
+                    </span>
+                  ) : null}
                 </div>
 
                 <div className="space-y-0.5 px-0.5">

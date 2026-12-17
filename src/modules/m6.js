@@ -371,8 +371,9 @@ async function parseScan(ctx, place, lines) {
     const sim = computeStringSimilarity(p.extracted_name, p.matched_dish_name || '');
     const d = sim > 0 ? byId.get(p.matched_dish_id) : null;
     const confidence = d ? p.confidence : 0.5;
+    const inferred = d ? effectiveAllergens(d) : inferredDishAllergens({ name: p.extracted_name });
     return { idx: i + 1, raw_text: p.raw_text, name: ctx.util.cleanText(p.extracted_name, 80), price_vnd: hasPrice ? p.extracted_price : null,
-      dish_id: d?.id || null, dish_name: d?.name || null, confidence, allergen_tags: d?.allergen_tags || [],
+      dish_id: d?.id || null, dish_name: d?.name || null, confidence, allergen_tags: inferred,
       calories: d?.calories ?? null, dish_tags: (d?.tags || []).slice(0, 2),
       status: d && hasPrice && confidence >= 0.95 ? 'ready' : 'pending_review' };
   });
@@ -1221,9 +1222,10 @@ async function route(ctx) {
     if (!shared.length) return fail(403, 'Chỉ chủ quán được quản lý nhân viên');
     if (m.role === 'owner') return fail(409, 'Không đổi hoặc xoá quyền chủ quán tại đây');
     if (method === 'DELETE') { await ms.remove(m.id); return { status: 200, data: { deleted: true, id: m.id } }; }
-    const role = body.role === 'manager' ? 'manager' : body.role === 'staff' ? 'staff' : null;
+    const role = body.role !== undefined ? (body.role === 'manager' ? 'manager' : body.role === 'staff' ? 'staff' : null) : m.role;
     if (!role) return util.bad('Vai trò chỉ có thể là manager hoặc staff');
-    const next = await ms.update(m.id, { role, updated_by: ctx.userId });
+    const title = body.title !== undefined ? util.cleanText(body.title, 60) : m.title;
+    const next = await ms.update(m.id, { role, ...(title !== undefined ? { title } : {}), updated_by: ctx.userId });
     return { status: 200, data: staffOut(next) };
   }
   return null;

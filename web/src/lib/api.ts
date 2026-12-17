@@ -88,6 +88,10 @@ function storeToken(tok: string | null) {
   }
 }
 
+export function getAuthToken(): string | null {
+  return guestToken || readStoredToken();
+}
+
 export function setAuthToken(tok: string | null) {
   storeToken(tok);
   guestReady = tok ? Promise.resolve(tok) : null;
@@ -247,7 +251,7 @@ export function formatVnd(amount?: number | null): string {
 }
 
 export function formatDistance(m?: number | null): string {
-  if (!Number.isFinite(m as number) || (m as number) <= 0) return 'Gần Biên Hòa';
+  if (!Number.isFinite(m as number) || (m as number) <= 0) return 'Gần bạn';
   return (m as number) >= 1000 ? `${((m as number) / 1000).toFixed(1)}km` : `${Math.round(m as number)}m`;
 }
 

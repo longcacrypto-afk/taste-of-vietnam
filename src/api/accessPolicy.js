@@ -84,7 +84,7 @@ export function checkAccess(method, pathname, user) {
 
   if (startsWithAny(pathname, MERCHANT_PREFIXES) && !USER_ROUTES_UNDER_MERCHANT.some(r => r.test(pathname))) {
     if (!user) return deny(401, 'Cần đăng nhập tài khoản chủ quán');
-    if (!['merchant', 'merchant_owner', 'merchant_staff', 'super_admin'].includes(role)) return deny(403, 'Chỉ chủ quán hoặc quản trị viên được truy cập');
+    if (!['merchant', 'merchant_owner', 'merchant_staff', 'admin', 'super_admin'].includes(role)) return deny(403, 'Chỉ chủ quán hoặc quản trị viên được truy cập');
     return null;
   }
 

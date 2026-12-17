@@ -61,6 +61,15 @@ interface PollOption {
   name: string;
   votes: number;
   img_key?: string;
+  blocked?: boolean;
+  blocked_reason?: string;
+}
+
+interface PollCandidate {
+  id: string;
+  dish_id?: string;
+  name: string;
+  img_key?: string;
 }
 
 interface GamificationBadge {
@@ -88,6 +97,7 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
   const [pollCode, setPollCode] = useState('');
   const [pollClosed, setPollClosed] = useState(false);
   const [newPollDish, setNewPollDish] = useState('');
+  const [pollCandidates, setPollCandidates] = useState<PollCandidate[]>([]);
   const [joinCode, setJoinCode] = useState('');
   const [pollNotice, setPollNotice] = useState<string | null>(null);
   const [options, setOptions] = useState<PollOption[]>([
@@ -285,7 +295,7 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
       code?: string;
       title?: string;
       status?: string;
-      options?: Array<{ id?: string; dish_id?: string; dish_name?: string; name?: string; votes?: number; img_key?: string }>;
+      options?: Array<{ id?: string; dish_id?: string; dish_name?: string; name?: string; votes?: number; img_key?: string; blocked?: boolean; blocked_reason?: string }>;
     }) => {
       if (!p) return;
       if (p.id) setActivePollId(p.id);
@@ -299,6 +309,8 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
             name: o.dish_name || o.name || 'Món Việt',
             votes: Number(o.votes || 0),
             img_key: o.img_key,
+            blocked: Boolean(o.blocked),
+            blocked_reason: o.blocked_reason,
           }))
         );
       }
@@ -307,11 +319,27 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
   );
 
   useEffect(() => {
-    apiGet<{ items?: Array<{ id?: string; code?: string; title?: string; status?: string; options?: Array<{ id?: string; dish_id?: string; dish_name?: string; name?: string; votes?: number; img_key?: string }> }> }>('/polls')
+    apiGet<{ items?: Array<{ id?: string; code?: string; title?: string; status?: string; options?: Array<{ id?: string; dish_id?: string; dish_name?: string; name?: string; votes?: number; img_key?: string; blocked?: boolean; blocked_reason?: string }> }> }>('/polls')
       .then((r) => {
         if (r.items?.[0]) hydratePoll(r.items[0]);
       })
       .catch(() => {});
+    apiGet<{ items?: PollCandidate[]; candidates?: PollCandidate[] }>('/polls/candidates?meal_slot=lunch')
+      .then((r) => {
+        const list = r.items || r.candidates || [];
+        if (list.length) {
+          setPollCandidates(list);
+          return;
+        }
+        return apiGet<{ items?: PollCandidate[]; dishes?: PollCandidate[] }>('/dishes?limit=40').then((d) => {
+          setPollCandidates(d.items || d.dishes || []);
+        });
+      })
+      .catch(() => {
+        apiGet<{ items?: PollCandidate[]; dishes?: PollCandidate[] }>('/dishes?limit=40')
+          .then((d) => setPollCandidates(d.items || d.dishes || []))
+          .catch(() => {});
+      });
   }, [hydratePoll]);
 
   // --- POLL HANDLERS (M12 REAL API) ---
@@ -376,16 +404,38 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
     }
   };
 
-  const addPollOption = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newPollDish.trim()) return;
+  const addCandidateToPoll = (cand: PollCandidate) => {
+    const cid = cand.dish_id || cand.id;
+    if (!cid) return;
+    if (options.some((o) => o.dish_id === cid)) {
+      toast(`"${cand.name}" đã có trong danh sách bình chọn`, 'espresso');
+      return;
+    }
+    if (options.length >= 6) {
+      toast('Mỗi phòng bình chọn tối đa 6 món để nhóm dễ chốt', 'espresso');
+      return;
+    }
     setOptions((prev) => [
       ...prev,
-      { dish_id: 'custom-' + Date.now(), name: newPollDish.trim(), votes: 0, img_key: '298' },
+      { dish_id: cid, name: cand.name, votes: 0, img_key: cand.img_key },
     ]);
-    toast(`Đã thêm "${newPollDish.trim()}" vào danh sách xem trước`, 'herb');
+    toast(`Đã thêm "${cand.name}" vào danh sách chọn món`, 'herb');
     setNewPollDish('');
   };
+
+  const filteredPollCandidates = useMemo(() => {
+    const norm = (s: string) =>
+      s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+    const q = norm(newPollDish.trim());
+    const existing = new Set(options.map((o) => o.dish_id));
+    return pollCandidates
+      .filter((c) => {
+        const cid = c.dish_id || c.id;
+        if (!cid || existing.has(cid)) return false;
+        return !q || norm(c.name || '').includes(q);
+      })
+      .slice(0, 6);
+  }, [pollCandidates, newPollDish, options]);
 
   const copyPollCode = () => {
     navigator.clipboard?.writeText(pollCode).catch(() => {});
@@ -852,7 +902,11 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
                   </button>
                 </div>
               )}
-              {payoutMsg && <div className="text-[11.5px] font-medium text-[var(--tov-herb)]">{payoutMsg}</div>}
+              {payoutMsg && (
+                <div className={`text-[11.5px] font-medium ${/không|chưa hợp lệ|lỗi/i.test(payoutMsg) ? 'text-[var(--tov-danger)]' : 'text-[var(--tov-herb)]'}`}>
+                  {payoutMsg}
+                </div>
+              )}
             </div>
           </form>
 
@@ -1466,51 +1520,80 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
               {options.map((o) => {
                 const pct = totalVotes > 0 ? Math.round((o.votes / totalVotes) * 100) : 0;
                 return (
-                  <button
-                    key={o.dish_id}
-                    type="button"
-                    onClick={() => voteFor(o.dish_id)}
-                    className="w-full text-left p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] transition-colors flex items-center gap-4 cursor-pointer"
-                  >
-                    <img
-                      src={getDishImage(o.img_key, o.dish_id)}
-                      alt={o.name}
-                      className="w-[64px] h-[64px] rounded-[12px] object-cover shrink-0"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-editorial font-semibold text-[18px] text-[var(--tov-text-primary)] truncate">
-                          {o.name}
-                        </span>
-                        <span className="text-[13px] font-semibold text-[var(--tov-brand-primary)] shrink-0">
-                          {o.votes} phiếu ({pct}%)
-                        </span>
+                  <div key={o.dish_id} className="relative flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={Boolean(o.blocked)}
+                      onClick={() => voteFor(o.dish_id)}
+                      className={`flex-1 text-left p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] transition-colors flex items-center gap-4 ${
+                        o.blocked ? 'opacity-55 cursor-not-allowed' : 'hover:border-[var(--tov-brand-primary)] cursor-pointer'
+                      }`}
+                    >
+                      <img
+                        src={getDishImage(o.img_key, o.dish_id)}
+                        alt={o.name}
+                        className="w-[64px] h-[64px] rounded-[12px] object-cover shrink-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-editorial font-semibold text-[18px] text-[var(--tov-text-primary)] truncate">
+                            {o.name}
+                          </span>
+                          <span className="text-[13px] font-semibold text-[var(--tov-brand-primary)] shrink-0">
+                            {o.votes} phiếu ({pct}%)
+                          </span>
+                        </div>
+                        {o.blocked && (
+                          <div className="mt-1 text-[11.5px] font-semibold text-[var(--tov-danger)]">
+                            Lá Guard chặn: {o.blocked_reason || 'Trùng dị ứng thành viên nhóm'}
+                          </div>
+                        )}
+                        <div className="mt-2 h-2 rounded-full bg-[var(--tov-bg-elevated)] overflow-hidden">
+                          <div className="h-full rounded-full bg-[var(--tov-brand-primary)] transition-all" style={{ width: `${pct}%` }} />
+                        </div>
                       </div>
-                      <div className="mt-2 h-2 rounded-full bg-[var(--tov-bg-elevated)] overflow-hidden">
-                        <div className="h-full rounded-full bg-[var(--tov-brand-primary)] transition-all" style={{ width: `${pct}%` }} />
-                      </div>
-                    </div>
-                  </button>
+                    </button>
+                    {!activePollId && options.length > 2 && (
+                      <button
+                        type="button"
+                        onClick={() => setOptions((prev) => prev.filter((x) => x.dish_id !== o.dish_id))}
+                        title="Bỏ món khỏi nháp"
+                        className="px-2.5 py-2 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)] hover:text-[var(--tov-danger)] text-[12px] font-bold cursor-pointer"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
                 );
               })}
             </div>
 
-            <form onSubmit={addPollOption} className="flex gap-2">
-              <input
-                type="text"
-                value={newPollDish}
-                onChange={(e) => setNewPollDish(e.target.value)}
-                placeholder="Đề xuất thêm món vào bình chọn (vd: Mì Quảng, Lẩu gà)..."
-                className="flex-1 px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
-              />
-              <button
-                type="submit"
-                disabled={!newPollDish.trim()}
-                className="px-4 py-2 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[12.5px] font-semibold disabled:opacity-45 cursor-pointer"
-              >
-                + Thêm món
-              </button>
-            </form>
+            {!activePollId && (
+              <div className="space-y-2">
+                <input
+                  type="text"
+                  value={newPollDish}
+                  onChange={(e) => setNewPollDish(e.target.value)}
+                  placeholder="Tìm món thật từ kho để thêm vào phòng bình chọn (tối đa 6 món)..."
+                  className="w-full px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                />
+                {filteredPollCandidates.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {filteredPollCandidates.map((cand) => (
+                      <button
+                        key={cand.dish_id || cand.id}
+                        type="button"
+                        disabled={options.length >= 6}
+                        onClick={() => addCandidateToPoll(cand)}
+                        className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-[12px] font-medium cursor-pointer disabled:opacity-45"
+                      >
+                        + {cand.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="pt-2 flex flex-wrap gap-2.5">
               <button
@@ -1553,7 +1636,11 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
                 Tham gia
               </button>
             </form>
-            {pollNotice && <p className="text-[12.5px] font-medium text-[var(--tov-herb)]">{pollNotice}</p>}
+            {pollNotice && (
+              <p className={`text-[12.5px] font-medium ${/không|lỗi|chỉ người tạo|hãy bấm|đã chốt/i.test(pollNotice) ? 'text-[var(--tov-danger)]' : 'text-[var(--tov-herb)]'}`}>
+                {pollNotice}
+              </p>
+            )}
           </div>
 
           <div className="p-6 rounded-[24px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/20 space-y-4">

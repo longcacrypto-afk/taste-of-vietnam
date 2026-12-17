@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ALLERGY_LABEL, apiDelete, apiGet, apiPatch, apiPost, apiPut, Profile, REGION_LABEL } from '../lib/api';
+import { compressImageToDataUrl } from '../lib/imageUpload';
 import { IconName, MascotAvatar, VnIcon } from '../lib/icons';
 import { RouteId } from '../components/Shell';
 import type { AuthMe } from '../components/AuthModal';
@@ -40,6 +41,13 @@ interface HouseholdMember {
 }
 
 const ALLERGY_KEYS = Object.keys(ALLERGY_LABEL);
+const AGE_GROUP_LABEL: Record<HouseholdMember['age_group'], string> = {
+  infant: 'Trẻ sơ sinh',
+  child: 'Trẻ nhỏ',
+  teen: 'Thiếu niên',
+  adult: 'Người lớn',
+  senior: 'Người cao tuổi',
+};
 const REGION_KEYS = ['bac', 'trung', 'nam'] as const;
 const KITCHEN_TOOLS: Array<{ id: string; label: string }> = [
   { id: 'air_fryer', label: 'Nồi chiên không dầu' },
@@ -92,13 +100,16 @@ export function ProfilePage({
   const [sessions, setSessions] = useState<SessionItem[]>([]);
   const [completeness, setCompleteness] = useState<number>(0);
   const [avatar, setAvatar] = useState<'mam' | 'miu' | 'la' | 'bep'>('mam');
+  const [customAvatarUrl, setCustomAvatarUrl] = useState<string | null>(null);
   const [avatarModal, setAvatarModal] = useState(false);
 
   // P0: Household (<=10 members, eats_with, allergy_consent Law 91/2025)
   const [household, setHousehold] = useState<HouseholdMember[]>([]);
   const [newMemName, setNewMemName] = useState('');
+  const [newMemAgeGroup, setNewMemAgeGroup] = useState<HouseholdMember['age_group']>('adult');
   const [newMemAllergy, setNewMemAllergy] = useState('peanut');
   const [newMemConsent, setNewMemConsent] = useState(false);
+  const [consentLogOpen, setConsentLogOpen] = useState(false);
 
   // P0: Disliked ingredients & P1: My Kitchen (strict profileService.js enums)
   const [dislikes, setDislikes] = useState<string[]>([]);
@@ -159,11 +170,16 @@ export function ProfilePage({
         else if (typeof r.score === 'number') setCompleteness(r.score);
       })
       .catch(() => {});
-    apiGet<{ kind?: string; id?: string; preset?: string }>('/me/avatar')
+    apiGet<{ kind?: string; id?: string; preset?: string; image?: string; data_url?: string }>('/me/avatar')
       .then((a) => {
+        if (a?.kind === 'upload' && (a.image || a.data_url)) {
+          setCustomAvatarUrl(a.image || a.data_url || null);
+          return;
+        }
         const p = a?.kind === 'preset' ? a.id : a?.preset;
         if (p === 'mam' || p === 'miu' || p === 'la' || p === 'bep') {
           setAvatar(p);
+          setCustomAvatarUrl(null);
         }
       })
       .catch(() => {});
@@ -206,20 +222,22 @@ export function ProfilePage({
 
   const addHouseholdMember = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newMemName.trim() || !newMemConsent || household.length >= 10) return;
+    const needsConsent = Boolean(newMemAllergy);
+    if (!newMemName.trim() || (needsConsent && !newMemConsent) || household.length >= 10) return;
     const suffix = Math.random().toString(36).slice(2, 10).replace(/[^a-z0-9]/g, 'a');
     const nextList: HouseholdMember[] = [
       ...household,
       {
         id: `hh-${suffix}`,
         name: newMemName.trim(),
-        age_group: 'adult',
+        age_group: newMemAgeGroup,
         allergies: newMemAllergy ? [newMemAllergy] : [],
         eats_with: true,
-        allergy_consent: true,
+        allergy_consent: needsConsent ? true : newMemConsent,
       },
     ];
     setNewMemName('');
+    setNewMemAgeGroup('adult');
     setNewMemConsent(false);
     await persistHousehold(nextList, 'Đã thêm thành viên Hộ ăn và tự động gộp dị ứng ăn chung vào Lá Guard.');
   };
@@ -334,10 +352,18 @@ export function ProfilePage({
           <button
             type="button"
             onClick={() => setAvatarModal((v) => !v)}
-            title="Đổi ảnh đại diện Mascot Gốm"
+            title="Đổi ảnh đại diện"
             className="relative group cursor-pointer"
           >
-            <MascotAvatar who={avatar} size="w-[68px] h-[68px] lg:w-[76px] lg:h-[76px]" />
+            {customAvatarUrl ? (
+              <img
+                src={customAvatarUrl}
+                alt="Ảnh đại diện cá nhân"
+                className="w-[68px] h-[68px] lg:w-[76px] lg:h-[76px] rounded-full object-cover border-2 border-[var(--tov-border-hairline)]"
+              />
+            ) : (
+              <MascotAvatar who={avatar} size="w-[68px] h-[68px] lg:w-[76px] lg:h-[76px]" />
+            )}
             <span className="absolute -bottom-1 -right-1 px-2 py-0.5 rounded-full bg-[var(--tov-espresso)] text-white text-[10px] font-semibold">
               Đổi
             </span>
@@ -618,38 +644,97 @@ export function ProfilePage({
         )}
       </div>
 
-      {/* Inline 4-Mascot Ceramic Avatar Picker (STATE-04) */}
+      {/* Inline 4-Mascot Ceramic Avatar Picker + 256x256 Custom Upload (STATE-04) */}
       {avatarModal && (
         <div className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-brand-primary)]/40 flex flex-wrap items-center justify-between gap-4">
-          <div className="text-[13.5px] font-semibold">Chọn ảnh đại diện Linh vật Gốm Bát Tràng:</div>
-          <div className="flex items-center gap-3">
+          <div className="space-y-0.5">
+            <div className="text-[13.5px] font-semibold">Chọn Linh vật Gốm Bát Tràng hoặc tải ảnh cá nhân:</div>
+            <div className="text-[11.5px] text-[var(--tov-text-muted)]">Ảnh cá nhân tự nén 256×256px trước khi lưu.</div>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
             {(['mam', 'miu', 'la', 'bep'] as const).map((who) => (
               <button
                 key={who}
                 type="button"
                 onClick={async () => {
                   const prev = avatar;
+                  const prevCustom = customAvatarUrl;
                   setAvatar(who);
+                  setCustomAvatarUrl(null);
                   setAvatarModal(false);
                   try {
                     await apiPut('/me/avatar', { preset: who });
                     setNotice('Đã lưu ảnh đại diện Linh vật Gốm Bát Tràng.');
                   } catch (e) {
                     setAvatar(prev);
+                    setCustomAvatarUrl(prevCustom);
                     setNotice((e as Error).message || 'Không lưu được ảnh đại diện lúc này.');
                   }
                 }}
-                className={`p-1.5 rounded-full border-2 cursor-pointer ${avatar === who ? 'border-[var(--tov-brand-primary)]' : 'border-transparent'}`}
+                className={`p-1.5 rounded-full border-2 cursor-pointer ${!customAvatarUrl && avatar === who ? 'border-[var(--tov-brand-primary)]' : 'border-transparent'}`}
               >
                 <MascotAvatar who={who} size="w-12 h-12" />
               </button>
             ))}
+            <label className="px-3.5 py-2 rounded-full bg-[var(--tov-espresso)] text-white text-[12px] font-semibold cursor-pointer">
+              + Tải ảnh cá nhân
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = '';
+                  if (!f) return;
+                  setSaving(true);
+                  try {
+                    const dataUrl = await compressImageToDataUrl(f, { maxDim: 256, quality: 0.85, maxBytes: 220_000 });
+                    await apiPut('/me/avatar', { image: dataUrl });
+                    setCustomAvatarUrl(dataUrl);
+                    setAvatarModal(false);
+                    setNotice('Đã cập nhật ảnh đại diện cá nhân (256×256px).');
+                  } catch (err) {
+                    setNotice((err as Error).message || 'Không thể tải ảnh đại diện lúc này.');
+                  } finally {
+                    setSaving(false);
+                  }
+                }}
+              />
+            </label>
+            {customAvatarUrl && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={async () => {
+                  setSaving(true);
+                  try {
+                    await apiDelete('/me/avatar');
+                    setCustomAvatarUrl(null);
+                    setAvatarModal(false);
+                    setNotice('Đã gỡ ảnh cá nhân, quay về Linh vật Gốm Bát Tràng.');
+                  } catch (err) {
+                    setNotice((err as Error).message || 'Không thể gỡ ảnh đại diện.');
+                  } finally {
+                    setSaving(false);
+                  }
+                }}
+                className="px-3 py-2 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer"
+              >
+                Gỡ ảnh
+              </button>
+            )}
           </div>
         </div>
       )}
 
       {notice && (
-        <div className="p-3.5 rounded-[14px] bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[13px] font-medium">
+        <div
+          className={`p-3.5 rounded-[14px] text-[13px] font-medium ${
+            /không|chưa|lỗi|vui lòng|thất bại/i.test(notice)
+              ? 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]'
+              : 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]'
+          }`}
+        >
           {notice}
         </div>
       )}
@@ -720,7 +805,12 @@ export function ProfilePage({
                 household.map((m) => (
                   <div key={m.id} className="p-3.5 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex items-center justify-between gap-3">
                     <div>
-                      <div className="font-semibold text-[14px]">{m.name}</div>
+                      <div className="font-semibold text-[14px] flex flex-wrap items-center gap-1.5">
+                        <span>{m.name}</span>
+                        <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px] font-medium text-[var(--tov-text-muted)]">
+                          {AGE_GROUP_LABEL[m.age_group] || 'Người lớn'}
+                        </span>
+                      </div>
                       <div className="text-[12px] text-[var(--tov-text-muted)]">
                         Dị ứng: {m.allergies.map((a) => ALLERGY_LABEL[a] || a).join(', ') || 'Không'}
                       </div>
@@ -761,13 +851,24 @@ export function ProfilePage({
             </div>
 
             <form onSubmit={addHouseholdMember} className="pt-3 border-t border-[var(--tov-border-hairline)] space-y-2.5">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <input
                   value={newMemName}
                   onChange={(e) => setNewMemName(e.target.value)}
                   placeholder="Tên thành viên (vd: Bà nội, Bé Na)..."
                   className="px-3.5 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
                 />
+                <select
+                  value={newMemAgeGroup}
+                  onChange={(e) => setNewMemAgeGroup(e.target.value as HouseholdMember['age_group'])}
+                  className="px-3.5 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                >
+                  {(Object.keys(AGE_GROUP_LABEL) as Array<HouseholdMember['age_group']>).map((ag) => (
+                    <option key={ag} value={ag}>
+                      Nhóm tuổi: {AGE_GROUP_LABEL[ag]}
+                    </option>
+                  ))}
+                </select>
                 <select
                   value={newMemAllergy}
                   onChange={(e) => setNewMemAllergy(e.target.value)}
@@ -781,18 +882,20 @@ export function ProfilePage({
                   ))}
                 </select>
               </div>
-              <label className="flex items-start gap-2 text-[12px] text-[var(--tov-text-secondary)] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={newMemConsent}
-                  onChange={(e) => setNewMemConsent(e.target.checked)}
-                  className="mt-0.5"
-                />
-                <span>Tôi xác nhận thành viên này (hoặc người giám hộ) đồng ý khai báo dữ liệu dị ứng nhạy cảm (Luật 91/2025).</span>
-              </label>
+              {newMemAllergy && (
+                <label className="flex items-start gap-2 text-[12px] text-[var(--tov-text-secondary)] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={newMemConsent}
+                    onChange={(e) => setNewMemConsent(e.target.checked)}
+                    className="mt-0.5"
+                  />
+                  <span>Tôi xác nhận thành viên này (hoặc người giám hộ) đồng ý khai báo dữ liệu dị ứng nhạy cảm (Luật 91/2025).</span>
+                </label>
+              )}
               <button
                 type="submit"
-                disabled={!newMemName.trim() || !newMemConsent}
+                disabled={!newMemName.trim() || (Boolean(newMemAllergy) && !newMemConsent)}
                 className="px-4 py-2 rounded-full bg-[var(--tov-herb)] text-white text-[12.5px] font-semibold disabled:opacity-40 cursor-pointer"
               >
                 + Thêm vào Hộ ăn
@@ -1010,6 +1113,9 @@ export function ProfilePage({
               <button type="button" onClick={handleExportPdpd} className="px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px] font-semibold cursor-pointer">
                 Xuất dữ liệu JSON
               </button>
+              <button type="button" onClick={() => setConsentLogOpen((v) => !v)} className="px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px] font-semibold cursor-pointer">
+                {consentLogOpen ? 'Ẩn lịch sử đồng ý' : `Lịch sử đồng ý (${Array.isArray((profile as Profile & { consent_log?: unknown[] })?.consent_log) ? (profile as Profile & { consent_log?: unknown[] }).consent_log!.length : 0})`}
+              </button>
               <button type="button" onClick={handleRevokeOthers} className="px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px] font-semibold cursor-pointer">
                 Đăng xuất mọi thiết bị khác
               </button>
@@ -1017,6 +1123,34 @@ export function ProfilePage({
                 Hẹn xóa tài khoản (14 ngày)
               </button>
             </div>
+
+            {consentLogOpen && (() => {
+              const logs = ((profile as Profile & { consent_log?: Array<{ field?: string; value?: unknown; at?: string; version?: string; purpose?: string }> })?.consent_log || []).slice(-12).reverse();
+              return (
+                <div className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-1.5 text-[12px]">
+                  <div className="font-semibold text-[var(--tov-text-muted)]">
+                    Nhật ký đồng ý dữ liệu cá nhân (Luật 91/2025)
+                  </div>
+                  {logs.length === 0 ? (
+                    <div className="text-[var(--tov-text-muted)]">Chưa có bản ghi đồng ý nào. Bật/tắt các công tắc phía trên để ghi nhận.</div>
+                  ) : (
+                    logs.map((entry, idx) => (
+                      <div key={`${entry.at || idx}-${idx}`} className="flex flex-wrap items-center justify-between gap-2 py-1 border-b last:border-b-0 border-[var(--tov-border-hairline)]">
+                        <span>
+                          <strong>{entry.field || entry.purpose || 'pdpd_consent'}</strong>:{' '}
+                          <span className={entry.value ? 'text-[var(--tov-herb)] font-semibold' : 'text-[var(--tov-text-muted)]'}>
+                            {entry.value === true ? 'Đồng ý' : entry.value === false ? 'Đã rút lại' : String(entry.value ?? '')}
+                          </span>
+                        </span>
+                        <span className="text-[11px] text-[var(--tov-text-muted)] tabular-nums">
+                          {entry.at ? new Date(entry.at).toLocaleString('vi-VN') : ''}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              );
+            })()}
 
             {deleteOpen && (
               <div className="p-4 rounded-[16px] bg-[var(--tov-danger-soft)] space-y-2.5">
@@ -1040,7 +1174,15 @@ export function ProfilePage({
                 </div>
               </div>
             )}
-            {pdpdMsg && <div className="text-[12.5px] font-medium text-[var(--tov-herb)]">{pdpdMsg}</div>}
+            {pdpdMsg && (
+              <div
+                className={`text-[12.5px] font-medium ${
+                  /không|chưa|lỗi|vui lòng|thất bại/i.test(pdpdMsg) ? 'text-[var(--tov-danger)]' : 'text-[var(--tov-herb)]'
+                }`}
+              >
+                {pdpdMsg}
+              </div>
+            )}
           </section>
         </div>
 

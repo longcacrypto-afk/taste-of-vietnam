@@ -15,10 +15,16 @@ interface VoucherItem {
   place_names?: string[];
   place_ids?: string[];
   discount_vnd?: number;
+  discount_pct?: number;
+  gift_label?: string;
+  type?: string;
   min_order_vnd?: number;
   min_bill_vnd?: number;
   expires_label?: string;
   saved?: boolean;
+  redeemed?: boolean;
+  status?: string;
+  is_demo?: boolean;
   wallet_id?: string | null;
 }
 
@@ -35,7 +41,8 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
   const [guests, setGuests] = useState(4);
   const [bookingDate, setBookingDate] = useState(() => defaultBookingDate());
   const [timeSlot, setTimeSlot] = useState('12:00');
-  const [availableSlots, setAvailableSlots] = useState<Array<{ time: string; remaining?: number; available?: boolean }>>([]);
+  const [availableSlots, setAvailableSlots] = useState<Array<{ time: string; remaining?: number; remaining_tables?: number; available?: boolean }>>([]);
+  const [slotsLoading, setSlotsLoading] = useState(false);
   const [hasBabyChair, setHasBabyChair] = useState(false);
   const [acRoom, setAcRoom] = useState(true);
   const [note, setNote] = useState('Khu vực mát, lọc cứng dị ứng Lá Guard');
@@ -80,6 +87,9 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
       );
       toast(`Áp dụng voucher ${code} thành công!`, 'herb');
       setVoucherCode('');
+      apiGet<{ items?: VoucherItem[]; vouchers?: VoucherItem[] }>('/vouchers')
+        .then((r) => setVouchers(r.items || r.vouchers || []))
+        .catch(() => {});
     } catch (err) {
       const msg = (err as Error).message || `Không thể đổi mã "${code}" lúc này.`;
       setVoucherMsg(msg);
@@ -138,7 +148,8 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
 
   useEffect(() => {
     if (!placeId || !bookingDate) return;
-    apiGet<{ slots?: Array<{ time: string; remaining?: number; available?: boolean }> }>(
+    setSlotsLoading(true);
+    apiGet<{ slots?: Array<{ time: string; remaining?: number; remaining_tables?: number; available?: boolean }> }>(
       `/bookings/slots?place_id=${encodeURIComponent(placeId)}&date=${encodeURIComponent(bookingDate)}&party_size=${guests}`
     )
       .then((r) => {
@@ -149,7 +160,8 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
           setTimeSlot(firstOpen.time);
         }
       })
-      .catch(() => setAvailableSlots([]));
+      .catch(() => setAvailableSlots([]))
+      .finally(() => setSlotsLoading(false));
   }, [placeId, bookingDate, guests]);
 
   const submitBooking = async (e: React.FormEvent) => {
@@ -276,25 +288,25 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
               <span className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Giờ đến</span>
               <select
                 value={timeSlot}
+                disabled={slotsLoading || availableSlots.filter((s) => s.available !== false).length === 0}
                 onChange={(e) => setTimeSlot(e.target.value)}
-                className="mt-1.5 w-full px-3.5 py-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px] text-[var(--tov-text-primary)]"
+                className="mt-1.5 w-full px-3.5 py-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px] text-[var(--tov-text-primary)] disabled:opacity-55"
               >
-                {(availableSlots.length
-                  ? availableSlots.map((s) => ({
-                      time: s.time,
-                      label: `${s.time}${typeof s.remaining === 'number' ? ` (còn ${s.remaining} bàn)` : ''}`,
-                      disabled: s.available === false,
-                    }))
-                  : ['11:00', '11:30', '12:00', '12:30', '18:00', '18:30', '19:00', '19:30'].map((t) => ({
-                      time: t,
-                      label: t,
-                      disabled: false,
-                    }))
-                ).map((s) => (
-                  <option key={s.time} value={s.time} disabled={s.disabled}>
-                    {s.label}
-                  </option>
-                ))}
+                {slotsLoading ? (
+                  <option value="">Đang tải khung giờ trống...</option>
+                ) : availableSlots.length === 0 ? (
+                  <option value="">Quán nghỉ hoặc hết khung giờ ngày này</option>
+                ) : (
+                  availableSlots.map((s) => {
+                    const rem = s.remaining_tables ?? s.remaining;
+                    return (
+                      <option key={s.time} value={s.time} disabled={s.available === false}>
+                        {s.time}
+                        {typeof rem === 'number' ? ` (còn ${rem} bàn)` : s.available === false ? ' (Hết chỗ)' : ''}
+                      </option>
+                    );
+                  })
+                )}
               </select>
             </label>
           </div>
@@ -322,9 +334,12 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
 
           <button
             type="submit"
-            className="w-full py-3.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[14px] font-semibold cursor-pointer"
+            disabled={slotsLoading || availableSlots.filter((s) => s.available !== false).length === 0}
+            className="w-full py-3.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[14px] font-semibold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
           >
-            Xác nhận giữ bàn (Sandbox)
+            {availableSlots.filter((s) => s.available !== false).length === 0 && !slotsLoading
+              ? 'Không có khung giờ trống ngày này'
+              : 'Xác nhận giữ bàn (Sandbox)'}
           </button>
 
           {bookingMsg && (
@@ -447,38 +462,58 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
                 Hiện chưa có voucher ưu đãi nào đang mở từ các quán đối tác.
               </div>
             ) : (
-              vouchers.map((v) => (
-                <div key={v.id} className="p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex items-center justify-between gap-3">
-                  <div>
-                    <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--tov-brand-primary)]">
-                      {v.code || 'VOUCHER'} · {v.place_name || (v.place_names || []).join(', ')}
+              vouchers.map((v) => {
+                const isRedeemed = v.redeemed || v.status === 'redeemed';
+                return (
+                  <div key={v.id} className={`p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex items-center justify-between gap-3 ${isRedeemed ? 'opacity-65' : ''}`}>
+                    <div>
+                      <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--tov-brand-primary)] flex flex-wrap items-center gap-1.5">
+                        <span>{v.code || 'VOUCHER'} · {v.place_name || (v.place_names || []).join(', ')}</span>
+                        {v.is_demo && (
+                          <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)] text-[9.5px] font-semibold normal-case tracking-normal">
+                            Dữ liệu demo
+                          </span>
+                        )}
+                      </div>
+                      <div className="font-semibold text-[14.5px] text-[var(--tov-text-primary)] mt-0.5">{v.title}</div>
+                      {v.expires_label && <div className="text-[12px] text-[var(--tov-text-muted)]">HSD: {v.expires_label}</div>}
                     </div>
-                    <div className="font-semibold text-[14.5px] text-[var(--tov-text-primary)] mt-0.5">{v.title}</div>
-                    {v.expires_label && <div className="text-[12px] text-[var(--tov-text-muted)]">HSD: {v.expires_label}</div>}
+                    <div className="flex flex-col items-end gap-1.5 shrink-0">
+                      {isRedeemed ? (
+                        <span className="px-3 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)] text-[11.5px] font-semibold">
+                          Đã dùng
+                        </span>
+                      ) : v.discount_vnd ? (
+                        <span className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold">
+                          -{formatVnd(v.discount_vnd)}
+                        </span>
+                      ) : v.discount_pct ? (
+                        <span className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold">
+                          -{v.discount_pct}%
+                        </span>
+                      ) : (v.gift_label || v.type === 'gift') ? (
+                        <span className="px-3 py-1 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11.5px] font-semibold">
+                          {v.gift_label || 'Quà tặng'}
+                        </span>
+                      ) : null}
+                      {v.code && !isRedeemed && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const code = v.code || '';
+                            setVoucherCode(code);
+                            navigator.clipboard?.writeText(code).catch(() => {});
+                            toast(`Đã chép & điền mã "${code}" vào ô đổi ưu đãi`, 'herb');
+                          }}
+                          className="text-[11.5px] font-semibold text-[var(--tov-brand-primary)] hover:underline cursor-pointer"
+                        >
+                          Dùng mã ngay
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex flex-col items-end gap-1.5 shrink-0">
-                    {v.discount_vnd ? (
-                      <span className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold">
-                        -{formatVnd(v.discount_vnd)}
-                      </span>
-                    ) : null}
-                    {v.code && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const code = v.code || '';
-                          setVoucherCode(code);
-                          navigator.clipboard?.writeText(code).catch(() => {});
-                          toast(`Đã chép & điền mã "${code}" vào ô đổi ưu đãi`, 'herb');
-                        }}
-                        className="text-[11.5px] font-semibold text-[var(--tov-brand-primary)] hover:underline cursor-pointer"
-                      >
-                        Dùng mã ngay
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))
+                );
+              })
             )}
           </section>
 

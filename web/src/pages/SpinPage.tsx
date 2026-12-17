@@ -446,8 +446,12 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
 
               <div className="mt-4 flex items-center gap-2 text-[11.5px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-brand-primary)]">
                 <span>{REGION_LABEL[picked.region || ''] || 'Ẩm thực Việt'}</span>
-                <span>·</span>
-                <span>{picked.prep_minutes || 25} phút</span>
+                {(picked.recipe_time_min || picked.prep_minutes) ? (
+                  <>
+                    <span>·</span>
+                    <span>{picked.recipe_time_min || picked.prep_minutes} phút</span>
+                  </>
+                ) : null}
                 <span>·</span>
                 <span>{formatVnd(picked.ref_price || picked.price_vnd)}</span>
               </div>

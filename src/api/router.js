@@ -611,7 +611,7 @@ async function routeApiRequest(store, method, pathname, searchParams, body = {},
       place_id: place.id,
       dish_id: dish.id,
       package_name: cleanText(body.package_name, 120) || 'Gói Đẩy Đề Xuất Khung Giờ Vàng (7 Ngày)',
-      radius_m: cleanNumber(body.radius_m, 100, 3000, 3000),
+      radius_m: cleanNumber(body.radius_m, 1000, 5000, 3000),
       budget_vnd: cleanNumber(body.budget_vnd, 0, 1e10, 500000),
       spent_vnd: 0,
       impressions: 0,
@@ -628,7 +628,7 @@ async function routeApiRequest(store, method, pathname, searchParams, body = {},
     const patch = {};
     if (body.status !== undefined) patch.status = cleanText(body.status, 32);
     if (body.budget_vnd !== undefined) patch.budget_vnd = cleanNumber(body.budget_vnd, 0, 1e10, 0);
-    if (body.radius_m !== undefined) patch.radius_m = cleanNumber(body.radius_m, 100, 3000, 3000);
+    if (body.radius_m !== undefined) patch.radius_m = cleanNumber(body.radius_m, 1000, 5000, 3000);
     const cmp = await repo.updateCampaign(adPatchMatch[1], patch);
     if (!cmp) return { status: 404, data: { error: 'Campaign not found' } };
     return { status: 200, data: cmp };

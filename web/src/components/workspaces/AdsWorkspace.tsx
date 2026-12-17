@@ -14,7 +14,7 @@ const NAV: Array<{ id: AdsView; label: string }> = [
   { id: 'billing', label: 'Ví VietQR Sandbox & Hóa đơn' },
 ];
 
-const ADS_ROLES = new Set(['merchant', 'merchant_owner', 'merchant_staff', 'super_admin']);
+const ADS_ROLES = new Set(['merchant', 'merchant_owner', 'merchant_staff', 'admin', 'super_admin']);
 
 export function AdsWorkspace() {
   const { toast } = useAppUi();
@@ -32,6 +32,7 @@ export function AdsWorkspace() {
   const [invoicesData, setInvoicesData] = useState<any>(null);
   const [fraudCampaignId, setFraudCampaignId] = useState<string>('');
   const [fraudDetail, setFraudDetail] = useState<any>(null);
+  const [fraudLogsData, setFraudLogsData] = useState<any>(null);
 
   // Wizard state (real M7 schema)
   const [wizStep, setWizStep] = useState(1);
@@ -102,6 +103,13 @@ export function AdsWorkspace() {
       .then((d) => setFraudDetail(d))
       .catch(() => setFraudDetail(null));
   }, [canAccess, fraudCampaignId]);
+
+  useEffect(() => {
+    if (!canAccess || view !== 'fraud') return;
+    apiGet<any>('/ads/campaigns/fraud-logs')
+      .then((d) => setFraudLogsData(d))
+      .catch(() => setFraudLogsData(null));
+  }, [canAccess, view, fraudCampaignId]);
 
   const handleQuickMerchantLogin = async () => {
     setBusy(true);
@@ -435,8 +443,8 @@ export function AdsWorkspace() {
                       <input type="number" min={1000} max={5000} step={500} value={editingCmp.radius_m} onChange={(e) => setEditingCmp({ ...editingCmp, radius_m: Number(e.target.value) })} className="w-24 px-2.5 py-1 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]" />
                     </label>
                     <label className="flex items-center gap-1.5">
-                      <span className="text-[var(--tov-text-muted)]">Ngân sách/ngày (đ):</span>
-                      <input type="number" min={20000} max={1000000} step={10000} value={editingCmp.budget_vnd} onChange={(e) => setEditingCmp({ ...editingCmp, budget_vnd: Number(e.target.value) })} className="w-28 px-2.5 py-1 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]" />
+                      <span className="text-[var(--tov-text-muted)]">Tổng ngân sách chiến dịch (đ):</span>
+                      <input type="number" min={20000} max={100000000} step={10000} value={editingCmp.budget_vnd} onChange={(e) => setEditingCmp({ ...editingCmp, budget_vnd: Number(e.target.value) })} className="w-32 px-2.5 py-1 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]" />
                     </label>
                     <button type="submit" disabled={busy} className="px-3.5 py-1.5 rounded-full bg-[var(--tov-brand-primary)] text-white font-semibold cursor-pointer">
                       Lưu thay đổi
@@ -540,10 +548,17 @@ export function AdsWorkspace() {
                   ))}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[12px] font-semibold text-[var(--tov-text-muted)] mb-1">Thời lượng chiến dịch (7 – 30 ngày)</label>
-                    <input type="number" min={7} max={30} value={wizDays} onChange={(e) => setWizDays(Math.max(7, Math.min(30, Number(e.target.value) || 30)))} className="w-full px-4 py-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[14px]" />
-                  </div>
+                  {wizPlan === 'ctx30' ? (
+                    <div className="p-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]">
+                      <div className="text-[11.5px] font-semibold text-[var(--tov-text-muted)]">Thời lượng gói cố định</div>
+                      <div className="font-semibold mt-0.5">30 ngày liên tục (Gói ngữ cảnh trọn kỳ)</div>
+                    </div>
+                  ) : (
+                    <div>
+                      <label className="block text-[12px] font-semibold text-[var(--tov-text-muted)] mb-1">Thời lượng chiến dịch (7 – 30 ngày)</label>
+                      <input type="number" min={7} max={30} value={wizDays} onChange={(e) => setWizDays(Math.max(7, Math.min(30, Number(e.target.value) || 30)))} className="w-full px-4 py-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[14px]" />
+                    </div>
+                  )}
                   {wizPlan === 'cpa_daily' && (
                     <div>
                       <label className="block text-[12px] font-semibold text-[var(--tov-text-muted)] mb-1">Trần ngân sách ngày (20.000đ – 1.000.000đ)</label>
@@ -593,9 +608,23 @@ export function AdsWorkspace() {
             <div className="flex justify-between pt-2">
               <button type="button" disabled={wizStep === 1} onClick={() => setWizStep((s) => s - 1)} className="px-4 py-2 rounded-full border border-[var(--tov-border-hairline)] text-[13px] disabled:opacity-40 cursor-pointer">← Quay lại</button>
               {wizStep < 4 ? (
-                <button type="button" onClick={() => setWizStep((s) => s + 1)} className="px-5 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13px] font-semibold cursor-pointer">Tiếp tục →</button>
+                <button
+                  type="button"
+                  disabled={wizStep === 1 && !selectedDish?.eligible}
+                  onClick={() => setWizStep((s) => s + 1)}
+                  className="px-5 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13px] font-semibold cursor-pointer disabled:opacity-40"
+                >
+                  Tiếp tục →
+                </button>
               ) : (
-                <button type="button" disabled={busy} onClick={launchCampaign} className="px-5 py-2 rounded-full bg-[var(--tov-herb)] text-white text-[13px] font-semibold cursor-pointer disabled:opacity-50">Gửi duyệt chiến dịch ✓</button>
+                <button
+                  type="button"
+                  disabled={busy || !selectedDish?.eligible || (livePreview && livePreview.ready === false)}
+                  onClick={launchCampaign}
+                  className="px-5 py-2 rounded-full bg-[var(--tov-herb)] text-white text-[13px] font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  Gửi duyệt chiến dịch ✓
+                </button>
               )}
             </div>
           </div>
@@ -633,6 +662,38 @@ export function AdsWorkspace() {
             <p className="text-[13px] text-[var(--tov-text-secondary)]">
               {fraudDetail?.anti_fraud?.rule || 'Click lặp lại từ cùng thiết bị trong 60 giây tự động bị loại và không bị trừ ngân sách.'}
             </p>
+            <div className="space-y-2.5 pt-2 border-t border-[var(--tov-border-hairline)]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[12px] font-bold uppercase tracking-[0.08em] text-[var(--tov-text-muted)]">
+                  Nhật ký click bị chặn thực tế ({fraudLogsData?.logs?.length ?? 0})
+                </div>
+                {fraudLogsData?.summary && (
+                  <span className="text-[12px] text-[var(--tov-text-secondary)] tabular-nums">
+                    Đã sàng lọc {fraudLogsData.summary.total_clicks_screened ?? 0} lượt · Tỷ lệ chặn {fraudLogsData.summary.fraud_rate_pct ?? 0}%
+                  </span>
+                )}
+              </div>
+              {!fraudLogsData?.logs?.length ? (
+                <p className="text-[13px] text-[var(--tov-text-muted)] py-2">
+                  Chưa ghi nhận lượt click bất thường nào trong các chiến dịch của bạn.
+                </p>
+              ) : (
+                <div className="divide-y divide-[var(--tov-border-hairline)] rounded-[14px] border border-[var(--tov-border-hairline)] bg-[var(--tov-bg-canvas)]">
+                  {fraudLogsData.logs.slice(0, 20).map((log: any, idx: number) => (
+                    <div key={log.id || `${log.campaign_id}-${idx}`} className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
+                      <div className="min-w-0">
+                        <span className="font-semibold">{log.campaign_id}</span>
+                        <span className="text-[var(--tov-text-muted)] ml-2">· {log.reason || 'Click trùng lặp trong cửa sổ 60s'}</span>
+                      </div>
+                      <div className="flex items-center gap-2 text-[11.5px] text-[var(--tov-text-muted)] tabular-nums">
+                        {log.device_id && <span>Thiết bị: {String(log.device_id).slice(0, 14)}</span>}
+                        {log.timestamp && <span>{new Date(log.timestamp).toLocaleString('vi-VN')}</span>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -646,11 +707,11 @@ export function AdsWorkspace() {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-5 items-center p-4 rounded-[20px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
-              <div className="p-3 rounded-[16px] bg-white border border-[#EBEBED] flex flex-col items-center gap-2 mx-auto">
+              <div className={`p-3 rounded-[16px] border flex flex-col items-center gap-2 mx-auto ${activeQr?.qr?.image ? 'bg-white border-[#EBEBED]' : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'}`}>
                 {activeQr?.qr?.image ? (
                   <img src={activeQr.qr.image} alt="Mã VietQR EMVCo thật" className="w-[160px] h-[160px]" />
                 ) : (
-                  <div className="w-[160px] h-[160px] flex items-center justify-center text-center text-[12px] text-[#71717A] px-3 bg-[#F6F6F7] rounded-[12px]">
+                  <div className="w-[160px] h-[160px] flex items-center justify-center text-center text-[12px] text-[var(--tov-text-muted)] px-3 bg-[var(--tov-bg-elevated)] rounded-[12px]">
                     Chọn chiến dịch & mệnh giá rồi bấm “Tạo mã VietQR” để sinh QR chuẩn EMVCo
                   </div>
                 )}

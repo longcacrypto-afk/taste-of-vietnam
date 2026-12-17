@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ALLERGY_LABEL, apiDelete, apiGet, apiPatch, apiPost, formatVnd, setAuthToken } from '../../lib/api';
 import { dishImageUrl } from '../../lib/imageMap';
+import { compressImageToDataUrl } from '../../lib/imageUpload';
 import { useAppUi } from '../../lib/i18n';
 import { AuthConfig, AuthPanel } from '../AuthModal';
 
@@ -167,6 +168,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
   // Report filter + custom reason
   const [reportFilter, setReportFilter] = useState<string>('all');
   const [reportReason, setReportReason] = useState('');
+  const [ocrEdits, setOcrEdits] = useState<Record<string, { dish_id?: string; price?: string }>>({});
 
   // Audit pagination + System Cache
   const [auditLimit, setAuditLimit] = useState(25);
@@ -653,17 +655,12 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
 
   const uploadPhotoFile = async (file: File | undefined, onUploaded: (url: string) => void) => {
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) {
-      toast('Ảnh vượt quá giới hạn 2 MB', 'danger');
-      return;
-    }
     setBusy(true);
     try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ''));
-        reader.onerror = () => reject(new Error('Không đọc được file ảnh'));
-        reader.readAsDataURL(file);
+      const dataUrl = await compressImageToDataUrl(file, {
+        maxDim: 1400,
+        quality: 0.85,
+        maxBytes: 1_500_000,
       });
       const res = await apiPost<{ url: string; id: string }>('/admin/media/upload', {
         data_url: dataUrl,
@@ -2828,78 +2825,117 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
               <p className="text-[13px] text-[var(--tov-text-muted)]">Hiện chưa có bản quét OCR nào chờ kiểm duyệt.</p>
             ) : (
               <div className="space-y-2.5">
-                {ocrQueue.map((item) => (
-                  <div key={item.id} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-3 text-[13px]">
-                    <div className="space-y-0.5">
-                      <div className="font-semibold flex flex-wrap items-center gap-2">
-                        <span>{item.extracted_name || item.place_name || item.id}</span>
-                        {item.extracted_price ? (
-                          <span className="text-[var(--tov-brand-primary)] font-bold tabular-nums">{formatVnd(item.extracted_price)}</span>
-                        ) : null}
-                        {typeof item.confidence === 'number' && (
-                          <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px]">
-                            Độ tin cậy {Math.round(item.confidence * 100)}%
-                          </span>
-                        )}
+                {ocrQueue.map((item) => {
+                  const draft = ocrEdits[item.id] || {};
+                  const selectedDishId = draft.dish_id ?? item.matched_dish_id ?? dishes[0]?.id ?? '';
+                  const selectedPrice = draft.price ?? (item.extracted_price != null ? String(item.extracted_price) : '');
+                  return (
+                    <div key={item.id} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-2.5 text-[13px]">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="space-y-0.5">
+                          <div className="font-semibold flex flex-wrap items-center gap-2">
+                            <span>{item.extracted_name || item.place_name || item.id}</span>
+                            {item.extracted_price ? (
+                              <span className="text-[var(--tov-brand-primary)] font-bold tabular-nums">{formatVnd(item.extracted_price)}</span>
+                            ) : null}
+                            {typeof item.confidence === 'number' && (
+                              <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px]">
+                                Độ tin cậy {Math.round(item.confidence * 100)}%
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[12px] text-[var(--tov-text-muted)]">
+                            Quán: {item.place_name || item.place_id || 'Chưa rõ'} · Mã khớp ban đầu: {item.matched_dish_id || 'Chưa khớp'} · Phiên bản v{item.version ?? 1}
+                          </div>
+                        </div>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            disabled={busy || !selectedDishId || !Number(selectedPrice)}
+                            onClick={async () => {
+                              const parsedPrice = Number(selectedPrice);
+                              if (!selectedDishId || !Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+                                toast('Chọn món chuẩn và nhập giá bán hợp lệ trước khi duyệt', 'danger');
+                                return;
+                              }
+                              setBusy(true);
+                              try {
+                                await apiPost('/admin/ocr-review', {
+                                  ocr_id: item.id,
+                                  decision: 'approved',
+                                  version: item.version ?? 1,
+                                  dish_id: selectedDishId,
+                                  price: parsedPrice,
+                                  reason: 'Admin đối chiếu & duyệt món từ OCR',
+                                });
+                                toast(`Đã duyệt món "${item.extracted_name || item.id}" vào thực đơn quán`, 'herb');
+                                await loadAdminData();
+                              } catch (err) {
+                                toast((err as Error).message || 'Không duyệt được bản quét OCR', 'danger');
+                              } finally {
+                                setBusy(false);
+                              }
+                            }}
+                            className="px-3.5 py-1.5 rounded-full bg-[var(--tov-herb)] text-white text-[12px] font-semibold cursor-pointer disabled:opacity-50"
+                          >
+                            Duyệt
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={async () => {
+                              setBusy(true);
+                              try {
+                                await apiPost('/admin/ocr-review', {
+                                  ocr_id: item.id,
+                                  decision: 'rejected',
+                                  version: item.version ?? 1,
+                                  reason: 'Tên món hoặc giá tách OCR chưa khớp thực tế',
+                                });
+                                toast('Đã từ chối bản quét OCR', 'espresso');
+                                await loadAdminData();
+                              } catch (err) {
+                                toast((err as Error).message || 'Không từ chối được bản quét OCR', 'danger');
+                              } finally {
+                                setBusy(false);
+                              }
+                            }}
+                            className="px-3.5 py-1.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer disabled:opacity-50"
+                          >
+                            Từ chối
+                          </button>
+                        </div>
                       </div>
-                      <div className="text-[12px] text-[var(--tov-text-muted)]">
-                        Quán: {item.place_name || item.place_id || 'Chưa rõ'} · Mã khớp: {item.matched_dish_id || 'Chưa khớp'} · Phiên bản v{item.version ?? 1}
+                      <div className="grid grid-cols-1 sm:grid-cols-[1fr_160px] gap-2 pt-2 border-t border-[var(--tov-border-hairline)]">
+                        <label className="text-[11.5px] text-[var(--tov-text-muted)] space-y-1">
+                          <span>Đối chiếu món chuẩn trong kho</span>
+                          <select
+                            value={selectedDishId}
+                            onChange={(e) => setOcrEdits((prev) => ({ ...prev, [item.id]: { ...prev[item.id], dish_id: e.target.value } }))}
+                            className="w-full px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] text-[var(--tov-text-primary)]"
+                          >
+                            <option value="">-- Chọn món chuẩn --</option>
+                            {dishes.map((d) => (
+                              <option key={d.id} value={d.id}>{d.name} ({d.id})</option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="text-[11.5px] text-[var(--tov-text-muted)] space-y-1">
+                          <span>Giá duyệt (VNĐ)</span>
+                          <input
+                            type="number"
+                            min={1000}
+                            step={1000}
+                            value={selectedPrice}
+                            onChange={(e) => setOcrEdits((prev) => ({ ...prev, [item.id]: { ...prev[item.id], price: e.target.value } }))}
+                            placeholder="Nhập giá bán"
+                            className="w-full px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] text-[var(--tov-text-primary)]"
+                          />
+                        </label>
                       </div>
                     </div>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={async () => {
-                          setBusy(true);
-                          try {
-                            await apiPost('/admin/ocr-review', {
-                              ocr_id: item.id,
-                              decision: 'approved',
-                              version: item.version ?? 1,
-                              dish_id: item.matched_dish_id || dishes[0]?.id || 'DISH-101',
-                              price: Number(item.extracted_price) || 45000,
-                              reason: 'Admin đối chiếu & duyệt món từ OCR',
-                            });
-                            toast(`Đã duyệt món "${item.extracted_name || item.id}" vào thực đơn quán`, 'herb');
-                            await loadAdminData();
-                          } catch (err) {
-                            toast((err as Error).message || 'Không duyệt được bản quét OCR', 'danger');
-                          } finally {
-                            setBusy(false);
-                          }
-                        }}
-                        className="px-3.5 py-1.5 rounded-full bg-[var(--tov-herb)] text-white text-[12px] font-semibold cursor-pointer disabled:opacity-50"
-                      >
-                        Duyệt
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={async () => {
-                          setBusy(true);
-                          try {
-                            await apiPost('/admin/ocr-review', {
-                              ocr_id: item.id,
-                              decision: 'rejected',
-                              version: item.version ?? 1,
-                              reason: 'Tên món hoặc giá tách OCR chưa khớp thực tế',
-                            });
-                            toast('Đã từ chối bản quét OCR', 'espresso');
-                            await loadAdminData();
-                          } catch (err) {
-                            toast((err as Error).message || 'Không từ chối được bản quét OCR', 'danger');
-                          } finally {
-                            setBusy(false);
-                          }
-                        }}
-                        className="px-3.5 py-1.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer disabled:opacity-50"
-                      >
-                        Từ chối
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -3404,7 +3440,7 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                 <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
                   <span className="px-2.5 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]">✓ Mật khẩu scrypt</span>
                   <span className="px-2.5 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]">✓ Chống brute-force 429</span>
-                  <span className={`px-2.5 py-1 rounded-full ${sysHealth.security?.otp_sandbox ? 'bg-[#FEF3C7] text-[#92400E]' : 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]'}`}>
+                  <span className={`px-2.5 py-1 rounded-full ${sysHealth.security?.otp_sandbox ? 'bg-[#FEF3C7] text-[#92400E] dark:bg-amber-950/70 dark:text-amber-200' : 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]'}`}>
                     OTP Sandbox: {sysHealth.security?.otp_sandbox ? 'Đang bật' : 'Đã tắt (Thật)'}
                   </span>
                   <span className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)]">

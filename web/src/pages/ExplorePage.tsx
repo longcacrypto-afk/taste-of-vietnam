@@ -440,7 +440,7 @@ export function ExplorePage({
               const name = d.dish_name || d.name;
               const price = formatVnd(d.ref_price ?? d.price_vnd);
               const reg = REGION_LABEL[d.region || ''] || 'Món Việt';
-              const prep = d.recipe_time_min || d.prep_minutes || 25;
+              const prep = d.recipe_time_min || d.prep_minutes || null;
               const inCompare = compareIds.includes(id);
 
               if (viewMode === 'list') {
@@ -471,7 +471,7 @@ export function ExplorePage({
                         </span>
                       </div>
                       <div className="text-[12px] text-[var(--tov-text-muted)]">
-                        {reg} · {prep} phút{d.calories ? ` · ${Math.round(d.calories)} kcal` : ''}
+                        {reg}{prep ? ` · ${prep} phút` : ''}{d.calories ? ` · ${Math.round(d.calories)} kcal` : ''}
                       </div>
                       <div className="flex items-center gap-2 pt-1">
                         <button
@@ -535,9 +535,11 @@ export function ExplorePage({
                         className={`w-3.5 h-3.5 ${savedIds[id] ? 'text-[var(--tov-brand-primary)]' : ''}`}
                       />
                     </button>
-                    <span className="absolute bottom-2.5 left-2.5 px-2 py-0.5 rounded-[7px] bg-white/92 text-[#0F0F12] text-[11px] font-bold tabular-nums shadow-xs">
-                      {prep}p
-                    </span>
+                    {prep ? (
+                      <span className="absolute bottom-2.5 left-2.5 px-2 py-0.5 rounded-[7px] bg-white/92 text-[#0F0F12] text-[11px] font-bold tabular-nums shadow-xs">
+                        {prep}p
+                      </span>
+                    ) : null}
                   </div>
                   <div className="space-y-1 px-0.5">
                     <div className="flex items-baseline justify-between gap-2">
@@ -691,7 +693,9 @@ export function ExplorePage({
                 <div className="p-3 rounded-[12px] bg-[var(--tov-bg-subtle)] text-center">
                   <div className="text-[11px] text-[var(--tov-text-muted)]">Thời gian</div>
                   <div className="text-[14px] font-bold text-[var(--tov-text-primary)] tabular-nums mt-0.5">
-                    {quickViewDish.recipe_time_min || quickViewDish.prep_minutes || 25} phút
+                    {(quickViewDish.recipe_time_min || quickViewDish.prep_minutes)
+                      ? `${quickViewDish.recipe_time_min || quickViewDish.prep_minutes} phút`
+                      : 'Đang cập nhật'}
                   </div>
                 </div>
                 <div className="p-3 rounded-[12px] bg-[var(--tov-bg-subtle)] text-center">
@@ -787,7 +791,9 @@ export function ExplorePage({
                         </div>
                         <div className="flex justify-between">
                           <span className="text-[var(--tov-text-muted)]">Thời gian</span>
-                          <strong className="tabular-nums">{d.recipe_time_min || d.prep_minutes || 25} phút</strong>
+                          <strong className="tabular-nums">
+                            {(d.recipe_time_min || d.prep_minutes) ? `${d.recipe_time_min || d.prep_minutes} phút` : 'Đang cập nhật'}
+                          </strong>
                         </div>
                         <div className="flex justify-between">
                           <span className="text-[var(--tov-text-muted)]">Calo</span>

@@ -236,3 +236,87 @@ test('Admin RBAC & Ads Fraud: createAdminUser defaults role to consumer; /ads/fr
   assert.equal(fraudRes.data.total_fraud_blocked, 0);
   assert.deepEqual(fraudRes.data.logs, []);
 });
+
+test('M7 Ads: drinks are never eligible for sponsored meal campaigns (Rule 4)', async () => {
+  const store = createInitialStore();
+  const merchantAuth = await login(store, '0900000002');
+  const place = store.places.find(p => p.id === 'PLC-201') || store.places[0];
+  store.dishes.push({
+    id: 'DISH-DRINK-999',
+    name: 'Trà Sữa Trân Châu Đường Đen',
+    category: 'drink',
+    ref_price: 35000,
+    allergen_tags: ['dairy'],
+    safety_status: 'verified',
+  });
+  place.menu = place.menu || [];
+  place.menu.push({ dish_id: 'DISH-DRINK-999', name: 'Trà Sữa Trân Châu Đường Đen', price: 35000, available: true });
+
+  const bldRes = await handleApiRequest(store, 'GET', '/api/v1/ads/campaigns/builder', q(), {}, merchantAuth.headers);
+  assert.equal(bldRes.status, 200);
+  const drinkEntry = (bldRes.data.dishes || []).find(d => d.dish_id === 'DISH-DRINK-999');
+  assert.ok(drinkEntry, 'Drink menu item should appear in builder inspection list');
+  assert.equal(drinkEntry.eligible, false, 'Drink must be marked ineligible for meal ads');
+  assert.match(drinkEntry.reason || '', /Đồ uống/i);
+});
+
+test('M7 Ads: merchant-scoped GET /api/v1/ads/campaigns/fraud-logs works for merchant & admin', async () => {
+  const store = createInitialStore();
+  const merchantAuth = await login(store, '0900000002');
+  const adminAuth = await loginAdmin(store);
+
+  const cmpRes = await handleApiRequest(store, 'GET', '/api/v1/ads/campaigns', q(), {}, merchantAuth.headers);
+  assert.equal(cmpRes.status, 200);
+  const myCmp = cmpRes.data.items?.[0];
+  assert.ok(myCmp, 'Merchant should have at least one campaign');
+
+  store.fraudLog = [
+    { id: 'FRD-MINE', campaign_id: myCmp.id, reason: 'Click lặp 60s', timestamp: new Date().toISOString() },
+    { id: 'FRD-OTHER', campaign_id: 'CMP-UNRELATED-999', reason: 'Click lặp 60s', timestamp: new Date().toISOString() },
+  ];
+
+  const mRes = await handleApiRequest(store, 'GET', '/api/v1/ads/campaigns/fraud-logs', q(), {}, merchantAuth.headers);
+  assert.equal(mRes.status, 200);
+  assert.equal(mRes.data.logs.length, 1);
+  assert.equal(mRes.data.logs[0].id, 'FRD-MINE');
+
+  const aRes = await handleApiRequest(store, 'GET', '/api/v1/ads/campaigns/fraud-logs', q(), {}, adminAuth.headers);
+  assert.equal(aRes.status, 200);
+  assert.equal(aRes.data.logs.length, 2);
+});
+
+test('M6 Merchant OCR & Staff: OCR auto-infers allergens on unmatched items and PATCH /merchant/staff/:id updates title', async () => {
+  const store = createInitialStore();
+  const merchantAuth = await login(store, '0900000002');
+  const meRes = await handleApiRequest(store, 'GET', '/api/v1/merchant/me', q(), {}, merchantAuth.headers);
+  assert.equal(meRes.status, 200);
+  const ownedPlaceId = meRes.data.places?.[0]?.id;
+  assert.ok(ownedPlaceId, 'Merchant 0900000002 must own at least one place');
+
+  const ocrRes = await handleApiRequest(store, 'POST', '/api/v1/merchant/menu/ocr', q(), {
+    place_id: ownedPlaceId,
+    raw_text: '1. Bún đậu mắm tôm đậu phộng rang 48k',
+  }, merchantAuth.headers);
+  assert.equal(ocrRes.status, 201);
+  const row = ocrRes.data.items?.[0] || ocrRes.data.scan?.items?.[0];
+  assert.ok(row, 'OCR should parse menu line');
+  assert.ok(Array.isArray(row.allergen_tags), 'OCR row must include allergen_tags array');
+  assert.ok(row.allergen_tags.includes('shrimp_paste') || row.allergen_tags.includes('peanut'), 'OCR should infer shrimp_paste/peanut allergen');
+
+  const invite = await handleApiRequest(store, 'POST', '/api/v1/merchant/staff', q(), {
+    place_id: ownedPlaceId,
+    name: 'Trần Bếp Phó',
+    phone: '0909888776',
+    role: 'staff',
+    title: 'Phụ bếp',
+  }, merchantAuth.headers);
+  assert.equal(invite.status, 201);
+  const staffId = invite.data.id || invite.data.member?.id || invite.data.staff?.id;
+  assert.ok(staffId, 'Staff id should be returned');
+
+  const patchRes = await handleApiRequest(store, 'PATCH', `/api/v1/merchant/staff/${encodeURIComponent(staffId)}`, q(), {
+    title: 'Bếp trưởng ca tối',
+  }, merchantAuth.headers);
+  assert.equal(patchRes.status, 200);
+  assert.equal(patchRes.data.title || patchRes.data.staff?.title, 'Bếp trưởng ca tối');
+});

@@ -651,7 +651,11 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                     />
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[180px] overflow-y-auto">
                       {pickerOptions
-                        .filter((opt) => !pickerQuery.trim() || (opt.name || '').toLowerCase().includes(pickerQuery.toLowerCase()))
+                        .filter((opt) => {
+                          if (!pickerQuery.trim()) return true;
+                          const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+                          return norm(opt.name || '').includes(norm(pickerQuery.trim()));
+                        })
                         .slice(0, 8)
                         .map((opt, oi) => (
                           <button
