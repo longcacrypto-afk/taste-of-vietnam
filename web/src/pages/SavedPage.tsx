@@ -215,12 +215,12 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
             value={newColName}
             onChange={(e) => setNewColName(e.target.value)}
             placeholder="Tên bộ sưu tập mới (vd: Bữa sáng nhanh)..."
-            className="flex-1 sm:w-[270px] px-4 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] focus:outline-none focus:border-[var(--tov-brand-primary)]"
+            className="flex-1 min-w-0 sm:w-[270px] px-4 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] focus:outline-none focus:border-[var(--tov-brand-primary)]"
           />
           <button
             type="submit"
             disabled={creating || !newColName.trim()}
-            className="px-4 py-2.5 rounded-full bg-[var(--tov-espresso)] text-[#FFFFFF] text-[13px] font-semibold hover:opacity-95 disabled:opacity-50 shrink-0 cursor-pointer"
+            className="px-4 py-2.5 rounded-full bg-[var(--tov-espresso)] text-[#FFFFFF] text-[13px] font-semibold hover:opacity-95 disabled:opacity-50 shrink-0 whitespace-nowrap cursor-pointer"
           >
             + Tạo bộ
           </button>
@@ -400,18 +400,18 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
                   e.preventDefault();
                   handleRenameCol(activeCol.id);
                 }}
-                className="flex items-center gap-2 flex-1"
+                className="flex items-center gap-2 flex-1 min-w-0"
               >
                 <input
                   autoFocus
                   value={renameText}
                   onChange={(e) => setRenameText(e.target.value)}
-                  className="flex-1 max-w-[300px] px-3 py-1.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-brand-primary)] text-[13px]"
+                  className="flex-1 min-w-0 max-w-[300px] px-3 py-1.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-brand-primary)] text-[13px]"
                 />
-                <button type="submit" className="px-3 py-1.5 rounded-full bg-[var(--tov-herb)] text-white text-[12px] font-semibold cursor-pointer">
+                <button type="submit" className="shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full bg-[var(--tov-herb)] text-white text-[12px] font-semibold cursor-pointer">
                   Lưu tên
                 </button>
-                <button type="button" onClick={() => setRenamingId(null)} className="text-[12px] text-[var(--tov-text-muted)] cursor-pointer">
+                <button type="button" onClick={() => setRenamingId(null)} className="shrink-0 whitespace-nowrap text-[12px] text-[var(--tov-text-muted)] cursor-pointer">
                   Hủy
                 </button>
               </form>

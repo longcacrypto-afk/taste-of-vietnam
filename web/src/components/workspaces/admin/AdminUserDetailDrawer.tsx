@@ -65,7 +65,7 @@ export function AdminUserDetailDrawer({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-4 text-[13px]">
+        <div className="flex-1 overflow-y-auto p-4 pb-[max(24px,env(safe-area-inset-bottom))] sm:p-5 space-y-4 text-[13px]">
           {loading || !data ? (
             <div className="py-10 text-center text-[var(--tov-text-muted)]">Đang tổng hợp dữ liệu tài khoản...</div>
           ) : (
@@ -171,9 +171,9 @@ export function AdminUserDetailDrawer({
                   ['Hội thoại Măm', data.counts?.conversations ?? 0],
                   ['Token LLM', data.mam_vision?.tokens_total ?? 0],
                 ].map(([k, v]) => (
-                  <div key={String(k)} className="p-2.5 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
-                    <div className="text-[10.5px] text-[var(--tov-text-muted)]">{k}</div>
-                    <div className="font-editorial font-semibold text-[18px] tabular-nums">{v}</div>
+                  <div key={String(k)} className="p-2.5 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] min-w-0">
+                    <div className="text-[10.5px] text-[var(--tov-text-muted)] truncate">{k}</div>
+                    <div className="font-editorial font-semibold text-[16px] sm:text-[18px] tabular-nums truncate">{v}</div>
                   </div>
                 ))}
               </div>

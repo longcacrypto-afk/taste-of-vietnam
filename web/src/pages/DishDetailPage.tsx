@@ -1558,20 +1558,20 @@ export function DishDetailPage({
           </div>
 
           {/* 3-Column Hairline Metadata Strip — Exact 1:1 figma_mobile_recipe.png */}
-          <div className="grid grid-cols-3 py-3.5 border-y border-[var(--tov-border-hairline)]">
-            <div>
-              <div className="text-[11px] text-[var(--tov-text-muted)]">Thời gian nấu</div>
-              <div className="text-[14px] font-semibold text-[var(--tov-text-primary)] mt-0.5">{prep ? `${prep} phút` : 'Đang cập nhật'}</div>
+          <div className="grid grid-cols-3 gap-2.5 py-3.5 border-y border-[var(--tov-border-hairline)]">
+            <div className="min-w-0">
+              <div className="text-[11px] text-[var(--tov-text-muted)] truncate">Thời gian nấu</div>
+              <div className="text-[13.5px] sm:text-[14px] font-semibold text-[var(--tov-text-primary)] mt-0.5 truncate">{prep ? `${prep} phút` : 'Đang cập nhật'}</div>
             </div>
-            <div>
-              <div className="text-[11px] text-[var(--tov-text-muted)]">Năng lượng</div>
-              <div className="text-[14px] font-semibold text-[var(--tov-text-primary)] tabular-nums mt-0.5">
-                {kcal ? `${kcal} kcal/phần` : 'Đang cập nhật'}
+            <div className="min-w-0">
+              <div className="text-[11px] text-[var(--tov-text-muted)] truncate">Năng lượng</div>
+              <div className="text-[13.5px] sm:text-[14px] font-semibold text-[var(--tov-text-primary)] tabular-nums mt-0.5 truncate">
+                {kcal ? (<>{kcal} kcal<span className="hidden sm:inline">/phần</span></>) : 'Đang cập nhật'}
               </div>
             </div>
-            <div>
-              <div className="text-[11px] text-[var(--tov-text-muted)]">Chi phí ước tính</div>
-              <div className="text-[14px] font-semibold text-[var(--tov-brand-primary)] tabular-nums mt-0.5">
+            <div className="min-w-0">
+              <div className="text-[11px] text-[var(--tov-text-muted)] truncate">Chi phí ước tính</div>
+              <div className="text-[13.5px] sm:text-[14px] font-semibold text-[var(--tov-brand-primary)] tabular-nums mt-0.5 truncate">
                 {formatVnd(dish?.ref_price)}
               </div>
             </div>
@@ -1600,20 +1600,26 @@ export function DishDetailPage({
                   {pProtein > 0 && <div style={{ width: `${pProtein}%` }} className="bg-[var(--tov-herb)]" title={`Chất đạm: ${protein}g`} />}
                   {pFat > 0 && <div style={{ width: `${pFat}%` }} className="bg-[var(--tov-brand-primary)]" title={`Chất béo: ${fat}g`} />}
                 </div>
-                <div className="grid grid-cols-3 gap-2 text-[12px]">
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#F59E0B] shrink-0" />
-                    <span className="text-[var(--tov-text-muted)]">Tinh bột</span>
+                <div className="grid grid-cols-3 gap-1.5 sm:gap-2 text-[11.5px] sm:text-[12px]">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-1.5 min-w-0">
+                    <span className="inline-flex items-center gap-1 text-[var(--tov-text-muted)] truncate">
+                      <span className="w-2 h-2 rounded-full bg-[#F59E0B] shrink-0" />
+                      <span>Tinh bột</span>
+                    </span>
                     <strong className="tabular-nums text-[var(--tov-text-primary)]">{carbs}g</strong>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-[var(--tov-herb)] shrink-0" />
-                    <span className="text-[var(--tov-text-muted)]">Đạm</span>
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-1.5 min-w-0">
+                    <span className="inline-flex items-center gap-1 text-[var(--tov-text-muted)] truncate">
+                      <span className="w-2 h-2 rounded-full bg-[var(--tov-herb)] shrink-0" />
+                      <span>Đạm</span>
+                    </span>
                     <strong className="tabular-nums text-[var(--tov-text-primary)]">{protein}g</strong>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-[var(--tov-brand-primary)] shrink-0" />
-                    <span className="text-[var(--tov-text-muted)]">Béo</span>
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-1.5 min-w-0">
+                    <span className="inline-flex items-center gap-1 text-[var(--tov-text-muted)] truncate">
+                      <span className="w-2 h-2 rounded-full bg-[var(--tov-brand-primary)] shrink-0" />
+                      <span>Béo</span>
+                    </span>
                     <strong className="tabular-nums text-[var(--tov-text-primary)]">{fat}g</strong>
                   </div>
                 </div>
@@ -2168,12 +2174,12 @@ export function DishDetailPage({
                 value={askInput}
                 onChange={(e) => setAskInput(e.target.value)}
                 placeholder="Hỏi nhanh về công thức này..."
-                className="flex-1 px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                className="flex-1 min-w-0 px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
               />
               <button
                 type="submit"
                 disabled={askBusy || !askInput.trim()}
-                className="px-4 py-2 rounded-full bg-[var(--tov-herb)] text-white text-[12.5px] font-semibold disabled:opacity-40 cursor-pointer"
+                className="shrink-0 whitespace-nowrap px-4 py-2 rounded-full bg-[var(--tov-herb)] text-white text-[12.5px] font-semibold disabled:opacity-40 cursor-pointer"
               >
                 {askBusy ? 'Đang hỏi...' : 'Hỏi Măm'}
               </button>
@@ -2442,9 +2448,9 @@ export function DishDetailPage({
               setCookingStep(0);
               trackEvent('recipe_view', { dish_id: dish.id || dishId });
             }}
-            className="flex-1 h-[42px] px-4 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13.5px] font-semibold cursor-pointer active:scale-[0.98] transition-transform truncate disabled:opacity-45"
+            className="flex-1 min-w-0 h-[42px] px-3 sm:px-4 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13px] font-semibold cursor-pointer active:scale-[0.98] transition-transform truncate disabled:opacity-45"
           >
-            🍳 Bắt đầu nấu ({prep}p)
+            🍳 Bắt đầu nấu
           </button>
           <button
             type="button"

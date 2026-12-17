@@ -360,14 +360,14 @@ export function MerchantActivityAndTicketsPanel({
 
       {/* Operational Activity Log */}
       <div className="p-5 sm:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
             <div className="text-[11px] font-bold uppercase tracking-[0.11em] text-[var(--tov-herb)]">
               📜 NHẬT KÝ VẬN HÀNH QUÁN
             </div>
-            <h3 className="font-editorial font-semibold text-[21px] mt-0.5">Lịch sử thao tác nhân sự & thông báo kiểm duyệt</h3>
+            <h3 className="font-editorial font-semibold text-[19px] sm:text-[21px] mt-0.5">Lịch sử thao tác nhân sự & thông báo kiểm duyệt</h3>
           </div>
-          <button type="button" onClick={loadAll} className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[11.5px] font-semibold cursor-pointer">
+          <button type="button" onClick={loadAll} className="shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[11.5px] font-semibold cursor-pointer">
             ↻ Làm mới
           </button>
         </div>

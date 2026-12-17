@@ -446,15 +446,16 @@ export function ProfilePage({
             <button
               type="button"
               onClick={() => onOpenAuth?.('login')}
-              className="flex-1 sm:flex-none px-4 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13px] font-semibold cursor-pointer text-center"
+              className="flex-1 sm:flex-none px-3 sm:px-4 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[12.5px] sm:text-[13px] font-semibold cursor-pointer text-center whitespace-nowrap"
             >
-              Đăng nhập / Đăng ký
+              <span className="sm:hidden">Đăng nhập</span>
+              <span className="hidden sm:inline">Đăng nhập / Đăng ký</span>
             </button>
           )}
           <button
             type="button"
             onClick={() => onNavigate('onboarding')}
-            className="flex-1 sm:flex-none px-4 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] font-medium text-[var(--tov-text-primary)] hover:border-[var(--tov-brand-primary)] cursor-pointer text-center"
+            className="flex-1 sm:flex-none px-3 sm:px-4 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] sm:text-[13px] font-medium text-[var(--tov-text-primary)] hover:border-[var(--tov-brand-primary)] cursor-pointer text-center whitespace-nowrap"
           >
             Khẩu vị 5 bước
           </button>
@@ -535,7 +536,7 @@ export function ProfilePage({
             key={id}
             type="button"
             onClick={() => setMobileTab(id)}
-            className={`py-2 rounded-full text-[11.5px] font-semibold cursor-pointer transition-colors ${
+            className={`py-2 px-1 rounded-full text-[11px] sm:text-[11.5px] font-semibold cursor-pointer transition-colors truncate ${
               mobileTab === id ? 'bg-[var(--tov-espresso)] text-white shadow-xs' : 'text-[var(--tov-text-secondary)]'
             }`}
           >
@@ -997,11 +998,11 @@ export function ProfilePage({
             <div className="pt-4 border-t border-[var(--tov-border-hairline)] space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
                 <span className="font-semibold">Dụng cụ bếp đang có ({tools.length}/6)</span>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                   <select
                     value={cookMaxMin}
                     onChange={(e) => setCookMaxMin(Number(e.target.value))}
-                    className="px-3 py-1 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12px]"
+                    className="flex-1 sm:flex-none min-w-0 px-3 py-1.5 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12px]"
                   >
                     {[15, 30, 45, 60, 120].map((m) => (
                       <option key={m} value={m}>Tối đa {m} phút</option>
@@ -1010,7 +1011,7 @@ export function ProfilePage({
                   <select
                     value={cookSkill}
                     onChange={(e) => setCookSkill(e.target.value as 'beginner' | 'home' | 'confident')}
-                    className="px-3 py-1 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12px]"
+                    className="flex-1 sm:flex-none min-w-0 px-3 py-1.5 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12px]"
                   >
                     <option value="beginner">Mới tập nấu</option>
                     <option value="home">Thường ngày</option>
@@ -1086,10 +1087,10 @@ export function ProfilePage({
                     setPdpdMsg((err as Error).message || 'Không cập nhật được đồng ý cá nhân hóa.');
                   }
                 }}
-                className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex items-center justify-between cursor-pointer"
+                className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex items-center justify-between gap-3 text-left cursor-pointer"
               >
-                <span>Cá nhân hóa & Trí nhớ Măm AI</span>
-                <strong className={aiConsent ? 'text-[var(--tov-herb)]' : 'text-[var(--tov-text-muted)]'}>
+                <span className="min-w-0">Cá nhân hóa & Trí nhớ Măm AI</span>
+                <strong className={`shrink-0 whitespace-nowrap ${aiConsent ? 'text-[var(--tov-herb)]' : 'text-[var(--tov-text-muted)]'}`}>
                   {aiConsent ? 'Đang bật' : 'Đã tắt'}
                 </strong>
               </button>
@@ -1108,10 +1109,10 @@ export function ProfilePage({
                     setPdpdMsg((err as Error).message || 'Không cập nhật được đồng ý vị trí GPS.');
                   }
                 }}
-                className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex items-center justify-between cursor-pointer"
+                className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex items-center justify-between gap-3 text-left cursor-pointer"
               >
-                <span>Đồng ý Vị trí GPS (riêng)</span>
-                <strong className={gpsConsent ? 'text-[var(--tov-herb)]' : 'text-[var(--tov-text-muted)]'}>
+                <span className="min-w-0">Đồng ý Vị trí GPS (riêng)</span>
+                <strong className={`shrink-0 whitespace-nowrap ${gpsConsent ? 'text-[var(--tov-herb)]' : 'text-[var(--tov-text-muted)]'}`}>
                   {gpsConsent ? 'Đang bật' : 'Chưa bật'}
                 </strong>
               </button>
@@ -1216,17 +1217,17 @@ export function ProfilePage({
                 <div className="text-[12.5px] text-[var(--tov-danger)] font-semibold">
                   Xác nhận hẹn xóa sau 14 ngày: Hồ sơ, Hộ ăn, Trí nhớ Măm, Tủ lạnh và Thực đơn tuần sẽ bị xóa. Gõ chữ "XÓA" bên dưới:
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-col sm:flex-row gap-2">
                   <input
                     value={deleteWord}
                     onChange={(e) => setDeleteWord(e.target.value)}
                     placeholder='Gõ chính xác "XÓA"...'
-                    className="flex-1 px-3.5 py-2 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-danger)] text-[13px]"
+                    className="flex-1 min-w-0 px-3.5 py-2 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-danger)] text-[13px]"
                   />
                   <button
                     type="button"
                     onClick={handleConfirmDeletion}
-                    className="px-4 py-2 rounded-full bg-[var(--tov-danger)] text-white text-[12.5px] font-semibold cursor-pointer"
+                    className="shrink-0 whitespace-nowrap px-4 py-2 rounded-full bg-[var(--tov-danger)] text-white text-[12.5px] font-semibold cursor-pointer"
                   >
                     Xác nhận hẹn xóa
                   </button>
@@ -1247,18 +1248,18 @@ export function ProfilePage({
 
         {/* Right Column: Energy Goal (P2) + Saved Places + 12 Utilities */}
         <div className={`${mobileTab === 'overview' ? 'block' : 'hidden lg:block'} space-y-6`}>
-          <section className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
-            <div className="flex items-center justify-between">
+          <section className="p-4 sm:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
               <div className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[var(--tov-herb)]">
                 MỤC TIÊU NĂNG LƯỢNG HÔM NAY
               </div>
               <span className="text-[11px] text-[var(--tov-text-muted)]">Không phải tư vấn y khoa</span>
             </div>
-            <div className="flex items-baseline justify-between">
-              <div className="font-editorial font-semibold text-[30px] leading-none">
-                {kcalToday} <span className="text-[16px] text-[var(--tov-text-muted)]">/ {kcalGoal} kcal</span>
+            <div className="flex flex-wrap items-baseline justify-between gap-2.5">
+              <div className="font-editorial font-semibold text-[26px] sm:text-[30px] leading-none">
+                {kcalToday} <span className="text-[14px] sm:text-[16px] text-[var(--tov-text-muted)]">/ {kcalGoal} kcal</span>
               </div>
-              <div className="flex gap-1.5">
+              <div className="flex gap-1.5 shrink-0">
                 {[1500, 1800, 2200].map((g) => (
                   <button
                     key={g}

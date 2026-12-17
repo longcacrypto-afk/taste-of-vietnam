@@ -321,17 +321,17 @@ export function MerchantWalkInAndSlots({
               className="px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
             />
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
             <input
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
+              className="w-full min-w-0 px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
             />
             <select
               value={time}
               onChange={(e) => setTime(e.target.value)}
-              className="px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
+              className="w-full min-w-0 px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
             >
               {['11:00', '11:30', '12:00', '12:30', '13:00', '17:30', '18:00', '18:30', '19:00', '19:30', '20:00', '20:30'].map((tm) => (
                 <option key={tm} value={tm}>{tm}</option>
@@ -344,13 +344,13 @@ export function MerchantWalkInAndSlots({
               value={partySize}
               onChange={(e) => setPartySize(e.target.value)}
               placeholder="Số khách"
-              className="px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
+              className="w-full min-w-0 px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
             />
             <input
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder="Ghi chú (ghế bé, sinh nhật...)"
-              className="px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
+              className="w-full min-w-0 px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
             />
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">

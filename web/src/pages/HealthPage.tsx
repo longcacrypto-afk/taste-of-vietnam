@@ -339,7 +339,7 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
               key={id}
               type="button"
               onClick={() => setMobileTab(id)}
-              className={`py-2 rounded-full text-[12px] font-semibold cursor-pointer transition-colors ${
+              className={`py-2 px-1 rounded-full text-[11.5px] sm:text-[12px] font-semibold cursor-pointer transition-colors truncate ${
                 mobileTab === id ? 'bg-[var(--tov-espresso)] text-white shadow-xs' : 'text-[var(--tov-text-secondary)]'
               }`}
             >
@@ -738,7 +738,7 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
                   Món bạn đã dùng gần đây
                 </h2>
               </div>
-              <span className="text-[11.5px] font-semibold text-[var(--tov-text-muted)] tabular-nums">
+              <span className="shrink-0 whitespace-nowrap text-[11.5px] font-semibold text-[var(--tov-text-muted)] tabular-nums">
                 {history.length} bữa
               </span>
             </div>

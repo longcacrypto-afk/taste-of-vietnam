@@ -969,13 +969,13 @@ export function MerchantWorkspace({ onSwitchToAds }: { onSwitchToAds?: (prefill?
                 value={loginPhone}
                 onChange={(e) => setLoginPhone(e.target.value)}
                 placeholder="0900000002"
-                className="flex-1 px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]"
+                className="flex-1 min-w-0 px-3.5 sm:px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]"
               />
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => handleRequestOtp()}
-                className="px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-white text-[12.5px] font-semibold cursor-pointer"
+                className="shrink-0 whitespace-nowrap px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-white text-[12.5px] font-semibold cursor-pointer"
               >
                 Lấy mã OTP
               </button>
@@ -991,13 +991,13 @@ export function MerchantWorkspace({ onSwitchToAds }: { onSwitchToAds?: (prefill?
                   value={loginCode}
                   onChange={(e) => setLoginCode(e.target.value)}
                   placeholder="Nhập mã OTP 6 số..."
-                  className="flex-1 px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px] tracking-[0.2em] font-semibold"
+                  className="flex-1 min-w-0 px-3.5 sm:px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px] tracking-[0.2em] font-semibold"
                 />
                 <button
                   type="button"
                   disabled={busy || loginCode.trim().length < 6}
                   onClick={handleVerifyOtp}
-                  className="px-5 py-2 rounded-full bg-[var(--tov-herb)] text-white text-[12.5px] font-semibold cursor-pointer disabled:opacity-50"
+                  className="shrink-0 whitespace-nowrap px-5 py-2 rounded-full bg-[var(--tov-herb)] text-white text-[12.5px] font-semibold cursor-pointer disabled:opacity-50"
                 >
                   Xác thực
                 </button>
@@ -1533,18 +1533,18 @@ export function MerchantWorkspace({ onSwitchToAds }: { onSwitchToAds?: (prefill?
                 </div>
                 {bookingCfgForm.enabled && (
                   <>
-                    <div className="grid grid-cols-3 gap-2.5">
-                      <label className="block space-y-0.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <label className="block space-y-0.5 min-w-0">
                         <span className="text-[11px] text-[var(--tov-text-muted)]">Bàn / khung giờ</span>
-                        <input type="number" min={1} max={50} value={bookingCfgForm.tables_per_slot} onChange={(e) => setBookingCfgForm((p) => ({ ...p, tables_per_slot: e.target.value }))} className="w-full px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]" />
+                        <input type="number" min={1} max={50} value={bookingCfgForm.tables_per_slot} onChange={(e) => setBookingCfgForm((p) => ({ ...p, tables_per_slot: e.target.value }))} className="w-full min-w-0 px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]" />
                       </label>
-                      <label className="block space-y-0.5">
+                      <label className="block space-y-0.5 min-w-0">
                         <span className="text-[11px] text-[var(--tov-text-muted)]">Khách tối đa</span>
-                        <input type="number" min={1} max={50} value={bookingCfgForm.max_party} onChange={(e) => setBookingCfgForm((p) => ({ ...p, max_party: e.target.value }))} className="w-full px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]" />
+                        <input type="number" min={1} max={50} value={bookingCfgForm.max_party} onChange={(e) => setBookingCfgForm((p) => ({ ...p, max_party: e.target.value }))} className="w-full min-w-0 px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]" />
                       </label>
-                      <label className="block space-y-0.5">
+                      <label className="block space-y-0.5 min-w-0">
                         <span className="text-[11px] text-[var(--tov-text-muted)]">Đặt trước (phút)</span>
-                        <input type="number" min={0} max={240} value={bookingCfgForm.lead_minutes} onChange={(e) => setBookingCfgForm((p) => ({ ...p, lead_minutes: e.target.value }))} className="w-full px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]" />
+                        <input type="number" min={0} max={240} value={bookingCfgForm.lead_minutes} onChange={(e) => setBookingCfgForm((p) => ({ ...p, lead_minutes: e.target.value }))} className="w-full min-w-0 px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]" />
                       </label>
                     </div>
                     <div className="space-y-1.5 pt-1 border-t border-[var(--tov-border-hairline)]">
@@ -1875,7 +1875,7 @@ export function MerchantWorkspace({ onSwitchToAds }: { onSwitchToAds?: (prefill?
                   value={qrInput}
                   onChange={(e) => setQrInput(e.target.value)}
                   placeholder="Dán chuỗi QR từ Ví khách (vd: TOV1:VC:VW-XXXX:CODE:HMAC)..."
-                  className="flex-1 min-w-[220px] px-4 py-2.5 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px] font-mono"
+                  className="w-full sm:w-auto sm:flex-1 sm:min-w-[220px] px-4 py-2.5 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px] font-mono"
                 />
                 <button
                   type="submit"
@@ -2132,7 +2132,7 @@ export function MerchantWorkspace({ onSwitchToAds }: { onSwitchToAds?: (prefill?
                                 value={replyDrafts[rv.id] ?? rv.reply?.text ?? ''}
                                 onChange={(e) => setReplyDrafts((p) => ({ ...p, [rv.id]: e.target.value }))}
                                 placeholder="Nhập lời cảm ơn hoặc phản hồi tới khách..."
-                                className="flex-1 px-3.5 py-2 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                                className="flex-1 min-w-0 px-3.5 py-2 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
                               />
                               <button
                                 type="button"
@@ -2360,25 +2360,27 @@ export function MerchantWorkspace({ onSwitchToAds }: { onSwitchToAds?: (prefill?
                 value={menuSearch}
                 onChange={(e) => setMenuSearch(e.target.value)}
                 placeholder="Lọc nhanh món trong thực đơn quán..."
-                className="flex-1 min-w-[200px] px-3.5 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                className="w-full sm:w-auto sm:flex-1 sm:min-w-[200px] px-3.5 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
               />
-              <div className="inline-flex p-1 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12px]">
-                {(
-                  [
-                    ['all', `Tất cả (${menu.length})`],
-                    ['available', `Còn món (${menu.filter((x) => x.available).length})`],
-                    ['out', `Tạm hết (${outOfStockCount})`],
-                  ] as const
-                ).map(([k, lbl]) => (
-                  <button
-                    key={k}
-                    type="button"
-                    onClick={() => setMenuAvailFilter(k)}
-                    className={`px-3 py-1 rounded-full font-semibold cursor-pointer ${menuAvailFilter === k ? 'bg-[var(--tov-espresso)] text-white' : 'text-[var(--tov-text-secondary)]'}`}
-                  >
-                    {lbl}
-                  </button>
-                ))}
+              <div className="w-full sm:w-auto overflow-x-auto no-scrollbar">
+                <div className="grid grid-cols-3 sm:inline-flex w-full sm:w-auto p-1 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[11.5px] sm:text-[12px]">
+                  {(
+                    [
+                      ['all', `Tất cả (${menu.length})`],
+                      ['available', `Còn món (${menu.filter((x) => x.available).length})`],
+                      ['out', `Tạm hết (${outOfStockCount})`],
+                    ] as const
+                  ).map(([k, lbl]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setMenuAvailFilter(k)}
+                      className={`px-2 sm:px-3 py-1 rounded-full font-semibold cursor-pointer whitespace-nowrap truncate ${menuAvailFilter === k ? 'bg-[var(--tov-espresso)] text-white' : 'text-[var(--tov-text-secondary)]'}`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
@@ -2647,7 +2649,7 @@ export function MerchantWorkspace({ onSwitchToAds }: { onSwitchToAds?: (prefill?
                             value={editingMenu.addons_text}
                             onChange={(e) => setEditingMenu({ ...editingMenu, addons_text: e.target.value })}
                             placeholder="Topping / Món thêm (vd: Thêm thịt:15000, Quẩy giòn:10000, Trứng chần:10000)"
-                            className="flex-1 min-w-[220px] px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
+                            className="w-full sm:w-auto sm:flex-1 sm:min-w-[220px] px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
                           />
                           <button type="submit" disabled={busy} className="px-4 py-1.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12px] font-semibold shrink-0 cursor-pointer">
                             Lưu chi tiết món
@@ -2771,14 +2773,14 @@ export function MerchantWorkspace({ onSwitchToAds }: { onSwitchToAds?: (prefill?
                       <span className="text-[11.5px] font-semibold text-[var(--tov-text-muted)]">Từ ngày</span>
                       <input type="date" value={promoFrom} onChange={(e) => setPromoFrom(e.target.value)} className="w-full px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]" />
                     </label>
-                    <div className="grid grid-cols-[1fr_84px] gap-2">
-                      <label className="block space-y-1">
+                    <div className="grid grid-cols-1 sm:grid-cols-[1fr_96px] gap-2">
+                      <label className="block space-y-1 min-w-0">
                         <span className="text-[11.5px] font-semibold text-[var(--tov-text-muted)]">Đến ngày</span>
-                        <input type="date" value={promoUntil} onChange={(e) => setPromoUntil(e.target.value)} className="w-full px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]" />
+                        <input type="date" value={promoUntil} onChange={(e) => setPromoUntil(e.target.value)} className="w-full min-w-0 px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]" />
                       </label>
-                      <label className="block space-y-1">
+                      <label className="block space-y-1 min-w-0">
                         <span className="text-[11.5px] font-semibold text-[var(--tov-text-muted)]">% giảm</span>
-                        <input type="number" min={0} max={90} value={promoDiscount} onChange={(e) => setPromoDiscount(e.target.value)} className="w-full px-2.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]" />
+                        <input type="number" min={0} max={90} value={promoDiscount} onChange={(e) => setPromoDiscount(e.target.value)} className="w-full min-w-0 px-2.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]" />
                       </label>
                     </div>
                   </>
@@ -3175,49 +3177,49 @@ export function MerchantWorkspace({ onSwitchToAds }: { onSwitchToAds?: (prefill?
                       </div>
 
                       {row.open ? (
-                        <div className="flex flex-wrap items-center gap-2 text-[12px]">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-[11px] text-[var(--tov-text-muted)]">Ca 1:</span>
+                        <div className="flex flex-wrap items-center gap-2 text-[12px] w-full sm:w-auto">
+                          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 w-full sm:w-auto">
+                            <span className="text-[11px] text-[var(--tov-text-muted)] shrink-0">Ca 1:</span>
                             <input
                               type="time"
                               disabled={isStaff}
                               value={row.s1Start}
                               onChange={(e) => setSchedule((p) => p.map((x, i) => (i === idx ? { ...x, s1Start: e.target.value } : x)))}
-                              className="px-2 py-1 rounded-[8px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
+                              className="flex-1 sm:flex-none min-w-0 px-1.5 sm:px-2 py-1 rounded-[8px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
                             />
-                            <span>–</span>
+                            <span className="shrink-0">–</span>
                             <input
                               type="time"
                               disabled={isStaff}
                               value={row.s1End}
                               onChange={(e) => setSchedule((p) => p.map((x, i) => (i === idx ? { ...x, s1End: e.target.value } : x)))}
-                              className="px-2 py-1 rounded-[8px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
+                              className="flex-1 sm:flex-none min-w-0 px-1.5 sm:px-2 py-1 rounded-[8px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
                             />
                           </div>
 
                           {row.hasShift2 ? (
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-[11px] text-[var(--tov-text-muted)]">Ca 2:</span>
+                            <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 w-full sm:w-auto">
+                              <span className="text-[11px] text-[var(--tov-text-muted)] shrink-0">Ca 2:</span>
                               <input
                                 type="time"
                                 disabled={isStaff}
                                 value={row.s2Start}
                                 onChange={(e) => setSchedule((p) => p.map((x, i) => (i === idx ? { ...x, s2Start: e.target.value } : x)))}
-                                className="px-2 py-1 rounded-[8px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
+                                className="flex-1 sm:flex-none min-w-0 px-1.5 sm:px-2 py-1 rounded-[8px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
                               />
-                              <span>–</span>
+                              <span className="shrink-0">–</span>
                               <input
                                 type="time"
                                 disabled={isStaff}
                                 value={row.s2End}
                                 onChange={(e) => setSchedule((p) => p.map((x, i) => (i === idx ? { ...x, s2End: e.target.value } : x)))}
-                                className="px-2 py-1 rounded-[8px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
+                                className="flex-1 sm:flex-none min-w-0 px-1.5 sm:px-2 py-1 rounded-[8px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
                               />
                               <button
                                 type="button"
                                 disabled={isStaff}
                                 onClick={() => setSchedule((p) => p.map((x, i) => (i === idx ? { ...x, hasShift2: false } : x)))}
-                                className="text-[11px] text-[var(--tov-danger)] px-1.5 cursor-pointer"
+                                className="text-[11px] text-[var(--tov-danger)] px-1.5 shrink-0 cursor-pointer"
                               >
                                 ✕
                               </button>

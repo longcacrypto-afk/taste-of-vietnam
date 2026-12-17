@@ -725,7 +725,7 @@ export function AdminOpsConsole({
                       value={draft.low_gi_tip}
                       onChange={(e) => setGiDrafts((m) => ({ ...m, [g.dish_id]: { ...draft, low_gi_tip: e.target.value } }))}
                       placeholder="Mẹo giảm GI (vd: ăn kèm nhiều rau xanh)..."
-                      className="w-[180px] sm:w-[220px] px-2.5 py-1 rounded-[8px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12px]"
+                      className="flex-1 sm:flex-none min-w-0 sm:w-[220px] px-2.5 py-1 rounded-[8px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12px]"
                     />
                     <button
                       type="button"

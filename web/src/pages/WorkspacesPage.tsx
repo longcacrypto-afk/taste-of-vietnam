@@ -155,20 +155,29 @@ export function WorkspacesPage({ initialAuthMe }: WorkspacesPageProps) {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 lg:pb-0">
-          <div className="inline-flex shrink-0 p-1 rounded-[12px] bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)] gap-1">
+        <div className="w-full lg:w-auto overflow-x-auto no-scrollbar pb-0.5 lg:pb-0">
+          <div className={`grid sm:inline-flex w-full sm:w-auto p-1 rounded-[12px] bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)] gap-0.5 sm:gap-1 ${
+            visibleSpaces.length === 4 ? 'grid-cols-4' : visibleSpaces.length === 3 ? 'grid-cols-3' : visibleSpaces.length === 2 ? 'grid-cols-2' : 'grid-cols-1'
+          }`}>
             {visibleSpaces.map(([id, lbl]) => (
               <button
                 key={id}
                 type="button"
                 onClick={() => selectSpace(id)}
-                className={`px-3.5 py-1.5 rounded-[9px] text-[12.5px] whitespace-nowrap cursor-pointer transition-all ${
+                className={`px-1.5 sm:px-3.5 py-1.5 rounded-[9px] text-[11.5px] sm:text-[12.5px] whitespace-nowrap truncate cursor-pointer transition-all text-center ${
                   space === id
                     ? 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-primary)] font-semibold shadow-xs'
                     : 'text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)] font-medium'
                 }`}
               >
-                {lbl}
+                {id === 'admin' ? (
+                  <>
+                    <span className="sm:hidden">Admin</span>
+                    <span className="hidden sm:inline">{lbl}</span>
+                  </>
+                ) : (
+                  lbl
+                )}
               </button>
             ))}
           </div>

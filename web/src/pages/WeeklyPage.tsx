@@ -710,7 +710,7 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                 <div className="text-[10px] sm:text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-herb)]">
                   Dự toán cả tuần
                 </div>
-                <div className="font-editorial font-semibold text-[16px] sm:text-[22px] text-[var(--tov-text-primary)] mt-0.5 tabular-nums truncate">
+                <div className="font-editorial font-semibold text-[14.5px] sm:text-[22px] text-[var(--tov-text-primary)] mt-0.5 tabular-nums truncate">
                   {plan?.total_cost_vnd ? formatVnd(plan.total_cost_vnd) : 'Chưa tính'}
                 </div>
               </div>
@@ -718,7 +718,7 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                 <div className="text-[10px] sm:text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-herb)]">
                   Năng lượng tuần
                 </div>
-                <div className="font-editorial font-semibold text-[16px] sm:text-[22px] text-[var(--tov-text-primary)] mt-0.5 tabular-nums truncate">
+                <div className="font-editorial font-semibold text-[14.5px] sm:text-[22px] text-[var(--tov-text-primary)] mt-0.5 tabular-nums truncate">
                   {(plan?.total_calories ?? 0).toLocaleString('vi-VN')} kcal
                 </div>
               </div>
@@ -726,7 +726,7 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                 <div className="text-[10px] sm:text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-herb)]">
                   Đang sẵn tủ lạnh
                 </div>
-                <div className="font-editorial font-semibold text-[16px] sm:text-[22px] text-[var(--tov-text-primary)] mt-0.5 tabular-nums truncate">
+                <div className="font-editorial font-semibold text-[14.5px] sm:text-[22px] text-[var(--tov-text-primary)] mt-0.5 tabular-nums truncate">
                   {inFridgeCount} món
                 </div>
               </div>
@@ -1165,20 +1165,20 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
 
         {/* Right: Consolidated Grocery Checklist — Matches Figma 12:142 & Mobile M11-S02 */}
         <aside className={`${mobileTab === 'grocery' ? 'block' : 'hidden lg:block'} p-4 sm:p-5 lg:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] lg:sticky lg:top-[96px]`}>
-          <div className="flex items-center justify-between pb-3.5 border-b border-[var(--tov-border-hairline)]">
-            <div>
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 pb-3.5 border-b border-[var(--tov-border-hairline)]">
+            <div className="min-w-0">
               <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-herb)]">
                 DANH SÁCH ĐI CHỢ GOM CHUNG
               </div>
-              <h2 className="font-editorial font-semibold text-[22px] text-[var(--tov-text-primary)] mt-0.5">
+              <h2 className="font-editorial font-semibold text-[21px] sm:text-[22px] text-[var(--tov-text-primary)] mt-0.5">
                 Cần mua tuần này
               </h2>
             </div>
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() => setGroupByAisle((v) => !v)}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border cursor-pointer transition-colors ${
+                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border cursor-pointer transition-colors whitespace-nowrap ${
                   groupByAisle
                     ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] border-[var(--tov-herb)]/35'
                     : 'bg-[var(--tov-bg-canvas)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)]'
@@ -1189,11 +1189,11 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
               <button
                 type="button"
                 onClick={copyGroceryList}
-                className="px-3 py-1 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11.5px] font-semibold cursor-pointer hover:opacity-85"
+                className="px-3 py-1 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11.5px] font-semibold cursor-pointer hover:opacity-85 whitespace-nowrap"
               >
                 Sao chép
               </button>
-              <span className="px-2.5 py-1 rounded-full text-[11.5px] font-semibold bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)]">
+              <span className="px-2.5 py-1 rounded-full text-[11.5px] font-semibold bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] tabular-nums whitespace-nowrap">
                 {boughtCount}/{groceries.length}
               </span>
             </div>
@@ -1205,12 +1205,12 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
               value={extraName}
               onChange={(e) => setExtraName(e.target.value)}
               placeholder="Thêm đồ (vd: Sữa tươi 2 hộp)..."
-              className="flex-1 px-3.5 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px] text-[var(--tov-text-primary)] focus:outline-none focus:border-[var(--tov-brand-primary)]"
+              className="flex-1 min-w-0 px-3.5 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px] text-[var(--tov-text-primary)] focus:outline-none focus:border-[var(--tov-brand-primary)]"
             />
             <button
               type="submit"
               disabled={!extraName.trim()}
-              className="px-3.5 py-2 rounded-full bg-[var(--tov-espresso)] text-[#FFFFFF] text-[12px] font-semibold disabled:opacity-40 cursor-pointer"
+              className="shrink-0 whitespace-nowrap px-3.5 py-2 rounded-full bg-[var(--tov-espresso)] text-[#FFFFFF] text-[12px] font-semibold disabled:opacity-40 cursor-pointer"
             >
               + Thêm
             </button>

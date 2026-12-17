@@ -1815,7 +1815,7 @@ export function CommunityPage({ initialTab, initialPlaceId, initialPollCode, onN
                         value={commentText}
                         onChange={(e) => setCommentText(e.target.value)}
                         placeholder="Chia sẻ mẹo nêm nếm hoặc thành quả nấu thử của bạn..."
-                        className="flex-1 px-3.5 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                        className="flex-1 min-w-0 px-3.5 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
                       />
                       <button
                         type="submit"
@@ -2262,13 +2262,13 @@ export function CommunityPage({ initialTab, initialPlaceId, initialPollCode, onN
                         value={sugPrice}
                         onChange={(e) => setSugPrice(e.target.value)}
                         placeholder="Giá (vd: 35k-50k)"
-                        className="px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                        className="w-full min-w-0 px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
                       />
                       <input
                         value={sugHours}
                         onChange={(e) => setSugHours(e.target.value)}
                         placeholder="Giờ (vd: 06:00-21:00)"
-                        className="px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                        className="w-full min-w-0 px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
                       />
                     </div>
                   </div>
@@ -2689,12 +2689,12 @@ export function CommunityPage({ initialTab, initialPlaceId, initialPollCode, onN
                 const pct = totalVotes > 0 ? Math.round((o.votes / totalVotes) * 100) : 0;
                 const cantVote = Boolean(o.blocked) || (Boolean(activePollId) && activePollMeta?.is_member === false);
                 return (
-                  <div key={o.dish_id} className="relative flex items-center gap-2">
+                  <div key={o.dish_id} className="relative flex items-center gap-2 min-w-0">
                     <button
                       type="button"
                       disabled={cantVote}
                       onClick={() => voteFor(o.dish_id)}
-                      className={`flex-1 text-left p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border transition-colors flex items-center gap-4 ${
+                      className={`min-w-0 flex-1 text-left p-3 sm:p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border transition-colors flex items-center gap-3 sm:gap-4 overflow-hidden ${
                         o.is_my_vote
                           ? 'border-[var(--tov-herb)] ring-1 ring-[var(--tov-herb)]/30'
                           : 'border-[var(--tov-border-hairline)]'
@@ -2703,14 +2703,14 @@ export function CommunityPage({ initialTab, initialPlaceId, initialPollCode, onN
                       <img
                         src={getDishImage(o.img_key, o.dish_id, o.name)}
                         alt={o.name}
-                        className="w-[64px] h-[64px] rounded-[12px] object-cover shrink-0"
+                        className="w-[54px] h-[54px] sm:w-[64px] sm:h-[64px] rounded-[12px] object-cover shrink-0"
                       />
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-editorial font-semibold text-[18px] text-[var(--tov-text-primary)] truncate">
+                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 sm:gap-2 min-w-0">
+                          <span className="font-editorial font-semibold text-[16px] sm:text-[18px] leading-snug text-[var(--tov-text-primary)] line-clamp-2 sm:truncate">
                             {o.name}
                           </span>
-                          <span className="text-[13px] font-semibold text-[var(--tov-brand-primary)] shrink-0">
+                          <span className="text-[12px] sm:text-[13px] font-semibold text-[var(--tov-brand-primary)] shrink-0 tabular-nums">
                             {o.votes} phiếu ({pct}%)
                           </span>
                         </div>
@@ -2811,11 +2811,11 @@ export function CommunityPage({ initialTab, initialPlaceId, initialPollCode, onN
                 value={joinCode}
                 onChange={(e) => setJoinCode(e.target.value)}
                 placeholder="Nhập mã phòng bạn bè chia sẻ (vd: BH2611)..."
-                className="flex-1 px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                className="flex-1 min-w-0 px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
               />
               <button
                 type="submit"
-                className="px-4 py-2 rounded-full border border-[var(--tov-border-hairline)] text-[13px] font-semibold cursor-pointer"
+                className="shrink-0 whitespace-nowrap px-4 py-2 rounded-full border border-[var(--tov-border-hairline)] text-[13px] font-semibold cursor-pointer"
               >
                 Tham gia
               </button>
@@ -2897,11 +2897,11 @@ export function CommunityPage({ initialTab, initialPlaceId, initialPollCode, onN
                 <div className="font-editorial font-semibold text-[32px] leading-tight">
                   {gamification.streak_days} ngày liên tiếp
                 </div>
-                <div className="text-[11.5px] mt-1">
+                <div className="text-[11.5px] mt-1.5">
                   {gamification.streak_alive_today ? (
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold">✓ Đã giữ chuỗi hôm nay</span>
+                    <span className="inline-block px-2.5 py-1 rounded-xl bg-emerald-500/20 text-emerald-300 font-semibold leading-snug">✓ Đã giữ chuỗi hôm nay</span>
                   ) : (
-                    <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 font-semibold">Ghi nhận 1 bữa hôm nay để giữ chuỗi</span>
+                    <span className="inline-block px-2.5 py-1 rounded-xl bg-amber-500/20 text-amber-200 font-semibold leading-snug">Ghi nhận 1 bữa hôm nay để giữ chuỗi</span>
                   )}
                 </div>
               </div>

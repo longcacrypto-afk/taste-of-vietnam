@@ -279,7 +279,7 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
               mobileTab === 'schedule' ? 'bg-[var(--tov-brand-primary)] text-white shadow-xs' : 'text-[var(--tov-text-secondary)]'
             }`}
           >
-            ⏰ Lịch nhắc ({lunch}/{dinner})
+            ⏰ Lịch nhắc
           </button>
         </div>
       </div>
@@ -419,31 +419,31 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
 
         {/* Right Meal Reminder Schedule & Notification Preferences */}
         <aside className={`${mobileTab === 'schedule' ? 'block' : 'hidden lg:block'} space-y-5`}>
-          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
+          <div className="p-4 sm:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
             <div className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[var(--tov-brand-primary)]">
               LỊCH NHẮC HẰNG NGÀY
             </div>
-            <h2 className="font-editorial font-semibold text-[22px] text-[var(--tov-text-primary)] mt-0.5">
+            <h2 className="font-editorial font-semibold text-[21px] sm:text-[22px] text-[var(--tov-text-primary)] mt-0.5">
               Giờ nhắc bữa trưa & tối
             </h2>
 
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              <label className="p-3.5 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] block">
+            <div className="mt-4 grid grid-cols-1 min-[420px]:grid-cols-2 gap-3">
+              <label className="p-3 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] block min-w-0">
                 <span className="text-[11.5px] font-semibold text-[var(--tov-text-muted)]">Bữa trưa</span>
                 <input
                   type="time"
                   value={lunch}
                   onChange={(e) => setLunch(e.target.value)}
-                  className="mt-1 w-full bg-transparent text-[18px] font-semibold text-[var(--tov-text-primary)] focus:outline-none"
+                  className="mt-1 w-full min-w-0 bg-transparent text-[16px] sm:text-[18px] font-semibold text-[var(--tov-text-primary)] focus:outline-none"
                 />
               </label>
-              <label className="p-3.5 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] block">
+              <label className="p-3 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] block min-w-0">
                 <span className="text-[11.5px] font-semibold text-[var(--tov-text-muted)]">Bữa tối</span>
                 <input
                   type="time"
                   value={dinner}
                   onChange={(e) => setDinner(e.target.value)}
-                  className="mt-1 w-full bg-transparent text-[18px] font-semibold text-[var(--tov-text-primary)] focus:outline-none"
+                  className="mt-1 w-full min-w-0 bg-transparent text-[16px] sm:text-[18px] font-semibold text-[var(--tov-text-primary)] focus:outline-none"
                 />
               </label>
             </div>

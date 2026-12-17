@@ -365,10 +365,10 @@ export function AdsWorkspace({
             ['Số dư thật', overview?.balance?.real_vnd ? formatVnd(overview.balance.real_vnd) : '0đ', 'Chỉ cộng qua PayOS'],
             ['Tín dụng Sandbox', overview?.balance?.sandbox_vnd ? formatVnd(overview.balance.sandbox_vnd) : '0đ', 'Mô phỏng · không tiền thật'],
           ].map(([k, v, sub]) => (
-            <div key={String(k)} className="p-4 sm:p-5 rounded-[20px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
-              <div className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--tov-text-muted)]">{k}</div>
-              <div className="font-editorial font-semibold text-[24px] sm:text-[26px] mt-1 tabular-nums">{v}</div>
-              <div className="text-[11.5px] text-[var(--tov-herb)] mt-0.5 truncate">{sub}</div>
+            <div key={String(k)} className="p-3.5 sm:p-5 rounded-[20px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] min-w-0">
+              <div className="text-[10px] sm:text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--tov-text-muted)]">{k}</div>
+              <div className="font-editorial font-semibold text-[19px] sm:text-[26px] mt-1 tabular-nums truncate">{v}</div>
+              <div className="text-[11px] sm:text-[11.5px] text-[var(--tov-herb)] mt-0.5 leading-snug line-clamp-2">{sub}</div>
             </div>
           ))}
         </div>
@@ -402,7 +402,7 @@ export function AdsWorkspace({
               {wizardOpen && (
                 <div className="p-5 rounded-[20px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-brand-primary)]/35 space-y-4">
                   {/* Visual Step Progress Bar */}
-                  <div className="grid grid-cols-4 gap-1.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                     {['1. Chọn món', '2. Nhắm mục tiêu', '3. Gói ngân sách', '4. Xem trước'].map((lbl, idx) => {
                       const stepNum = idx + 1;
                       const active = wizStep === stepNum;

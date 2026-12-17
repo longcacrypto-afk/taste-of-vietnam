@@ -259,15 +259,15 @@ export function AdminRecipeEditorModal({
         if (e.target === e.currentTarget && !saving) onClose();
       }}
     >
-      <div className="w-full max-w-[920px] max-h-[90vh] overflow-y-auto rounded-[28px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] shadow-2xl p-5 sm:p-7 space-y-5">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <div className="text-[11px] font-bold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
+      <div className="w-full max-w-[920px] max-h-[92dvh] overflow-y-auto rounded-[24px] sm:rounded-[28px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] shadow-2xl p-4 pb-[max(20px,env(safe-area-inset-bottom))] sm:p-7 space-y-5">
+        <div className="flex items-start justify-between gap-2.5 sm:gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="text-[10.5px] sm:text-[11px] font-bold uppercase tracking-[0.09em] text-[var(--tov-brand-primary)] break-all">
               BIÊN TẬP CÔNG THỨC & ĐỊNH LƯỢNG (PUT /api/v1/admin/recipes/{dishId})
             </div>
-            <h2 className="font-editorial font-semibold text-[24px] mt-0.5">
+            <h2 className="font-editorial font-semibold text-[20px] sm:text-[24px] leading-snug mt-0.5">
               {name || dishName}{' '}
-              <span className="text-[13px] font-normal text-[var(--tov-text-muted)]">
+              <span className="text-[12.5px] sm:text-[13px] font-normal text-[var(--tov-text-muted)]">
                 ({dishId}{version != null ? ` · v${version}` : ''})
               </span>
             </h2>
@@ -275,7 +275,7 @@ export function AdminRecipeEditorModal({
           <button
             type="button"
             onClick={onClose}
-            className="px-3.5 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[12.5px] font-semibold cursor-pointer"
+            className="shrink-0 whitespace-nowrap px-3 sm:px-3.5 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] sm:text-[12.5px] font-semibold cursor-pointer"
           >
             ✕ Đóng
           </button>
@@ -408,14 +408,14 @@ export function AdminRecipeEditorModal({
                 <div className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-[var(--tov-text-muted)]">
                   Dinh dưỡng thực tế / 1 phần (g · để trống nếu chưa đo)
                 </div>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <input
                     type="number"
                     min={0}
                     value={macros.carbs}
                     onChange={(e) => setMacros((m) => ({ ...m, carbs: e.target.value }))}
                     placeholder="Tinh bột (g)"
-                    className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                    className="w-full min-w-0 px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
                   />
                   <input
                     type="number"
@@ -423,7 +423,7 @@ export function AdminRecipeEditorModal({
                     value={macros.protein}
                     onChange={(e) => setMacros((m) => ({ ...m, protein: e.target.value }))}
                     placeholder="Chất đạm (g)"
-                    className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                    className="w-full min-w-0 px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
                   />
                   <input
                     type="number"
@@ -431,7 +431,7 @@ export function AdminRecipeEditorModal({
                     value={macros.fat}
                     onChange={(e) => setMacros((m) => ({ ...m, fat: e.target.value }))}
                     placeholder="Chất béo (g)"
-                    className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                    className="w-full min-w-0 px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
                   />
                 </div>
               </div>
@@ -619,29 +619,29 @@ export function AdminRecipeEditorModal({
             </div>
 
             {/* Ingredients Editor */}
-            <div className="p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[13px] font-bold">
+            <div className="p-3.5 sm:p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[13px] font-bold min-w-0">
                   🥬 Nguyên liệu cho {baseServings} người ({ingredients.length} dòng · Ước tính {formatVnd(Number(marketCostBase) || 0)})
                 </span>
                 <button
                   type="button"
                   onClick={() => setIngredients((prev) => [...prev, { name: '', amount: '100', unit: 'g' }])}
-                  className="px-3 py-1 rounded-full bg-[var(--tov-espresso)] text-white text-[11.5px] font-semibold cursor-pointer"
+                  className="shrink-0 whitespace-nowrap px-3 py-1 rounded-full bg-[var(--tov-espresso)] text-white text-[11.5px] font-semibold cursor-pointer"
                 >
                   + Thêm nguyên liệu
                 </button>
               </div>
-              <div className="space-y-1.5">
+              <div className="space-y-2 sm:space-y-1.5">
                 {ingredients.map((row, idx) => (
-                  <div key={idx} className="grid grid-cols-[1fr_72px_72px_32px] sm:grid-cols-[1fr_90px_90px_32px] gap-1.5 items-center">
+                  <div key={idx} className="grid grid-cols-[1fr_1fr_32px] sm:grid-cols-[1fr_90px_90px_32px] gap-1.5 items-center">
                     <input
                       value={row.name}
                       onChange={(e) =>
                         setIngredients((list) => list.map((x, i) => (i === idx ? { ...x, name: e.target.value } : x)))
                       }
                       placeholder="Tên nguyên liệu (vd: Thịt ba rọi)"
-                      className="min-w-0 px-2.5 sm:px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                      className="col-span-3 sm:col-span-1 w-full min-w-0 px-2.5 sm:px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
                     />
                     <input
                       type="number"
@@ -652,7 +652,7 @@ export function AdminRecipeEditorModal({
                         setIngredients((list) => list.map((x, i) => (i === idx ? { ...x, amount: e.target.value } : x)))
                       }
                       placeholder="SL"
-                      className="min-w-0 px-2 sm:px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                      className="w-full min-w-0 px-2 sm:px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
                     />
                     <input
                       value={row.unit}
@@ -660,12 +660,12 @@ export function AdminRecipeEditorModal({
                         setIngredients((list) => list.map((x, i) => (i === idx ? { ...x, unit: e.target.value } : x)))
                       }
                       placeholder="Đơn vị"
-                      className="min-w-0 px-2 sm:px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                      className="w-full min-w-0 px-2 sm:px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
                     />
                     <button
                       type="button"
                       onClick={() => setIngredients((list) => list.filter((_, i) => i !== idx))}
-                      className="h-8 rounded-[8px] border border-[var(--tov-border-hairline)] text-[11px] text-[var(--tov-text-muted)] cursor-pointer"
+                      className="h-8 rounded-[8px] border border-[var(--tov-border-hairline)] text-[11px] text-[var(--tov-text-muted)] cursor-pointer shrink-0"
                     >
                       ✕
                     </button>
@@ -675,13 +675,13 @@ export function AdminRecipeEditorModal({
             </div>
 
             {/* Steps Editor */}
-            <div className="p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
+            <div className="p-3.5 sm:p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[13px] font-bold">🔥 Các bước chế biến ({steps.length} bước)</span>
                 <button
                   type="button"
                   onClick={() => setSteps((prev) => [...prev, { title: '', text: '', duration_min: '5' }])}
-                  className="px-3 py-1 rounded-full bg-[var(--tov-espresso)] text-white text-[11.5px] font-semibold cursor-pointer"
+                  className="shrink-0 whitespace-nowrap px-3 py-1 rounded-full bg-[var(--tov-espresso)] text-white text-[11.5px] font-semibold cursor-pointer"
                 >
                   + Thêm bước nấu
                 </button>
@@ -689,7 +689,7 @@ export function AdminRecipeEditorModal({
               <div className="space-y-2">
                 {steps.map((st, idx) => (
                   <div key={idx} className="p-2.5 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-1.5">
-                    <div className="grid grid-cols-[22px_1fr_68px_32px] sm:grid-cols-[26px_1fr_95px_32px] gap-1.5 items-center">
+                    <div className="grid grid-cols-[24px_1fr_32px] sm:grid-cols-[26px_1fr_95px_32px] gap-1.5 items-center">
                       <span className="text-[12px] font-bold text-center text-[var(--tov-brand-primary)]">{idx + 1}</span>
                       <input
                         value={st.title}
@@ -697,8 +697,15 @@ export function AdminRecipeEditorModal({
                           setSteps((list) => list.map((x, i) => (i === idx ? { ...x, title: e.target.value } : x)))
                         }
                         placeholder="Tiêu đề bước ngắn gọn..."
-                        className="min-w-0 px-2.5 sm:px-3 py-1.5 rounded-[8px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px] font-medium"
+                        className="w-full min-w-0 px-2.5 sm:px-3 py-1.5 rounded-[8px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px] font-medium"
                       />
+                      <button
+                        type="button"
+                        onClick={() => setSteps((list) => list.filter((_, i) => i !== idx))}
+                        className="sm:order-last h-8 rounded-[8px] border border-[var(--tov-border-hairline)] text-[11px] text-[var(--tov-text-muted)] cursor-pointer shrink-0"
+                      >
+                        ✕
+                      </button>
                       <input
                         type="number"
                         min={0}
@@ -706,16 +713,9 @@ export function AdminRecipeEditorModal({
                         onChange={(e) =>
                           setSteps((list) => list.map((x, i) => (i === idx ? { ...x, duration_min: e.target.value } : x)))
                         }
-                        placeholder="Phút"
-                        className="min-w-0 px-2 sm:px-2.5 py-1.5 rounded-[8px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12px]"
+                        placeholder="Thời lượng (phút)"
+                        className="col-span-3 sm:col-span-1 w-full min-w-0 px-2.5 py-1.5 rounded-[8px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12px]"
                       />
-                      <button
-                        type="button"
-                        onClick={() => setSteps((list) => list.filter((_, i) => i !== idx))}
-                        className="h-8 rounded-[8px] border border-[var(--tov-border-hairline)] text-[11px] text-[var(--tov-text-muted)] cursor-pointer"
-                      >
-                        ✕
-                      </button>
                     </div>
                     <textarea
                       rows={2}
@@ -733,7 +733,7 @@ export function AdminRecipeEditorModal({
 
             {/* Audit reason + Submit */}
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--tov-border-hairline)]">
-              <div className="space-y-1.5 flex-1 min-w-[260px]">
+              <div className="space-y-1.5 w-full sm:w-auto sm:flex-1 sm:min-w-[240px]">
                 <input
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}

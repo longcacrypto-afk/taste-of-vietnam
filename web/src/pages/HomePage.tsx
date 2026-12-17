@@ -654,20 +654,25 @@ export function HomePage({
                     ? onNavigate('nearby', { placeId: (heroDish as Dish & { nearest_place?: { place_id?: string } })?.nearest_place?.place_id })
                     : onNavigate('dish', { dishId: heroId })
                 }
-                className="flex-1 min-w-0 h-[42px] lg:h-[44px] px-4 lg:px-5 rounded-[12px] bg-[var(--tov-brand-primary)] hover:bg-[var(--tov-brand-hover)] text-white text-[13.5px] lg:text-[14px] font-semibold transition-colors cursor-pointer truncate"
+                className="flex-1 min-w-0 h-[42px] lg:h-[44px] px-3 sm:px-4 lg:px-5 rounded-[12px] bg-[var(--tov-brand-primary)] hover:bg-[var(--tov-brand-hover)] text-white text-[13px] sm:text-[13.5px] lg:text-[14px] font-semibold transition-colors cursor-pointer truncate"
               >
-                {mode === 'eat_out'
-                  ? t('home.dineOutCta')
-                  : lang === 'en'
-                    ? `Start cooking${heroPrep ? ` · ${heroPrep} min` : ''}`
-                    : `Bắt đầu nấu${heroPrep ? ` · ${heroPrep} phút` : ''}`}
+                {mode === 'eat_out' ? (
+                  <>
+                    <span className="sm:hidden">{lang === 'en' ? 'Dine out · Open' : 'Đi ăn · Quán mở'}</span>
+                    <span className="hidden sm:inline">{t('home.dineOutCta')}</span>
+                  </>
+                ) : lang === 'en' ? (
+                  `Start cooking${heroPrep ? ` · ${heroPrep}m` : ''}`
+                ) : (
+                  `Bắt đầu nấu${heroPrep ? ` · ${heroPrep}p` : ''}`
+                )}
               </button>
               <button
                 type="button"
                 onClick={() =>
                   mode === 'eat_out' ? onNavigate('dish', { dishId: heroId }) : onNavigate('nearby')
                 }
-                className="h-[42px] lg:h-[44px] px-4 lg:px-5 rounded-[12px] bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[var(--tov-text-primary)] text-[13px] lg:text-[13.5px] font-semibold transition-colors cursor-pointer shrink-0"
+                className="h-[42px] lg:h-[44px] px-3.5 sm:px-4 lg:px-5 rounded-[12px] bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[var(--tov-text-primary)] text-[12.5px] sm:text-[13px] lg:text-[13.5px] font-semibold transition-colors cursor-pointer shrink-0 whitespace-nowrap"
               >
                 {mode === 'eat_out' ? t('home.viewRecipe') : t('home.findPlaces')}
               </button>
@@ -910,16 +915,17 @@ export function HomePage({
 
       {/* Missing UI from Figma Make: Khám phá ẩm thực ba miền */}
       <section className="space-y-4">
-        <div className="flex items-center justify-between gap-4">
-          <h2 className="font-editorial text-[20px] lg:text-[22px] text-[var(--tov-text-primary)]">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="font-editorial text-[19px] sm:text-[20px] lg:text-[22px] text-[var(--tov-text-primary)] min-w-0">
             Khám phá ẩm thực ba miền
           </h2>
           <button
             type="button"
             onClick={() => onNavigate('culture')}
-            className="text-[13px] font-semibold text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)] cursor-pointer"
+            className="text-[12.5px] sm:text-[13px] font-semibold text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)] cursor-pointer shrink-0 whitespace-nowrap"
           >
-            Câu chuyện di sản →
+            <span className="sm:hidden">Di sản →</span>
+            <span className="hidden sm:inline">Câu chuyện di sản →</span>
           </button>
         </div>
         <div className="flex overflow-x-auto snap-x snap-mandatory gap-3 -mx-4 px-4 pb-1 no-scrollbar sm:grid sm:grid-cols-2 lg:grid-cols-4 sm:gap-4 sm:mx-0 sm:px-0 sm:overflow-visible">

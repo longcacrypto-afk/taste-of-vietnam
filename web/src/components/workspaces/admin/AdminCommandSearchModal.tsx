@@ -79,18 +79,18 @@ export function AdminCommandSearchModal({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Tìm nhanh toàn hệ thống Admin: tên món, quán, email/SĐT, mã đặt bàn, voucher..."
-            className="flex-1 bg-transparent text-[14px] outline-none text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)]"
+            className="flex-1 min-w-0 bg-transparent text-[14px] outline-none text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)]"
           />
           <button
             type="button"
             onClick={onClose}
-            className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[11.5px] font-semibold cursor-pointer"
+            className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[11.5px] font-semibold cursor-pointer"
           >
             ESC
           </button>
         </div>
 
-        <div className="max-h-[65vh] overflow-y-auto p-3 space-y-1.5">
+        <div className="max-h-[68dvh] overflow-y-auto p-3 pb-[max(16px,env(safe-area-inset-bottom))] space-y-1.5">
           {!query.trim() ? (
             <div className="py-8 text-center text-[13px] text-[var(--tov-text-muted)] space-y-1">
               <div className="font-semibold text-[var(--tov-text-primary)]">Tìm kiếm xuyên suốt 6 phân hệ Admin CMS</div>

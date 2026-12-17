@@ -254,10 +254,10 @@ export function AnalyticsWorkspace() {
                 ['Quyết định TB', `${overview?.decision_time_s?.median ?? '—'} giây`, `${overview?.decision_time_s?.under_60s_pct ?? 0}% dưới 60 giây`],
                 ['Độ trễ gợi ý P95', `${overview?.suggestion_latency?.p95_ms ?? '—'} ms`, `SLA < ${overview?.suggestion_latency?.sla_ms ?? 1500} ms`],
               ].map(([k, v, sub]) => (
-                <div key={String(k)} className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
-                  <div className="text-[11px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-text-muted)]">{k}</div>
-                  <div className="font-editorial font-semibold text-[28px] mt-1 tabular-nums">{v}</div>
-                  <div className="text-[12px] text-[var(--tov-herb)] mt-1">{sub}</div>
+                <div key={String(k)} className="p-3.5 sm:p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] min-w-0">
+                  <div className="text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-text-muted)]">{k}</div>
+                  <div className="font-editorial font-semibold text-[21px] sm:text-[28px] mt-1 tabular-nums truncate">{v}</div>
+                  <div className="text-[11.5px] sm:text-[12px] text-[var(--tov-herb)] mt-1 leading-snug">{sub}</div>
                 </div>
               ))}
             </div>
@@ -371,12 +371,12 @@ export function AnalyticsWorkspace() {
             </div>
             {(aiPerf?.details || []).length > 0 && (
               <div className="space-y-2">
-                <div className="flex items-center justify-between text-[12px]">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
                   <span className="font-semibold text-[var(--tov-text-muted)]">Chi tiết câu kiểm thử NLU ({aiPerf.details.length})</span>
                   <button
                     type="button"
                     onClick={() => setAiOnlyFail((v) => !v)}
-                    className={`px-3 py-1 rounded-full text-[11.5px] font-semibold cursor-pointer ${aiOnlyFail ? 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]' : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)]'}`}
+                    className={`shrink-0 whitespace-nowrap px-3 py-1 rounded-full text-[11.5px] font-semibold cursor-pointer ${aiOnlyFail ? 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]' : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)]'}`}
                   >
                     {aiOnlyFail ? 'Đang lọc câu FAIL' : 'Chỉ xem câu FAIL'}
                   </button>
@@ -444,28 +444,28 @@ export function AnalyticsWorkspace() {
               <div className="relative h-4 rounded-full bg-[var(--tov-bg-elevated)] overflow-hidden">
                 <div className="h-full bg-[var(--tov-herb)] rounded-full" style={{ width: `${Math.min(100, (capPct / 33.3) * 100).toFixed(1)}%` }} />
               </div>
-              <div className="flex justify-between text-[12px] text-[var(--tov-text-muted)]">
+              <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-[11.5px] sm:text-[12px] text-[var(--tov-text-muted)]">
                 <span>0%</span>
                 <span className="font-semibold text-[var(--tov-herb)]">Hiện tại: {capPct.toFixed(1)}% ({adsHealth?.sponsored_slots ?? 0}/{adsHealth?.slots ?? 0} slot)</span>
                 <span className="font-semibold text-[var(--tov-brand-primary)]">Trần cứng: 33.3% (1/3)</span>
               </div>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[13px]">
-              <div className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
+              <div className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] min-w-0">
                 <div className="text-[11px] text-[var(--tov-text-muted)]">CTR Tự nhiên</div>
-                <div className="font-bold text-[20px]">{adsHealth?.organic_ctr_pct ?? 0}%</div>
+                <div className="font-bold text-[18px] sm:text-[20px] tabular-nums truncate">{adsHealth?.organic_ctr_pct ?? 0}%</div>
               </div>
-              <div className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
+              <div className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] min-w-0">
                 <div className="text-[11px] text-[var(--tov-text-muted)]">CTR Tài trợ</div>
-                <div className="font-bold text-[20px]">{adsHealth?.sponsored_ctr_pct ?? 0}%</div>
+                <div className="font-bold text-[18px] sm:text-[20px] tabular-nums truncate">{adsHealth?.sponsored_ctr_pct ?? 0}%</div>
               </div>
-              <div className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
+              <div className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] min-w-0">
                 <div className="text-[11px] text-[var(--tov-text-muted)]">Chiến dịch Active</div>
-                <div className="font-bold text-[20px]">{adsHealth?.active_campaigns ?? 0}</div>
+                <div className="font-bold text-[18px] sm:text-[20px] tabular-nums truncate">{adsHealth?.active_campaigns ?? 0}</div>
               </div>
-              <div className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
+              <div className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] min-w-0">
                 <div className="text-[11px] text-[var(--tov-text-muted)]">Doanh thu PayOS tháng</div>
-                <div className="font-bold text-[18px]">{formatVnd(adsHealth?.revenue?.this_month_vnd || 0)}</div>
+                <div className="font-bold text-[16px] sm:text-[18px] tabular-nums truncate">{formatVnd(adsHealth?.revenue?.this_month_vnd || 0)}</div>
               </div>
             </div>
           </div>

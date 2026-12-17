@@ -383,11 +383,11 @@ export function OnboardingPage({ profile, onProfileChange, onNavigate }: Onboard
 
         {/* Footer Controls */}
         {step > 0 && (
-          <div className="sticky bottom-[calc(var(--tov-mob-nav-h)+4px)] sm:static mt-6 sm:mt-8 py-3 sm:pt-5 sm:pb-0 -mx-4 px-4 sm:mx-0 sm:px-0 bg-[var(--tov-bg-canvas)]/95 sm:bg-transparent backdrop-blur-md border-t border-[var(--tov-border-hairline)] flex items-center justify-between gap-3">
+          <div className="sticky bottom-[calc(var(--tov-mob-nav-h)+4px)] sm:static z-30 mt-6 sm:mt-8 py-3 sm:pt-5 sm:pb-0 -mx-4 px-4 sm:mx-0 sm:px-0 bg-[var(--tov-bg-canvas)]/95 sm:bg-transparent backdrop-blur-md border-t border-[var(--tov-border-hairline)] flex items-center justify-between gap-2 sm:gap-3">
             <button
               type="button"
               onClick={() => setStep((s) => Math.max(0, s - 1))}
-              className="px-4 sm:px-5 py-2.5 rounded-full border border-[var(--tov-border-hairline)] bg-[var(--tov-bg-surface)] text-[13.5px] font-medium text-[var(--tov-text-secondary)] cursor-pointer"
+              className="px-3.5 sm:px-5 py-2.5 rounded-full border border-[var(--tov-border-hairline)] bg-[var(--tov-bg-surface)] text-[12.5px] sm:text-[13.5px] font-medium text-[var(--tov-text-secondary)] whitespace-nowrap shrink-0 cursor-pointer"
             >
               ← Quay lại
             </button>
@@ -395,7 +395,7 @@ export function OnboardingPage({ profile, onProfileChange, onNavigate }: Onboard
               <button
                 type="button"
                 onClick={() => setStep((s) => s + 1)}
-                className="px-6 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13.5px] font-semibold cursor-pointer"
+                className="px-5 sm:px-6 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[12.5px] sm:text-[13.5px] font-semibold whitespace-nowrap shrink-0 cursor-pointer"
               >
                 Tiếp tục →
               </button>
@@ -404,9 +404,9 @@ export function OnboardingPage({ profile, onProfileChange, onNavigate }: Onboard
                 type="button"
                 disabled={saving}
                 onClick={finishOnboarding}
-                className="px-6 py-2.5 rounded-full bg-[var(--tov-herb)] text-[#FFFFFF] text-[13.5px] font-semibold cursor-pointer"
+                className="px-4 sm:px-6 py-2.5 rounded-full bg-[var(--tov-herb)] text-[#FFFFFF] text-[12.5px] sm:text-[13.5px] font-semibold whitespace-nowrap shrink-0 cursor-pointer"
               >
-                {saving ? 'Đang lưu khẩu vị...' : 'Hoàn tất & Vào Hôm nay'}
+                {saving ? 'Đang lưu...' : 'Hoàn tất & Vào Hôm nay'}
               </button>
             )}
           </div>

@@ -1521,7 +1521,7 @@ export function AdminExtendedPanels({
                   <select
                     value={st.slot}
                     onChange={(e) => setTrStops((arr) => arr.map((x, i) => (i === idx ? { ...x, slot: e.target.value } : x)))}
-                    className="px-2.5 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px]"
+                    className="w-full min-w-0 px-2.5 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px]"
                   >
                     <option value="sang">Sáng</option>
                     <option value="trua">Trưa</option>
@@ -1532,7 +1532,7 @@ export function AdminExtendedPanels({
                     required
                     value={st.place_id}
                     onChange={(e) => setTrStops((arr) => arr.map((x, i) => (i === idx ? { ...x, place_id: e.target.value } : x)))}
-                    className="px-2.5 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px]"
+                    className="w-full min-w-0 px-2.5 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px]"
                   >
                     <option value="">Chọn quán...</option>
                     {places.map((p) => (
@@ -1543,7 +1543,7 @@ export function AdminExtendedPanels({
                     required
                     value={st.dish_id}
                     onChange={(e) => setTrStops((arr) => arr.map((x, i) => (i === idx ? { ...x, dish_id: e.target.value } : x)))}
-                    className="px-2.5 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px]"
+                    className="w-full min-w-0 px-2.5 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px]"
                   >
                     <option value="">Chọn món...</option>
                     {dishes.slice(0, 60).map((d) => (
@@ -1554,14 +1554,14 @@ export function AdminExtendedPanels({
                     value={st.note}
                     onChange={(e) => setTrStops((arr) => arr.map((x, i) => (i === idx ? { ...x, note: e.target.value } : x)))}
                     placeholder="Ghi chú trải nghiệm..."
-                    className="px-2.5 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px]"
+                    className="w-full min-w-0 px-2.5 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px]"
                   />
                   <div className="flex items-center gap-1.5">
                     <input
                       value={st.time}
                       onChange={(e) => setTrStops((arr) => arr.map((x, i) => (i === idx ? { ...x, time: e.target.value } : x)))}
                       placeholder="07:30"
-                      className="w-20 px-2 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px]"
+                      className="flex-1 sm:flex-none sm:w-20 min-w-0 px-2 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px]"
                     />
                     {trStops.length > 1 && (
                       <button

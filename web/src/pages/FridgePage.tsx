@@ -690,34 +690,34 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
                   />
                 </label>
                 <div className="grid grid-cols-3 gap-2">
-                  <label className="block space-y-1">
-                    <span className="text-[11.5px] font-semibold text-[var(--tov-text-muted)]">Số lượng</span>
+                  <label className="block space-y-1 min-w-0">
+                    <span className="text-[11.5px] font-semibold text-[var(--tov-text-muted)] block truncate">Số lượng</span>
                     <input
                       type="number"
                       step="0.1"
                       min={0.1}
                       value={editingItem.quantity}
                       onChange={(e) => setEditingItem({ ...editingItem, quantity: e.target.value })}
-                      className="w-full px-3 py-2.5 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]"
+                      className="w-full min-w-0 px-2 sm:px-3 py-2.5 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]"
                     />
                   </label>
-                  <label className="block space-y-1">
-                    <span className="text-[11.5px] font-semibold text-[var(--tov-text-muted)]">Đơn vị</span>
+                  <label className="block space-y-1 min-w-0">
+                    <span className="text-[11.5px] font-semibold text-[var(--tov-text-muted)] block truncate">Đơn vị</span>
                     <input
                       value={editingItem.unit}
                       onChange={(e) => setEditingItem({ ...editingItem, unit: e.target.value })}
-                      className="w-full px-3 py-2.5 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]"
+                      className="w-full min-w-0 px-2 sm:px-3 py-2.5 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]"
                     />
                   </label>
-                  <label className="block space-y-1">
-                    <span className="text-[11.5px] font-semibold text-[var(--tov-text-muted)]">Hạn (ngày)</span>
+                  <label className="block space-y-1 min-w-0">
+                    <span className="text-[11.5px] font-semibold text-[var(--tov-text-muted)] block truncate">Hạn (ngày)</span>
                     <input
                       type="number"
                       min={0}
                       max={365}
                       value={editingItem.expires_in_days}
                       onChange={(e) => setEditingItem({ ...editingItem, expires_in_days: e.target.value })}
-                      className="w-full px-3 py-2.5 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]"
+                      className="w-full min-w-0 px-2 sm:px-3 py-2.5 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]"
                     />
                   </label>
                 </div>
@@ -804,11 +804,11 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
                 value={barcode}
                 onChange={(e) => setBarcode(e.target.value)}
                 placeholder="8934673100124"
-                className="flex-1 px-3.5 py-2 rounded-full bg-white/10 border border-white/15 text-[13px] text-white placeholder:text-white/50 focus:outline-none"
+                className="flex-1 min-w-0 px-3.5 py-2 rounded-full bg-white/10 border border-white/15 text-[13px] text-white placeholder:text-white/50 focus:outline-none"
               />
               <button
                 type="submit"
-                className="px-4 py-2 rounded-full bg-[#6BD095] text-[#13110F] text-[12.5px] font-semibold shrink-0 cursor-pointer"
+                className="px-4 py-2 rounded-full bg-[#6BD095] text-[#13110F] text-[12.5px] font-semibold shrink-0 whitespace-nowrap cursor-pointer"
               >
                 Quét GS1
               </button>

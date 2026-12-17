@@ -447,12 +447,12 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
               onClick={(e) => e.stopPropagation()}
             >
               <div className="sm:hidden w-10 h-1 rounded-full bg-[var(--tov-border-strong)] mx-auto" />
-              <div className="flex items-start justify-between gap-3">
-                <div>
+              <div className="flex flex-wrap items-start justify-between gap-2.5">
+                <div className="min-w-0 flex-1">
                   <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-brand-primary)]">
                     {REGION_LABEL[activeStory.region || ''] || activeStory.region || 'DI SẢN ẨM THỰC VIỆT'}
                   </div>
-                  <h3 className="font-editorial text-[22px] sm:text-[24px] text-[var(--tov-text-primary)] mt-0.5">
+                  <h3 className="font-editorial text-[21px] sm:text-[24px] leading-snug text-[var(--tov-text-primary)] mt-0.5">
                     {activeStory.title}
                   </h3>
                 </div>
@@ -465,7 +465,7 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
                         setActiveStory(null);
                         onNavigate('dish', { dishId: did });
                       }}
-                      className="px-3 py-1.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12px] font-semibold cursor-pointer"
+                      className="px-3 py-1.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12px] font-semibold cursor-pointer whitespace-nowrap"
                     >
                       Công thức →
                     </button>
@@ -473,7 +473,7 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
                   <button
                     type="button"
                     onClick={() => setActiveStory(null)}
-                    className="w-9 h-9 rounded-full bg-[var(--tov-bg-elevated)] text-[14px] font-bold flex items-center justify-center cursor-pointer"
+                    className="w-9 h-9 rounded-full bg-[var(--tov-bg-elevated)] text-[14px] font-bold flex items-center justify-center cursor-pointer shrink-0"
                     aria-label="Đóng câu chuyện"
                   >
                     ✕

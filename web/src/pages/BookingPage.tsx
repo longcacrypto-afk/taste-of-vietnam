@@ -332,27 +332,27 @@ export function BookingPage({ initialPlaceId, initialTab, initialVoucherCode, on
             </select>
           </label>
 
-          <div className="grid grid-cols-2 gap-3">
-            <label className="block">
-              <span className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Ngày đến (trong 14 ngày)</span>
+          <div className="grid grid-cols-1 min-[390px]:grid-cols-2 gap-3">
+            <label className="block min-w-0">
+              <span className="text-[12px] font-semibold text-[var(--tov-text-muted)] block truncate">Ngày đến (14 ngày)</span>
               <input
                 type="date"
                 min={localDateOffset(0)}
                 max={localDateOffset(14)}
                 value={bookingDate}
                 onChange={(e) => setBookingDate(e.target.value)}
-                className="mt-1.5 w-full px-3.5 py-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px] text-[var(--tov-text-primary)]"
+                className="mt-1.5 w-full min-w-0 px-2.5 sm:px-3.5 py-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px] text-[var(--tov-text-primary)]"
               />
             </label>
-            <label className="block">
-              <span className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Số khách (tối đa {slotMeta.max_party})</span>
+            <label className="block min-w-0">
+              <span className="text-[12px] font-semibold text-[var(--tov-text-muted)] block truncate">Số khách (tối đa {slotMeta.max_party})</span>
               <input
                 type="number"
                 min={1}
                 max={slotMeta.max_party}
                 value={guests}
                 onChange={(e) => setGuests(Math.max(1, Math.min(slotMeta.max_party, Number(e.target.value) || 1)))}
-                className="mt-1.5 w-full px-3.5 py-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px] text-[var(--tov-text-primary)]"
+                className="mt-1.5 w-full min-w-0 px-2.5 sm:px-3.5 py-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px] text-[var(--tov-text-primary)]"
               />
             </label>
           </div>
@@ -474,22 +474,22 @@ export function BookingPage({ initialPlaceId, initialTab, initialVoucherCode, on
 
           {myBookings.length > 0 && (
             <div className="pt-3 border-t border-[var(--tov-border-hairline)] space-y-2">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-text-muted)]">
                   LỊCH ĐẶT BÀN CỦA BẠN ({visibleBookings.length})
                 </div>
-                <div className="flex gap-1 text-[11px] font-semibold">
+                <div className="flex gap-1 text-[11px] font-semibold shrink-0">
                   <button
                     type="button"
                     onClick={() => setBookingFilter('active')}
-                    className={`px-2.5 py-0.5 rounded-full cursor-pointer ${bookingFilter === 'active' ? 'bg-[var(--tov-espresso)] text-white' : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]'}`}
+                    className={`px-2.5 py-0.5 rounded-full cursor-pointer whitespace-nowrap ${bookingFilter === 'active' ? 'bg-[var(--tov-espresso)] text-white' : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]'}`}
                   >
                     Đang giữ
                   </button>
                   <button
                     type="button"
                     onClick={() => setBookingFilter('all')}
-                    className={`px-2.5 py-0.5 rounded-full cursor-pointer ${bookingFilter === 'all' ? 'bg-[var(--tov-espresso)] text-white' : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]'}`}
+                    className={`px-2.5 py-0.5 rounded-full cursor-pointer whitespace-nowrap ${bookingFilter === 'all' ? 'bg-[var(--tov-espresso)] text-white' : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]'}`}
                   >
                     Tất cả ({myBookings.length})
                   </button>
@@ -560,19 +560,19 @@ export function BookingPage({ initialPlaceId, initialTab, initialVoucherCode, on
                         )}
                       </div>
                       {isEditingThis && editingBk && (
-                        <div className="pt-2 border-t border-[var(--tov-border-hairline)] grid grid-cols-2 sm:grid-cols-4 gap-2 text-[12px]">
+                        <div className="pt-2 border-t border-[var(--tov-border-hairline)] grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-4 gap-2 text-[12px]">
                           <input
                             type="date"
                             min={localDateOffset(0)}
                             max={localDateOffset(14)}
                             value={editingBk.date}
                             onChange={(e) => setEditingBk({ ...editingBk, date: e.target.value })}
-                            className="px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
+                            className="w-full min-w-0 px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
                           />
                           <select
                             value={editingBk.time}
                             onChange={(e) => setEditingBk({ ...editingBk, time: e.target.value })}
-                            className="px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
+                            className="w-full min-w-0 px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
                           >
                             {['10:30', '11:00', '11:30', '12:00', '12:30', '13:00', '17:30', '18:00', '18:30', '19:00', '19:30', '20:00'].map((tm) => (
                               <option key={tm} value={tm}>{tm}</option>
@@ -584,7 +584,7 @@ export function BookingPage({ initialPlaceId, initialTab, initialVoucherCode, on
                             max={20}
                             value={editingBk.party_size}
                             onChange={(e) => setEditingBk({ ...editingBk, party_size: Math.max(1, Number(e.target.value) || 1) })}
-                            className="px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
+                            className="w-full min-w-0 px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
                           />
                           <button
                             type="button"
@@ -628,11 +628,11 @@ export function BookingPage({ initialPlaceId, initialTab, initialVoucherCode, on
 
         {/* Right: Voucher Wallet & Sandbox Payment + Delivery Deep-links (M13-S02 + M5-S02) */}
         <div className={`${mobileTab === 'vouchers' ? 'block' : 'hidden lg:block'} space-y-5`}>
-          <section className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3.5">
+          <section className="p-4 sm:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3.5">
             <div className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[var(--tov-brand-primary)]">
               VÍ VOUCHER QUÁN
             </div>
-            <h2 className="font-editorial font-semibold text-[23px] text-[var(--tov-text-primary)]">
+            <h2 className="font-editorial font-semibold text-[21px] sm:text-[23px] text-[var(--tov-text-primary)]">
               Ưu đãi đang có hiệu lực
             </h2>
             <form onSubmit={redeemVoucher} className="flex gap-2">
@@ -641,11 +641,11 @@ export function BookingPage({ initialPlaceId, initialTab, initialVoucherCode, on
                 value={voucherCode}
                 onChange={(e) => setVoucherCode(e.target.value)}
                 placeholder="Nhập mã ưu đãi (vd: BIENHOA15)..."
-                className="flex-1 px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                className="flex-1 min-w-0 px-3.5 sm:px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
               />
               <button
                 type="submit"
-                className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12.5px] font-semibold cursor-pointer"
+                className="shrink-0 whitespace-nowrap px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12.5px] font-semibold cursor-pointer"
               >
                 Đổi mã
               </button>
@@ -665,39 +665,39 @@ export function BookingPage({ initialPlaceId, initialTab, initialVoucherCode, on
                 const isSaved = v.wallet_status === 'saved' || Boolean(v.saved && !isRedeemed);
                 return (
                   <div key={v.id} className={`p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-2.5 ${isRedeemed ? 'opacity-65' : ''}`}>
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--tov-brand-primary)] flex flex-wrap items-center gap-1.5">
-                          <span>{v.code || 'VOUCHER'} · {v.place_name || (v.place_names || []).join(', ')}</span>
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[11px] font-bold uppercase tracking-[0.06em] text-[var(--tov-brand-primary)] flex flex-wrap items-center gap-1.5">
+                          <span className="break-words">{v.code || 'VOUCHER'} · {v.place_name || (v.place_names || []).join(', ')}</span>
                           {isSaved && (
-                            <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[9.5px] font-semibold normal-case tracking-normal">
+                            <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[9.5px] font-semibold normal-case tracking-normal whitespace-nowrap">
                               ✓ Đã lưu ví
                             </span>
                           )}
                           {v.is_demo && (
-                            <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)] text-[9.5px] font-semibold normal-case tracking-normal">
+                            <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)] text-[9.5px] font-semibold normal-case tracking-normal whitespace-nowrap">
                               Dữ liệu demo
                             </span>
                           )}
                         </div>
-                        <div className="font-semibold text-[14.5px] text-[var(--tov-text-primary)] mt-0.5">{v.title}</div>
-                        {v.expires_label && <div className="text-[12px] text-[var(--tov-text-muted)]">HSD: {v.expires_label}</div>}
+                        <div className="font-semibold text-[14.5px] text-[var(--tov-text-primary)] mt-1 leading-snug">{v.title}</div>
+                        {v.expires_label && <div className="text-[12px] text-[var(--tov-text-muted)] mt-0.5">HSD: {v.expires_label}</div>}
                       </div>
-                      <div className="flex flex-col items-end gap-1.5 shrink-0">
+                      <div className="flex flex-wrap sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-[var(--tov-border-hairline)] shrink-0">
                         {isRedeemed ? (
-                          <span className="px-3 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)] text-[11.5px] font-semibold">
+                          <span className="px-3 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)] text-[11.5px] font-semibold whitespace-nowrap">
                             Đã dùng
                           </span>
                         ) : v.discount_vnd ? (
-                          <span className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold">
+                          <span className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold whitespace-nowrap tabular-nums">
                             -{formatVnd(v.discount_vnd)}
                           </span>
                         ) : (v.percent || v.discount_pct) ? (
-                          <span className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold">
+                          <span className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold whitespace-nowrap tabular-nums">
                             -{v.percent || v.discount_pct}%
                           </span>
                         ) : (v.gift || v.gift_label || v.discount_type === 'gift' || v.type === 'gift') ? (
-                          <span className="px-3 py-1 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11.5px] font-semibold">
+                          <span className="px-3 py-1 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11.5px] font-semibold whitespace-nowrap">
                             🎁 {v.gift || v.gift_label || 'Quà tặng'}
                           </span>
                         ) : null}

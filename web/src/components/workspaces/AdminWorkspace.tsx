@@ -1517,13 +1517,13 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
                 value={loginPhone}
                 onChange={(e) => setLoginPhone(e.target.value)}
                 placeholder="0900000001"
-                className="flex-1 px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]"
+                className="flex-1 min-w-0 px-3.5 sm:px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]"
               />
               <button
                 type="button"
                 disabled={busy}
                 onClick={handleRequestAdminOtp}
-                className="px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-[#FFFFFF] text-[12.5px] font-semibold cursor-pointer disabled:opacity-50"
+                className="shrink-0 whitespace-nowrap px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-[#FFFFFF] text-[12.5px] font-semibold cursor-pointer disabled:opacity-50"
               >
                 Lấy mã OTP
               </button>
@@ -1539,13 +1539,13 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
                   value={loginCode}
                   onChange={(e) => setLoginCode(e.target.value)}
                   placeholder="Nhập mã 6 số..."
-                  className="flex-1 px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px] tracking-[0.2em] font-semibold"
+                  className="flex-1 min-w-0 px-3.5 sm:px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px] tracking-[0.2em] font-semibold"
                 />
                 <button
                   type="button"
                   disabled={busy || loginCode.trim().length < 6}
                   onClick={handleVerifyAdminOtp}
-                  className="px-5 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12.5px] font-semibold cursor-pointer disabled:opacity-50"
+                  className="shrink-0 whitespace-nowrap px-5 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12.5px] font-semibold cursor-pointer disabled:opacity-50"
                 >
                   Xác thực
                 </button>
@@ -1681,20 +1681,20 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
                 </>
               )}
             </div>
-            <div className="flex items-center gap-2 flex-1 sm:flex-initial justify-end">
+            <div className="flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto sm:flex-initial justify-end min-w-0">
               <button
                 type="button"
                 onClick={() => setCmdSearchOpen(true)}
-                className="flex-1 sm:flex-initial sm:w-[270px] px-3.5 py-1.5 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)]/50 text-left text-[12px] text-[var(--tov-text-muted)] flex items-center justify-between gap-2 cursor-pointer"
+                className="flex-1 min-w-0 sm:flex-initial sm:w-[270px] px-3 sm:px-3.5 py-1.5 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)]/50 text-left text-[12px] text-[var(--tov-text-muted)] flex items-center justify-between gap-2 cursor-pointer"
               >
                 <span className="truncate">🔍 Tìm Món, Quán, User, Đặt bàn...</span>
-                <span className="hidden sm:inline px-1.5 py-0.5 rounded bg-[var(--tov-bg-elevated)] text-[10px] font-bold">Tìm</span>
+                <span className="hidden sm:inline px-1.5 py-0.5 rounded bg-[var(--tov-bg-elevated)] text-[10px] font-bold shrink-0">Tìm</span>
               </button>
               {(actionInbox?.total_pending ?? 0) > 0 && (
                 <button
                   type="button"
                   onClick={() => setView('overview')}
-                  className="px-3 py-1.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11.5px] font-bold cursor-pointer shrink-0"
+                  className="px-2.5 sm:px-3 py-1.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11.5px] font-bold cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   📥 {actionInbox?.total_pending}
                 </button>
@@ -1703,7 +1703,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
                 type="button"
                 onClick={loadAdminData}
                 title="Làm mới dữ liệu"
-                className="px-3 py-1.5 rounded-full border border-[var(--tov-border-hairline)] hover:bg-[var(--tov-bg-canvas)] text-[11.5px] font-semibold cursor-pointer shrink-0"
+                className="px-2.5 sm:px-3 py-1.5 rounded-full border border-[var(--tov-border-hairline)] hover:bg-[var(--tov-bg-canvas)] text-[11.5px] font-semibold cursor-pointer shrink-0"
               >
                 ↻
               </button>
@@ -1762,11 +1762,11 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
                   key={k}
                   type="button"
                   onClick={() => setView(target)}
-                  className="p-4 rounded-[20px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)]/60 text-left transition-all cursor-pointer group"
+                  className="p-3.5 sm:p-4 rounded-[20px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)]/60 text-left transition-all cursor-pointer group min-w-0"
                 >
-                  <div className="text-[10.5px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-text-muted)] group-hover:text-[var(--tov-brand-primary)]">{k}</div>
-                  <div className="font-editorial font-semibold text-[26px] leading-tight mt-1 tabular-nums">{v}</div>
-                  <div className="text-[11.5px] text-[var(--tov-herb)] mt-1 truncate">{sub}</div>
+                  <div className="text-[10px] sm:text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-text-muted)] group-hover:text-[var(--tov-brand-primary)]">{k}</div>
+                  <div className="font-editorial font-semibold text-[21px] sm:text-[26px] leading-tight mt-1 tabular-nums">{v}</div>
+                  <div className="text-[11px] sm:text-[11.5px] text-[var(--tov-herb)] mt-1 leading-snug line-clamp-2">{sub}</div>
                 </button>
               ))}
             </div>
@@ -1775,7 +1775,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
               {/* 7-Day Time-Series */}
               <div className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="text-[10.5px] font-bold uppercase tracking-[0.11em] text-[var(--tov-herb)]">
                       BIỂU ĐỒ HOẠT ĐỘNG 7 NGÀY THẬT (DB)
@@ -1813,7 +1813,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
 
               {/* Unified 8-Queue Action Inbox */}
               <div className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="text-[10.5px] font-bold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
                       HỘP THƯ CẦN DUYỆT HỢP NHẤT (8 HÀNG ĐỢI)
@@ -2971,7 +2971,7 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                           <input value={editImgKey} onChange={(e) => setEditImgKey(e.target.value)} placeholder="URL ảnh / mã ảnh món..." className="flex-1 min-w-[160px] px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px]" />
                         </div>
                         <div className="flex flex-wrap gap-2">
-                          <input value={editDesc} onChange={(e) => setEditDesc(e.target.value)} placeholder="Mô tả món..." className="flex-1 min-w-[200px] px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]" />
+                          <input value={editDesc} onChange={(e) => setEditDesc(e.target.value)} placeholder="Mô tả món..." className="w-full sm:w-auto sm:flex-1 sm:min-w-[200px] px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]" />
                           <button type="button" disabled={busy || !editName.trim()} onClick={() => saveEditDish(d.id)} className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12px] font-semibold cursor-pointer disabled:opacity-50">
                             Lưu thay đổi {editDishVersion ? `(v${editDishVersion})` : ''}
                           </button>
@@ -3118,7 +3118,7 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                       value={colPickerSearch}
                       onChange={(e) => setColPickerSearch(e.target.value)}
                       placeholder="Lọc tên món..."
-                      className="px-3 py-1 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[11.5px] w-[180px]"
+                      className="px-3 py-1 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[11.5px] w-full sm:w-[180px]"
                     />
                   </div>
                   <div className="flex flex-wrap gap-1.5 max-h-[86px] overflow-y-auto">
@@ -3340,16 +3340,16 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                 <input required value={pName} onChange={(e) => setPName(e.target.value)} placeholder="Tên quán (vd: Phở Bò Gia Truyền 99)" className="px-4 py-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]" />
                 <input required value={pAddress} onChange={(e) => setPAddress(e.target.value)} placeholder="Địa chỉ đầy đủ tại Biên Hòa / TP.HCM..." className="px-4 py-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]" />
               </div>
-              <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-                <input value={pPhone} onChange={(e) => setPPhone(e.target.value)} placeholder="Số điện thoại" className="px-3.5 py-2 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]" />
-                <input value={pLat} onChange={(e) => setPLat(e.target.value)} placeholder="Vĩ độ (lat)" className="px-3.5 py-2 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]" />
-                <input value={pLng} onChange={(e) => setPLng(e.target.value)} placeholder="Kinh độ (lng)" className="px-3.5 py-2 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]" />
-                <select value={pMenuDishId} onChange={(e) => setPMenuDishId(e.target.value)} className="px-3 py-2 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
+                <input value={pPhone} onChange={(e) => setPPhone(e.target.value)} placeholder="Số điện thoại" className="w-full min-w-0 px-3.5 py-2 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]" />
+                <input value={pLat} onChange={(e) => setPLat(e.target.value)} placeholder="Vĩ độ (lat)" className="w-full min-w-0 px-3.5 py-2 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]" />
+                <input value={pLng} onChange={(e) => setPLng(e.target.value)} placeholder="Kinh độ (lng)" className="w-full min-w-0 px-3.5 py-2 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]" />
+                <select value={pMenuDishId} onChange={(e) => setPMenuDishId(e.target.value)} className="w-full min-w-0 px-3 py-2 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]">
                   {(dishes.length ? dishes : [{ id: 'DISH-101', name: 'Phở Bò Tái Nạm Hà Nội' }]).map((d) => (
                     <option key={d.id} value={d.id}>{d.name}</option>
                   ))}
                 </select>
-                <input type="number" value={pMenuPrice} onChange={(e) => setPMenuPrice(e.target.value)} placeholder="Giá món (đ)" className="px-3.5 py-2 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]" />
+                <input type="number" value={pMenuPrice} onChange={(e) => setPMenuPrice(e.target.value)} placeholder="Giá món (đ)" className="w-full min-w-0 px-3.5 py-2 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]" />
               </div>
               <div className="flex flex-wrap items-center gap-3 p-3 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
                 {pImgKey ? (
@@ -3679,26 +3679,26 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                     {editPlaceId === p.id && (
                       <div className="w-full mt-2 p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-brand-primary)]/35 space-y-2.5 text-[12.5px]">
                         <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                          <input value={editPlaceName} onChange={(e) => setEditPlaceName(e.target.value)} placeholder="Tên quán" className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]" />
-                          <input value={editPlaceAddress} onChange={(e) => setEditPlaceAddress(e.target.value)} placeholder="Địa chỉ" className="sm:col-span-2 px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]" />
-                          <input value={editPlacePhone} onChange={(e) => setEditPlacePhone(e.target.value)} placeholder="SĐT" className="px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]" />
+                          <input value={editPlaceName} onChange={(e) => setEditPlaceName(e.target.value)} placeholder="Tên quán" className="w-full min-w-0 px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]" />
+                          <input value={editPlaceAddress} onChange={(e) => setEditPlaceAddress(e.target.value)} placeholder="Địa chỉ" className="w-full min-w-0 sm:col-span-2 px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]" />
+                          <input value={editPlacePhone} onChange={(e) => setEditPlacePhone(e.target.value)} placeholder="SĐT" className="w-full min-w-0 px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]" />
                         </div>
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                          <input value={editPlaceLat} onChange={(e) => setEditPlaceLat(e.target.value)} placeholder="Vĩ độ (lat)" className="px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]" />
-                          <input value={editPlaceLng} onChange={(e) => setEditPlaceLng(e.target.value)} placeholder="Kinh độ (lng)" className="px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]" />
-                          <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] cursor-pointer">
+                          <input value={editPlaceLat} onChange={(e) => setEditPlaceLat(e.target.value)} placeholder="Vĩ độ (lat)" className="w-full min-w-0 px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]" />
+                          <input value={editPlaceLng} onChange={(e) => setEditPlaceLng(e.target.value)} placeholder="Kinh độ (lng)" className="w-full min-w-0 px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]" />
+                          <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] cursor-pointer min-w-0">
                             <input type="checkbox" checked={editPlaceAc} onChange={(e) => setEditPlaceAc(e.target.checked)} />
-                            <span>❄️ Có máy lạnh</span>
+                            <span className="truncate">❄️ Máy lạnh</span>
                           </label>
-                          <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] cursor-pointer">
+                          <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] cursor-pointer min-w-0">
                             <input type="checkbox" checked={editPlaceKids} onChange={(e) => setEditPlaceKids(e.target.checked)} />
-                            <span>🪑 Ghế em bé</span>
+                            <span className="truncate">🪑 Ghế bé</span>
                           </label>
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-                          <input value={editPlaceGrab} onChange={(e) => setEditPlaceGrab(e.target.value)} placeholder="Link GrabFood (https://...)" className="px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px]" />
-                          <input value={editPlaceShopee} onChange={(e) => setEditPlaceShopee(e.target.value)} placeholder="Link ShopeeFood (https://...)" className="px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px]" />
-                          <input value={editPlaceXanh} onChange={(e) => setEditPlaceXanh(e.target.value)} placeholder="Link Xanh SM (https://...)" className="px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px]" />
+                          <input value={editPlaceGrab} onChange={(e) => setEditPlaceGrab(e.target.value)} placeholder="Link GrabFood (https://...)" className="w-full min-w-0 px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px]" />
+                          <input value={editPlaceShopee} onChange={(e) => setEditPlaceShopee(e.target.value)} placeholder="Link ShopeeFood (https://...)" className="w-full min-w-0 px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px]" />
+                          <input value={editPlaceXanh} onChange={(e) => setEditPlaceXanh(e.target.value)} placeholder="Link Xanh SM (https://...)" className="w-full min-w-0 px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px]" />
                           <div className="flex gap-1.5">
                             <input value={editPlaceBe} onChange={(e) => setEditPlaceBe(e.target.value)} placeholder="Link BeFood (https://...)" className="w-full min-w-0 px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px]" />
                             <button type="button" disabled={busy} onClick={() => saveEditPlace(p.id)} className="px-4 py-1.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12px] font-semibold shrink-0 cursor-pointer">
@@ -3881,7 +3881,7 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                               Áp dụng T2–CN
                             </button>
                           </div>
-                          <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-1.5">
+                          <div className="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-1.5">
                             {([
                               ['1', 'Thứ 2'],
                               ['2', 'Thứ 3'],
@@ -3891,7 +3891,7 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                               ['6', 'Thứ 7'],
                               ['0', 'CN'],
                             ] as const).map(([dayKey, label]) => (
-                              <div key={dayKey} className="p-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-1">
+                              <div key={dayKey} className="p-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-1 min-w-0">
                                 <div className="text-[11px] font-semibold text-[var(--tov-text-muted)]">{label}</div>
                                 <input
                                   type="time"
@@ -3902,7 +3902,7 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                                       [dayKey]: [e.target.value, m[dayKey]?.[1] || '21:00'],
                                     }))
                                   }
-                                  className="w-full px-1.5 py-0.5 rounded-[6px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[11px]"
+                                  className="w-full min-w-0 px-1.5 py-0.5 rounded-[6px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[11px]"
                                 />
                                 <input
                                   type="time"
@@ -3913,7 +3913,7 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                                       [dayKey]: [m[dayKey]?.[0] || '06:30', e.target.value],
                                     }))
                                   }
-                                  className="w-full px-1.5 py-0.5 rounded-[6px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[11px]"
+                                  className="w-full min-w-0 px-1.5 py-0.5 rounded-[6px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[11px]"
                                 />
                               </div>
                             ))}
@@ -5490,7 +5490,7 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                   value={demoPhrase}
                   onChange={(e) => setDemoPhrase(e.target.value)}
                   placeholder='Gõ chính xác: XÓA DỮ LIỆU DEMO'
-                  className="flex-1 min-w-[240px] px-4 py-2 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px]"
+                  className="w-full sm:w-auto sm:flex-1 sm:min-w-[240px] px-4 py-2 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px]"
                 />
                 <button type="button" disabled={busy || !demoInfo?.confirm_token} onClick={handlePurgeDemo} className="px-5 py-2 rounded-full bg-[var(--tov-danger)] text-white text-[12.5px] font-semibold cursor-pointer disabled:opacity-40">
                   Xóa toàn bộ dữ liệu demo

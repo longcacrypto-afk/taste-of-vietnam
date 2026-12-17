@@ -409,14 +409,14 @@ export function ExplorePage({
             </button>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 sm:shrink-0">
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortMode)}
               aria-label="Sắp xếp món ăn"
-              className="flex-1 sm:flex-none h-[40px] px-3.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] font-semibold text-[var(--tov-text-primary)] focus:outline-none focus:border-[var(--tov-brand-primary)] cursor-pointer"
+              className="flex-1 min-w-0 sm:flex-none h-[40px] px-2.5 sm:px-3.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] sm:text-[13px] font-semibold text-[var(--tov-text-primary)] focus:outline-none focus:border-[var(--tov-brand-primary)] cursor-pointer truncate"
             >
-              <option value="default">Sắp xếp: Mặc định</option>
+              <option value="default">Mặc định</option>
               <option value="price_asc">Giá: Thấp → Cao</option>
               <option value="price_desc">Giá: Cao → Thấp</option>
               <option value="fast">Nấu nhanh nhất</option>
@@ -426,7 +426,7 @@ export function ExplorePage({
             <button
               type="button"
               onClick={() => setMobileFiltersOpen((v) => !v)}
-              className={`md:hidden h-[40px] px-3.5 rounded-full text-[12.5px] font-semibold border cursor-pointer inline-flex items-center gap-1.5 shrink-0 ${
+              className={`md:hidden h-[40px] px-2.5 sm:px-3.5 rounded-full text-[12px] sm:text-[12.5px] font-semibold border cursor-pointer inline-flex items-center gap-1 shrink-0 whitespace-nowrap ${
                 mobileFiltersOpen || activeFilterCount > 0
                   ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] border-[var(--tov-brand-primary)]/35'
                   : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-primary)] border-[var(--tov-border-hairline)]'
@@ -440,12 +440,12 @@ export function ExplorePage({
               )}
             </button>
 
-            <div className="inline-flex p-1 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] shrink-0">
+            <div className="inline-flex p-0.5 sm:p-1 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] shrink-0">
               <button
                 type="button"
                 onClick={() => setViewMode('grid')}
                 title="Dạng lưới"
-                className={`px-2.5 sm:px-3 h-[30px] rounded-full text-[12px] font-semibold transition-colors cursor-pointer ${
+                className={`px-2 sm:px-3 h-[30px] rounded-full text-[11.5px] sm:text-[12px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   viewMode === 'grid'
                     ? 'bg-[var(--tov-espresso)] text-white'
                     : 'text-[var(--tov-text-muted)] hover:text-[var(--tov-text-primary)]'
@@ -457,7 +457,7 @@ export function ExplorePage({
                 type="button"
                 onClick={() => setViewMode('list')}
                 title="Dạng danh sách"
-                className={`px-2.5 sm:px-3 h-[30px] rounded-full text-[12px] font-semibold transition-colors cursor-pointer ${
+                className={`px-2 sm:px-3 h-[30px] rounded-full text-[11.5px] sm:text-[12px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   viewMode === 'list'
                     ? 'bg-[var(--tov-espresso)] text-white'
                     : 'text-[var(--tov-text-muted)] hover:text-[var(--tov-text-primary)]'
@@ -766,39 +766,40 @@ export function ExplorePage({
                       </span>
                     ) : null}
                   </div>
-                  <div className="space-y-1 px-0.5">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="font-semibold text-[14.5px] text-[var(--tov-text-primary)] truncate group-hover:text-[var(--tov-brand-primary)] transition-colors">
+                  <div className="space-y-1 px-0.5 min-w-0">
+                    <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-0.5 sm:gap-2 min-w-0">
+                      <span className="font-semibold text-[13.5px] sm:text-[14.5px] text-[var(--tov-text-primary)] truncate group-hover:text-[var(--tov-brand-primary)] transition-colors">
                         {name}
                       </span>
-                      <span className="font-bold text-[13.5px] text-[var(--tov-text-primary)] tabular-nums shrink-0">
+                      <span className="font-bold text-[12.5px] sm:text-[13.5px] text-[var(--tov-brand-primary)] sm:text-[var(--tov-text-primary)] tabular-nums shrink-0">
                         {price}
                       </span>
                     </div>
-                    <div className="text-[12px] text-[var(--tov-text-muted)] truncate">
+                    <div className="text-[11.5px] sm:text-[12px] text-[var(--tov-text-muted)] truncate">
                       {reg}{d.calories ? ` · ${Math.round(d.calories)} kcal` : ''}
                     </div>
-                    <div className="flex items-center justify-between gap-1.5 pt-1">
+                    <div className="flex items-center justify-between gap-1 pt-1">
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           setQuickViewDish(d);
                         }}
-                        className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[11px] font-semibold text-[var(--tov-text-primary)] cursor-pointer transition-colors"
+                        className="px-2 sm:px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[10.5px] sm:text-[11px] font-semibold text-[var(--tov-text-primary)] cursor-pointer transition-colors whitespace-nowrap"
                       >
-                        Xem nhanh
+                        <span className="sm:hidden">Xem</span>
+                        <span className="hidden sm:inline">Xem nhanh</span>
                       </button>
                       <button
                         type="button"
                         onClick={(e) => toggleCompare(e, id)}
-                        className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
+                        className={`px-2 sm:px-2.5 py-1 rounded-full text-[10.5px] sm:text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                           inCompare
                             ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] border-[var(--tov-brand-primary)]/35'
                             : 'bg-transparent text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-border-strong)]'
                         }`}
                       >
-                        {inCompare ? '✓ So sánh' : '+ So sánh'}
+                        {inCompare ? '✓ Đã chọn' : '+ So sánh'}
                       </button>
                     </div>
                   </div>
@@ -847,11 +848,11 @@ export function ExplorePage({
               );
             })}
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setCompareIds([])}
-              className="px-2.5 py-1.5 rounded-full text-[12px] text-white/75 hover:text-white cursor-pointer"
+              className="px-2 sm:px-2.5 py-1.5 rounded-full text-[11.5px] sm:text-[12px] text-white/75 hover:text-white cursor-pointer whitespace-nowrap"
             >
               Xóa
             </button>
@@ -859,9 +860,10 @@ export function ExplorePage({
               type="button"
               disabled={compareDishes.length < 2}
               onClick={() => setCompareOpen(true)}
-              className="px-4 py-1.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12.5px] font-semibold disabled:opacity-45 cursor-pointer"
+              className="px-3 sm:px-4 py-1.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12px] sm:text-[12.5px] font-semibold disabled:opacity-45 cursor-pointer whitespace-nowrap"
             >
-              Đối chiếu ngay
+              <span className="sm:hidden">So sánh</span>
+              <span className="hidden sm:inline">Đối chiếu ngay</span>
             </button>
           </div>
         </div>
@@ -920,24 +922,24 @@ export function ExplorePage({
                 </p>
               </div>
               <div className="grid grid-cols-3 gap-2">
-                <div className="p-3 rounded-[12px] bg-[var(--tov-bg-subtle)] text-center">
-                  <div className="text-[11px] text-[var(--tov-text-muted)]">Giá tham khảo</div>
-                  <div className="text-[14px] font-bold text-[var(--tov-text-primary)] tabular-nums mt-0.5">
+                <div className="p-2 sm:p-3 rounded-[12px] bg-[var(--tov-bg-subtle)] text-center min-w-0">
+                  <div className="text-[10.5px] sm:text-[11px] text-[var(--tov-text-muted)]">Giá tham khảo</div>
+                  <div className="text-[12.5px] sm:text-[14px] font-bold text-[var(--tov-text-primary)] tabular-nums mt-0.5 truncate">
                     {formatVnd(quickViewDish.ref_price ?? quickViewDish.price_vnd)}
                   </div>
                 </div>
-                <div className="p-3 rounded-[12px] bg-[var(--tov-bg-subtle)] text-center">
-                  <div className="text-[11px] text-[var(--tov-text-muted)]">Thời gian</div>
-                  <div className="text-[14px] font-bold text-[var(--tov-text-primary)] tabular-nums mt-0.5">
+                <div className="p-2 sm:p-3 rounded-[12px] bg-[var(--tov-bg-subtle)] text-center min-w-0">
+                  <div className="text-[10.5px] sm:text-[11px] text-[var(--tov-text-muted)]">Thời gian</div>
+                  <div className="text-[12.5px] sm:text-[14px] font-bold text-[var(--tov-text-primary)] tabular-nums mt-0.5 truncate">
                     {(quickViewDish.recipe_time_min || quickViewDish.prep_minutes)
                       ? `${quickViewDish.recipe_time_min || quickViewDish.prep_minutes} phút`
-                      : 'Đang cập nhật'}
+                      : 'Chưa rõ'}
                   </div>
                 </div>
-                <div className="p-3 rounded-[12px] bg-[var(--tov-bg-subtle)] text-center">
-                  <div className="text-[11px] text-[var(--tov-text-muted)]">Năng lượng</div>
-                  <div className="text-[14px] font-bold text-[var(--tov-text-primary)] tabular-nums mt-0.5">
-                    {quickViewDish.calories ? `${Math.round(quickViewDish.calories)} kcal` : 'Đang cập nhật'}
+                <div className="p-2 sm:p-3 rounded-[12px] bg-[var(--tov-bg-subtle)] text-center min-w-0">
+                  <div className="text-[10.5px] sm:text-[11px] text-[var(--tov-text-muted)]">Năng lượng</div>
+                  <div className="text-[12.5px] sm:text-[14px] font-bold text-[var(--tov-text-primary)] tabular-nums mt-0.5 truncate">
+                    {quickViewDish.calories ? `${Math.round(quickViewDish.calories)} kcal` : 'Chưa rõ'}
                   </div>
                 </div>
               </div>
@@ -1000,7 +1002,7 @@ export function ExplorePage({
                 ×
               </button>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {compareDishes.map((d) => {
                 const id = d.dish_id || d.id;
                 const name = d.dish_name || d.name;
@@ -1024,19 +1026,19 @@ export function ExplorePage({
                         </div>
                       </div>
                       <div className="space-y-1.5 text-[12.5px] border-t border-[var(--tov-border-hairline)] pt-2.5">
-                        <div className="flex justify-between">
-                          <span className="text-[var(--tov-text-muted)]">Giá</span>
-                          <strong className="tabular-nums">{formatVnd(d.ref_price ?? d.price_vnd)}</strong>
+                        <div className="flex justify-between gap-2">
+                          <span className="text-[var(--tov-text-muted)] shrink-0">Giá</span>
+                          <strong className="tabular-nums text-right">{formatVnd(d.ref_price ?? d.price_vnd)}</strong>
                         </div>
-                        <div className="flex justify-between">
-                          <span className="text-[var(--tov-text-muted)]">Thời gian</span>
-                          <strong className="tabular-nums">
+                        <div className="flex justify-between gap-2">
+                          <span className="text-[var(--tov-text-muted)] shrink-0">Thời gian</span>
+                          <strong className="tabular-nums text-right">
                             {(d.recipe_time_min || d.prep_minutes) ? `${d.recipe_time_min || d.prep_minutes} phút` : 'Đang cập nhật'}
                           </strong>
                         </div>
-                        <div className="flex justify-between">
-                          <span className="text-[var(--tov-text-muted)]">Calo</span>
-                          <strong className="tabular-nums">{d.calories ? `${Math.round(d.calories)} kcal` : 'Đang cập nhật'}</strong>
+                        <div className="flex justify-between gap-2">
+                          <span className="text-[var(--tov-text-muted)] shrink-0">Calo</span>
+                          <strong className="tabular-nums text-right">{d.calories ? `${Math.round(d.calories)} kcal` : 'Đang cập nhật'}</strong>
                         </div>
                         <div className="flex justify-between gap-2">
                           <span className="text-[var(--tov-text-muted)] shrink-0">Dị nguyên</span>
@@ -1047,7 +1049,7 @@ export function ExplorePage({
                                 {tags.map((t) => ALLERGY_LABEL[t] || t).join(', ')}
                               </strong>
                             ) : (
-                              <strong className="text-[var(--tov-herb)]">Không có 9 dị nguyên ✓</strong>
+                              <strong className="text-[var(--tov-herb)] text-right">An toàn 9 dị nguyên ✓</strong>
                             );
                           })()}
                         </div>

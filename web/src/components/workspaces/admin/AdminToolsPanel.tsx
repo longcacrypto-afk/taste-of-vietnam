@@ -326,7 +326,7 @@ export function AdminToolsPanel({
               value={testPhrase}
               onChange={(e) => setTestPhrase(e.target.value)}
               placeholder="Nhập tên món hoặc nguyên liệu (vd: Bún riêu cua mắm tôm)..."
-              className="flex-1 min-w-[220px] px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+              className="w-full sm:w-auto sm:flex-1 sm:min-w-[220px] px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
             />
             <button
               type="button"
