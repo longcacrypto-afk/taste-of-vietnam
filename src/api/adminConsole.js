@@ -42,6 +42,7 @@ import {
   enrichDishWithAi,
   batchApproveAiProposals
 } from '../services/adminAiCopilot.js';
+import { handleAdminOpsConsole, build7DayTimeSeries } from './adminOpsConsole.js';
 
 const ok = data => ({ status: 200, data });
 const changed = (data, action, target, before, after, reason, status = 200) =>
@@ -71,12 +72,14 @@ const fold = s => removeVietnameseTones(String(s || '')).toLowerCase();
 const maskPhone = p => (p ? String(p).replace(/^(\+84)(\d{2})\d+(\d{3})$/, '0$2****$3') : null);
 
 // ── stats ────────────────────────────────────────────────────────────────────
-async function stats(repo) {
+async function stats(repo, store = null) {
   const ms = moduleStore(repo);
-  const [users, dishes, places, campaigns, reports, ocr, convs, sessions, bookings, claims, redirects, aiProposals, recipes, reviews, vouchers, stories, trails] = await Promise.all([
+  const [users, dishes, places, campaigns, reports, ocr, convs, sessions, bookings, claims, redirects, aiProposals, recipes, reviews, vouchers, stories, trails, photos, profiles, mMenu, polls, deletions, timeseries7d] = await Promise.all([
     repo.listUsersForAdmin(), repo.listDishes(), repo.listPlaces(), repo.listCampaigns(), repo.listUserReports(), repo.listOcrQueue(),
     ms.list('M3', 'conversation'), ms.list('M3', 'chat_session'), ms.list('M13', 'booking'), ms.list('M6', 'claim'), repo.countOrderRedirects(),
-    ms.list('M9', 'ai_proposal'), repo.listRecipes(), ms.list('M12', 'review'), ms.list('M13', 'voucher'), ms.list('M14', 'story'), ms.list('M15', 'trail')]);
+    ms.list('M9', 'ai_proposal'), repo.listRecipes(), ms.list('M12', 'review'), ms.list('M13', 'voucher'), ms.list('M14', 'story'), ms.list('M15', 'trail'),
+    ms.list('M6', 'photo'), ms.list('M6', 'profile'), ms.list('M6', 'menu_item'), ms.list('M12', 'poll'), ms.list('M1', 'deletion'),
+    build7DayTimeSeries(repo, store)]);
   const real = users.filter(u => !u.guest);
   const byGroup = { user: 0, owner: 0, admin: 0 };
   for (const u of real) byGroup[roleGroup(u.role)] = (byGroup[roleGroup(u.role)] || 0) + 1;
@@ -106,9 +109,16 @@ async function stats(repo) {
     reports: { pending: count(reports, r => ['pending_review', 'auto_paused'].includes(r.status)), total: reports.length },
     ocr: { pending_review: count(ocr, o => o.status === 'pending_review') },
     ai_proposals: { pending_review: count(aiProposals, x => x.status === 'pending_review'), total: aiProposals.length },
-    community: { recipes: recipes.length, reviews: reviews.length },
+    community: { recipes: recipes.length, reviews: reviews.length, open_polls: count(polls, p => (p.status || 'open') === 'open') },
     vouchers: { total: vouchers.length, active: count(vouchers, v => v.active !== false) },
-    heritage: { stories: stories.length, trails: trails.length }
+    heritage: { stories: stories.length, trails: trails.length },
+    merchant_queues: {
+      photos_pending: count(photos, ph => (ph.status || 'pending_review') === 'pending_review'),
+      profile_changes_pending: count(profiles, pr => pr.pending && Object.keys(pr.pending).some(k => ['name', 'address', 'opening_hours', 'hours_text'].includes(k))),
+      menu_items_pending: count(mMenu, m => m.status === 'pending_review')
+    },
+    deletions_pending: count(deletions, d => d.status !== 'cancelled' && !d.cancelled_at),
+    timeseries_7d: timeseries7d
   };
 }
 
@@ -281,6 +291,11 @@ async function listDishes(repo, q) {
   }
   const kind = cleanText(q.get('category') || '', 8);
   if (kind) rows = rows.filter(d => (kind === 'drink') === (d.category === 'drink'));
+  const cmsStatus = cleanText(q.get('cms_status') || '', 16);
+  if (cmsStatus) {
+    if (!['draft', 'published', 'archived'].includes(cmsStatus)) throw new PolicyError(400, 'Trạng thái CMS lọc không hợp lệ');
+    rows = rows.filter(d => (d.cms?.status || (d.safety_status === 'approved' ? 'published' : 'draft')) === cmsStatus);
+  }
   const p = pageOf(rows.map(dishRow), q, 20);
   return { ...p, dishes: p.items, labels: ALLERGEN_VI };
 }
@@ -509,7 +524,7 @@ async function systemHealth(repo) {
 
 async function systemBackup(repo) {
   const ms = moduleStore(repo);
-  const [dishes, places, campaigns, recipes, aiProposals, collections, stories, trails, vouchers, reviews, bookings, bookingConfigs, memberships] = await Promise.all([
+  const [dishes, places, campaigns, recipes, aiProposals, collections, stories, trails, vouchers, reviews, dishRatings, bookings, bookingConfigs, memberships, merchantMenuItems, polls, barcodes, nutritionGi, broadcastLogs, settings] = await Promise.all([
     repo.listDishes(),
     repo.listPlaces(),
     repo.listCampaigns(),
@@ -520,9 +535,16 @@ async function systemBackup(repo) {
     ms.list('M15', 'trail'),
     ms.list('M13', 'voucher'),
     ms.list('M12', 'review'),
+    ms.list('M12', 'dish_rating'),
     ms.list('M13', 'booking'),
     ms.list('M13', 'config'),
-    ms.list('M6', 'membership')
+    ms.list('M6', 'membership'),
+    ms.list('M6', 'menu_item'),
+    ms.list('M12', 'poll'),
+    ms.list('M18', 'product'),
+    ms.list('M19', 'gi'),
+    ms.list('M8', 'broadcast_log'),
+    ms.list('SYS', 'setting')
   ]);
   return ok({
     exported_at: new Date().toISOString(),
@@ -539,9 +561,16 @@ async function systemBackup(repo) {
       trails: trails.length,
       vouchers: vouchers.length,
       reviews: reviews.length,
+      dish_ratings: dishRatings.length,
       bookings: bookings.length,
       booking_configs: bookingConfigs.length,
-      merchant_memberships: memberships.length
+      merchant_memberships: memberships.length,
+      merchant_menu_items: merchantMenuItems.length,
+      polls: polls.length,
+      barcodes: barcodes.length,
+      nutrition_gi: nutritionGi.length,
+      broadcast_logs: broadcastLogs.length,
+      settings: settings.length
     },
     data: {
       dishes,
@@ -554,9 +583,16 @@ async function systemBackup(repo) {
       trails,
       vouchers,
       reviews,
+      dish_ratings: dishRatings,
       bookings,
       booking_configs: bookingConfigs,
-      merchant_memberships: memberships
+      merchant_memberships: memberships,
+      merchant_menu_items: merchantMenuItems,
+      polls,
+      barcodes,
+      nutrition_gi: nutritionGi,
+      broadcast_logs: broadcastLogs,
+      settings
     }
   });
 }
@@ -723,6 +759,9 @@ async function deleteAdminCommunityRecipe(repo, id, body = {}, q = null) {
   const before = rows.find(r => r.id === id);
   if (!before) throw new PolicyError(404, 'Không tìm thấy công thức cộng đồng');
   await repo.deleteRecipe(id);
+  const ms = moduleStore(repo);
+  const metas = await ms.list('M20', 'recipe_meta', { where: m => m.recipe_id === id });
+  for (const mt of metas) await ms.remove(mt.id).catch(() => {});
   return changed({ deleted: true, id }, 'DELETE_COMMUNITY_RECIPE', id, before, null, reason);
 }
 
@@ -943,7 +982,8 @@ async function createAdminMerchantMembership(repo, actor, body = {}) {
   });
   if (user && ['user', 'consumer', 'guest'].includes(user.role)) {
     const targetUserRole = role === 'staff' ? 'merchant_staff' : 'merchant_owner';
-    await repo.setUserRole(user.id, targetUserRole).catch(() => {});
+    if (typeof repo.assignRole === 'function') await repo.assignRole(user.id, targetUserRole).catch(() => {});
+    else if (typeof repo.setUserRole === 'function') await repo.setUserRole(user.id, targetUserRole).catch(() => {});
   }
   return changed(created, 'GRANT_MERCHANT_MEMBERSHIP', created.id, null, created, cleanText(body.reason || `Gán quyền ${role} cho ${name} tại ${place.name}`, 300), 201);
 }
@@ -1355,8 +1395,9 @@ async function broadcastSystemNotification(repo, actor, body = {}) {
   const recipients = targetRole === 'all' ? users : users.filter(u => roleGroup(u.role) === targetRole || u.role === targetRole);
   const ms = moduleStore(repo);
   const nowIso = new Date().toISOString();
+  const broadcastId = `BC-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
   let sent = 0;
-  for (const u of recipients.slice(0, 200)) {
+  for (const u of recipients) {
     const nid = `N-BC-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
     await ms.insert({
       module: 'M8',
@@ -1365,6 +1406,7 @@ async function broadcastSystemNotification(repo, actor, body = {}) {
       ownerId: u.id,
       isDemo: false,
       data: {
+        broadcast_id: broadcastId,
         slot: 'broadcast',
         type: 'system_broadcast',
         status: 'sent',
@@ -1378,10 +1420,18 @@ async function broadcastSystemNotification(repo, actor, body = {}) {
     });
     sent++;
   }
+  await ms.insert({
+    module: 'M8',
+    kind: 'broadcast_log',
+    id: broadcastId,
+    ownerId: actor.id,
+    isDemo: false,
+    data: { title, body: message, target_role: targetRole, sent, sent_by: actor.email || actor.id, sent_at: nowIso }
+  });
   return changed(
-    { sent, target_role: targetRole, title, sandbox_push: true, note: 'Đã gửi vào Hộp thư Thông báo trong ứng dụng; thông báo đẩy thiết bị hiện ở chế độ Sandbox.' },
+    { id: broadcastId, sent, target_role: targetRole, title, sandbox_push: true, note: 'Đã gửi vào Hộp thư Thông báo trong ứng dụng & lưu lịch sử; thông báo đẩy thiết bị hiện ở chế độ Sandbox.' },
     'BROADCAST_NOTIFICATION',
-    targetRole,
+    broadcastId,
     null,
     { title, sent, target_role: targetRole },
     cleanText(body.reason || `Gửi thông báo hệ thống: ${title}`, 300),
@@ -1392,7 +1442,9 @@ async function broadcastSystemNotification(repo, actor, body = {}) {
 /** null when the path is not a console route (handleAdminRoute keeps dispatching). */
 export async function handleAdminConsole(repo, actor, method, path, q, body, store) {
   const p = path.slice('/api/v1/admin'.length);
-  if (p === '/stats' && method === 'GET') return ok(await stats(repo));
+  if (p === '/stats' && method === 'GET') return ok(await stats(repo, store));
+  const opsOut = await handleAdminOpsConsole(repo, actor, method, p, q, body, store);
+  if (opsOut) return opsOut;
   if (p === '/users' && method === 'GET') return ok(await listUsers(repo, q));
   if (p === '/users' && method === 'POST') return createAdminUser(repo, actor, body);
   if (p === '/media' && method === 'GET') return listAdminMedia(repo);

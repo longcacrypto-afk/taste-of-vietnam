@@ -982,3 +982,136 @@ test('Pass 11 Admin & Merchant Bridge: profile change queue, befood link, photo 
   assert.equal(typeof healthRes.data.security.payments_sandbox, 'boolean');
   assert.equal(typeof healthRes.data.runtime.memory_rss_mb, 'number');
 });
+
+test('Pass 12 Enterprise Admin Panel: Action Inbox, Global Search, 7d Trends, Bulk Ops, Clone, Restore, User 360, Măm Ops, Reference CMS & Settings', async () => {
+  const store = createInitialStore();
+  const adminAuth = await loginAdmin(store);
+  const dinerAuth = await login(store, '0900000044');
+
+  // 1. Action Inbox + Global Search + 7d timeseries
+  const inbox = await handleApiRequest(store, 'GET', '/api/v1/admin/action-inbox', q(), {}, adminAuth.headers);
+  assert.equal(inbox.status, 200);
+  assert.equal(typeof inbox.data.total_pending, 'number');
+  assert.ok(inbox.data.counts);
+
+  const searchRes = await handleApiRequest(store, 'GET', '/api/v1/admin/search', q('q=Phở'), {}, adminAuth.headers);
+  assert.equal(searchRes.status, 200);
+  assert.ok(searchRes.data.results.some(r => r.type === 'dish'));
+
+  const statsRes = await handleApiRequest(store, 'GET', '/api/v1/admin/stats', q(), {}, adminAuth.headers);
+  assert.equal(statsRes.status, 200);
+  assert.equal(statsRes.data.timeseries_7d.length, 7);
+
+  // 2. Bulk Dishes + Clone Dish + Bulk Places + Restore Place
+  const d0 = store.dishes[0];
+  const bulkHide = await handleApiRequest(store, 'POST', '/api/v1/admin/dishes/bulk', q(), {
+    action: 'hide',
+    ids: [d0.id],
+    reason: 'Ẩn hàng loạt kiểm tra định lượng',
+  }, adminAuth.headers);
+  assert.equal(bulkHide.status, 200);
+  assert.equal(bulkHide.data.updated_count, 1);
+
+  const cloneRes = await handleApiRequest(store, 'POST', `/api/v1/admin/dishes/${encodeURIComponent(d0.id)}/clone`, q(), {
+    name: `${d0.name} Đặc Biệt`,
+  }, adminAuth.headers);
+  assert.equal(cloneRes.status, 201);
+  assert.equal(cloneRes.data.dish.name, `${d0.name} Đặc Biệt`);
+
+  const p0 = store.places[0];
+  const bulkPause = await handleApiRequest(store, 'POST', '/api/v1/admin/places/bulk', q(), {
+    action: 'archive',
+    ids: [p0.id],
+    reason: 'Lưu trữ tạm quán',
+  }, adminAuth.headers);
+  assert.equal(bulkPause.status, 200);
+  assert.equal(store.places.find(p => p.id === p0.id)?.cms?.status, 'archived');
+
+  const restorePl = await handleApiRequest(store, 'POST', `/api/v1/admin/places/${encodeURIComponent(p0.id)}/restore`, q(), {
+    reason: 'Khôi phục quán sau rà soát',
+  }, adminAuth.headers);
+  assert.equal(restorePl.status, 200);
+  assert.notEqual(restorePl.data.place.cms?.status, 'archived');
+
+  // 3. User 360° Detail + Revoke Sessions + Deletions
+  const usersRes = await handleApiRequest(store, 'GET', '/api/v1/admin/users', q(), {}, adminAuth.headers);
+  const targetUser = usersRes.data.users.find(u => u.phone_masked?.endsWith('044')) || usersRes.data.users[0];
+  assert.ok(targetUser);
+  const detailRes = await handleApiRequest(store, 'GET', `/api/v1/admin/users/${encodeURIComponent(targetUser.id)}/detail`, q(), {}, adminAuth.headers);
+  assert.equal(detailRes.status, 200);
+  assert.ok(detailRes.data.profile);
+  assert.ok(detailRes.data.counts);
+
+  const revRes = await handleApiRequest(store, 'POST', `/api/v1/admin/users/${encodeURIComponent(targetUser.id)}/revoke-sessions`, q(), {
+    reason: 'Đăng xuất thiết bị bảo mật',
+  }, adminAuth.headers);
+  assert.equal(revRes.status, 200);
+
+  // 4. Măm AI Ops + Order Redirects Ledger
+  const mamOps = await handleApiRequest(store, 'GET', '/api/v1/admin/mam/overview', q(), {}, adminAuth.headers);
+  assert.equal(mamOps.status, 200);
+  assert.ok(mamOps.data.summary);
+
+  const redOps = await handleApiRequest(store, 'GET', '/api/v1/admin/order-redirects', q(), {}, adminAuth.headers);
+  assert.equal(redOps.status, 200);
+  assert.equal(typeof redOps.data.total, 'number');
+
+  // 5. Reference Data CMS: Barcodes (EAN-13 checksum!), FX Rates, Nutrition GI, Completeness
+  const badBc = await handleApiRequest(store, 'POST', '/api/v1/admin/barcodes', q(), {
+    barcode: '1234567890123', // invalid EAN-13 check digit
+    name: 'Sản phẩm lỗi',
+  }, adminAuth.headers);
+  assert.equal(badBc.status, 400);
+
+  const goodBc = await handleApiRequest(store, 'POST', '/api/v1/admin/barcodes', q(), {
+    barcode: '8934673100113', // valid EAN-13 (check digit 3)
+    name: 'Sữa tươi Vinamilk 1L',
+    brand: 'Vinamilk',
+    compartment: 'door',
+    shelf_life_days: 10,
+  }, adminAuth.headers);
+  assert.equal(goodBc.status, 201);
+
+  const fxPut = await handleApiRequest(store, 'PUT', '/api/v1/admin/fx-rates', q(), {
+    rates: { USD: 25500, KRW: 19, JPY: 170, CNY: 3550 },
+  }, adminAuth.headers);
+  assert.equal(fxPut.status, 200);
+  assert.equal(fxPut.data.rates.USD, 25500);
+
+  const giPut = await handleApiRequest(store, 'PUT', `/api/v1/admin/nutrition-gi/${encodeURIComponent(d0.id)}`, q(), {
+    gi_level: 'low',
+    gi_estimate: 46,
+    low_gi_tip: 'Ăn thêm rau xanh trước khi dùng tinh bột',
+  }, adminAuth.headers);
+  assert.equal(giPut.status, 200);
+  assert.equal(giPut.data.gi_level, 'low');
+
+  const compRes = await handleApiRequest(store, 'GET', '/api/v1/admin/catalog/completeness', q(), {}, adminAuth.headers);
+  assert.equal(compRes.status, 200);
+  assert.ok(compRes.data.summary);
+
+  // 6. Broadcast History + Persistent System Settings + v2 Backup
+  const bcPost = await handleApiRequest(store, 'POST', '/api/v1/admin/notifications/broadcast', q(), {
+    title: 'Thông báo nâng cấp Admin CMS',
+    body: 'Hệ thống đã sẵn sàng tính năng mới cho toàn bộ người dùng.',
+    target_role: 'all',
+  }, adminAuth.headers);
+  assert.equal(bcPost.status, 201);
+  const bcHist = await handleApiRequest(store, 'GET', '/api/v1/admin/notifications/broadcasts', q(), {}, adminAuth.headers);
+  assert.equal(bcHist.status, 200);
+  assert.ok(bcHist.data.items.some(x => x.title === 'Thông báo nâng cấp Admin CMS'));
+
+  const setPut = await handleApiRequest(store, 'PUT', '/api/v1/admin/settings', q(), {
+    app_banner_text: 'Tuần lễ Ẩm thực Biên Hòa',
+    mam_image_daily_limit: 30,
+    auto_pause_report_threshold: 4,
+  }, adminAuth.headers);
+  assert.equal(setPut.status, 200);
+  assert.equal(setPut.data.settings.mam_image_daily_limit, 30);
+
+  const bakRes = await handleApiRequest(store, 'GET', '/api/v1/admin/system/backup', q(), {}, adminAuth.headers);
+  assert.equal(bakRes.status, 200);
+  assert.equal(bakRes.data.format_version, 'tov-backup-v1');
+  assert.ok(bakRes.data.counts.barcodes >= 1);
+  assert.ok(bakRes.data.counts.broadcast_logs >= 1);
+});

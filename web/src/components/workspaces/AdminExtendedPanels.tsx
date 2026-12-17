@@ -27,11 +27,20 @@ export function AdminExtendedPanels({
   const { toast } = useAppUi();
   const [busy, setBusy] = useState(false);
 
-  // Community Moderation (M20 Recipes + M12 GPS Reviews + M12 Dish Ratings)
-  const [subComm, setSubComm] = useState<'recipes' | 'reviews' | 'dish_ratings'>('recipes');
+  // Community Moderation (M20 Recipes + M12 GPS Reviews + M12 Dish Ratings + M12 Polls + M20 Tips)
+  const [subComm, setSubComm] = useState<'recipes' | 'reviews' | 'dish_ratings' | 'polls' | 'tips'>('recipes');
   const [recipes, setRecipes] = useState<any[]>([]);
   const [reviews, setReviews] = useState<any[]>([]);
   const [dishRatings, setDishRatings] = useState<any[]>([]);
+  const [polls, setPolls] = useState<any[]>([]);
+  const [tipsData, setTipsData] = useState<{ total_tips: number; total_vnd: number; payout_accounts_count: number; tips: any[]; payouts: any[] }>({
+    total_tips: 0,
+    total_vnd: 0,
+    payout_accounts_count: 0,
+    tips: [],
+    payouts: [],
+  });
+  const [broadcastHistory, setBroadcastHistory] = useState<any[]>([]);
   const [dishStarFilter, setDishStarFilter] = useState<string>('');
   const [commQuery, setCommQuery] = useState('');
   const [modReason, setModReason] = useState('');
@@ -98,16 +107,20 @@ export function AdminExtendedPanels({
   const loadCurrent = useCallback(async () => {
     try {
       if (mode === 'community') {
-        const [rRes, revRes, drRes] = await Promise.all([
+        const [rRes, revRes, drRes, pRes, tRes] = await Promise.all([
           apiGet<{ recipes?: any[] }>(`/admin/community/recipes?q=${encodeURIComponent(commQuery)}&limit=80`).catch(() => ({ recipes: [] })),
           apiGet<{ reviews?: any[] }>(`/admin/reviews?q=${encodeURIComponent(commQuery)}&limit=80`).catch(() => ({ reviews: [] })),
           apiGet<{ ratings?: any[] }>(
             `/admin/dish-ratings?q=${encodeURIComponent(commQuery)}${dishStarFilter ? `&rating=${encodeURIComponent(dishStarFilter)}` : ''}&limit=80`
           ).catch(() => ({ ratings: [] })),
+          apiGet<{ items?: any[] }>('/admin/polls').catch(() => ({ items: [] })),
+          apiGet<any>('/admin/community/tips').catch(() => null),
         ]);
         setRecipes(rRes.recipes || []);
         setReviews(revRes.reviews || []);
         setDishRatings(drRes.ratings || []);
+        setPolls(pRes.items || []);
+        if (tRes) setTipsData(tRes);
       } else if (mode === 'vouchers') {
         const [vRes, bRes, cRes] = await Promise.all([
           apiGet<{ vouchers?: any[]; items?: any[] }>('/admin/vouchers').catch(() => ({ vouchers: [] as any[], items: [] as any[] })),
@@ -120,12 +133,14 @@ export function AdminExtendedPanels({
         setBookings(bRes.bookings || []);
         setBookingConfigs(cRes.items || []);
       } else if (mode === 'heritage') {
-        const [sRes, tRes] = await Promise.all([
+        const [sRes, tRes, bcRes] = await Promise.all([
           apiGet<{ stories?: any[]; items?: any[] }>('/admin/stories').catch(() => ({ stories: [] as any[], items: [] as any[] })),
           apiGet<{ trails?: any[]; items?: any[] }>('/admin/trails').catch(() => ({ trails: [] as any[], items: [] as any[] })),
+          apiGet<{ items?: any[] }>('/admin/notifications/broadcasts').catch(() => ({ items: [] as any[] })),
         ]);
         setStories(sRes.stories || sRes.items || []);
         setTrails(tRes.trails || tRes.items || []);
+        setBroadcastHistory(bcRes.items || []);
       }
     } catch {
       // keep existing state
@@ -186,6 +201,28 @@ export function AdminExtendedPanels({
                 }`}
               >
                 ⭐ Đánh giá Món ăn ({dishRatings.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSubComm('polls')}
+                className={`px-4 py-2 rounded-full text-[12.5px] font-semibold cursor-pointer ${
+                  subComm === 'polls'
+                    ? 'bg-[var(--tov-espresso)] text-white'
+                    : 'bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'
+                }`}
+              >
+                🗳 Phòng Ăn nhóm ({polls.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSubComm('tips')}
+                className={`px-4 py-2 rounded-full text-[12.5px] font-semibold cursor-pointer ${
+                  subComm === 'tips'
+                    ? 'bg-[var(--tov-espresso)] text-white'
+                    : 'bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'
+                }`}
+              >
+                💸 Tip & Tác giả ({tipsData.total_tips})
               </button>
             </div>
           </div>
@@ -346,54 +383,159 @@ export function AdminExtendedPanels({
                 ))}
               </div>
             )
-          ) : dishRatings.length === 0 ? (
-            <p className="text-[13.5px] text-[var(--tov-text-muted)]">Chưa có đánh giá món ăn nào khớp bộ lọc.</p>
-          ) : (
-            <div className="divide-y divide-[var(--tov-border-hairline)]">
-              {dishRatings.map((dr) => (
-                <div key={dr.id} className="py-3.5 flex flex-wrap items-start justify-between gap-3 text-[13px]">
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="font-semibold flex flex-wrap items-center gap-2">
-                      <span>{dr.dish_name || dr.dish_id}</span>
-                      <span className="px-2 py-0.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11px] font-bold">
-                        ★ {dr.rating}/5
-                      </span>
-                      {(dr.tags || []).map((tg: string) => (
-                        <span key={tg} className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10.5px] font-medium">
-                          {tg}
+          ) : subComm === 'dish_ratings' ? (
+            dishRatings.length === 0 ? (
+              <p className="text-[13.5px] text-[var(--tov-text-muted)]">Chưa có đánh giá món ăn nào khớp bộ lọc.</p>
+            ) : (
+              <div className="divide-y divide-[var(--tov-border-hairline)]">
+                {dishRatings.map((dr) => (
+                  <div key={dr.id} className="py-3.5 flex flex-wrap items-start justify-between gap-3 text-[13px]">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="font-semibold flex flex-wrap items-center gap-2">
+                        <span>{dr.dish_name || dr.dish_id}</span>
+                        <span className="px-2 py-0.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11px] font-bold">
+                          ★ {dr.rating}/5
                         </span>
-                      ))}
+                        {(dr.tags || []).map((tg: string) => (
+                          <span key={tg} className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10.5px] font-medium">
+                            {tg}
+                          </span>
+                        ))}
+                      </div>
+                      {dr.comment && <p className="text-[13px] text-[var(--tov-text-primary)]">{dr.comment}</p>}
+                      <div className="text-[11.5px] text-[var(--tov-text-muted)]">
+                        Thực khách: <strong>{dr.author_name || 'Thực khách'}</strong>
+                        {dr.updated_at ? ` · ${new Date(dr.updated_at).toLocaleString('vi-VN')}` : ''}
+                      </div>
                     </div>
-                    {dr.comment && <p className="text-[13px] text-[var(--tov-text-primary)]">{dr.comment}</p>}
-                    <div className="text-[11.5px] text-[var(--tov-text-muted)]">
-                      Thực khách: <strong>{dr.author_name || 'Thực khách'}</strong>
-                      {dr.updated_at ? ` · ${new Date(dr.updated_at).toLocaleString('vi-VN')}` : ''}
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={async () => {
+                        setBusy(true);
+                        try {
+                          await apiDelete(`/admin/dish-ratings/${encodeURIComponent(dr.id)}`, {
+                            reason: modReason.trim() || 'Gỡ đánh giá món ăn vi phạm tiêu chuẩn từ Admin CMS',
+                          });
+                          toast('Đã gỡ đánh giá món ăn và ghi Audit Log', 'espresso');
+                          await loadCurrent();
+                          onMutated?.();
+                        } catch (err) {
+                          toast((err as Error).message || 'Không thể gỡ đánh giá món', 'danger');
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                      className="px-3.5 py-1.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer shrink-0"
+                    >
+                      Gỡ đánh giá
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )
+          ) : subComm === 'polls' ? (
+            polls.length === 0 ? (
+              <p className="text-[13.5px] text-[var(--tov-text-muted)]">Chưa có phòng ăn nhóm nào trên hệ thống.</p>
+            ) : (
+              <div className="divide-y divide-[var(--tov-border-hairline)] text-[13px]">
+                {polls.map((pl) => (
+                  <div key={pl.id} className="py-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="space-y-0.5">
+                      <div className="font-semibold flex flex-wrap items-center gap-2">
+                        <span>{pl.title}</span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold ${pl.status === 'open' ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]'}`}>
+                          {pl.status === 'open' ? 'Đang mở vote' : 'Đã chốt'}
+                        </span>
+                      </div>
+                      <div className="text-[12px] text-[var(--tov-text-muted)]">
+                        {pl.member_count} thành viên · {pl.candidate_count} món ứng viên
+                        {pl.winner_dish_name ? ` · Món thắng: ${pl.winner_dish_name}` : ''}
+                        {(pl.combined_allergies || []).length > 0 ? ` · Chặn dị ứng: ${pl.combined_allergies.join(', ')}` : ''}
+                      </div>
+                    </div>
+                    <div className="flex gap-1.5">
+                      {pl.status === 'open' && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={async () => {
+                            setBusy(true);
+                            try {
+                              await apiPost(`/admin/polls/${encodeURIComponent(pl.id)}/close`, { reason: modReason.trim() || 'Đóng phòng ăn nhóm từ Admin CMS' });
+                              toast('Đã đóng phòng ăn nhóm', 'espresso');
+                              await loadCurrent();
+                            } catch (err) {
+                              toast((err as Error).message, 'danger');
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                          className="px-3 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold cursor-pointer"
+                        >
+                          Đóng phòng
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          setBusy(true);
+                          try {
+                            await apiDelete(`/admin/polls/${encodeURIComponent(pl.id)}`, { reason: modReason.trim() || 'Xóa phòng ăn nhóm vi phạm' });
+                            toast('Đã xóa phòng ăn nhóm & ghi Audit Log', 'espresso');
+                            await loadCurrent();
+                          } catch (err) {
+                            toast((err as Error).message, 'danger');
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                        className="px-3 py-1 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer"
+                      >
+                        Xóa
+                      </button>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={async () => {
-                      setBusy(true);
-                      try {
-                        await apiDelete(`/admin/dish-ratings/${encodeURIComponent(dr.id)}`, {
-                          reason: modReason.trim() || 'Gỡ đánh giá món ăn vi phạm tiêu chuẩn từ Admin CMS',
-                        });
-                        toast('Đã gỡ đánh giá món ăn và ghi Audit Log', 'espresso');
-                        await loadCurrent();
-                        onMutated?.();
-                      } catch (err) {
-                        toast((err as Error).message || 'Không thể gỡ đánh giá món', 'danger');
-                      } finally {
-                        setBusy(false);
-                      }
-                    }}
-                    className="px-3.5 py-1.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer shrink-0"
-                  >
-                    Gỡ đánh giá
-                  </button>
+                ))}
+              </div>
+            )
+          ) : (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-[12.5px]">
+                <div className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
+                  <div className="text-[11px] text-[var(--tov-text-muted)]">TỔNG LƯỢT TIP M20</div>
+                  <div className="font-editorial font-semibold text-[22px] mt-0.5">{tipsData.total_tips}</div>
                 </div>
-              ))}
+                <div className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
+                  <div className="text-[11px] text-[var(--tov-text-muted)]">GIÁ TRỊ XÁC NHẬN (GỒM SANDBOX)</div>
+                  <div className="font-editorial font-semibold text-[22px] mt-0.5">{formatVnd(tipsData.total_vnd)}</div>
+                </div>
+                <div className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
+                  <div className="text-[11px] text-[var(--tov-text-muted)]">TÀI KHOẢN NHẬN TIP TÁC GIẢ</div>
+                  <div className="font-editorial font-semibold text-[22px] mt-0.5">{tipsData.payout_accounts_count}</div>
+                </div>
+              </div>
+              {tipsData.tips.length === 0 ? (
+                <p className="text-[13px] text-[var(--tov-text-muted)]">Chưa có giao dịch ủng hộ tác giả nào.</p>
+              ) : (
+                <div className="divide-y divide-[var(--tov-border-hairline)] text-[13px]">
+                  {tipsData.tips.map((tp: any) => (
+                    <div key={tp.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="font-semibold flex items-center gap-2">
+                          <span>{tp.recipe_title || tp.recipe_id}</span>
+                          <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px]">{tp.status}</span>
+                        </div>
+                        <div className="text-[11.5px] text-[var(--tov-text-muted)]">
+                          {tp.created_at ? new Date(tp.created_at).toLocaleString('vi-VN') : ''}
+                        </div>
+                      </div>
+                      <div className="font-bold tabular-nums">{formatVnd(tp.amount_vnd || 0)}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -1525,6 +1667,29 @@ export function AdminExtendedPanels({
               {bcResult}
             </div>
           )}
+          <div className="pt-4 border-t border-[var(--tov-border-hairline)] space-y-2.5">
+            <h3 className="font-editorial font-semibold text-[18px]">📜 Lịch sử Broadcast đã gửi ({broadcastHistory.length})</h3>
+            {broadcastHistory.length === 0 ? (
+              <p className="text-[12.5px] text-[var(--tov-text-muted)]">Chưa có chiến dịch thông báo nào được gửi.</p>
+            ) : (
+              <div className="divide-y divide-[var(--tov-border-hairline)] text-[12.5px]">
+                {broadcastHistory.map((bc) => (
+                  <div key={bc.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="font-semibold flex flex-wrap items-center gap-2">
+                        <span>{bc.title}</span>
+                        <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px]">{bc.target_role || 'all'}</span>
+                      </div>
+                      <div className="text-[11.5px] text-[var(--tov-text-muted)]">
+                        Gửi: <strong>{bc.sent ?? 0}</strong> · Đã đọc: <strong>{bc.read_count ?? 0}</strong> ({bc.read_rate_pct ?? 0}%)
+                        {bc.sent_at ? ` · ${new Date(bc.sent_at).toLocaleString('vi-VN')}` : ''}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </form>
       )}
     </div>
