@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ALLERGY_LABEL, apiDelete, apiGet, apiPost, apiPut, Dish, formatDistance, formatVnd, Place, REGION_LABEL, trackEvent } from '../lib/api';
 import { dishImageUrl, handleFoodImgError } from '../lib/imageMap';
 import { shareOrCopy } from '../lib/share';
@@ -6,6 +6,7 @@ import { MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
 import { MobileSheet } from '../components/MobileSheet';
+import { buildCleanStepTitle, formatIngredientQty, groupIngredients, pickCoreSummaryIngredients } from '../lib/recipeFormat';
 
 interface DishRatingItem {
   id: string;
@@ -173,6 +174,10 @@ export function DishDetailPage({
   const [cookingStep, setCookingStep] = useState<number | null>(null);
   const [completedSteps, setCompletedSteps] = useState<Record<number, boolean>>({});
   const [checkedIngredients, setCheckedIngredients] = useState<Record<number, boolean>>({});
+  const [activeIngGroup, setActiveIngGroup] = useState<string>('all');
+  const [expandedIngGroups, setExpandedIngGroups] = useState<Record<string, boolean>>({});
+  const [summaryStepsExpanded, setSummaryStepsExpanded] = useState(false);
+  const [tipsOpen, setTipsOpen] = useState(false);
   const [stepTimers, setStepTimers] = useState<Record<number, { remainingSec: number; running: boolean }>>({});
   const [customMin, setCustomMin] = useState<string>('5');
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -414,6 +419,10 @@ export function DishDetailPage({
     setCookingStep(null);
     setCompletedSteps({});
     setCheckedIngredients({});
+    setActiveIngGroup('all');
+    setExpandedIngGroups({});
+    setSummaryStepsExpanded(false);
+    setTipsOpen(false);
     setStepTimers({});
     setEatAtTime('');
     setAskReply(null);
@@ -511,17 +520,18 @@ export function DishDetailPage({
     }
   }
 
-  const ingredients = dish?.scaled_ingredients || [];
-  const steps = dish?.steps || [];
+  const ingredients = useMemo(() => dish?.scaled_ingredients || [], [dish]);
+  const steps = useMemo(() => dish?.steps || [], [dish]);
+  const ingredientGroups = useMemo(() => groupIngredients(ingredients), [ingredients]);
+  const coreSummaryIngs = useMemo(() => pickCoreSummaryIngredients(ingredients, 5), [ingredients]);
+  const recipeTips = useMemo(() => {
+    const meta = (dish as (Dish & { recipe_meta?: { tips?: string[] } }) | null)?.recipe_meta;
+    return Array.isArray(meta?.tips) ? meta.tips.filter(Boolean) : [];
+  }, [dish]);
   const prep = dish?.recipe_time_min || dish?.prep_minutes || 0;
   const kcal = dish?.calories ? Math.round(dish.calories) : 0;
 
-  const formatIngQty = (ing: { name: string; quantity?: number; unit?: string; note?: string; display?: string; amount?: number }) => {
-    if (ing.display) return ing.display;
-    if (ing.amount != null) return `${ing.amount} ${ing.unit || ''}`.trim();
-    if (ing.quantity) return `${ing.quantity} ${ing.unit || ''}`.trim();
-    return ing.note || 'vừa đủ';
-  };
+  const formatIngQty = formatIngredientQty;
 
   const shortenText = (raw: string, maxLen = 96) => {
     const clean = (raw || '').replace(/\s+/g, ' ').trim();
@@ -588,24 +598,27 @@ export function DishDetailPage({
       return;
     }
     const dishName = dish?.name || 'món ăn này';
-    const ingNames = ingredients
-      .slice(0, 6)
-      .map((ing) => ing.name)
-      .join(', ');
+    const ingNames = coreSummaryIngs.core.join(', ');
+    const prepClause = prep > 0 ? `, nấu khoảng ${prep} phút` : '';
+    const extraClause = coreSummaryIngs.extraCount > 0 ? ` cùng ${coreSummaryIngs.extraCount} gia vị và nguyên liệu phụ` : '';
     const segments: Array<{ label: string; text: string; stepIdx?: number | null }> = [
       {
         label: 'Đang đọc tóm tắt nguyên liệu...',
-        text: `Tóm tắt nhanh món ${dishName}, nấu khoảng ${prep} phút. Cần chuẩn bị ${ingredients.length} nguyên liệu chính: ${ingNames}.`,
+        text: `Tóm tắt nhanh món ${dishName}${prepClause}. Nguyên liệu chính gồm: ${ingNames}${extraClause}.`,
         stepIdx: -1,
       },
-      ...steps.map((st, idx) => ({
-        label: `Tóm tắt Bước ${idx + 1}/${steps.length}...`,
-        text: `Bước ${idx + 1}: ${st.title}, ${st.duration_min || 5} phút.`,
-        stepIdx: idx,
-      })),
+      ...steps.map((st, idx) => {
+        const cleanTitle = buildCleanStepTitle(st, idx, 52);
+        const minText = st.duration_min && st.duration_min > 0 ? `, khoảng ${st.duration_min} phút` : '';
+        return {
+          label: `Tóm tắt Bước ${idx + 1}/${steps.length}...`,
+          text: `Bước ${idx + 1}: ${cleanTitle}${minText}.`,
+          stepIdx: idx,
+        };
+      }),
       {
         label: 'Hoàn tất tóm tắt',
-        text: `Tổng ${steps.length} bước trong khoảng ${prep} phút là xong!`,
+        text: `Tổng ${steps.length} bước${prep > 0 ? ` trong khoảng ${prep} phút` : ''} là xong!`,
         stepIdx: null,
       },
     ];
@@ -789,10 +802,10 @@ export function DishDetailPage({
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
               <div className="absolute bottom-4 left-4 right-4 text-white">
                 <div className="text-[11px] font-bold uppercase tracking-[0.1em] text-white/80">
-                  BƯỚC {cookingStep + 1} / {steps.length} · {cur.duration_min || 5} PHÚT
+                  BƯỚC {cookingStep + 1} / {steps.length}{cur.duration_min && cur.duration_min > 0 ? ` · ${cur.duration_min} PHÚT` : ''}
                 </div>
                 <h2 className="font-editorial text-[22px] lg:text-[26px] leading-snug mt-0.5">
-                  {cur.title}
+                  {buildCleanStepTitle(cur, cookingStep, 54)}
                 </h2>
               </div>
             </div>
@@ -1050,7 +1063,7 @@ export function DishDetailPage({
                           Bước {idx + 1}
                         </div>
                         <div className="text-[11.5px] text-[var(--tov-text-muted)] truncate">
-                          {st.title}
+                          {buildCleanStepTitle(st, idx, 42)}
                         </div>
                       </div>
                     </button>
@@ -1060,48 +1073,56 @@ export function DishDetailPage({
             </div>
 
             <div className="pt-4 border-t border-[var(--tov-border-hairline)]">
-              <div className="flex items-center justify-between mb-2.5">
-                <h3 className="font-editorial text-[17px] text-[var(--tov-text-primary)]">Nguyên liệu</h3>
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="font-editorial text-[17px] text-[var(--tov-text-primary)]">
+                  Nguyên liệu <span className="text-[12px] font-sans font-semibold text-[var(--tov-text-muted)]">({ingredients.length})</span>
+                </h3>
                 <span className="text-[11.5px] text-[var(--tov-text-muted)] tabular-nums">
                   {Object.values(checkedIngredients).filter(Boolean).length}/{ingredients.length} đã chuẩn bị
                 </span>
               </div>
-              <div className="divide-y divide-[var(--tov-border-hairline)] max-h-[240px] overflow-y-auto pr-1">
-                {ingredients.map((ing, i) => {
-                  const checked = Boolean(checkedIngredients[i]);
-                  return (
-                    <label
-                      key={i}
-                      className="py-2.5 flex items-center justify-between gap-2 text-[13px] cursor-pointer"
-                    >
-                      <span className="flex items-center gap-2.5 min-w-0">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() =>
-                            setCheckedIngredients((prev) => ({ ...prev, [i]: !prev[i] }))
-                          }
-                          className="w-4 h-4 rounded accent-[var(--tov-herb)] shrink-0"
-                        />
-                        <span
-                          className={`truncate ${
-                            checked ? 'line-through text-[var(--tov-text-muted)]' : 'text-[var(--tov-text-primary)]'
-                          }`}
-                        >
-                          {ing.name}
-                        </span>
-                      </span>
-                      <span className="font-semibold text-[var(--tov-text-secondary)] tabular-nums shrink-0">
-                        {(ing as { display?: string }).display ||
-                          ((ing as { amount?: number }).amount != null
-                            ? `${(ing as { amount?: number }).amount} ${ing.unit || ''}`.trim()
-                            : ing.quantity
-                              ? `${ing.quantity} ${ing.unit || ''}`.trim()
-                              : ing.note || 'Vừa đủ')}
-                      </span>
-                    </label>
-                  );
-                })}
+              <div className="space-y-2.5 max-h-[260px] overflow-y-auto pr-1">
+                {ingredientGroups.map((grp) => (
+                  <div key={grp.id} className="space-y-1">
+                    {ingredientGroups.length > 1 && (
+                      <div className="text-[10.5px] font-bold uppercase tracking-[0.08em] text-[var(--tov-herb)] sticky top-0 bg-[var(--tov-bg-surface)] py-0.5">
+                        {grp.label} ({grp.items.length})
+                      </div>
+                    )}
+                    <div className="divide-y divide-[var(--tov-border-hairline)]">
+                      {grp.items.map((item) => {
+                        const checked = Boolean(checkedIngredients[item.idx]);
+                        return (
+                          <label
+                            key={item.idx}
+                            className="py-1.5 flex items-center justify-between gap-2 text-[12.5px] cursor-pointer"
+                          >
+                            <span className="flex items-center gap-2 min-w-0">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() =>
+                                  setCheckedIngredients((prev) => ({ ...prev, [item.idx]: !prev[item.idx] }))
+                                }
+                                className="w-3.5 h-3.5 rounded accent-[var(--tov-herb)] shrink-0"
+                              />
+                              <span
+                                className={`truncate ${
+                                  checked ? 'line-through text-[var(--tov-text-muted)]' : 'text-[var(--tov-text-primary)]'
+                                }`}
+                              >
+                                {item.displayName}
+                              </span>
+                            </span>
+                            <span className="font-semibold text-[var(--tov-text-secondary)] tabular-nums shrink-0 text-[12px]">
+                              {item.qtyText}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
 
@@ -1140,7 +1161,7 @@ export function DishDetailPage({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="text-[10.5px] font-bold uppercase tracking-[0.1em] text-[var(--tov-herb)]">
-            HƯỚNG DẪN CHI TIẾT TỪNG BƯỚC · {steps.length} BƯỚC · {prep} PHÚT
+            HƯỚNG DẪN CHI TIẾT TỪNG BƯỚC · {steps.length} BƯỚC{prep > 0 ? ` · ${prep} PHÚT` : ''}
           </div>
           <h3 className="font-editorial font-medium text-[22px] text-[var(--tov-text-primary)] mt-0.5">
             Cách làm chi tiết
@@ -1169,14 +1190,21 @@ export function DishDetailPage({
             const speakingThis = voiceStepIdx === idx && voicePlaying;
             const phaseLabel =
               tl?.type === 'prep' ? 'Sơ chế' : tl?.type === 'wait' ? 'Ủ / Ninh' : 'Nấu chính';
-            const rangeLabel =
-              tl?.start_min != null && tl?.end_min != null
-                ? `Phút ${tl.start_min}–${tl.end_min}`
-                : `${st.duration_min || 5} phút`;
+            const hasValidRange = tl?.start_min != null && tl?.end_min != null && tl.end_min > tl.start_min;
+            const rangeLabel = hasValidRange
+              ? `Phút ${tl.start_min}–${tl.end_min}`
+              : st.duration_min && st.duration_min > 0
+                ? `${st.duration_min} phút`
+                : null;
+            const cleanTitle = buildCleanStepTitle(st, idx, 54);
+            const cleanText = (st.text || '').replace(/\s+/g, ' ').trim();
+            const isRedundantSingleLine =
+              cleanText.length > 0 &&
+              cleanText.replace(/[.。]+$/, '').toLowerCase() === cleanTitle.replace(/[.。…]+$/, '').toLowerCase();
             return (
               <div
                 key={idx}
-                className={`py-4 flex items-start gap-3.5 transition-colors ${
+                className={`py-3.5 flex items-start gap-3 transition-colors ${
                   speakingThis ? 'bg-[var(--tov-brand-soft)]/50 -mx-3 px-3 rounded-[14px]' : ''
                 }`}
               >
@@ -1189,23 +1217,27 @@ export function DishDetailPage({
                 >
                   {st.step_no || idx + 1}
                 </span>
-                <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                      <span className="font-semibold text-[14.5px] text-[var(--tov-text-primary)]">{st.title}</span>
-                      <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10.5px] font-semibold">
+                      <span className="font-semibold text-[14px] text-[var(--tov-text-primary)] leading-snug">
+                        {cleanTitle}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10.5px] font-semibold shrink-0">
                         {phaseLabel}
                       </span>
-                      <span className="text-[11.5px] font-medium text-[var(--tov-text-muted)] tabular-nums">
-                        {rangeLabel}
-                      </span>
+                      {rangeLabel && (
+                        <span className="text-[11.5px] font-medium text-[var(--tov-text-muted)] tabular-nums shrink-0">
+                          {rangeLabel}
+                        </span>
+                      )}
                     </div>
                     <button
                       type="button"
                       onClick={() => (speakingThis ? stopVoice() : speakSingleStep(idx))}
                       aria-label={`Đọc chi tiết bước ${idx + 1}`}
                       title={`Nghe chi tiết Bước ${idx + 1}`}
-                      className={`w-9 h-9 rounded-full flex items-center justify-center text-[13px] shrink-0 cursor-pointer transition-colors ${
+                      className={`w-8 h-8 rounded-full flex items-center justify-center text-[12.5px] shrink-0 cursor-pointer transition-colors ${
                         speakingThis
                           ? 'bg-[var(--tov-brand-primary)] text-white'
                           : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)]'
@@ -1214,13 +1246,38 @@ export function DishDetailPage({
                       {speakingThis ? '⏹' : '🔊'}
                     </button>
                   </div>
-                  <p className="text-[13.5px] leading-[22px] text-[var(--tov-text-secondary)]">{st.text}</p>
+                  {!isRedundantSingleLine && cleanText && (
+                    <p className="text-[13.5px] leading-[21px] text-[var(--tov-text-secondary)]">{cleanText}</p>
+                  )}
                 </div>
               </div>
             );
           })
         )}
       </div>
+      {recipeTips.length > 0 && (
+        <div className="pt-2 border-t border-[var(--tov-border-hairline)]">
+          <button
+            type="button"
+            onClick={() => setTipsOpen((v) => !v)}
+            className="w-full flex items-center justify-between gap-2 py-1.5 text-left cursor-pointer"
+          >
+            <span className="text-[12px] font-bold uppercase tracking-[0.07em] text-[var(--tov-brand-primary)]">
+              💡 Mẹo nấu ngon ({recipeTips.length} bí quyết)
+            </span>
+            <span className="text-[12px] font-semibold text-[var(--tov-text-muted)]">
+              {tipsOpen ? 'Thu gọn ▴' : 'Xem mẹo ▾'}
+            </span>
+          </button>
+          {tipsOpen && (
+            <ul className="mt-2 space-y-1.5 pl-4 list-disc text-[13px] leading-[20px] text-[var(--tov-text-secondary)]">
+              {recipeTips.map((tip, i) => (
+                <li key={i}>{tip}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </div>
   );
 
@@ -1679,52 +1736,90 @@ export function DishDetailPage({
               </div>
             )}
 
-            {/* 1-Line Ingredient Essence (No repeated quantities) */}
+            {/* 1-Line Core Ingredient Essence (Hero items only + compact count for seasonings/sauces) */}
             <div
-              className={`text-[12.5px] leading-relaxed px-3 py-2 rounded-[12px] border transition-colors ${
+              className={`text-[12.5px] leading-relaxed px-3 py-2 rounded-[12px] border transition-colors flex flex-wrap items-center gap-x-1.5 gap-y-1 ${
                 voiceStepIdx === -1 && voicePlaying
                   ? 'bg-[var(--tov-herb-soft)] border-[var(--tov-herb)]/40 text-[var(--tov-herb)]'
                   : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'
               }`}
             >
-              <strong className="text-[var(--tov-text-primary)]">🛒 Cần có: </strong>
-              {ingredients.slice(0, 5).map((i) => i.name).join(' · ')}
-              {ingredients.length > 5 ? ` (+${ingredients.length - 5} phụ)` : ''}
+              <strong className="text-[var(--tov-text-primary)] shrink-0">🛒 Nguyên liệu chính:</strong>
+              <span>{coreSummaryIngs.core.join(' · ') || 'Đang cập nhật'}</span>
+              {coreSummaryIngs.extraCount > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)] text-[11px] font-semibold">
+                  +{coreSummaryIngs.extraCount} gia vị &amp; phụ
+                </span>
+              )}
             </div>
 
-            {/* 1-Flow Action Pipeline (Title + Minutes connected by arrows — ZERO repeated paragraphs) */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              {steps.map((st, idx) => {
-                const speakingThis = voiceStepIdx === idx && voicePlaying;
-                return (
-                  <React.Fragment key={idx}>
-                    <button
-                      type="button"
-                      onClick={() => (speakingThis ? stopVoice() : speakSingleStep(idx))}
-                      title={`Bấm để nghe Bước ${idx + 1}: ${shortenText(st.text)}`}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-semibold border cursor-pointer transition-colors ${
-                        speakingThis
-                          ? 'bg-[var(--tov-brand-primary)] text-white border-transparent'
-                          : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-[var(--tov-text-primary)]'
-                      }`}
-                    >
-                      <span className="opacity-70">{idx + 1}.</span>
-                      <span>{st.title}</span>
-                      <span className={`text-[10.5px] ${speakingThis ? 'text-white/85' : 'text-[var(--tov-text-muted)]'}`}>
-                        ({st.duration_min || 5}p)
+            {/* Ultra-Compact Action Summary Grid (Max 4 steps by default, clean short action labels, zero mid-word cuts) */}
+            {steps.length > 0 && (() => {
+              const visibleSteps = summaryStepsExpanded || steps.length <= 4 ? steps : steps.slice(0, 4);
+              return (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {visibleSteps.map((st, idx) => {
+                      const speakingThis = voiceStepIdx === idx && voicePlaying;
+                      const shortTitle = buildCleanStepTitle(st, idx, 36);
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => (speakingThis ? stopVoice() : speakSingleStep(idx))}
+                          title={`Bấm để nghe Bước ${idx + 1}: ${shortenText(st.text)}`}
+                          className={`px-2.5 py-2 rounded-[12px] text-[12px] font-medium border cursor-pointer transition-colors flex items-center gap-2 text-left min-w-0 ${
+                            speakingThis
+                              ? 'bg-[var(--tov-brand-primary)] text-white border-transparent'
+                              : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-[var(--tov-text-primary)]'
+                          }`}
+                        >
+                          <span
+                            className={`w-5 h-5 rounded-full text-[10.5px] font-bold flex items-center justify-center shrink-0 ${
+                              speakingThis
+                                ? 'bg-white/20 text-white'
+                                : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)]'
+                            }`}
+                          >
+                            {idx + 1}
+                          </span>
+                          <span className="truncate flex-1">{shortTitle}</span>
+                          {st.duration_min && st.duration_min > 0 ? (
+                            <span
+                              className={`text-[10.5px] tabular-nums shrink-0 ${
+                                speakingThis ? 'text-white/85' : 'text-[var(--tov-text-muted)]'
+                              }`}
+                            >
+                              {st.duration_min}p
+                            </span>
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                    {steps.length > 4 ? (
+                      <button
+                        type="button"
+                        onClick={() => setSummaryStepsExpanded((v) => !v)}
+                        className="text-[11.5px] font-semibold text-[var(--tov-brand-primary)] hover:underline cursor-pointer"
+                      >
+                        {summaryStepsExpanded
+                          ? 'Thu gọn tóm tắt ▴'
+                          : `+ Xem thêm ${steps.length - 4} bước tóm tắt (tổng ${steps.length} bước) ▾`}
+                      </button>
+                    ) : (
+                      <span className="text-[11.5px] text-[var(--tov-text-muted)]">
+                        Bấm từng bước để nghe đọc nhanh
                       </span>
-                    </button>
-                    {idx < steps.length - 1 && (
-                      <span className="text-[12px] font-bold text-[var(--tov-text-muted)]">→</span>
                     )}
-                  </React.Fragment>
-                );
-              })}
-              <span className="text-[12px] font-bold text-[var(--tov-text-muted)]">→</span>
-              <span className="inline-flex items-center px-2.5 py-1.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11.5px] font-bold">
-                ✓ Xong (~{prep}p)
-              </span>
-            </div>
+                    <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11px] font-bold">
+                      ✓ {steps.length} bước{prep > 0 ? ` · ~${prep}p` : ''}
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           {/* Segmented Mode Switch — Real Interactive Dine-Out vs Self-Cook */}
@@ -1860,128 +1955,273 @@ export function DishDetailPage({
               )}
             </div>
           ) : (
-            /* Editorial Two-Column Hairline Ingredient Table — ZERO green bean emojis! */
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-editorial font-medium text-[22px] text-[var(--tov-text-primary)]">
-                  Nguyên liệu
-                </h2>
-                <div className="flex flex-wrap items-center gap-2">
-                  {ingredients.length > 0 && (
-                    <button
-                      type="button"
-                      disabled={addingGroceries}
-                      onClick={async () => {
-                        setAddingGroceries(true);
-                        const targets = ingredients.filter((_, idx) => !checkedIngredients[idx]).slice(0, 15);
-                        const listToAdd = targets.length > 0 ? targets : ingredients.slice(0, 15);
-                        const results = await Promise.allSettled(
-                          listToAdd.map((ing) => {
-                            const rawAmt = (ing as { amount?: number }).amount ?? ing.quantity ?? 1;
-                            return apiPost('/groceries/items', {
-                              name: ing.name,
-                              amount: Number(rawAmt) > 0 ? Number(rawAmt) : 1,
-                              unit: (ing.unit || 'g').trim() || 'g',
-                            });
-                          })
-                        );
-                        const added = results.filter((r) => r.status === 'fulfilled').length;
-                        setAddingGroceries(false);
-                        if (added > 0) {
-                          toast(`Đã thêm ${added} nguyên liệu (${servings} người) vào Giỏ đi chợ tuần!`, 'herb');
-                        } else {
-                          toast('Không thể thêm vào Giỏ đi chợ lúc này', 'danger');
-                        }
-                      }}
-                      className="px-3 py-1.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] hover:opacity-90 text-[12px] font-semibold cursor-pointer transition-opacity disabled:opacity-50"
-                    >
-                      {addingGroceries ? 'Đang thêm...' : '🛒 + Giỏ đi chợ'}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const lines = [
-                        `Nguyên liệu nấu ${dish?.name || 'món ăn'} (${servings} người):`,
-                        ...ingredients.map((ing) => {
-                          const qty =
-                            (ing as { display?: string }).display ||
-                            ((ing as { amount?: number }).amount != null
-                              ? `${(ing as { amount?: number }).amount} ${ing.unit || ''}`.trim()
-                              : ing.quantity
-                                ? `${ing.quantity} ${ing.unit || ''}`.trim()
-                                : ing.note || 'Vừa đủ');
-                          return `- ${ing.name}: ${qty}`;
-                        }),
-                      ].join('\n');
-                      try {
-                        await navigator.clipboard.writeText(lines);
-                        toast(`Đã chép danh sách ${ingredients.length} nguyên liệu (${servings} người)!`, 'herb');
-                      } catch {
-                        toast('Không thể truy cập clipboard trình duyệt', 'danger');
-                      }
-                    }}
-                    className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[12px] font-semibold text-[var(--tov-text-primary)] cursor-pointer transition-colors"
-                  >
-                    📋 Chép nguyên liệu
-                  </button>
-                  <div className="inline-flex items-center gap-1.5 p-1 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => setServings((s) => Math.max(1, s - 1))}
-                      aria-label="Giảm khẩu phần"
-                      className="w-8 h-8 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] flex items-center justify-center cursor-pointer"
-                    >
-                      −
-                    </button>
-                    <span className="tabular-nums px-1.5">{servings} người</span>
-                    <button
-                      type="button"
-                      onClick={() => setServings((s) => Math.min(10, s + 1))}
-                      aria-label="Tăng khẩu phần"
-                      className="w-8 h-8 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] flex items-center justify-center cursor-pointer"
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-              </div>
+            /* Smart Grouped & Collapsible Compact Ingredient List (Zero endless vertical scroll!) */
+            (() => {
+              const hasMultiGroups = ingredientGroups.length > 1;
+              const shouldAutoCollapseSecondary = hasMultiGroups && ingredients.length > 10;
+              const allSecondaryExpanded = ingredientGroups.every((g) => g.isPrimary || expandedIngGroups[g.id]);
+              const checkedTotal = Object.values(checkedIngredients).filter(Boolean).length;
+              const visibleGroups =
+                activeIngGroup === 'all'
+                  ? ingredientGroups
+                  : ingredientGroups.filter((g) => g.id === activeIngGroup);
 
-              <div className="divide-y divide-[var(--tov-border-hairline)]">
-                {ingredients.length === 0 ? (
-                  <div className="py-3 text-[13px] text-[var(--tov-text-muted)]">
-                    {dish ? 'Chưa có danh sách nguyên liệu cho món này.' : 'Đang tải nguyên liệu...'}
+              const toggleAllSecondary = () => {
+                const nextState: Record<string, boolean> = {};
+                ingredientGroups.forEach((g) => {
+                  if (!g.isPrimary) nextState[g.id] = !allSecondaryExpanded;
+                });
+                setExpandedIngGroups(nextState);
+              };
+
+              return (
+                <div className="p-4 sm:p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-baseline gap-2">
+                      <h2 className="font-editorial font-medium text-[21px] text-[var(--tov-text-primary)]">
+                        Nguyên liệu
+                      </h2>
+                      <span className="text-[12px] font-semibold text-[var(--tov-text-muted)] tabular-nums">
+                        {checkedTotal > 0 ? `${checkedTotal}/${ingredients.length} đã tích` : `${ingredients.length} mục`}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {ingredients.length > 0 && (
+                        <button
+                          type="button"
+                          disabled={addingGroceries}
+                          onClick={async () => {
+                            setAddingGroceries(true);
+                            const targets = ingredients.filter((_, idx) => !checkedIngredients[idx]).slice(0, 25);
+                            const listToAdd = targets.length > 0 ? targets : ingredients.slice(0, 25);
+                            const results = await Promise.allSettled(
+                              listToAdd.map((ing) => {
+                                const rawAmt = (ing as { amount?: number }).amount ?? ing.quantity ?? 1;
+                                return apiPost('/groceries/items', {
+                                  name: ing.name,
+                                  amount: Number(rawAmt) > 0 ? Number(rawAmt) : 1,
+                                  unit: (ing.unit || 'g').trim() || 'g',
+                                });
+                              })
+                            );
+                            const added = results.filter((r) => r.status === 'fulfilled').length;
+                            setAddingGroceries(false);
+                            if (added > 0) {
+                              toast(`Đã thêm ${added} nguyên liệu (${servings} người) vào Giỏ đi chợ tuần!`, 'herb');
+                            } else {
+                              toast('Không thể thêm vào Giỏ đi chợ lúc này', 'danger');
+                            }
+                          }}
+                          className="px-3 py-1.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] hover:opacity-90 text-[12px] font-semibold cursor-pointer transition-opacity disabled:opacity-50"
+                        >
+                          {addingGroceries ? 'Đang thêm...' : '🛒 + Giỏ đi chợ'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const lines = [
+                            `Nguyên liệu nấu ${dish?.name || 'món ăn'} (${servings} người):`,
+                            ...ingredientGroups.flatMap((g) => [
+                              ...(ingredientGroups.length > 1 ? [`[${g.label}]`] : []),
+                              ...g.items.map((it) => `- ${it.displayName}: ${it.qtyText}`),
+                            ]),
+                          ].join('\n');
+                          try {
+                            await navigator.clipboard.writeText(lines);
+                            toast(`Đã chép danh sách ${ingredients.length} nguyên liệu (${servings} người)!`, 'herb');
+                          } catch {
+                            toast('Không thể truy cập clipboard trình duyệt', 'danger');
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[12px] font-semibold text-[var(--tov-text-primary)] cursor-pointer transition-colors"
+                      >
+                        📋 Chép
+                      </button>
+                      <div className="inline-flex items-center gap-1 p-0.5 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12px] font-semibold">
+                        <button
+                          type="button"
+                          onClick={() => setServings((s) => Math.max(1, s - 1))}
+                          aria-label="Giảm khẩu phần"
+                          className="w-7 h-7 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] flex items-center justify-center cursor-pointer"
+                        >
+                          −
+                        </button>
+                        <span className="tabular-nums px-1.5">{servings} người</span>
+                        <button
+                          type="button"
+                          onClick={() => setServings((s) => Math.min(10, s + 1))}
+                          aria-label="Tăng khẩu phần"
+                          className="w-7 h-7 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] flex items-center justify-center cursor-pointer"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
                   </div>
-                ) : (
-                  ingredients.map((ing, idx) => {
-                    const checked = Boolean(checkedIngredients[idx]);
-                    return (
-                      <label key={idx} className="py-3 flex items-center justify-between gap-4 text-[14px] cursor-pointer">
-                        <span className="flex items-center gap-2.5 min-w-0">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => setCheckedIngredients((prev) => ({ ...prev, [idx]: !prev[idx] }))}
-                            className="w-4 h-4 rounded accent-[var(--tov-herb)] shrink-0"
-                          />
-                          <span className={checked ? 'line-through text-[var(--tov-text-muted)]' : 'text-[var(--tov-text-primary)]'}>
-                            {ing.name}
-                          </span>
-                        </span>
-                        <span className="font-medium text-[var(--tov-text-secondary)] tabular-nums shrink-0">
-                          {(ing as { display?: string }).display ||
-                            ((ing as { amount?: number }).amount != null
-                              ? `${(ing as { amount?: number }).amount} ${ing.unit || ''}`.trim()
-                              : ing.quantity
-                                ? `${ing.quantity} ${ing.unit || ''}`.trim()
-                                : ing.note || 'Vừa đủ')}
-                        </span>
-                      </label>
-                    );
-                  })
-                )}
-              </div>
-            </div>
+
+                  {/* Quick Group Filter Chips + Expand/Collapse All */}
+                  {hasMultiGroups && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setActiveIngGroup('all')}
+                          className={`px-2.5 py-1 rounded-full text-[11.5px] font-semibold cursor-pointer transition-colors ${
+                            activeIngGroup === 'all'
+                              ? 'bg-[var(--tov-text-primary)] text-[var(--tov-bg-canvas)]'
+                              : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)]'
+                          }`}
+                        >
+                          Tất cả ({ingredients.length})
+                        </button>
+                        {ingredientGroups.map((g) => (
+                          <button
+                            key={g.id}
+                            type="button"
+                            onClick={() => setActiveIngGroup(g.id)}
+                            className={`px-2.5 py-1 rounded-full text-[11.5px] font-semibold cursor-pointer transition-colors ${
+                              activeIngGroup === g.id
+                                ? 'bg-[var(--tov-brand-primary)] text-white'
+                                : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)]'
+                            }`}
+                          >
+                            {g.label} ({g.items.length})
+                          </button>
+                        ))}
+                      </div>
+                      {activeIngGroup === 'all' && shouldAutoCollapseSecondary && (
+                        <button
+                          type="button"
+                          onClick={toggleAllSecondary}
+                          className="text-[11.5px] font-semibold text-[var(--tov-brand-primary)] hover:underline cursor-pointer shrink-0"
+                        >
+                          {allSecondaryExpanded ? 'Thu gọn phụ ▴' : 'Mở tất cả ▾'}
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {ingredients.length === 0 ? (
+                    <div className="py-3 text-[13px] text-[var(--tov-text-muted)]">
+                      {dish ? 'Chưa có danh sách nguyên liệu cho món này.' : 'Đang tải nguyên liệu...'}
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {visibleGroups.map((grp) => {
+                        const isFilteredSingle = activeIngGroup === grp.id;
+                        const isOpen =
+                          isFilteredSingle ||
+                          grp.isPrimary ||
+                          !shouldAutoCollapseSecondary ||
+                          Boolean(expandedIngGroups[grp.id]);
+                        const groupCheckedCount = grp.items.filter((it) => checkedIngredients[it.idx]).length;
+                        const previewText = grp.items
+                          .slice(0, 3)
+                          .map((it) => it.displayName)
+                          .join(', ');
+                        const useTwoCols = grp.items.length >= 6;
+
+                        return (
+                          <div
+                            key={grp.id}
+                            className={`rounded-[14px] border overflow-hidden transition-colors ${
+                              grp.isPrimary
+                                ? 'border-[var(--tov-border-hairline)] bg-[var(--tov-bg-canvas)]/55'
+                                : 'border-[var(--tov-border-hairline)] bg-[var(--tov-bg-subtle)]/70'
+                            }`}
+                          >
+                            {hasMultiGroups && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (isFilteredSingle) return;
+                                  setExpandedIngGroups((prev) => ({
+                                    ...prev,
+                                    [grp.id]: !isOpen,
+                                  }));
+                                }}
+                                className={`w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left ${
+                                  isFilteredSingle ? 'cursor-default' : 'cursor-pointer hover:bg-[var(--tov-bg-elevated)]/50'
+                                }`}
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-[12px] font-bold uppercase tracking-[0.06em] text-[var(--tov-text-primary)]">
+                                      {grp.label}
+                                    </span>
+                                    <span className="px-1.5 py-0.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[10.5px] font-bold text-[var(--tov-text-muted)] tabular-nums">
+                                      {groupCheckedCount > 0 ? `${groupCheckedCount}/${grp.items.length}` : grp.items.length}
+                                    </span>
+                                  </div>
+                                  {!isOpen && (
+                                    <div className="text-[11.5px] text-[var(--tov-text-muted)] truncate mt-0.5">
+                                      {previewText}
+                                      {grp.items.length > 3 ? ` và ${grp.items.length - 3} mục khác` : ''}
+                                    </div>
+                                  )}
+                                </div>
+                                {!isFilteredSingle && (
+                                  <span className="text-[11.5px] font-semibold text-[var(--tov-text-muted)] shrink-0">
+                                    {isOpen ? 'Thu gọn ▴' : 'Xem ▾'}
+                                  </span>
+                                )}
+                              </button>
+                            )}
+
+                            {isOpen && (
+                              <div
+                                className={`px-3 py-1.5 ${
+                                  hasMultiGroups ? 'border-t border-[var(--tov-border-hairline)]/70' : ''
+                                } ${
+                                  useTwoCols
+                                    ? 'grid grid-cols-1 sm:grid-cols-2 gap-x-4 divide-y sm:divide-y-0 divide-[var(--tov-border-hairline)]/60'
+                                    : 'divide-y divide-[var(--tov-border-hairline)]/60'
+                                }`}
+                              >
+                                {grp.items.map((item) => {
+                                  const checked = Boolean(checkedIngredients[item.idx]);
+                                  return (
+                                    <label
+                                      key={item.idx}
+                                      className={`py-2 flex items-center justify-between gap-2.5 text-[13px] cursor-pointer min-w-0 ${
+                                        useTwoCols ? 'sm:border-b sm:border-[var(--tov-border-hairline)]/50' : ''
+                                      }`}
+                                    >
+                                      <span className="flex items-center gap-2 min-w-0">
+                                        <input
+                                          type="checkbox"
+                                          checked={checked}
+                                          onChange={() =>
+                                            setCheckedIngredients((prev) => ({ ...prev, [item.idx]: !prev[item.idx] }))
+                                          }
+                                          className="w-3.5 h-3.5 rounded accent-[var(--tov-herb)] shrink-0"
+                                        />
+                                        <span
+                                          className={`truncate ${
+                                            checked ? 'line-through text-[var(--tov-text-muted)]' : 'text-[var(--tov-text-primary)]'
+                                          }`}
+                                          title={item.raw.name}
+                                        >
+                                          {item.displayName}
+                                        </span>
+                                      </span>
+                                      <span className="text-[12.5px] font-medium text-[var(--tov-text-secondary)] tabular-nums shrink-0">
+                                        {item.qtyText}
+                                      </span>
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })()
           )}
 
           {/* Upgraded Self-Cook vs Dine-Out Comparison (Real DB market_cost_base — ZERO fabricated 0.7x) */}

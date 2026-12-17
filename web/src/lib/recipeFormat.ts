@@ -1,0 +1,274 @@
+export interface RawIngredient {
+  name: string;
+  quantity?: number;
+  amount?: number | null;
+  unit?: string;
+  note?: string;
+  display?: string;
+}
+
+export interface GroupedIngredientItem {
+  idx: number;
+  raw: RawIngredient;
+  displayName: string;
+  qtyText: string;
+}
+
+export interface IngredientGroup {
+  id: string;
+  label: string;
+  isPrimary: boolean;
+  items: GroupedIngredientItem[];
+}
+
+export interface RawStep {
+  step?: number;
+  step_no?: number;
+  title?: string;
+  text?: string;
+  duration_min?: number;
+}
+
+export function formatIngredientQty(ing: RawIngredient): string {
+  if (ing.display) return ing.display;
+  if (ing.amount != null && Number.isFinite(Number(ing.amount))) {
+    return `${ing.amount} ${ing.unit || ''}`.trim();
+  }
+  if (ing.quantity) return `${ing.quantity} ${ing.unit || ''}`.trim();
+  return ing.note || 'vừa đủ';
+}
+
+const PREFIX_GROUP_RULES: Array<{ re: RegExp; id: string; label: string }> = [
+  { re: /^(?:phần\s+)?(?:nước\s+)?sốt\s*[:\-–]\s*/i, id: 'sauce', label: 'Phần sốt' },
+  { re: /^(?:phần\s+)?nước\s+chấm\s*[:\-–]\s*/i, id: 'dipping', label: 'Nước chấm' },
+  { re: /^(?:phần\s+)?nước\s+dùng\s*[:\-–]\s*/i, id: 'broth', label: 'Nước dùng' },
+  { re: /^(?:phần\s+)?(?:gia\s+vị\s+)?ướp(?:\s+[^:\-–]{1,18})?\s*[:\-–]\s*/i, id: 'marinade', label: 'Gia vị ướp' },
+  { re: /^(?:phần\s+)?nhân\s*[:\-–]\s*/i, id: 'filling', label: 'Phần nhân' },
+  { re: /^(?:phần\s+)?vỏ(?:\s+bánh)?\s*[:\-–]\s*/i, id: 'wrapper', label: 'Phần vỏ' },
+  { re: /^(?:đồ\s+)?ăn\s+kèm\s*[:\-–]\s*/i, id: 'side', label: 'Ăn kèm' },
+  { re: /^(?:phần\s+)?topping\s*[:\-–]\s*/i, id: 'topping', label: 'Topping' },
+];
+
+const PAREN_SUFFIX_RULES: Array<{ re: RegExp; id: string; label: string }> = [
+  { re: /\s*\((?:[^)]*(?:sốt|nước sốt)[^)]*)\)\s*$/i, id: 'sauce', label: 'Phần sốt' },
+  { re: /\s*\((?:[^)]*(?:nước chấm|pha mắm)[^)]*)\)\s*$/i, id: 'dipping', label: 'Nước chấm' },
+  { re: /\s*\((?:[^)]*ướp[^)]*)\)\s*$/i, id: 'marinade', label: 'Gia vị ướp' },
+  { re: /\s*\((?:[^)]*(?:ăn kèm|trang trí)[^)]*)\)\s*$/i, id: 'side', label: 'Ăn kèm' },
+];
+
+const SEASONING_RE =
+  /(?:^|\b)(muối|đường|hạt nêm|bột ngọt|mì chính|nước mắm|nước tương|xì dầu|hắc xì dầu|dầu hào|dầu ăn|dầu điều|màu điều|tương ớt|tương cà|sốt tương|sa tế|giấm|dấm|tiêu|ngũ vị hương|bột nghệ|bột cà ri|bột ớt|rượu nấu ăn|rượu trắng|mật ong|nước màu|hành tím|hành khô|tỏi|gừng|sả|ớt|chanh|tắc|lá chanh|quế|hồi|thảo quả|đinh hương|hạt mùi|mắm tôm|mắm ruốc|mè rang|vừng|hành lá|ngò rí|rau mùi)(?:\b|$)/i;
+
+const MAIN_PROTEIN_STARCH_RE =
+  /(thịt|sườn|ba chỉ|nạc|bò|gà|đùi gà|cánh gà|vịt|heo|lợn|cá|tôm|cua|ghẹ|ốc|mực|hàu|chả|giò|nem|trứng|đậu hũ|đậu phụ|cơm|gạo|nếp|bún|phở|mì|miến|hủ tiếu|bánh tráng|bánh mì|bánh canh|bánh phở|bột gạo|bột năng|bột mì|xương|sữa|cốt dừa|trà|cà phê|xoài|dưa hấu|chuối|khoai|đậu xanh|đậu đỏ|hạt sen|khổ qua|mướp đắng|dọc mùng|măng|nấm)/i;
+
+function capitalizeFirst(s: string): string {
+  const clean = s.trim();
+  if (!clean) return clean;
+  return clean.charAt(0).toUpperCase() + clean.slice(1);
+}
+
+/**
+ * Automatically organizes long ingredient lists into clean culinary groups
+ * (e.g., Nguyên liệu chính, Phần sốt, Gia vị ướp, Gia vị & nêm nếm) and strips
+ * repetitive prefixes like "Sốt: " so recipes with 15-30 items read effortlessly.
+ */
+export function groupIngredients(ingredients: RawIngredient[]): IngredientGroup[] {
+  if (!ingredients.length) return [];
+
+  // Short recipes (<= 6 items) stay as one clean ungrouped list
+  if (ingredients.length <= 6) {
+    return [
+      {
+        id: 'main',
+        label: 'Nguyên liệu',
+        isPrimary: true,
+        items: ingredients.map((raw, idx) => ({
+          idx,
+          raw,
+          displayName: raw.name,
+          qtyText: formatIngredientQty(raw),
+        })),
+      },
+    ];
+  }
+
+  const buckets = new Map<string, IngredientGroup>();
+  const ensureBucket = (id: string, label: string, isPrimary: boolean) => {
+    let g = buckets.get(id);
+    if (!g) {
+      g = { id, label, isPrimary, items: [] };
+      buckets.set(id, g);
+    }
+    return g;
+  };
+
+  ingredients.forEach((raw, idx) => {
+    const originalName = (raw.name || '').trim();
+    const qtyText = formatIngredientQty(raw);
+
+    // 1. Explicit prefix ("Sốt: hành tím băm" -> group "Phần sốt", name "Hành tím băm")
+    for (const rule of PREFIX_GROUP_RULES) {
+      if (rule.re.test(originalName)) {
+        const cleaned = capitalizeFirst(originalName.replace(rule.re, ''));
+        ensureBucket(rule.id, rule.label, false).items.push({
+          idx,
+          raw,
+          displayName: cleaned || originalName,
+          qtyText,
+        });
+        return;
+      }
+    }
+
+    // 2. Explicit parenthetical role ("Bột ngọt (ướp cơm)" -> group "Gia vị ướp")
+    for (const rule of PAREN_SUFFIX_RULES) {
+      if (rule.re.test(originalName)) {
+        const cleaned = capitalizeFirst(originalName.replace(rule.re, ''));
+        ensureBucket(rule.id, rule.label, false).items.push({
+          idx,
+          raw,
+          displayName: cleaned || originalName,
+          qtyText,
+        });
+        return;
+      }
+    }
+
+    // 3. Classify into Main vs Seasonings/Aromatics
+    const isMain = MAIN_PROTEIN_STARCH_RE.test(originalName);
+    const isSeasoning = !isMain && SEASONING_RE.test(originalName);
+    if (isSeasoning) {
+      ensureBucket('seasoning', 'Gia vị & nêm nếm', false).items.push({
+        idx,
+        raw,
+        displayName: originalName,
+        qtyText,
+      });
+    } else {
+      ensureBucket('main', 'Nguyên liệu chính', true).items.push({
+        idx,
+        raw,
+        displayName: originalName,
+        qtyText,
+      });
+    }
+  });
+
+  // Sort groups in natural cooking order
+  const order = ['main', 'broth', 'filling', 'wrapper', 'marinade', 'sauce', 'dipping', 'side', 'topping', 'seasoning'];
+  const list = [...buckets.values()].sort((a, b) => {
+    const ia = order.indexOf(a.id);
+    const ib = order.indexOf(b.id);
+    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+  });
+
+  // Merge tiny 1-item secondary buckets into seasoning/main to avoid visual fragmentation
+  if (list.length > 1) {
+    const mainGroup = list.find((g) => g.isPrimary) || list[0];
+    mainGroup.isPrimary = true;
+    const filtered: IngredientGroup[] = [];
+    for (const g of list) {
+      if (!g.isPrimary && g.items.length === 1 && g.id !== 'seasoning') {
+        const target = list.find((x) => x.id === 'seasoning') || mainGroup;
+        if (target !== g) {
+          target.items.push(...g.items);
+          continue;
+        }
+      }
+      filtered.push(g);
+    }
+    return filtered;
+  }
+
+  return list;
+}
+
+/**
+ * Truncates text cleanly on word boundaries (never chopping mid-word like "dầu hào, ch").
+ */
+export function cleanTruncateWords(raw: string, maxLen: number): string {
+  const s = (raw || '').replace(/\s+/g, ' ').trim();
+  if (!s || s.length <= maxLen) return s;
+  const slice = s.slice(0, maxLen);
+  const lastSpace = slice.lastIndexOf(' ');
+  const cut = lastSpace > Math.floor(maxLen * 0.55) ? slice.slice(0, lastSpace) : slice;
+  return cut.replace(/[,;:\-–\s]+$/, '') + '…';
+}
+
+/**
+ * Produces a concise, non-redundant step title for both the 30s summary and the detailed step list.
+ * When MCP/imported recipes auto-filled `st.title` by slicing the first 72 chars of `st.text`,
+ * this extracts a crisp 4-7 word action heading without mid-word truncation.
+ */
+export function buildCleanStepTitle(step: RawStep, idx: number, maxLen = 46): string {
+  const rawTitle = (step.title || '').replace(/\s+/g, ' ').trim();
+  const rawText = (step.text || '').replace(/\s+/g, ' ').trim();
+
+  // If title is already a genuine concise heading (distinct from body text), keep it cleanly
+  const isCopyOfText =
+    rawText.length > 0 &&
+    rawTitle.length > 0 &&
+    rawText.toLowerCase().startsWith(rawTitle.slice(0, Math.min(24, rawTitle.length)).toLowerCase());
+
+  if (rawTitle && !isCopyOfText && rawTitle.length <= maxLen) {
+    return rawTitle;
+  }
+
+  const source = rawText || rawTitle;
+  if (!source) return `Bước ${idx + 1}`;
+
+  // Prefer the first natural clause before colon, semicolon, period, or long comma-list
+  const firstClause = source.split(/[.;:]/)[0]?.trim() || source;
+  if (firstClause.length <= maxLen) {
+    return firstClause.replace(/[,;:\-–\s]+$/, '');
+  }
+
+  // If the first clause has a short comma-separated opener (e.g. "Tráng chảo nóng với dầu rồi đổ bớt, đánh tơi...")
+  const beforeComma = firstClause.split(',')[0]?.trim() || firstClause;
+  if (beforeComma.length >= 14 && beforeComma.length <= maxLen) {
+    return beforeComma;
+  }
+
+  return cleanTruncateWords(firstClause, maxLen);
+}
+
+/**
+ * Picks the 4-5 most important hero ingredients for the 1-line TL;DR summary
+ * (skipping pantry seasonings like salt/oil when main ingredients exist).
+ */
+export function pickCoreSummaryIngredients(ingredients: RawIngredient[], limit = 5): {
+  core: string[];
+  extraCount: number;
+} {
+  if (ingredients.length <= limit) {
+    return { core: ingredients.map((i) => i.name), extraCount: 0 };
+  }
+  const groups = groupIngredients(ingredients);
+  const primary = groups.find((g) => g.isPrimary)?.items || [];
+  const picked: string[] = [];
+  const seen = new Set<string>();
+
+  for (const item of primary) {
+    const key = item.displayName.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      picked.push(item.displayName);
+      if (picked.length >= limit) break;
+    }
+  }
+  if (picked.length < Math.min(4, limit)) {
+    for (const ing of ingredients) {
+      const key = ing.name.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        picked.push(ing.name);
+        if (picked.length >= limit) break;
+      }
+    }
+  }
+  return {
+    core: picked,
+    extraCount: Math.max(0, ingredients.length - picked.length),
+  };
+}
