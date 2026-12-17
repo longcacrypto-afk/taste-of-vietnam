@@ -60,8 +60,12 @@ const PUBLIC_WRITES = new Set([
 // Merchant claim flow (M6): any signed-in account may see its own claim state and ask to
 // become a place's owner; src/modules/m6.js refuses guests and checks membership for every
 // other /merchant/* route (403 for a place the caller does not manage).
-const USER_ROUTES_UNDER_MERCHANT = [/^\/api\/v1\/ads\/campaigns\/[^/]+\/click$/,
-  /^\/api\/v1\/merchant\/(me|claim|claims|claimable)$/, /^\/api\/v1\/merchant\/claims\/[^/]+$/];
+const USER_ROUTES_UNDER_MERCHANT = [
+  /^\/api\/v1\/ads\/campaigns\/[^/]+\/click$/,
+  /^\/api\/v1\/merchant\/(me|claim|claims|claimable|tickets)$/,
+  /^\/api\/v1\/merchant\/claims\/[^/]+$/,
+  /^\/api\/v1\/merchant\/places\/(register-new|submissions)$/
+];
 
 // 'x/' = anything under x/ ; 'x' = exactly x or anything under x/
 const matches = (path, p) => (p.endsWith('/') ? path.startsWith(p) : path === p || path.startsWith(p + '/'));

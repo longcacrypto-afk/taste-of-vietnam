@@ -30,6 +30,7 @@ export function WorkspacesPage() {
   const [authInfo, setAuthInfo] = useState<{ role: string; email?: string | null; storage?: string; postgres?: boolean }>({ role: 'guest' });
   const [dishCount, setDishCount] = useState(0);
   const [placeCount, setPlaceCount] = useState(0);
+  const [adsPrefill, setAdsPrefill] = useState<{ placeId?: string; dishId?: string } | null>(null);
 
   useEffect(() => {
     const hasExplicitTab = Boolean(new URLSearchParams(window.location.search).get('tab'));
@@ -80,6 +81,9 @@ export function WorkspacesPage() {
         ['ads', 'Quảng cáo'],
       ];
     }
+    if (authInfo.role === 'merchant_staff') {
+      return [['merchant', 'Cổng Quầy quán']];
+    }
     if (MERCHANT_ROLES.has(authInfo.role)) {
       return [
         ['merchant', 'Cổng Chủ quán'],
@@ -94,9 +98,11 @@ export function WorkspacesPage() {
     ];
   }, [authInfo.role]);
 
-  // If user is a merchant/staff and somehow landed on admin/analytics without admin role, gently redirect to merchant
+  // If user is a merchant/staff and landed on an unauthorized portal tab, gently redirect to merchant
   useEffect(() => {
-    if (MERCHANT_ROLES.has(authInfo.role) && (space === 'admin' || space === 'analytics')) {
+    if (authInfo.role === 'merchant_staff' && space !== 'merchant') {
+      selectSpace('merchant');
+    } else if (MERCHANT_ROLES.has(authInfo.role) && (space === 'admin' || space === 'analytics')) {
       selectSpace('merchant');
     }
   }, [authInfo.role, space]);
@@ -155,8 +161,20 @@ export function WorkspacesPage() {
       </div>
 
       <div className="mt-4 lg:mt-5">
-        {space === 'merchant' && <MerchantWorkspace onSwitchToAds={() => selectSpace('ads')} />}
-        {space === 'ads' && <AdsWorkspace />}
+        {space === 'merchant' && (
+          <MerchantWorkspace
+            onSwitchToAds={(prefill) => {
+              if (prefill) setAdsPrefill(prefill);
+              selectSpace('ads');
+            }}
+          />
+        )}
+        {space === 'ads' && (
+          <AdsWorkspace
+            prefill={adsPrefill}
+            onClearPrefill={() => setAdsPrefill(null)}
+          />
+        )}
         {space === 'admin' && <AdminWorkspace dishCount={dishCount} placeCount={placeCount} />}
         {space === 'analytics' && <AnalyticsWorkspace />}
       </div>

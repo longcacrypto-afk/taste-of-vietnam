@@ -469,6 +469,12 @@ export class MemoryRepository {
     return c;
   }
 
+  async deleteCampaign(id) {
+    const before = (this.store.campaigns || []).length;
+    this.store.campaigns = (this.store.campaigns || []).filter(c => c.id !== id);
+    return this.store.campaigns.length < before;
+  }
+
   async recordCampaignClick(id, fingerprint) {
     return recordCampaignClick(this.store, id, fingerprint);
   }

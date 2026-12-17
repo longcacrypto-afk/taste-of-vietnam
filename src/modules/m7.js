@@ -551,8 +551,23 @@ export default {
       const p = {};
       if (b.budget_vnd !== undefined) p.budget_vnd = ctx.util.cleanNumber(b.budget_vnd, 0, 1e10, 0);
       if (b.radius_m !== undefined) p.radius_m = Math.round(ctx.util.cleanNumber(b.radius_m, RADIUS.min, RADIUS.max, RADIUS.default) / 100) * 100;
+      if (b.title !== undefined) {
+        const t = ctx.util.cleanText(b.title, 120);
+        if (t.length >= 2) p.title = t;
+      }
       const after = await ctx.repo.updateCampaign(c.id, p);
       return { status: 200, data: after };
+    }
+
+    // Delete a non-active campaign (paused, rejected, or pending_review)
+    if (patch && method === 'DELETE' && ctx.authUser) {
+      const g = guard(ctx); if (g) return g;
+      const { c, res } = await campaignFor(ctx, patch[1]);
+      if (res) return res;
+      if (c.status === 'active') return ctx.util.conflict('Hãy tạm dừng chiến dịch trước khi xóa');
+      if (typeof ctx.repo.deleteCampaign === 'function') await ctx.repo.deleteCampaign(c.id);
+      await ctx.ms.remove(`M7-META-${c.id}`).catch(() => {});
+      return { status: 200, data: { deleted: true, id: c.id } };
     }
 
     // Merchant-scoped anti-fraud click logs (admins see all; merchants see only their own campaigns)
@@ -622,14 +637,39 @@ export default {
       const L = await load(ctx);
       const inv = await invoicesFor(ctx, L.acc);
       const camps = L.campaigns.map(c => pubCampaign(c, L, inv));
+      const vatProf = await ctx.ms.get(`M7-VAT-${L.acc.id}`);
       return { status: 200, data: {
-        account: { id: L.acc.id, name: L.acc.name, legal_name: L.acc.legal_name || null, is_demo: !!L.acc.is_demo },
+        account: {
+          id: L.acc.id, name: L.acc.name,
+          legal_name: vatProf?.legal_name || L.acc.legal_name || null,
+          tax_code: vatProf?.tax_code || '',
+          vat_address: vatProf?.vat_address || '',
+          billing_email: vatProf?.billing_email || '',
+          is_demo: !!L.acc.is_demo
+        },
         places: (L.acc.place_ids || []).map(id => placeSummary(L.place[id])).filter(Boolean),
         balance: balanceOf(L, inv), campaigns: camps, invoices: inv.slice(0, 5),
         default_campaign_id: (camps.find(c => c.status === 'active') || camps[0])?.id || null,
         anti_fraud: { cooldown_window_seconds: 60, filtered_fraud_clicks: camps.reduce((s, c) => s + c.filtered_fraud_clicks, 0) },
         payos_configured: payosConfigured(), sandbox_available: sandboxEnabled(),
         is_demo: !!L.acc.is_demo || camps.some(c => c.is_demo) } };
+    }
+
+    // VAT / Business Billing Profile (Hồ sơ xuất hóa đơn VAT)
+    if (pathname === '/api/v1/ads/account' && (method === 'PUT' || method === 'PATCH')) {
+      const L = await load(ctx);
+      const legalName = ctx.util.cleanText(ctx.body.legal_name || '', 160);
+      const taxCode = ctx.util.cleanText(ctx.body.tax_code || '', 32).replace(/[^A-Za-z0-9-]/g, '');
+      const vatAddress = ctx.util.cleanText(ctx.body.vat_address || '', 240);
+      const billingEmail = ctx.util.cleanText(ctx.body.billing_email || '', 120);
+      if (legalName.length < 2) return ctx.util.bad('Cần nhập tên doanh nghiệp / hộ kinh doanh');
+      if (taxCode && (taxCode.length < 10 || taxCode.length > 16)) return ctx.util.bad('Mã số thuế hợp lệ gồm 10–14 ký tự');
+      const recId = `M7-VAT-${L.acc.id}`;
+      const existing = await ctx.ms.get(recId);
+      const data = { account_id: L.acc.id, legal_name: legalName, tax_code: taxCode, vat_address: vatAddress, billing_email: billingEmail, updated_by: ctx.userId, updated_at: new Date().toISOString() };
+      if (existing) await ctx.ms.update(recId, data);
+      else await ctx.ms.insert({ module: M, kind: 'billing_profile', id: recId, ownerId: ctx.userId, isDemo: false, data });
+      return { status: 200, data: { saved: true, ...data } };
     }
 
     if (pathname === '/api/v1/ads/campaigns/builder') {
@@ -665,10 +705,32 @@ export default {
         next: 'M7-S08', review: 'Chiến dịch chờ quản trị duyệt (M9-S07) trước khi được hiển thị.' } };
     }
 
-    const sub = pathname.match(/^\/api\/v1\/ads\/campaigns\/([^/]+)\/(analytics|pause|resume)$/);
+    const sub = pathname.match(/^\/api\/v1\/ads\/campaigns\/([^/]+)\/(analytics|pause|resume|clone)$/);
     if (sub) {
       if (sub[2] === 'analytics' && method === 'GET') return analytics(ctx, sub[1]);
-      if (sub[2] !== 'analytics' && method === 'POST') return setPaused(ctx, sub[1], sub[2] === 'pause');
+      if (sub[2] === 'clone' && method === 'POST') {
+        const { L, c, res } = await campaignFor(ctx, sub[1]);
+        if (res) return res;
+        const meta = L.meta[c.id] || {};
+        const dishes = await eligibleDishes(ctx, L.acc, L);
+        const dish = dishes.find(d => d.dish_id === c.dish_id && d.place_id === c.place_id);
+        if (!dish || !dish.eligible) return ctx.util.bad(dish?.reason || 'Món của chiến dịch gốc hiện không đủ điều kiện nhân bản');
+        const draft = {
+          dish_id: c.dish_id,
+          place_id: c.place_id,
+          title: `${c.title || c.package_name || dish.name} (Bản sao)`.slice(0, 110),
+          radius_m: c.radius_m || RADIUS.default,
+          meal_slots: Array.isArray(meta.meal_slots) && meta.meal_slots.length ? meta.meal_slots : ['lunch', 'dinner'],
+          weather: Array.isArray(meta.weather) && meta.weather.length ? meta.weather : ['any'],
+          plan: meta.plan === 'cpa_daily' ? 'cpa_daily' : 'ctx30',
+          days: meta.days || 30,
+          daily_budget_vnd: meta.daily_budget_vnd || 50000
+        };
+        const { cmp } = await createPending(ctx, L, draft, dish, await accountStats(L));
+        const L2 = await load(ctx);
+        return { status: 201, data: { campaign: pubCampaign(cmp, L2, []), review: 'Đã nhân bản chiến dịch và gửi chờ duyệt!' } };
+      }
+      if ((sub[2] === 'pause' || sub[2] === 'resume') && method === 'POST') return setPaused(ctx, sub[1], sub[2] === 'pause');
     }
 
     if (pathname === '/api/v1/ads/payments/invoices' && method === 'GET') {

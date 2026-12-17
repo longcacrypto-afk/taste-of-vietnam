@@ -36,7 +36,10 @@ export function getPlaceOpenStatus(place, now = new Date()) {
   });
   const at = new Date(now).getTime();
   if (!Number.isFinite(at)) return result('unknown', 'invalid_now');
-  if (place?.is_paused === true || place?.is_open_override === false) return result('closed', 'paused');
+  const rawPauseUntil = place?.paused_until || place?.cms?.live_ops?.paused_until || null;
+  const pauseUntilMs = rawPauseUntil ? Date.parse(rawPauseUntil) : NaN;
+  const timedPauseExpired = place?.is_open_override === false && Number.isFinite(pauseUntilMs) && pauseUntilMs <= at;
+  if (place?.is_paused === true || (place?.is_open_override === false && !timedPauseExpired)) return result('closed', 'paused');
   if (place?.is_verified !== true) return result('unknown', 'unverified');
   const verified = place.verified_at == null ? NaN : new Date(place.verified_at).getTime();
   if (!Number.isFinite(verified) || verified > at) return result('unknown', 'unverified_date');
@@ -69,7 +72,11 @@ export function getPlaceOpenStatus(place, now = new Date()) {
  * Strict mode is opt-in until the catalogue has genuinely verified hours.
  */
 export function isPlaceEligible(place, now = new Date(), { requireVerifiedHours = false } = {}) {
-  if (place?.is_verified !== true || place.is_paused === true || place.is_open_override === false) return false;
+  const at = new Date(now).getTime();
+  const rawPauseUntil = place?.paused_until || place?.cms?.live_ops?.paused_until || null;
+  const pauseUntilMs = rawPauseUntil ? Date.parse(rawPauseUntil) : NaN;
+  const timedPauseExpired = place?.is_open_override === false && Number.isFinite(pauseUntilMs) && pauseUntilMs <= at;
+  if (place?.is_verified !== true || place.is_paused === true || (place.is_open_override === false && !timedPauseExpired)) return false;
   const { status } = getPlaceOpenStatus(place, now);
   return requireVerifiedHours ? status === 'open' : status !== 'closed';
 }

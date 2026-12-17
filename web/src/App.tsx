@@ -29,6 +29,7 @@ interface NavState {
   prompt?: string;
   region?: string;
   tab?: string;
+  voucherCode?: string;
 }
 
 const PATH_TO_ROUTE: Record<string, RouteId> = {
@@ -95,13 +96,17 @@ function parseLocation(): NavState {
   const prefix = getBasePrefix();
   const stripped = prefix ? window.location.pathname.slice(prefix.length) : window.location.pathname;
   const path = stripped.replace(/\/+$/, '') || '/';
+  const qs = new URLSearchParams(window.location.search);
+  const placeId = qs.get('placeId') || qs.get('place_id') || undefined;
+  const tab = qs.get('tab') || undefined;
+  const voucherCode = qs.get('code') || undefined;
   if (path.startsWith('/dishes/')) {
-    return { route: 'dish', dishId: decodeURIComponent(path.slice(8)) };
+    return { route: 'dish', dishId: decodeURIComponent(path.slice(8)), placeId };
   }
   if (path.startsWith('/mon/')) {
-    return { route: 'dish', dishId: decodeURIComponent(path.slice(5)) };
+    return { route: 'dish', dishId: decodeURIComponent(path.slice(5)), placeId };
   }
-  return { route: PATH_TO_ROUTE[path] || 'home' };
+  return { route: PATH_TO_ROUTE[path] || 'home', placeId, tab, voucherCode };
 }
 
 class AppErrorBoundary extends React.Component<
@@ -372,7 +377,15 @@ export function App() {
           />
         )}
         {nav.route === 'culture' && <CulturePage key={`culture-${authMe?.id || 'guest'}`} onNavigate={handleNavigate} />}
-        {nav.route === 'booking' && <BookingPage key={`booking-${authMe?.id || 'guest'}`} initialPlaceId={nav.placeId} onNavigate={handleNavigate} />}
+        {nav.route === 'booking' && (
+          <BookingPage
+            key={`booking-${authMe?.id || 'guest'}`}
+            initialPlaceId={nav.placeId}
+            initialTab={nav.tab === 'vouchers' ? 'vouchers' : undefined}
+            initialVoucherCode={nav.voucherCode}
+            onNavigate={handleNavigate}
+          />
+        )}
         {nav.route === 'health' && <HealthPage key={`health-${authMe?.id || 'guest'}`} onNavigate={handleNavigate} />}
         {nav.route === 'workspaces' && <WorkspacesPage key={`workspaces-${authMe?.id || 'guest'}`} />}
       </Suspense>

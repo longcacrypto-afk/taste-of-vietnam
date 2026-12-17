@@ -35,8 +35,10 @@ interface PlaceItem extends Omit<Place, 'open_status'> {
   review_count?: number;
   allergy_hidden_count?: number;
   phone?: string;
+  crowd_level?: 'normal' | 'busy' | 'very_busy';
+  prep_wait_minutes?: number;
   links?: { grabfood?: string; shopeefood?: string; maps?: string };
-  menu?: Array<{ dish_id: string; name: string; price?: number; available?: boolean }>;
+  menu?: Array<{ dish_id: string; name: string; price?: number; available?: boolean; is_bestseller?: boolean }>;
 }
 
 const FILTERS = [
@@ -646,10 +648,27 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
             <div className="p-5 lg:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-[var(--tov-border-hairline)]">
                 <div>
-                  <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--tov-herb)]">
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--tov-herb)]">
                     <span>Quán đã xác minh</span>
                     {selected.has_ac && <span>· Có máy lạnh</span>}
                     <span>· {placeReviews.length || selected.review_count || 0} đánh giá</span>
+                    {selected.crowd_level && (
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold normal-case tracking-normal ${
+                          selected.crowd_level === 'very_busy'
+                            ? 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]'
+                            : selected.crowd_level === 'busy'
+                              ? 'bg-[#FEF3C7] text-[#92400E] dark:bg-amber-950/70 dark:text-amber-200'
+                              : 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]'
+                        }`}
+                      >
+                        {selected.crowd_level === 'very_busy'
+                          ? `🔴 Đang rất đông · chờ ~${selected.prep_wait_minutes || 35}p`
+                          : selected.crowd_level === 'busy'
+                            ? `🟡 Hơi đông · chờ ~${selected.prep_wait_minutes || 20}p`
+                            : `🟢 Phục vụ nhanh · ~${selected.prep_wait_minutes || 12}p`}
+                      </span>
+                    )}
                   </div>
                   <h2 className="font-editorial font-semibold text-[24px] leading-[30px] text-[var(--tov-text-primary)] mt-1">
                     {selected.name}
@@ -811,9 +830,14 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
                         <button
                           type="button"
                           onClick={() => onNavigate('dish', { dishId: m.dish_id })}
-                          className="text-left text-[14px] font-medium text-[var(--tov-text-primary)] hover:text-[var(--tov-brand-primary)] transition-colors cursor-pointer"
+                          className="text-left text-[14px] font-medium text-[var(--tov-text-primary)] hover:text-[var(--tov-brand-primary)] transition-colors cursor-pointer flex items-center gap-1.5"
                         >
-                          {m.name}
+                          <span>{m.name}</span>
+                          {m.is_bestseller && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[10px] font-bold">
+                              🔥 Bán chạy
+                            </span>
+                          )}
                         </button>
                         <span className="text-[13.5px] font-semibold text-[var(--tov-text-secondary)] shrink-0">
                           {formatVnd(m.price)}

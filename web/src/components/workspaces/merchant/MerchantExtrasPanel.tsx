@@ -464,7 +464,7 @@ export function MerchantVoucherLedger({
         <div className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
           <div className="text-[10.5px] font-semibold uppercase text-[var(--tov-text-muted)]">Giảm giá hôm nay</div>
           <div className="font-editorial font-bold text-[20px] mt-0.5 tabular-nums text-[var(--tov-brand-primary)]">
-            {formatVnd(ledger?.today_discount_vnd || 0)}
+            {(ledger?.today_discount_vnd || 0) > 0 ? formatVnd(ledger.today_discount_vnd) : '0đ'}
           </div>
         </div>
         <div className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
@@ -474,7 +474,7 @@ export function MerchantVoucherLedger({
         <div className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
           <div className="text-[10.5px] font-semibold uppercase text-[var(--tov-text-muted)]">Tổng giảm tích lũy</div>
           <div className="font-editorial font-bold text-[20px] mt-0.5 tabular-nums text-[var(--tov-herb)]">
-            {formatVnd(ledger?.total_discount_vnd || 0)}
+            {(ledger?.total_discount_vnd || 0) > 0 ? formatVnd(ledger.total_discount_vnd) : '0đ'}
           </div>
         </div>
       </div>

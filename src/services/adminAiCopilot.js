@@ -743,15 +743,20 @@ export async function decideAiProposal(repo, actor, id, decision, body) {
   const resolvedMenu = Array.isArray(p.menu) && p.menu.length
     ? p.menu
     : (fallbackDish ? [{ dish_id: fallbackDish.id, name: fallbackDish.name, price: Number(fallbackDish.ref_price) || 45000, available: true }] : []);
+  const sourceAuthor = cur.source_agent || (cur.source === 'merchant_self_register' ? 'Chủ quán tự đăng ký' : 'Đề xuất cộng đồng');
+  const latNum = p.lat !== undefined && p.lat !== null && p.lat !== '' ? Number(p.lat) : NaN;
+  const lngNum = p.lng !== undefined && p.lng !== null && p.lng !== '' ? Number(p.lng) : NaN;
   let place = await placeInput(repo, {
     name: p.name,
     address: p.address,
     phone: p.phone,
-    lat: p.lat,
-    lng: p.lng,
+    lat: Number.isFinite(latNum) ? latNum : 10.9574,
+    lng: Number.isFinite(lngNum) ? lngNum : 106.8426,
+    has_ac: p.has_ac === true,
+    has_kids_seat: p.has_kids_seat === true,
     opening_hours: p.opening_hours || DEFAULT_HOURS,
     menu: resolvedMenu,
-    source: { author: `${cur.source_agent} (Admin duyệt)`, url: '', license: 'Khảo sát kiểm duyệt bởi Admin' },
+    source: { author: `${sourceAuthor} (Admin duyệt)`, url: '', license: 'Khảo sát kiểm duyệt bởi Admin' },
     evidence
   });
   await repo.savePlace(place);
@@ -765,11 +770,41 @@ export async function decideAiProposal(repo, actor, id, decision, body) {
     await repo.saveContentVersion('place', saved.id, saved.cms.version, saved);
   }
 
+  // Auto-grant owner membership when a merchant self-registered this restaurant
+  let autoMembershipId = null;
+  if (cur.source === 'merchant_self_register' && cur.submitted_by) {
+    const submitter = await repo.getUser(cur.submitted_by);
+    const existingMem = (await ms.list('M6', 'membership', { where: m => m.user_id === cur.submitted_by && (m.place_ids || []).includes(saved.id) }))[0];
+    if (!existingMem) {
+      const memRec = await ms.insert({
+        module: 'M6',
+        kind: 'membership',
+        ownerId: cur.submitted_by,
+        isDemo: false,
+        data: {
+          user_id: cur.submitted_by,
+          phone: submitter?.phone || p.phone || null,
+          name: submitter?.display_name || p.source?.author || p.name,
+          title: 'Chủ quán',
+          role: 'owner',
+          place_ids: [saved.id],
+          granted_from_proposal: id,
+          linked_at: now
+        }
+      });
+      autoMembershipId = memRec.id;
+    }
+    if (submitter && (submitter.role === 'user' || submitter.role === 'consumer') && !submitter.guest) {
+      await repo.setUserRole(submitter.id, 'merchant');
+    }
+  }
+
   const next = await ms.update(id, {
     status: 'approved',
     reviewed_by: actor.id,
     reviewed_at: now,
     created_entity_id: saved.id,
+    ...(autoMembershipId ? { auto_membership_id: autoMembershipId } : {}),
     published: publishNow
   });
   return {

@@ -98,6 +98,8 @@ const PLACE_SELECT = `
   FROM places p`;
 
 function placeFromRow(r) {
+  const liveOps = r.cms?.live_ops || null;
+  const bestSet = new Set(Array.isArray(liveOps?.bestseller_dish_ids) ? liveOps.bestseller_dish_ids : []);
   const out = {
     id: r.id,
     name: r.name,
@@ -119,7 +121,10 @@ function placeFromRow(r) {
     phone: r.phone,
     img_key: r.img_key,
     links: r.links || {},
-    menu: r.menu || []
+    ...(liveOps?.paused_until ? { paused_until: liveOps.paused_until } : {}),
+    ...(liveOps?.crowd_level ? { crowd_level: liveOps.crowd_level } : {}),
+    ...(liveOps?.prep_wait_minutes ? { prep_wait_minutes: Number(liveOps.prep_wait_minutes) } : {}),
+    menu: (r.menu || []).map(m => (bestSet.has(m.dish_id) ? { ...m, is_bestseller: true } : m))
   };
   if (r.admin_hidden === true) out.admin_hidden = true; // admin (migration 021), only when set
   if (r.distance_m !== undefined) {
@@ -786,13 +791,18 @@ export class PostgresRepository {
   }
 
   async updateCampaign(id, patch) {
-    const allowed = ['status', 'budget_vnd', 'radius_m'];
+    const allowed = ['status', 'budget_vnd', 'radius_m', 'title'];
     const keys = allowed.filter(k => patch[k] !== undefined);
     if (!keys.length) return this.getCampaign(id);
     const r = await this.q(
       `UPDATE ad_campaigns SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')} WHERE id = $1 RETURNING *`,
       [id, ...keys.map(k => patch[k])]);
     return r.rows[0] ? campaignFromRow(r.rows[0]) : null;
+  }
+
+  async deleteCampaign(id) {
+    const r = await this.q('DELETE FROM ad_campaigns WHERE id = $1 RETURNING id', [id]);
+    return r.rowCount > 0;
   }
 
   /** 60-second anti-fraud guard per (campaign, device fingerprint), stored in ad_clicks. */

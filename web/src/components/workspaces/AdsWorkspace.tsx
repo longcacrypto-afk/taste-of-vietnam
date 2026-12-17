@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { apiGet, apiPatch, apiPost, formatVnd, setAuthToken } from '../../lib/api';
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut, formatVnd, setAuthToken } from '../../lib/api';
 import { dishImageUrl } from '../../lib/imageMap';
 import { useAppUi } from '../../lib/i18n';
 import { AuthConfig, AuthPanel } from '../AuthModal';
@@ -12,9 +12,15 @@ const TABS: Array<{ id: AdsTab; icon: string; label: string; shortLabel: string 
   { id: 'billing', icon: '💳', label: 'Ví VietQR & Hóa đơn', shortLabel: 'Ví & Hóa đơn' },
 ];
 
-const ADS_ROLES = new Set(['merchant', 'merchant_owner', 'merchant_staff', 'admin', 'super_admin']);
+const ADS_ROLES = new Set(['merchant', 'merchant_owner', 'admin', 'super_admin']);
 
-export function AdsWorkspace() {
+export function AdsWorkspace({
+  prefill,
+  onClearPrefill,
+}: {
+  prefill?: { placeId?: string; dishId?: string } | null;
+  onClearPrefill?: () => void;
+} = {}) {
   const { toast } = useAppUi();
   const [tab, setTab] = useState<AdsTab>('campaigns');
   const [wizardOpen, setWizardOpen] = useState(false);
@@ -44,12 +50,16 @@ export function AdsWorkspace() {
   const [wizDays, setWizDays] = useState(30);
   const [wizDailyBudget, setWizDailyBudget] = useState(50000);
   const [livePreview, setLivePreview] = useState<any>(null);
-  const [editingCmp, setEditingCmp] = useState<{ id: string; radius_m: number; budget_vnd: number } | null>(null);
+  const [editingCmp, setEditingCmp] = useState<{ id: string; title: string; radius_m: number; budget_vnd: number } | null>(null);
 
-  // Topup state
+  // Topup & VAT billing profile state
   const [topupCampaignId, setTopupCampaignId] = useState('');
   const [topupAmount, setTopupAmount] = useState(500000);
   const [activeQr, setActiveQr] = useState<any>(null);
+  const [vatLegalName, setVatLegalName] = useState('');
+  const [vatTaxCode, setVatTaxCode] = useState('');
+  const [vatAddress, setVatAddress] = useState('');
+  const [vatEmail, setVatEmail] = useState('');
 
   const canAccess = Boolean(authMe && !authMe.guest && authMe.role && ADS_ROLES.has(authMe.role));
 
@@ -71,7 +81,13 @@ export function AdsWorkspace() {
           apiGet<any>('/ads/payments/invoices').catch(() => null),
         ]);
         if (ov) setOverview(ov);
-        if (acc) setAccount(acc);
+        if (acc) {
+          setAccount(acc);
+          setVatLegalName(acc.account?.legal_name || '');
+          setVatTaxCode(acc.account?.tax_code || '');
+          setVatAddress(acc.account?.vat_address || '');
+          setVatEmail(acc.account?.billing_email || '');
+        }
         const list = cmp?.items || [];
         setCampaigns(list);
         if (list[0]?.id) {
@@ -95,6 +111,21 @@ export function AdsWorkspace() {
   useEffect(() => {
     loadAll();
   }, [loadAll]);
+
+  // Honor prefill when merchant clicks "📢 Quảng bá" from a specific menu item
+  useEffect(() => {
+    if (!prefill || !builder?.dishes?.length) return;
+    const match = (builder.dishes as any[]).find(
+      (d) => (!prefill.placeId || d.place_id === prefill.placeId) && (!prefill.dishId || d.dish_id === prefill.dishId)
+    );
+    if (match) {
+      setWizDishKey(`${match.place_id}::${match.dish_id}`);
+      setTab('campaigns');
+      setWizStep(1);
+      setWizardOpen(true);
+    }
+    onClearPrefill?.();
+  }, [prefill, builder, onClearPrefill]);
 
   useEffect(() => {
     if (!canAccess || !fraudCampaignId) return;
@@ -193,7 +224,7 @@ export function AdsWorkspace() {
       toast('Cần có ít nhất 1 chiến dịch để nạp tiền', 'danger');
       return;
     }
-    const amt = Math.max(50000, Math.round(Number(topupAmount) || 0));
+    const amt = Math.max(10000, Math.round(Number(topupAmount) || 0));
     setBusy(true);
     try {
       const res = await apiPost<any>('/ads/payments/topup', {
@@ -641,6 +672,19 @@ export function AdsWorkspace() {
                             {c.dish_name} · {c.place_name} · Bán kính {(c.radius_m / 1000).toFixed(1)}km · {c.impressions} hiển thị · {c.clicks} click (CTR {c.ctr_pct}%) · Số dư: {formatVnd(c.balance_vnd)}
                             {c.sandbox_credit_vnd > 0 ? ` + ${formatVnd(c.sandbox_credit_vnd)} Sandbox` : ''}
                           </div>
+                          {c.budget_vnd > 0 && (
+                            <div className="mt-1.5 flex items-center gap-2 max-w-[360px]">
+                              <div className="flex-1 h-1.5 rounded-full bg-[var(--tov-bg-elevated)] overflow-hidden">
+                                <div
+                                  className="h-full rounded-full bg-[var(--tov-brand-primary)]"
+                                  style={{ width: `${Math.min(100, Math.round(((c.spent_vnd || 0) / Math.max(1, c.budget_vnd)) * 100))}%` }}
+                                />
+                              </div>
+                              <span className="text-[11px] text-[var(--tov-text-muted)] tabular-nums shrink-0">
+                                Đã chi {formatVnd(c.spent_vnd || 0)} / {formatVnd(c.budget_vnd)}
+                              </span>
+                            </div>
+                          )}
                           {c.reject_reason && (
                             <div className="text-[12px] text-[var(--tov-danger)] mt-1 font-medium">
                               Lý do từ chối: {c.reject_reason}
@@ -661,11 +705,30 @@ export function AdsWorkspace() {
                           <button
                             type="button"
                             disabled={busy}
+                            onClick={async () => {
+                              setBusy(true);
+                              try {
+                                const res = await apiPost<any>(`/ads/campaigns/${encodeURIComponent(c.id)}/clone`, {});
+                                toast(res.review || 'Đã nhân bản chiến dịch chờ duyệt!', 'herb');
+                                await loadAll();
+                              } catch (e) {
+                                toast((e as Error).message || 'Không nhân bản được chiến dịch', 'danger');
+                              } finally {
+                                setBusy(false);
+                              }
+                            }}
+                            className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold cursor-pointer"
+                          >
+                            📋 Nhân bản
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
                             onClick={() =>
                               setEditingCmp(
                                 editingCmp?.id === c.id
                                   ? null
-                                  : { id: c.id, radius_m: c.radius_m || 3000, budget_vnd: c.budget_vnd || 50000 }
+                                  : { id: c.id, title: c.title || '', radius_m: c.radius_m || 3000, budget_vnd: c.budget_vnd || 50000 }
                               )
                             }
                             className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold cursor-pointer"
@@ -714,6 +777,28 @@ export function AdsWorkspace() {
                               Chạy lại
                             </button>
                           )}
+                          {c.status !== 'active' && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={async () => {
+                                if (!window.confirm(`Xóa vĩnh viễn chiến dịch "${c.title}"?`)) return;
+                                setBusy(true);
+                                try {
+                                  await apiDelete(`/ads/campaigns/${encodeURIComponent(c.id)}`);
+                                  toast('Đã xóa chiến dịch', 'espresso');
+                                  await loadAll();
+                                } catch (e) {
+                                  toast((e as Error).message || 'Không xóa được chiến dịch', 'danger');
+                                } finally {
+                                  setBusy(false);
+                                }
+                              }}
+                              className="px-2.5 py-1.5 rounded-full border border-[var(--tov-border-hairline)] text-[11.5px] text-[var(--tov-danger)] font-semibold cursor-pointer"
+                            >
+                              Xóa
+                            </button>
+                          )}
                         </div>
                       </div>
                       {editingCmp && editingCmp.id === c.id && (
@@ -723,10 +808,11 @@ export function AdsWorkspace() {
                             setBusy(true);
                             try {
                               await apiPatch(`/ads/campaigns/${encodeURIComponent(c.id)}`, {
+                                title: editingCmp.title.trim() || undefined,
                                 radius_m: editingCmp.radius_m,
                                 budget_vnd: editingCmp.budget_vnd,
                               });
-                              toast('Đã cập nhật bán kính & ngân sách chiến dịch', 'herb');
+                              toast('Đã cập nhật chiến dịch', 'herb');
                               setEditingCmp(null);
                               await loadAll();
                             } catch (err) {
@@ -737,6 +823,12 @@ export function AdsWorkspace() {
                           }}
                           className="pt-2.5 border-t border-[var(--tov-border-hairline)] flex flex-wrap items-center gap-2 text-[12.5px]"
                         >
+                          <input
+                            value={editingCmp.title}
+                            onChange={(e) => setEditingCmp({ ...editingCmp, title: e.target.value })}
+                            placeholder="Tên chiến dịch..."
+                            className="flex-1 min-w-[180px] px-2.5 py-1 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
+                          />
                           <label className="flex items-center gap-1.5">
                             <span className="text-[var(--tov-text-muted)]">Bán kính (m):</span>
                             <input
@@ -777,6 +869,41 @@ export function AdsWorkspace() {
         {/* TAB 2: PERFORMANCE & ANTI-FRAUD */}
         {tab === 'performance' && (
           <div className="space-y-4">
+            {/* 14-Day Daily Impressions & Clicks Chart */}
+            {Array.isArray(overview?.series) && overview.series.length > 0 && (() => {
+              const slice = overview.series.slice(-14);
+              const maxImp = Math.max(1, ...slice.map((d: any) => Number(d.impressions) || 0));
+              return (
+                <div className="p-5 sm:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="font-editorial font-semibold text-[21px]">Xu hướng Hiển thị & Click ({slice.length} ngày gần nhất)</h2>
+                    <div className="flex items-center gap-3 text-[11px] font-semibold text-[var(--tov-text-muted)]">
+                      <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-[var(--tov-brand-soft)] border border-[var(--tov-brand-primary)] inline-block" /> Hiển thị</span>
+                      <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-[var(--tov-herb)] inline-block" /> Click</span>
+                    </div>
+                  </div>
+                  <div className="flex items-end gap-1.5 h-[116px] pt-2">
+                    {slice.map((d: any) => {
+                      const imp = Number(d.impressions) || 0;
+                      const clk = Number(d.clicks) || 0;
+                      const hPct = Math.round((imp / maxImp) * 100);
+                      return (
+                        <div key={d.date} className="flex-1 min-w-0 flex flex-col items-center gap-1 h-full justify-end">
+                          <span className="text-[10px] font-semibold text-[var(--tov-herb)] tabular-nums">{clk}</span>
+                          <div
+                            title={`${d.date}: ${imp} hiển thị · ${clk} click`}
+                            className="w-full max-w-[26px] rounded-t-[6px] bg-[var(--tov-brand-primary)]/85 transition-all"
+                            style={{ height: `${imp > 0 ? Math.max(10, hPct) : 5}%`, opacity: imp > 0 ? 1 : 0.2 }}
+                          />
+                          <span className="text-[9.5px] text-[var(--tov-text-muted)] truncate">{String(d.date || '').slice(5)}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
+
             {overview?.performance?.length > 0 && (
               <div className="p-5 sm:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -832,7 +959,7 @@ export function AdsWorkspace() {
                 <div className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
                   <div className="text-[11px] font-bold uppercase text-[var(--tov-text-muted)]">Tổng lọc toàn tài khoản</div>
                   <div className="font-editorial font-bold text-[26px] mt-0.5 tabular-nums">
-                    {fraudLogsData?.summary?.total_fraud_blocked ?? account?.anti_fraud?.filtered_fraud_clicks ?? 0}
+                    {fraudLogsData?.total_fraud_blocked ?? fraudLogsData?.summary?.total_fraud_blocked ?? account?.anti_fraud?.filtered_fraud_clicks ?? 0}
                   </div>
                   <div className="text-[12px] text-[var(--tov-herb)]">Không trừ ngân sách click lặp</div>
                 </div>
@@ -934,8 +1061,8 @@ export function AdsWorkspace() {
                   ))}
                   <input
                     type="number"
-                    min={50000}
-                    step={50000}
+                    min={10000}
+                    step={10000}
                     value={topupAmount}
                     onChange={(e) => setTopupAmount(Number(e.target.value))}
                     aria-label="Số tiền nạp tùy chọn"
@@ -994,9 +1121,71 @@ export function AdsWorkspace() {
               </div>
             </div>
 
+            {/* VAT / Business Billing Profile */}
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setBusy(true);
+                try {
+                  await apiPut('/ads/account', {
+                    legal_name: vatLegalName.trim(),
+                    tax_code: vatTaxCode.trim(),
+                    vat_address: vatAddress.trim(),
+                    billing_email: vatEmail.trim(),
+                  });
+                  toast('Đã lưu Hồ sơ xuất hóa đơn VAT!', 'herb');
+                  await loadAll();
+                } catch (err) {
+                  toast((err as Error).message || 'Không lưu được thông tin VAT', 'danger');
+                } finally {
+                  setBusy(false);
+                }
+              }}
+              className="p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-3 text-[12.5px]"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-[var(--tov-text-muted)]">
+                  🧾 Hồ sơ Xuất Hóa đơn VAT (Doanh nghiệp / Hộ kinh doanh)
+                </div>
+                <button type="submit" disabled={busy} className="px-4 py-1.5 rounded-full bg-[var(--tov-espresso)] text-white text-[11.5px] font-semibold cursor-pointer disabled:opacity-50">
+                  Lưu thông tin VAT
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <input required value={vatLegalName} onChange={(e) => setVatLegalName(e.target.value)} placeholder="Tên công ty / Hộ kinh doanh *" className="px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]" />
+                <input value={vatTaxCode} onChange={(e) => setVatTaxCode(e.target.value)} placeholder="Mã số thuế (10–14 ký tự)" className="px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] font-mono" />
+                <input value={vatAddress} onChange={(e) => setVatAddress(e.target.value)} placeholder="Địa chỉ xuất hóa đơn VAT" className="px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]" />
+                <input type="email" value={vatEmail} onChange={(e) => setVatEmail(e.target.value)} placeholder="Email nhận hóa đơn điện tử" className="px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]" />
+              </div>
+            </form>
+
             <div className="space-y-2">
-              <div className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-[var(--tov-text-muted)]">
-                Lịch sử hóa đơn ({invoices.length})
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-[var(--tov-text-muted)]">
+                  Lịch sử hóa đơn ({invoices.length})
+                </div>
+                {invoices.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const header = 'invoice_number,campaign_id,label,amount_vnd,status,created_at';
+                      const lines = invoices.map((inv: any) =>
+                        [inv.number || inv.id, inv.campaign_id || '', `"${String(inv.label || '').replace(/"/g, '""')}"`, inv.amount_vnd || 0, `"${String(inv.status_label || inv.status).replace(/"/g, '""')}"`, inv.created_at || ''].join(',')
+                      );
+                      const blob = new Blob(['\uFEFF' + [header, ...lines].join('\n')], { type: 'text/csv;charset=utf-8;' });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = 'hoa-don-quang-cao.csv';
+                      a.click();
+                      URL.revokeObjectURL(url);
+                      toast('Đã xuất lịch sử hóa đơn CSV!', 'herb');
+                    }}
+                    className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11.5px] font-semibold cursor-pointer"
+                  >
+                    ⬇ Xuất CSV Hóa đơn
+                  </button>
+                )}
               </div>
               <div className="divide-y divide-[var(--tov-border-hairline)]">
                 {invoices.length === 0 ? (

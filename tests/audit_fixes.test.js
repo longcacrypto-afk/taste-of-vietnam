@@ -869,13 +869,13 @@ test('Pass 11 Merchant Panel: self-serve booking-config, POS check-in/complete/n
   const qrPayload = saveW.data.qr_payload;
   assert.ok(qrPayload);
 
-  // Wrong place must be rejected by counter-redeem
+  // Unowned/wrong place must be rejected by counter-redeem (403 ownership guard or 400 wrong place)
   const wrongPlace = await handleApiRequest(store, 'POST', '/api/v1/vouchers/counter-redeem', q(), {
     qr_payload: qrPayload,
     place_id: 'PLC-WRONG-999',
     bill_vnd: 120000,
   }, merchantAuth.headers);
-  assert.equal(wrongPlace.status, 400);
+  assert.equal(wrongPlace.status, 403);
 
   // Valid place + valid bill succeeds and marks wallet used
   const redeemOk = await handleApiRequest(store, 'POST', '/api/v1/vouchers/counter-redeem', q(), {
@@ -1618,4 +1618,128 @@ test('Pass 16 Partner & Merchant Portal: Busy mode, Walk-in booking + capacity, 
   assert.equal(pendCmp.balance_vnd, 200000);
   assert.equal(pendCmp.status, 'pending_review');
   assert.equal(pendCmp.is_active, false);
+});
+
+test('Pass 17 Partner Pro: expired paused_until auto-reopens, holiday overrides, menu addons/CSV, auto-membership on self-reg approval, auto_confirm/blackout/CRM, shift-summary, activity, tickets, & Ads clone/delete/VAT', async () => {
+  const { getPlaceOpenStatus, isPlaceEligible } = await import('../src/services/placeHours.js');
+  const store = createInitialStore();
+  const merchantAuth = await login(store, '0900000002');
+  const adminAuth = await login(store, '0900000001');
+  const consumerAuth = await login(store, '0900000078');
+  const placeId = 'PLACE-401';
+
+  // 1. P0-1 Expired paused_until auto-reopens place cleanly in placeHours
+  const testPlace = {
+    id: 'P-PAUSE-TEST',
+    is_verified: true,
+    verified_at: new Date().toISOString(),
+    is_open_override: false,
+    paused_until: new Date(Date.now() - 60_000).toISOString(), // expired 1 min ago
+    opening_hours: { weekly: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map(d => [d, [['00:00', '24:00']]])) }
+  };
+  assert.equal(getPlaceOpenStatus(testPlace).status, 'open');
+  assert.equal(isPlaceEligible(testPlace), true);
+
+  // 2. P0-2 QR Kit points to /v2/places (not /v2/nearby)
+  const qrKit = await handleApiRequest(store, 'GET', `/api/v1/merchant/places/${encodeURIComponent(placeId)}/qr-kit`, q(), {}, merchantAuth.headers);
+  assert.equal(qrKit.status, 200);
+  assert.ok(qrKit.data.cards[0].url.includes('/v2/places?placeId='));
+
+  // 3. Holiday / Special Date Closures (opening_hours.overrides)
+  const holRes = await handleApiRequest(store, 'PUT', `/api/v1/merchant/places/${encodeURIComponent(placeId)}/holidays`, q(), {
+    overrides: { '2027-02-06': [], '2027-02-07': [['08:00', '14:00']] }
+  }, merchantAuth.headers);
+  assert.equal(holRes.status, 200);
+  assert.deepEqual(holRes.data.hours_overrides['2027-02-06'], []);
+  assert.deepEqual(holRes.data.hours_overrides['2027-02-07'], [['08:00', '14:00']]);
+
+  // 4. Rich Menu fields (description, prep_minutes, portion_note, addons) + CSV Export
+  const menuList = await handleApiRequest(store, 'GET', '/api/v1/merchant/menu', q(`place_id=${placeId}`), {}, merchantAuth.headers);
+  const firstItem = menuList.data.items[0];
+  const patchMenu = await handleApiRequest(store, 'PATCH', `/api/v1/merchant/menu/${encodeURIComponent(firstItem.id)}`, q(), {
+    description: 'Nước dùng hầm xương bò 12 giờ',
+    prep_minutes: 8,
+    portion_note: 'Tô lớn 450g',
+    addons: [{ name: 'Thêm thịt tái', price_vnd: 15000 }, { name: 'Quẩy giòn', price_vnd: 10000 }]
+  }, merchantAuth.headers);
+  assert.equal(patchMenu.status, 200);
+  assert.equal(patchMenu.data.prep_minutes, 8);
+  assert.equal(patchMenu.data.addons.length, 2);
+
+  const expCsv = await handleApiRequest(store, 'GET', '/api/v1/merchant/menu/export', q(`place_id=${placeId}`), {}, merchantAuth.headers);
+  assert.equal(expCsv.status, 200);
+  assert.ok(expCsv.data.csv.includes('name,category,price_vnd'));
+
+  // 5. P0-4 Self-serve Register New Place -> Admin approves -> Auto-grants Owner Membership & upgrades user to merchant
+  const selfReg = await handleApiRequest(store, 'POST', '/api/v1/merchant/places/register-new', q(), {
+    name: 'Bánh Canh Cá Lóc Bà Tư',
+    address: '99 Phạm Văn Thuận, P. Tân Mai, Biên Hòa',
+    phone: '0909888777',
+    contact_name: 'Cô Tư',
+    has_ac: true
+  }, consumerAuth.headers);
+  assert.equal(selfReg.status, 201);
+  const admApp = await handleApiRequest(store, 'POST', `/api/v1/admin/ai-proposals/${encodeURIComponent(selfReg.data.id)}/approve`, q(), {
+    publish_now: true,
+    reason: 'Đã xác minh địa chỉ thực tế'
+  }, adminAuth.headers);
+  assert.equal(admApp.status, 200);
+  assert.ok(admApp.data.proposal.auto_membership_id);
+  const newMerchantMe = await handleApiRequest(store, 'GET', '/api/v1/merchant/me', q(), {}, consumerAuth.headers);
+  assert.equal(newMerchantMe.status, 200);
+  assert.ok(newMerchantMe.data.places.some(p => p.id === admApp.data.created.id && p.role === 'owner'));
+
+  // 6. Booking auto_confirm + blackout_dates + Shift Summary + Activity + Support Tickets
+  const cfgRes = await handleApiRequest(store, 'PUT', '/api/v1/merchant/booking-config', q(), {
+    place_id: placeId,
+    enabled: true,
+    tables_per_slot: 6,
+    max_party: 10,
+    lead_minutes: 30,
+    auto_confirm: true,
+    blackout_dates: ['2027-02-06']
+  }, merchantAuth.headers);
+  assert.equal(cfgRes.status, 200);
+  assert.equal(cfgRes.data.auto_confirm, true);
+  assert.deepEqual(cfgRes.data.blackout_dates, ['2027-02-06']);
+
+  const shiftRes = await handleApiRequest(store, 'GET', '/api/v1/merchant/shift-summary', q(`place_id=${placeId}`), {}, merchantAuth.headers);
+  assert.equal(shiftRes.status, 200);
+  assert.equal(shiftRes.data.place_id, placeId);
+  assert.equal(typeof shiftRes.data.bookings.total_today, 'number');
+
+  const actRes = await handleApiRequest(store, 'GET', '/api/v1/merchant/activity', q(`place_id=${placeId}`), {}, merchantAuth.headers);
+  assert.equal(actRes.status, 200);
+  assert.ok(actRes.data.items.length >= 1);
+
+  const tktCreate = await handleApiRequest(store, 'POST', '/api/v1/merchant/tickets', q(), {
+    place_id: placeId,
+    subject: 'Nhờ cập nhật ghim bản đồ GPS',
+    detail: 'Quán vừa dời sang số 128B cách vị trí cũ 30m, nhờ admin cập nhật tọa độ.',
+    priority: 'high'
+  }, merchantAuth.headers);
+  assert.equal(tktCreate.status, 201);
+  const tktList = await handleApiRequest(store, 'GET', '/api/v1/merchant/tickets', q(), {}, merchantAuth.headers);
+  assert.equal(tktList.status, 200);
+  assert.ok(tktList.data.items.some(t => t.id === tktCreate.data.id));
+
+  // 7. Ads VAT Billing Profile + Campaign Clone & Delete
+  const vatRes = await handleApiRequest(store, 'PUT', '/api/v1/ads/account', q(), {
+    legal_name: 'Hộ Kinh Doanh Phở Gia Truyền Phát Tài',
+    tax_code: '3601234567',
+    vat_address: '128 Huỳnh Văn Nghệ, Biên Hòa',
+    billing_email: 'ketoan@phophattai.vn'
+  }, merchantAuth.headers);
+  assert.equal(vatRes.status, 200);
+  assert.equal(vatRes.data.tax_code, '3601234567');
+
+  const cmpList = await handleApiRequest(store, 'GET', '/api/v1/ads/campaigns', q(), {}, merchantAuth.headers);
+  const firstCmp = cmpList.data.items[0];
+  const cloned = await handleApiRequest(store, 'POST', `/api/v1/ads/campaigns/${encodeURIComponent(firstCmp.id)}/clone`, q(), {}, merchantAuth.headers);
+  assert.equal(cloned.status, 201);
+  assert.equal(cloned.data.campaign.status, 'pending_review');
+
+  const delCloned = await handleApiRequest(store, 'DELETE', `/api/v1/ads/campaigns/${encodeURIComponent(cloned.data.campaign.id)}`, q(), {}, merchantAuth.headers);
+  assert.equal(delCloned.status, 200);
+  assert.equal(delCloned.data.deleted, true);
 });

@@ -5,6 +5,8 @@ import { RouteId } from '../components/Shell';
 
 interface BookingPageProps {
   initialPlaceId?: string;
+  initialTab?: 'book' | 'vouchers';
+  initialVoucherCode?: string;
   onNavigate: (r: RouteId) => void;
 }
 
@@ -36,7 +38,7 @@ function defaultBookingDate(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-export function BookingPage({ initialPlaceId, onNavigate }: BookingPageProps) {
+export function BookingPage({ initialPlaceId, initialTab, initialVoucherCode, onNavigate }: BookingPageProps) {
   const { toast } = useAppUi();
   const [places, setPlaces] = useState<Place[]>([]);
   const [vouchers, setVouchers] = useState<VoucherItem[]>([]);
@@ -54,11 +56,13 @@ export function BookingPage({ initialPlaceId, onNavigate }: BookingPageProps) {
     Array<{ id: string; code?: string; place_name: string; guests: number; time: string; date?: string; status?: string; place_status?: string; place_reason?: string }>
   >([]);
   const [bookingFilter, setBookingFilter] = useState<'active' | 'all'>('active');
-  const [voucherCode, setVoucherCode] = useState('');
-  const [voucherMsg, setVoucherMsg] = useState<string | null>(null);
+  const [voucherCode, setVoucherCode] = useState(initialVoucherCode ? initialVoucherCode.toUpperCase() : '');
+  const [voucherMsg, setVoucherMsg] = useState<string | null>(
+    initialVoucherCode ? `Mã ưu đãi "${initialVoucherCode.toUpperCase()}" đã sẵn sàng — bấm Lưu vào Ví QR hoặc Áp dụng bên dưới.` : null
+  );
   const [payChannel, setPayChannel] = useState<'vietqr' | 'momo' | 'zalopay'>('momo');
   const [payMsg, setPayMsg] = useState<string | null>(null);
-  const [mobileTab, setMobileTab] = useState<'book' | 'vouchers'>('book');
+  const [mobileTab, setMobileTab] = useState<'book' | 'vouchers'>(initialTab || (initialVoucherCode ? 'vouchers' : 'book'));
 
   const redeemVoucher = async (e: React.FormEvent) => {
     e.preventDefault();

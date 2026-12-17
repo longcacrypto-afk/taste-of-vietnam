@@ -12,7 +12,7 @@ import { localDate, localTime, addDays, isDate, dayDiff, weekdayLabel, shortDate
 
 const M = 'M13';
 const DAYS_AHEAD = 14;
-const WINDOWS = [['10:30', '13:30'], ['17:00', '20:30']];
+export const WINDOWS = [['10:30', '13:30'], ['17:00', '20:30']];
 const endOfDayIn = days => `${addDays(localDate(), days)}T23:59:00+07:00`;
 
 const seed = () => [
@@ -45,6 +45,7 @@ async function configs(ms) {
 }
 
 function slotTimes(place, cfg, date, now = Date.now()) {
+  if (Array.isArray(cfg?.blackout_dates) && cfg.blackout_dates.includes(date)) return [];
   const open = Number.isFinite(Number(place.open_hour)) ? Number(place.open_hour) * 60 : 0;
   const close = Number.isFinite(Number(place.close_hour)) ? Number(place.close_hour) * 60 : 1440;
   const out = [];
@@ -193,9 +194,10 @@ async function bookingRoutes(ctx) {
       return { status: 409, data: { error: 'Bạn đã có bàn ở quán này vào giờ này' } };
     const code = 'BK-' + crypto.randomBytes(3).toString('hex').toUpperCase();
     if (!(await reserve(ms, placeId, b.date, b.time, cfg.tables_per_slot, code, userId))) return { status: 409, data: { error: 'Khung giờ đã hết bàn, hãy chọn giờ khác' } };
+    const autoConfirm = cfg.auto_confirm === true;
     const rec = await ms.insert({ module: M, kind: 'booking', ownerId: userId, id: code, data: {
       code, place_id: place.id, place_name: place.name, place_address: place.address, place_phone: place.phone || null, img_key: place.img_key || null,
-      ...b, status: 'confirmed_instant', booked_by: userId } });
+      ...b, status: 'confirmed_instant', ...(autoConfirm ? { place_status: 'confirmed', place_answered_at: new Date().toISOString() } : {}), booked_by: userId } });
     return { status: 200, data: pubBooking(rec) };
   }
 
@@ -309,6 +311,10 @@ async function voucherRoutes(ctx) {
     if (v.active === false) return { status: 409, data: { error: 'Voucher đang tạm dừng áp dụng' } };
     if (w.status !== 'saved') return { status: 409, data: { error: 'Voucher đã được dùng' } };
     if (expired(v)) return { status: 409, data: { error: 'Voucher đã hết hạn' } };
+    if (Number(v.max_redemptions) > 0) {
+      const usedCount = (await ms.list(M, 'wallet', { where: x => x.voucher_id === v.id && x.status === 'used' })).length;
+      if (usedCount >= Number(v.max_redemptions)) return { status: 409, data: { error: 'Voucher đã hết lượt sử dụng' } };
+    }
     const placeId = util.cleanText(body.place_id, 32) || (v.place_ids || [])[0];
     if (!(v.place_ids || []).includes(placeId)) return util.bad('Voucher không áp dụng tại quán này');
     const bill = Number(body.bill_vnd);
@@ -333,24 +339,38 @@ async function voucherRoutes(ctx) {
       discount_vnd: discount, gift: v.gift || null, payable_vnd: payable, method: methodPay, payment, used_at: next.used_at } };
   }
 
+  // Helper: ensure non-admin merchants actually manage the target place_id
+  const canOperatePlace = async (targetPlaceId) => {
+    if (!targetPlaceId) return true;
+    if (['super_admin', 'admin', 'ops_admin'].includes(authUser?.role)) return true;
+    const mems = await ms.list('M6', 'membership');
+    return mems.some(m => (m.user_id === userId || (authUser?.phone && m.phone === authUser.phone)) && (m.place_ids || []).includes(targetPlaceId));
+  };
+
   // Counter staff check a scanned QR payload (merchant or admin).
   if (pathname === '/api/v1/vouchers/verify' && method === 'POST') {
     if (!userId) return util.unauthorized();
     if (!['merchant', 'merchant_owner', 'merchant_staff', 'super_admin', 'admin', 'ops_admin'].includes(authUser?.role)) return util.forbidden('Chỉ quán hoặc quản trị viên được quét voucher');
+    const reqPlaceId = util.cleanText(body.place_id || '', 40);
+    if (reqPlaceId && !(await canOperatePlace(reqPlaceId))) return util.forbidden('Bạn không quản lý cơ sở này');
     const m = String(body.qr_payload || '').match(/^TOV1:VC:([A-Z0-9-]{4,40}):([A-Z0-9_-]{3,32}):([A-F0-9]{12})$/);
     if (!m) return { status: 400, data: { valid: false, error: 'Mã QR không đúng định dạng' } };
     const w = await ms.get(m[1]);
     const v = w && vouchers.find(x => x.id === w.voucher_id);
     const ok = !!(w && v && v.code === m[2] && sign(w.id, v.code, w.owner_id) === m[3]);
     if (!ok) return { status: 200, data: { valid: false, reason: 'Chữ ký không khớp' } };
-    const reqPlaceId = util.cleanText(body.place_id || '', 40);
     const applicable = !reqPlaceId || !(v.place_ids || []).length || (v.place_ids || []).includes(reqPlaceId);
     const isActive = v.active !== false && !expired(v);
+    let overCap = false;
+    if (Number(v.max_redemptions) > 0) {
+      const usedCount = (await ms.list(M, 'wallet', { where: x => x.voucher_id === v.id && x.status === 'used' })).length;
+      if (usedCount >= Number(v.max_redemptions)) overCap = true;
+    }
     return { status: 200, data: {
-      valid: w.status === 'saved' && isActive && applicable,
+      valid: w.status === 'saved' && isActive && applicable && !overCap,
       wallet_id: w.id,
-      status: expired(v) ? 'expired' : v.active === false ? 'paused' : !applicable ? 'wrong_place' : w.status,
-      reason: !applicable ? 'Voucher này không áp dụng tại quán đang chọn' : v.active === false ? 'Voucher đang tạm dừng' : undefined,
+      status: expired(v) ? 'expired' : v.active === false ? 'paused' : overCap ? 'exhausted' : !applicable ? 'wrong_place' : w.status,
+      reason: overCap ? 'Voucher đã hết lượt áp dụng' : !applicable ? 'Voucher này không áp dụng tại quán đang chọn' : v.active === false ? 'Voucher đang tạm dừng' : undefined,
       code: v.code, title: v.title,
       discount_type: v.discount_type || 'amount', discount_vnd: v.discount_vnd || 0,
       percent: v.percent || null, max_discount_vnd: v.max_discount_vnd || null, gift: v.gift || null,
@@ -369,23 +389,29 @@ async function voucherRoutes(ctx) {
     if (!w || !v || v.code !== m[2] || sign(w.id, v.code, w.owner_id) !== m[3]) return util.bad('Mã QR không hợp lệ hoặc chữ ký không khớp');
     if (w.status !== 'saved') return { status: 409, data: { error: 'Voucher này đã được sử dụng trước đó' } };
     if (expired(v) || v.active === false) return { status: 409, data: { error: 'Voucher đã hết hạn hoặc đang tạm dừng' } };
+    if (Number(v.max_redemptions) > 0) {
+      const usedCount = (await ms.list(M, 'wallet', { where: x => x.voucher_id === v.id && x.status === 'used' })).length;
+      if (usedCount >= Number(v.max_redemptions)) return { status: 409, data: { error: 'Voucher đã hết lượt sử dụng' } };
+    }
     const placeId = util.cleanText(body.place_id || '', 40) || (v.place_ids || [])[0] || '';
+    if (placeId && !(await canOperatePlace(placeId))) return util.forbidden('Bạn không quản lý cơ sở này');
     if ((v.place_ids || []).length > 0 && !v.place_ids.includes(placeId)) return util.bad('Voucher này không áp dụng tại quán đang chọn');
     const bill = Math.round(Number(body.bill_vnd) || 0);
     if (!Number.isInteger(bill) || bill <= 0 || bill > 50000000) return util.bad('Vui lòng nhập tổng hóa đơn (bill_vnd > 0)');
     if (bill < (v.min_bill_vnd || 0)) return util.bad(`Hóa đơn tối thiểu ${money(v.min_bill_vnd)}`);
     const discount = discountOf(v, bill), payable = Math.max(0, bill - discount);
+    const staffLabel = authUser?.display_name || authUser?.email || authUser?.phone || `Thu ngân (${userId.slice(0, 8)})`;
     let used = false;
     const next = await ms.update(w.id, cur => {
       if (cur.status !== 'saved') return null;
       used = true;
-      return { ...cur, status: 'used', used_at: new Date().toISOString(), place_id: placeId, bill_vnd: bill, discount_vnd: discount, redeemed_by_staff: userId };
+      return { ...cur, status: 'used', used_at: new Date().toISOString(), place_id: placeId, bill_vnd: bill, discount_vnd: discount, redeemed_by_staff: userId, redeemed_by: staffLabel };
     });
     if (!used) return { status: 409, data: { error: 'Voucher đã được sử dụng' } };
     return { status: 200, data: {
       redeemed: true, wallet_id: w.id, voucher_id: v.id, code: v.code, title: v.title,
       place_id: placeId, bill_vnd: bill, discount_vnd: discount, payable_vnd: payable,
-      gift: v.gift || null, used_at: next.used_at
+      gift: v.gift || null, redeemed_by: staffLabel, used_at: next.used_at
     } };
   }
   return null;
