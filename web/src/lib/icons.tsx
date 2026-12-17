@@ -215,21 +215,21 @@ export function MascotAvatar({
   className?: string;
 }) {
   const altMap = {
-    mam: 'Mascot Măm — Trợ lý ẩm thực AI',
-    miu: 'Mascot Miu — Thổ địa khám phá quán ngon',
-    la: 'Mascot Lá — Vệ sĩ an toàn dị ứng',
-    bep: 'Mascot Bếp — Hướng dẫn nấu ăn',
+    mam: 'Mascot Măm — Trợ lý ẩm thực Việt AI',
+    miu: 'Mascot Măm — Thưởng thức Phở & Khám phá quán ngon',
+    la: 'Mascot Măm Lá Guard — Vệ sĩ an toàn dị ứng',
+    bep: 'Mascot Măm Bếp — Hỗ trợ bếp núc & Tủ lạnh AI',
   };
   return (
     <span
-      className={`inline-flex items-center justify-center ${size} rounded-full overflow-hidden bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)] shrink-0 select-none ${className}`}
+      className={`inline-flex items-center justify-center ${size} rounded-full overflow-hidden bg-[#FFF8EE] dark:bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)] shrink-0 select-none ${className}`}
     >
       <img
-        src={`/assets/mascot_${who}.jpg`}
+        src={`/assets/mascot_${who}.jpg?v=3`}
         alt={altMap[who]}
         loading="lazy"
         decoding="async"
-        className="w-full h-full object-cover scale-[1.06]"
+        className="w-full h-full object-cover"
       />
     </span>
   );

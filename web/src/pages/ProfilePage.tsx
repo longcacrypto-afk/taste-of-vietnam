@@ -677,7 +677,7 @@ export function ProfilePage({
       {avatarModal && (
         <div className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-brand-primary)]/40 flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-0.5">
-            <div className="text-[13.5px] font-semibold">Chọn Linh vật Gốm Bát Tràng hoặc tải ảnh cá nhân:</div>
+            <div className="text-[13.5px] font-semibold">Chọn biểu cảm Mascot Măm hoặc tải ảnh cá nhân:</div>
             <div className="text-[11.5px] text-[var(--tov-text-muted)]">Ảnh cá nhân tự nén 256×256px trước khi lưu.</div>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -693,7 +693,7 @@ export function ProfilePage({
                   setAvatarModal(false);
                   try {
                     await apiPut('/me/avatar', { preset: who });
-                    setNotice('Đã lưu ảnh đại diện Linh vật Gốm Bát Tràng.');
+                    setNotice('Đã lưu ảnh đại diện Mascot Măm.');
                   } catch (e) {
                     setAvatar(prev);
                     setCustomAvatarUrl(prevCustom);
@@ -740,7 +740,7 @@ export function ProfilePage({
                     await apiDelete('/me/avatar');
                     setCustomAvatarUrl(null);
                     setAvatarModal(false);
-                    setNotice('Đã gỡ ảnh cá nhân, quay về Linh vật Gốm Bát Tràng.');
+                    setNotice('Đã gỡ ảnh cá nhân, quay về Mascot Măm.');
                   } catch (err) {
                     setNotice((err as Error).message || 'Không thể gỡ ảnh đại diện.');
                   } finally {
