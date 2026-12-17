@@ -99,6 +99,8 @@ export function ProfilePage({
   const [stats, setStats] = useState<StatsRes | null>(null);
   const [sessions, setSessions] = useState<SessionItem[]>([]);
   const [completeness, setCompleteness] = useState<number>(0);
+  const [cookedDiary, setCookedDiary] = useState<{ total: number; streak_days: number; items: Array<{ id?: string; dish_id: string; dish_name?: string; servings?: number; est_cost_vnd?: number; cooked_at?: string; created_at?: string }> }>({ total: 0, streak_days: 0, items: [] });
+  const [cooldowns, setCooldowns] = useState<Array<{ dish_id: string; dish_name?: string; cooldown_until?: string }>>([]);
   const [avatar, setAvatar] = useState<'mam' | 'miu' | 'la' | 'bep'>('mam');
   const [customAvatarUrl, setCustomAvatarUrl] = useState<string | null>(null);
   const [avatarModal, setAvatarModal] = useState(false);
@@ -181,6 +183,16 @@ export function ProfilePage({
           setAvatar(p);
           setCustomAvatarUrl(null);
         }
+      })
+      .catch(() => {});
+    apiGet<{ total?: number; streak_days?: number; items?: Array<{ id?: string; dish_id: string; dish_name?: string; servings?: number; est_cost_vnd?: number; cooked_at?: string; created_at?: string }> }>('/me/cooked')
+      .then((r) => setCookedDiary({ total: r.total || 0, streak_days: r.streak_days || 0, items: (r.items || []).slice(0, 5) }))
+      .catch(() => {});
+    apiGet<{ items?: Array<{ dish_id: string; dish_name?: string; action?: string; cooldown_until?: string }>; history?: Array<{ dish_id: string; dish_name?: string; action?: string; cooldown_until?: string }> }>('/suggestions/history')
+      .then((r) => {
+        const now = Date.now();
+        const active = (r.items || r.history || []).filter((h) => h.cooldown_until && Date.parse(h.cooldown_until) > now);
+        setCooldowns(active.slice(0, 6));
       })
       .catch(() => {});
   }, []);
@@ -688,7 +700,7 @@ export function ProfilePage({
                   if (!f) return;
                   setSaving(true);
                   try {
-                    const dataUrl = await compressImageToDataUrl(f, { maxDim: 256, quality: 0.85, maxBytes: 220_000 });
+                    const dataUrl = await compressImageToDataUrl(f, { maxDim: 256, quality: 0.85, maxBytes: 190_000 });
                     await apiPut('/me/avatar', { image: dataUrl });
                     setCustomAvatarUrl(dataUrl);
                     setAvatarModal(false);
@@ -1247,6 +1259,54 @@ export function ProfilePage({
               </div>
             </div>
           </section>
+
+          {/* M2 Home-Cooking Diary & M3 72h Cooldown History */}
+          {(cookedDiary.total > 0 || cooldowns.length > 0) && (
+            <section className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[var(--tov-herb)]">
+                  🍳 BẾP NHÀ & CHỐNG LẶP 72 GIỜ
+                </div>
+                {cookedDiary.streak_days > 0 && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11px] font-bold">
+                    🔥 Chuỗi nấu {cookedDiary.streak_days} ngày
+                  </span>
+                )}
+              </div>
+              {cookedDiary.items.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="text-[12px] font-semibold text-[var(--tov-text-secondary)]">
+                    Món tự nấu gần đây ({cookedDiary.total} bữa):
+                  </div>
+                  {cookedDiary.items.map((c, idx) => (
+                    <div key={(c.id || c.dish_id) + idx} className="flex items-center justify-between gap-2 text-[12.5px] py-1 border-b border-[var(--tov-border-hairline)] last:border-0">
+                      <span className="font-medium truncate">{c.dish_name || c.dish_id}</span>
+                      <span className="text-[11.5px] text-[var(--tov-text-muted)] shrink-0">
+                        {c.servings ? `${c.servings} người` : ''}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {cooldowns.length > 0 && (
+                <div className="space-y-1.5 pt-1">
+                  <div className="text-[12px] font-semibold text-[var(--tov-text-secondary)]">
+                    Đang tạm nghỉ gợi ý (72h chống trùng món):
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {cooldowns.map((cd) => (
+                      <span
+                        key={cd.dish_id}
+                        className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[11.5px] text-[var(--tov-text-secondary)]"
+                      >
+                        ⏳ {cd.dish_name || cd.dish_id}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
 
           {/* Saved Places Switcher (persists to /me/profile.area_name) */}
           <section className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">

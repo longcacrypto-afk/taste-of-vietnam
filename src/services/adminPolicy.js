@@ -83,6 +83,8 @@ export const ADMIN_ROUTES = [
   ['POST', /^\/api\/v1\/admin\/bookings\/[^/]+\/cancel$/, 'places'],
   ['GET', /^\/api\/v1\/admin\/merchants\/memberships$/, 'rbac'],
   ['DELETE', /^\/api\/v1\/admin\/merchants\/memberships\/[^/]+$/, 'rbac'],
+  ['GET', /^\/api\/v1\/admin\/merchant-photos$/, 'places'],
+  ['POST', /^\/api\/v1\/admin\/merchant-photos\/[^/]+\/(approve|reject)$/, 'places'],
   ['GET', /^\/api\/v1\/admin\/ads\/payments$/, 'ads'],
   ['GET', /^\/api\/v1\/admin\/ads\/fraud-logs$/, 'ads'],
   ['GET', /^\/api\/v1\/admin\/vouchers$/, 'places'],

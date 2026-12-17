@@ -83,6 +83,9 @@ export function MerchantWorkspace() {
   const [realStats, setRealStats] = useState<any>(null);
   const [staffData, setStaffData] = useState<any>(null);
   const [claimable, setClaimable] = useState<any[]>([]);
+  const [qrInput, setQrInput] = useState('');
+  const [qrResult, setQrResult] = useState<{ valid: boolean; status?: string; code?: string; title?: string; min_bill_vnd?: number; reason?: string; error?: string } | null>(null);
+  const [qrBusy, setQrBusy] = useState(false);
   const [claimSearch, setClaimSearch] = useState('');
   const [claims, setClaims] = useState<any[]>([]);
   const [busy, setBusy] = useState(false);
@@ -1244,6 +1247,76 @@ export function MerchantWorkspace() {
                   </>
                 )}
               </div>
+            </div>
+
+            {/* M13 O2O Counter Voucher QR Verifier (POST /api/v1/vouchers/verify) */}
+            <div className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-[11px] font-bold uppercase tracking-[0.11em] text-[var(--tov-herb)]">
+                    🎟 XÁC THỰC VOUCHER TẠI QUẦY THU NGÂN (POST /api/v1/vouchers/verify)
+                  </div>
+                  <h3 className="font-editorial font-semibold text-[20px] mt-0.5">
+                    Kiểm tra chữ ký HMAC mã QR ưu đãi của khách
+                  </h3>
+                </div>
+              </div>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!qrInput.trim()) return;
+                  setQrBusy(true);
+                  setQrResult(null);
+                  try {
+                    const res = await apiPost<{ valid: boolean; status?: string; code?: string; title?: string; min_bill_vnd?: number; reason?: string }>('/vouchers/verify', {
+                      qr_payload: qrInput.trim(),
+                    });
+                    setQrResult(res);
+                  } catch (err) {
+                    setQrResult({ valid: false, error: (err as Error).message || 'Mã QR không hợp lệ' });
+                  } finally {
+                    setQrBusy(false);
+                  }
+                }}
+                className="flex flex-wrap gap-2"
+              >
+                <input
+                  value={qrInput}
+                  onChange={(e) => setQrInput(e.target.value)}
+                  placeholder="Dán chuỗi QR từ Ví khách (vd: TOV1:VC:WALLET-XXXX:BIENHOA15:A1B2C3D4E5F6)..."
+                  className="flex-1 min-w-[240px] px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px] font-mono"
+                />
+                <button
+                  type="submit"
+                  disabled={qrBusy || !qrInput.trim()}
+                  className="px-5 py-2 rounded-full bg-[var(--tov-herb)] text-white text-[12.5px] font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  {qrBusy ? 'Đang kiểm tra...' : 'Xác thực QR'}
+                </button>
+              </form>
+              {qrResult && (
+                <div
+                  className={`p-3.5 rounded-[14px] text-[13px] border ${
+                    qrResult.valid
+                      ? 'bg-[var(--tov-herb-soft)] border-[var(--tov-herb)]/35 text-[var(--tov-herb)]'
+                      : 'bg-[var(--tov-danger-soft)] border-[var(--tov-danger)]/35 text-[var(--tov-danger)]'
+                  }`}
+                >
+                  {qrResult.valid ? (
+                    <div className="space-y-0.5">
+                      <div className="font-bold">✓ Voucher HỢP LỆ — Chữ ký HMAC chính xác</div>
+                      <div>
+                        Mã: <strong className="font-mono">{qrResult.code}</strong> · {qrResult.title}
+                        {qrResult.min_bill_vnd ? ` · Hóa đơn tối thiểu ${formatVnd(qrResult.min_bill_vnd)}` : ''}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="font-semibold">
+                      ✕ Không hợp lệ: {qrResult.error || qrResult.reason || (qrResult.status === 'used' ? 'Voucher đã được sử dụng' : qrResult.status === 'expired' ? 'Voucher đã hết hạn' : 'Chưa xác thực được')}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </>
         )}

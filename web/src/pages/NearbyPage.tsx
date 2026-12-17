@@ -58,6 +58,9 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
   const [places, setPlaces] = useState<PlaceItem[]>([]);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]['id']>('all');
   const [radiusM, setRadiusM] = useState<number>(3000);
+  const [mapMode, setMapMode] = useState<'nearby' | 'food_map'>('nearby');
+  const [foodMapItems, setFoodMapItems] = useState<Array<{ place_id: string; name: string; lat: number | null; lng: number | null; visits: number; orders: number; bookings: number; liked: boolean; last_at?: string | null; distance_m?: number | null }>>([]);
+  const [foodMapLoading, setFoodMapLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(initialPlaceId || null);
   const [loading, setLoading] = useState(true);
@@ -175,6 +178,15 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
     loadPlaces(geoCoords?.lat, geoCoords?.lng, radiusM, filter === 'open');
   }, [loadPlaces, geoCoords, radiusM, filter]);
 
+  useEffect(() => {
+    if (mapMode !== 'food_map') return;
+    setFoodMapLoading(true);
+    apiGet<{ items?: typeof foodMapItems; places?: typeof foodMapItems }>('/me/food-map')
+      .then((res) => setFoodMapItems(res.items || res.places || []))
+      .catch(() => setFoodMapItems([]))
+      .finally(() => setFoodMapLoading(false));
+  }, [mapMode]);
+
   const requestMyGps = () => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       toast('Trình duyệt không hỗ trợ định vị GPS.', 'espresso');
@@ -287,23 +299,43 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
     }
   };
 
-  const mapPoints = useMemo(
-    () =>
-      filtered
+  const mapPoints = useMemo(() => {
+    if (mapMode === 'food_map') {
+      return foodMapItems
         .filter((p) => Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng)))
         .map((p) => ({
-          id: p.id || p.place_id || p.name,
-          name: p.name,
-          address: p.address,
+          id: p.place_id,
+          name: `${p.name} (${p.visits + p.orders + p.bookings} lượt)`,
+          address: [
+            p.visits ? `${p.visits} lần ăn` : null,
+            p.orders ? `${p.orders} đơn đặt` : null,
+            p.bookings ? `${p.bookings} đặt bàn` : null,
+            p.liked ? '♥ Đã thích' : null,
+          ]
+            .filter(Boolean)
+            .join(' · '),
           lat: Number(p.lat),
           lng: Number(p.lng),
-          priceVnd: p.menu?.[0]?.price || p.dish_price_vnd || p.ref_price || null,
-          rating: p.rating ?? null,
+          priceVnd: null,
+          rating: null,
           distanceM: p.distance_m ?? null,
-          isOpen: isPlaceOpen(p),
-        })),
-    [filtered]
-  );
+          isOpen: true,
+        }));
+    }
+    return filtered
+      .filter((p) => Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng)))
+      .map((p) => ({
+        id: p.id || p.place_id || p.name,
+        name: p.name,
+        address: p.address,
+        lat: Number(p.lat),
+        lng: Number(p.lng),
+        priceVnd: p.menu?.[0]?.price || p.dish_price_vnd || p.ref_price || null,
+        rating: p.rating ?? null,
+        distanceM: p.distance_m ?? null,
+        isOpen: isPlaceOpen(p),
+      }));
+  }, [filtered, mapMode, foodMapItems]);
 
   return (
     <div className="max-w-[1440px] mx-auto px-5 pt-5 pb-8 lg:px-[64px] lg:pt-[32px] lg:pb-[64px]">
@@ -322,6 +354,26 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex p-1 rounded-full bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)]">
+            <button
+              type="button"
+              onClick={() => setMapMode('nearby')}
+              className={`px-3 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer ${
+                mapMode === 'nearby' ? 'bg-[var(--tov-espresso)] text-white' : 'text-[var(--tov-text-secondary)]'
+              }`}
+            >
+              📍 Quán quanh tôi
+            </button>
+            <button
+              type="button"
+              onClick={() => setMapMode('food_map')}
+              className={`px-3 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer ${
+                mapMode === 'food_map' ? 'bg-[var(--tov-herb)] text-white' : 'text-[var(--tov-text-secondary)]'
+              }`}
+            >
+              🗺 Bản đồ đã ăn của tôi
+            </button>
+          </div>
           <button
             type="button"
             onClick={requestMyGps}
@@ -402,6 +454,55 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
           </select>
         </div>
       </div>
+
+      {/* Personal Food Map Strip when food_map mode is active */}
+      {mapMode === 'food_map' && (
+        <div className="mt-4 p-4 rounded-[20px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/25 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-[11px] font-bold uppercase tracking-[0.11em] text-[var(--tov-herb)]">
+                🗺 BẢN ĐỒ ẨM THỰC CÁ NHÂN · DẤU CHÂN CỦA BẠN
+              </div>
+              <div className="text-[13px] text-[var(--tov-text-secondary)]">
+                {foodMapLoading
+                  ? 'Đang tổng hợp các quán bạn đã ghé, đặt món hoặc đặt bàn...'
+                  : foodMapItems.length > 0
+                    ? `Bạn đã có dấu chân tại ${foodMapItems.length} quán xác minh — bấm ghim trên bản đồ để xem lại.`
+                    : 'Chưa có dấu chân quán ăn nào — hãy bấm "Đã ăn", đặt bàn hoặc mở chỉ đường quán để ghi dấu nhé!'}
+              </div>
+            </div>
+            {foodMapItems.length > 0 && (
+              <span className="px-3 py-1 rounded-full bg-[var(--tov-bg-surface)] text-[12px] font-bold text-[var(--tov-herb)] tabular-nums">
+                {foodMapItems.reduce((s, x) => s + x.visits + x.orders + x.bookings, 0)} lượt trải nghiệm
+              </span>
+            )}
+          </div>
+          {foodMapItems.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {foodMapItems.slice(0, 8).map((fm) => (
+                <button
+                  key={fm.place_id}
+                  type="button"
+                  onClick={() => setSelectedId(fm.place_id)}
+                  className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-herb)] text-[12px] font-semibold text-[var(--tov-text-primary)] cursor-pointer"
+                >
+                  {fm.name} ·{' '}
+                  <span className="text-[var(--tov-herb)]">
+                    {[
+                      fm.visits ? `${fm.visits} ghé` : null,
+                      fm.orders ? `${fm.orders} đơn` : null,
+                      fm.bookings ? `${fm.bookings} đặt bàn` : null,
+                      fm.liked ? '♥' : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Desktop Split (440px Left List + Right Map Canvas) | Mobile Stack */}
       <div className="mt-6 grid grid-cols-1 lg:grid-cols-[440px_1fr] gap-6 lg:gap-[28px] items-start">

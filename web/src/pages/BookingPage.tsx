@@ -25,6 +25,8 @@ interface VoucherItem {
   saved?: boolean;
   redeemed?: boolean;
   status?: string;
+  wallet_status?: 'saved' | 'used' | null;
+  qr_payload?: string | null;
   is_demo?: boolean;
   wallet_id?: string | null;
 }
@@ -466,54 +468,102 @@ export function BookingPage({ initialPlaceId, onNavigate }: BookingPageProps) {
               </div>
             ) : (
               vouchers.map((v) => {
-                const isRedeemed = v.redeemed || v.status === 'redeemed';
+                const isRedeemed = v.wallet_status === 'used' || v.redeemed || v.status === 'redeemed';
+                const isSaved = v.wallet_status === 'saved' || Boolean(v.saved && !isRedeemed);
                 return (
-                  <div key={v.id} className={`p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex items-center justify-between gap-3 ${isRedeemed ? 'opacity-65' : ''}`}>
-                    <div>
-                      <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--tov-brand-primary)] flex flex-wrap items-center gap-1.5">
-                        <span>{v.code || 'VOUCHER'} · {v.place_name || (v.place_names || []).join(', ')}</span>
-                        {v.is_demo && (
-                          <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)] text-[9.5px] font-semibold normal-case tracking-normal">
-                            Dữ liệu demo
+                  <div key={v.id} className={`p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-2.5 ${isRedeemed ? 'opacity-65' : ''}`}>
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--tov-brand-primary)] flex flex-wrap items-center gap-1.5">
+                          <span>{v.code || 'VOUCHER'} · {v.place_name || (v.place_names || []).join(', ')}</span>
+                          {isSaved && (
+                            <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[9.5px] font-semibold normal-case tracking-normal">
+                              ✓ Đã lưu ví
+                            </span>
+                          )}
+                          {v.is_demo && (
+                            <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)] text-[9.5px] font-semibold normal-case tracking-normal">
+                              Dữ liệu demo
+                            </span>
+                          )}
+                        </div>
+                        <div className="font-semibold text-[14.5px] text-[var(--tov-text-primary)] mt-0.5">{v.title}</div>
+                        {v.expires_label && <div className="text-[12px] text-[var(--tov-text-muted)]">HSD: {v.expires_label}</div>}
+                      </div>
+                      <div className="flex flex-col items-end gap-1.5 shrink-0">
+                        {isRedeemed ? (
+                          <span className="px-3 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)] text-[11.5px] font-semibold">
+                            Đã dùng
                           </span>
+                        ) : v.discount_vnd ? (
+                          <span className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold">
+                            -{formatVnd(v.discount_vnd)}
+                          </span>
+                        ) : v.discount_pct ? (
+                          <span className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold">
+                            -{v.discount_pct}%
+                          </span>
+                        ) : (v.gift_label || v.type === 'gift') ? (
+                          <span className="px-3 py-1 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11.5px] font-semibold">
+                            {v.gift_label || 'Quà tặng'}
+                          </span>
+                        ) : null}
+                        {!isRedeemed && (
+                          <div className="flex items-center gap-2">
+                            {!isSaved && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    await apiPost(`/vouchers/${encodeURIComponent(v.id)}/save`, {});
+                                    const refreshed = await apiGet<{ vouchers?: VoucherItem[]; items?: VoucherItem[] }>('/vouchers').catch(() => null);
+                                    if (refreshed) setVouchers(refreshed.vouchers || refreshed.items || []);
+                                    toast(`Đã lưu mã "${v.code || v.title}" vào Ví Voucher kèm mã QR xác thực!`, 'herb');
+                                  } catch (err) {
+                                    toast((err as Error).message || 'Không lưu được voucher', 'danger');
+                                  }
+                                }}
+                                className="text-[11.5px] font-semibold text-[var(--tov-herb)] hover:underline cursor-pointer"
+                              >
+                                + Lưu vào ví
+                              </button>
+                            )}
+                            {v.code && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const code = v.code || '';
+                                  setVoucherCode(code);
+                                  navigator.clipboard?.writeText(code).catch(() => {});
+                                  toast(`Đã chép & điền mã "${code}" vào ô đổi ưu đãi`, 'herb');
+                                }}
+                                className="text-[11.5px] font-semibold text-[var(--tov-brand-primary)] hover:underline cursor-pointer"
+                              >
+                                Dùng mã ngay
+                              </button>
+                            )}
+                          </div>
                         )}
                       </div>
-                      <div className="font-semibold text-[14.5px] text-[var(--tov-text-primary)] mt-0.5">{v.title}</div>
-                      {v.expires_label && <div className="text-[12px] text-[var(--tov-text-muted)]">HSD: {v.expires_label}</div>}
                     </div>
-                    <div className="flex flex-col items-end gap-1.5 shrink-0">
-                      {isRedeemed ? (
-                        <span className="px-3 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)] text-[11.5px] font-semibold">
-                          Đã dùng
-                        </span>
-                      ) : v.discount_vnd ? (
-                        <span className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold">
-                          -{formatVnd(v.discount_vnd)}
-                        </span>
-                      ) : v.discount_pct ? (
-                        <span className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold">
-                          -{v.discount_pct}%
-                        </span>
-                      ) : (v.gift_label || v.type === 'gift') ? (
-                        <span className="px-3 py-1 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11.5px] font-semibold">
-                          {v.gift_label || 'Quà tặng'}
-                        </span>
-                      ) : null}
-                      {v.code && !isRedeemed && (
+                    {isSaved && v.qr_payload && (
+                      <div className="p-2.5 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-herb)]/30 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-[var(--tov-herb)]">🎟 Mã QR ký số HMAC đưa thu ngân quét tại quầy:</div>
+                          <code className="block truncate font-mono text-[11px] text-[var(--tov-text-secondary)] mt-0.5">{v.qr_payload}</code>
+                        </div>
                         <button
                           type="button"
                           onClick={() => {
-                            const code = v.code || '';
-                            setVoucherCode(code);
-                            navigator.clipboard?.writeText(code).catch(() => {});
-                            toast(`Đã chép & điền mã "${code}" vào ô đổi ưu đãi`, 'herb');
+                            navigator.clipboard?.writeText(v.qr_payload || '').catch(() => {});
+                            toast('Đã chép chuỗi QR xác thực tại quầy!', 'herb');
                           }}
-                          className="text-[11.5px] font-semibold text-[var(--tov-brand-primary)] hover:underline cursor-pointer"
+                          className="px-2.5 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11px] font-semibold cursor-pointer shrink-0"
                         >
-                          Dùng mã ngay
+                          Chép mã QR
                         </button>
-                      )}
-                    </div>
+                      </div>
+                    )}
                   </div>
                 );
               })

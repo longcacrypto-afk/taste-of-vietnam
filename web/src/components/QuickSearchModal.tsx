@@ -43,6 +43,7 @@ export function QuickSearchModal({ open, onClose, onNavigate }: QuickSearchModal
   const [query, setQuery] = useState('');
   const [dishes, setDishes] = useState<Dish[]>([]);
   const [places, setPlaces] = useState<Place[]>([]);
+  const [semanticDishes, setSemanticDishes] = useState<Array<Dish & { similarity_pct?: number; match_reason?: string }>>([]);
   const [activeIdx, setActiveIdx] = useState(0);
 
   useEffect(() => {
@@ -74,9 +75,27 @@ export function QuickSearchModal({ open, onClose, onNavigate }: QuickSearchModal
 
   const matchedDishes = useMemo(() => {
     const q = norm(query.trim());
-    const list = q ? dishes.filter((d) => norm(d.name || d.dish_name || '').includes(q)) : dishes;
-    return list.slice(0, 5);
-  }, [dishes, query]);
+    const exact = q ? dishes.filter((d) => norm(d.name || d.dish_name || '').includes(q)) : dishes;
+    if (!q || exact.length >= 3) return exact.slice(0, 5);
+    const seen = new Set(exact.map((d) => d.id || d.dish_id));
+    const extras = semanticDishes.filter((d) => !seen.has(d.id || d.dish_id));
+    return [...exact, ...extras].slice(0, 5);
+  }, [dishes, semanticDishes, query]);
+
+  useEffect(() => {
+    if (!open || query.trim().length < 3) {
+      setSemanticDishes([]);
+      return;
+    }
+    const t = window.setTimeout(() => {
+      apiGet<{ results?: Array<Dish & { similarity_pct?: number; match_reason?: string }> }>(
+        `/dishes/semantic-search?q=${encodeURIComponent(query.trim())}`
+      )
+        .then((r) => setSemanticDishes((r.results || []).slice(0, 5)))
+        .catch(() => setSemanticDishes([]));
+    }, 240);
+    return () => window.clearTimeout(t);
+  }, [open, query]);
 
   const matchedPlaces = useMemo(() => {
     const q = norm(query.trim());
@@ -233,12 +252,17 @@ export function QuickSearchModal({ open, onClose, onNavigate }: QuickSearchModal
                         className="w-11 h-11 rounded-[10px] object-cover shrink-0 bg-[var(--tov-bg-elevated)]"
                       />
                       <div className="min-w-0 flex-1">
-                        <div className="font-semibold text-[14px] text-[var(--tov-text-primary)] truncate">
-                          {d.name || d.dish_name}
+                        <div className="font-semibold text-[14px] text-[var(--tov-text-primary)] truncate flex items-center gap-1.5">
+                          <span className="truncate">{d.name || d.dish_name}</span>
+                          {(d as Dish & { similarity_pct?: number }).similarity_pct ? (
+                            <span className="px-1.5 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10px] font-bold shrink-0">
+                              ✨ {(d as Dish & { similarity_pct?: number }).similarity_pct}%
+                            </span>
+                          ) : null}
                         </div>
-                        <div className="text-[12px] text-[var(--tov-text-muted)]">
-                          {REGION_LABEL[d.region || ''] || 'Món Việt'} · {formatVnd(d.ref_price ?? d.price_vnd)}
-                          {d.calories ? ` · ${Math.round(d.calories)} kcal` : ''}
+                        <div className="text-[12px] text-[var(--tov-text-muted)] truncate">
+                          {(d as Dish & { match_reason?: string }).match_reason ||
+                            `${REGION_LABEL[d.region || ''] || 'Món Việt'} · ${formatVnd(d.ref_price ?? d.price_vnd)}${d.calories ? ` · ${Math.round(d.calories)} kcal` : ''}`}
                         </div>
                       </div>
                     </button>

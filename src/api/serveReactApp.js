@@ -22,6 +22,35 @@ const MIME_MAP = {
   '.ico': 'image/x-icon',
 };
 
+const V2_SW_BODY = Buffer.from(`
+const CACHE = 'tov-kitchen-v1';
+self.addEventListener('install', (e) => { self.skipWaiting(); });
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  const cacheableAsset = url.pathname.startsWith('/v2/assets/') || url.pathname.startsWith('/assets/dishes/');
+  const cacheableRecipe = url.pathname.startsWith('/api/v1/dishes/');
+  if (cacheableAsset) {
+    e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => {
+      if (res.ok) { const cp = res.clone(); caches.open(CACHE).then((c) => c.put(req, cp)); }
+      return res;
+    })));
+    return;
+  }
+  if (cacheableRecipe) {
+    e.respondWith(fetch(req).then((res) => {
+      if (res.ok) { const cp = res.clone(); caches.open(CACHE).then((c) => c.put(req, cp)); }
+      return res;
+    }).catch(() => caches.match(req)));
+  }
+});
+`.trim());
+
 const V2_MANIFEST_BODY = Buffer.from(
   JSON.stringify(
     {
@@ -123,6 +152,26 @@ export function serveReactApp(req, res, pathname) {
       return true;
     }
     fs.createReadStream(FAVICON_PATH).pipe(res);
+    return true;
+  }
+
+  if (pathname === '/v2/sw.js' || pathname === '/sw.js') {
+    if (!['GET', 'HEAD'].includes(req.method)) {
+      res.writeHead(405, { Allow: 'GET, HEAD', 'Cache-Control': 'no-store' });
+      res.end();
+      return true;
+    }
+    res.writeHead(200, {
+      'Content-Type': 'application/javascript; charset=utf-8',
+      'Cache-Control': 'no-cache',
+      'Service-Worker-Allowed': '/',
+      'Content-Length': V2_SW_BODY.length,
+    });
+    if (req.method === 'HEAD') {
+      res.end();
+      return true;
+    }
+    res.end(V2_SW_BODY);
     return true;
   }
 

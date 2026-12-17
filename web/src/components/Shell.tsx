@@ -71,6 +71,18 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
   const { lang, setLang, t } = useAppUi();
   const [utilOpen, setUtilOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isOffline, setIsOffline] = useState(() => (typeof navigator !== 'undefined' ? !navigator.onLine : false));
+
+  useEffect(() => {
+    const goOff = () => setIsOffline(true);
+    const goOn = () => setIsOffline(false);
+    window.addEventListener('offline', goOff);
+    window.addEventListener('online', goOn);
+    return () => {
+      window.removeEventListener('offline', goOff);
+      window.removeEventListener('online', goOn);
+    };
+  }, []);
   const [searchOpen, setSearchOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [unreadAlerts, setUnreadAlerts] = useState(0);
@@ -490,6 +502,13 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
             </button>
           </div>
         </header>
+      )}
+
+      {/* Offline Kitchen Mode Banner */}
+      {isOffline && (
+        <div className="bg-[#FEF3C7] dark:bg-amber-950/90 text-[#92400E] dark:text-amber-200 border-b border-amber-400/40 px-4 py-2 text-center text-[12.5px] font-semibold">
+          📡 Đang ngoại tuyến — Các công thức đã xem vẫn sẵn sàng để nấu trong bếp. Kết nối mạng để đồng bộ dữ liệu mới.
+        </div>
       )}
 
       {/* Main Page Content */}

@@ -62,6 +62,30 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
   const [unknownBarcode, setUnknownBarcode] = useState<{ code: string; name: string } | null>(null);
   const [editingItem, setEditingItem] = useState<{ id: string; name: string; quantity: string; unit: string; compartment: string; expires_in_days: string } | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [quickPantry, setQuickPantry] = useState<string[]>([]);
+  const [pantryMatches, setPantryMatches] = useState<Array<{ dish_id?: string; id?: string; name: string; img_key?: string | null; matched_count?: number; missing_count?: number; matched?: string[] }>>([]);
+  const [pantryBusy, setPantryBusy] = useState(false);
+
+  const PANTRY_CHIPS = ['Trứng', 'Thịt heo', 'Thịt gà', 'Thịt bò', 'Đậu hũ', 'Cà chua', 'Rau muống', 'Bún', 'Cơm', 'Nấm'];
+
+  const runPantryMatch = async (nextList: string[]) => {
+    setQuickPantry(nextList);
+    if (!nextList.length) {
+      setPantryMatches([]);
+      return;
+    }
+    setPantryBusy(true);
+    try {
+      const res = await apiPost<{ items?: typeof pantryMatches; dishes?: typeof pantryMatches }>('/dishes/by-ingredients', {
+        ingredients: nextList,
+      });
+      setPantryMatches((res.items || res.dishes || []).slice(0, 5));
+    } catch {
+      setPantryMatches([]);
+    } finally {
+      setPantryBusy(false);
+    }
+  };
 
   const handleFridgePhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []).slice(0, 4);
@@ -756,6 +780,66 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
                 </button>
               ))}
             </div>
+          </div>
+
+          {/* Instant Cook-From-Ingredients Picker (POST /api/v1/dishes/by-ingredients · Lá Guard 100%) */}
+          <div className="p-5 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
+            <div>
+              <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-brand-primary)]">
+                TÌM NHANH KHÔNG CẦN KHAI TỦ
+              </div>
+              <h3 className="font-editorial font-semibold text-[19px] text-[var(--tov-text-primary)] mt-0.5">
+                Chọn 1–3 nguyên liệu có sẵn
+              </h3>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {PANTRY_CHIPS.map((ing) => {
+                const on = quickPantry.includes(ing);
+                return (
+                  <button
+                    key={ing}
+                    type="button"
+                    onClick={() => runPantryMatch(on ? quickPantry.filter((x) => x !== ing) : [...quickPantry, ing])}
+                    className={`px-3 py-1 rounded-full text-[12px] font-semibold border cursor-pointer transition-colors ${
+                      on
+                        ? 'bg-[var(--tov-brand-primary)] text-white border-transparent'
+                        : 'bg-[var(--tov-bg-canvas)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)]'
+                    }`}
+                  >
+                    {on ? '✓ ' : '+ '}
+                    {ing}
+                  </button>
+                );
+              })}
+            </div>
+            {pantryBusy ? (
+              <p className="text-[12px] text-[var(--tov-text-muted)]">Đang tìm món hợp khẩu vị & Lá Guard...</p>
+            ) : pantryMatches.length > 0 ? (
+              <div className="space-y-1.5 pt-1 border-t border-[var(--tov-border-hairline)]">
+                {pantryMatches.map((m) => {
+                  const did = m.dish_id || m.id || '';
+                  return (
+                    <button
+                      key={did}
+                      type="button"
+                      onClick={() => onNavigate('dish', { dishId: did })}
+                      className="w-full p-2 rounded-[12px] hover:bg-[var(--tov-bg-elevated)] flex items-center justify-between gap-2 text-left cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-semibold truncate">{m.name}</div>
+                        <div className="text-[11.5px] text-[var(--tov-herb)]">
+                          Khớp {m.matched?.length || m.matched_count || quickPantry.length} món
+                          {m.missing_count ? ` · Thiếu ${m.missing_count}` : ' · Nấu ngay'}
+                        </div>
+                      </div>
+                      <VnIcon name="chevronRight" className="w-4 h-4 text-[var(--tov-text-muted)] shrink-0" />
+                    </button>
+                  );
+                })}
+              </div>
+            ) : quickPantry.length > 0 ? (
+              <p className="text-[12px] text-[var(--tov-text-muted)]">Chưa có món khớp nhóm nguyên liệu này — thử bỏ bớt 1 mục nhé.</p>
+            ) : null}
           </div>
         </aside>
       </div>

@@ -660,3 +660,78 @@ test('Pass 8 Admin Recipe Editor: PUT /api/v1/admin/recipes/:id updates ingredie
   assert.equal(putRec.data.ingredients.length, 2);
   assert.equal(putRec.data.steps.length, 2);
 });
+
+test('Pass 9 P0 Safety: semanticSearch enforces Lá Guard on empty q & excludes drinks (Rule 4); adModeration fails drinks', async () => {
+  const { searchDishesSemantically } = await import('../src/services/semanticSearch.js');
+  const { moderationChecks } = await import('../src/services/adModeration.js');
+
+  const sampleDishes = [
+    { id: 'D1', name: 'Phở Bò', category: 'food', region: 'bac', prep_minutes: 20, allergen_tags: [], spice_level: 1 },
+    { id: 'D2', name: 'Bún Tôm', category: 'food', region: 'nam', prep_minutes: 15, allergen_tags: ['shrimp'], spice_level: 1 },
+    { id: 'D3', name: 'Trà Sữa Trân Châu', category: 'drink', region: 'nam', prep_minutes: 5, allergen_tags: ['dairy'], spice_level: 0 },
+  ];
+  const profile = { hard_allergies: ['shrimp'] };
+
+  // Empty query must STILL apply Lá Guard AND exclude drinks
+  const emptyRes = searchDishesSemantically('', sampleDishes, profile);
+  assert.deepEqual(emptyRes.results.map(d => d.id), ['D1']);
+
+  // Non-empty query must also exclude drinks & unsafe dishes
+  const qRes = searchDishesSemantically('nhanh gọn cơm nhà', sampleDishes, profile);
+  assert.ok(!qRes.results.some(d => d.id === 'D2' || d.id === 'D3'));
+
+  // Ad moderation must reject drink dishes
+  const mod = moderationChecks(
+    { badge_label: 'Tài trợ', dish_id: 'D3' },
+    sampleDishes[2],
+    { menu: [{ dish_id: 'D3', price: 35000 }] }
+  );
+  assert.equal(mod.ready, false);
+  const drinkChk = mod.checks.find(c => c.key === 'allergens_declared');
+  assert.equal(drinkChk?.ok, false);
+  assert.match(drinkChk?.label || '', /Đồ uống/i);
+});
+
+test('Pass 9 P0 Data & Uploads: eatingHistory includes calories & bodyLimitFor permits image upload routes', async () => {
+  const { buildEatingHistory } = await import('../src/services/eatingHistory.js');
+  const { bodyLimitFor, IMAGE_BODY_LIMIT_BYTES } = await import('../server.js');
+
+  const events = buildEatingHistory({
+    history: [{ id: 'h1', action: 'eaten', dish_id: 'DISH-999', dish_name: 'Cơm Gà Xối Mỡ', created_at: new Date().toISOString() }],
+    dishes: [{ id: 'DISH-999', name: 'Cơm Gà Xối Mỡ', calories: 640, region: 'nam' }],
+  });
+  assert.equal(events[0].calories, 640);
+  assert.equal(bodyLimitFor('/api/v1/me/avatar'), IMAGE_BODY_LIMIT_BYTES);
+  assert.equal(bodyLimitFor('/api/v1/community/recipes'), IMAGE_BODY_LIMIT_BYTES);
+  assert.equal(bodyLimitFor('/api/v1/merchant/places/PLC-201/photos'), IMAGE_BODY_LIMIT_BYTES);
+});
+
+test('Pass 9 Admin M6 Photo Moderation: merchant uploads pending photo -> admin lists & approves onto place cover', async () => {
+  const store = createInitialStore();
+  const adminAuth = await loginAdmin(store);
+  const merchantAuth = await login(store, '0900000002');
+  const meRes = await handleApiRequest(store, 'GET', '/api/v1/merchant/me', q(), {}, merchantAuth.headers);
+  const placeId = meRes.data.places?.[0]?.id;
+  assert.ok(placeId);
+
+  // Tiny valid 1x1 PNG data URL
+  const tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const up = await handleApiRequest(store, 'POST', `/api/v1/merchant/places/${encodeURIComponent(placeId)}/photos`, q(), {
+    data_url: tinyPng,
+    caption: 'Mặt tiền quán mới',
+    rights_confirmed: true,
+  }, merchantAuth.headers);
+  assert.equal(up.status, 201);
+  const photoId = up.data.id;
+
+  const listPh = await handleApiRequest(store, 'GET', '/api/v1/admin/merchant-photos', q('status=pending_review'), {}, adminAuth.headers);
+  assert.equal(listPh.status, 200);
+  assert.ok(listPh.data.items.some(p => p.id === photoId));
+
+  const appr = await handleApiRequest(store, 'POST', `/api/v1/admin/merchant-photos/${encodeURIComponent(photoId)}/approve`, q(), {
+    set_cover: true,
+    reason: 'Ảnh rõ nét hợp lệ',
+  }, adminAuth.headers);
+  assert.equal(appr.status, 200);
+  assert.equal(appr.data.status, 'approved');
+});

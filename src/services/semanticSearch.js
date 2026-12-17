@@ -35,13 +35,13 @@ const SEMANTIC_CONCEPTS = {
   },
   quick_easy: {
     keywords: ['nhanh', 'gon', 'ban ron', 'it thoi gian', '15 phut', 'an voi'],
-    matcher: (d) => (d.prep_time_minutes <= 25) || ['DISH-102', 'DISH-105'].includes(d.id),
+    matcher: (d) => ((d.prep_minutes ?? d.prep_time_minutes ?? 99) <= 25) || ['DISH-102', 'DISH-105'].includes(d.id),
     weight: 0.25,
     reason: 'Chế biến nhanh gọn dưới 25 phút, phù hợp khi bận rộn',
   },
   family_comfort: {
     keywords: ['com nha', 'gia dinh', 'am cung', 'truyen thong', 'kho to', 'canh chua'],
-    matcher: (d) => ['DISH-106', 'DISH-102'].includes(d.id) || (d.region === 'Nam'),
+    matcher: (d) => ['DISH-106', 'DISH-102'].includes(d.id) || ['nam', 'Miền Nam'].includes(d.region),
     weight: 0.3,
     reason: 'Hương vị cơm nhà chuẩn vị gia đình sum vầy',
   },
@@ -51,17 +51,16 @@ const SEMANTIC_CONCEPTS = {
  * Tìm kiếm món ăn theo ngữ nghĩa tự nhiên (Semantic Concept Search)
  */
 export function searchDishesSemantically(queryText = '', dishes = [], userProfile = {}) {
+  // 1. Lọc bỏ tuyệt đối dị ứng (Lá Guard) & đồ uống (Rule 4 — đồ uống không bao giờ là gợi ý bữa ăn)
+  const safeDishes = dishes.filter(d => d && d.category !== 'drink' && isDishSafeForUser(d, userProfile));
   const normQuery = removeVietnameseTones(queryText.toLowerCase().trim());
   if (!normQuery) {
     return {
       query: queryText,
-      total: dishes.length,
-      results: dishes.map(d => ({ ...d, similarity_pct: 80, match_reason: 'Gợi ý phổ biến hôm nay' })),
+      total: safeDishes.length,
+      results: safeDishes.map(d => ({ ...d, similarity_pct: 80, match_reason: 'Gợi ý phổ biến hôm nay' })),
     };
   }
-
-  // 1. Lọc bỏ tuyệt đối dị ứng (Hard Allergy Block - Non negotiable)
-  const safeDishes = dishes.filter(d => isDishSafeForUser(d, userProfile));
 
   // 2. Phân tích các concept ngữ nghĩa xuất hiện trong câu truy vấn
   const matchedConcepts = [];

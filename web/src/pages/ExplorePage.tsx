@@ -49,6 +49,9 @@ export function ExplorePage({
   }, [initialRegion]);
   const [budget, setBudget] = useState('all');
   const [mealSlot, setMealSlot] = useState('');
+  const [soupMode, setSoupMode] = useState<'all' | 'soup' | 'dry'>('all');
+  const [noSeafood, setNoSeafood] = useState(false);
+  const [semanticHits, setSemanticHits] = useState<Array<Dish & { similarity_pct?: number; match_reason?: string }>>([]);
   const [fastOnly, setFastOnly] = useState(false);
   const [savedOnly, setSavedOnly] = useState(false);
   const [savedIds, setSavedIds] = useState<Record<string, boolean>>({});
@@ -110,6 +113,22 @@ export function ExplorePage({
     return counts;
   }, [dishes]);
 
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 3) {
+      setSemanticHits([]);
+      return;
+    }
+    const t = window.setTimeout(() => {
+      apiGet<{ results?: Array<Dish & { similarity_pct?: number; match_reason?: string }> }>(
+        `/dishes/semantic-search?q=${encodeURIComponent(q)}`
+      )
+        .then((r) => setSemanticHits((r.results || []).slice(0, 12)))
+        .catch(() => setSemanticHits([]));
+    }, 280);
+    return () => window.clearTimeout(t);
+  }, [query]);
+
   const filtered = useMemo(() => {
     const b = BUDGETS.find((x) => x.id === budget) || BUDGETS[0];
     const norm = (s: string) =>
@@ -118,11 +137,25 @@ export function ExplorePage({
     const activeColDishSet = activePubColId
       ? new Set((publicCols.find((c) => c.id === activePubColId)?.dishes || []).map((x) => x.id))
       : null;
-    const list = dishes.filter((d) => {
+    const isSoupDish = (d: Dish & { is_soup?: boolean }) =>
+      typeof d.is_soup === 'boolean'
+        ? d.is_soup
+        : /(pho|bun|canh|sup|chao|lau|hu tieu|banh canh|mi quang)/i.test(norm(d.name || d.dish_name || ''));
+    const hasSeafood = (d: Dish & { allergen_tags?: string[] }) => {
+      const tags = d.allergen_tags || [];
+      return (
+        tags.some((t) => ['shrimp', 'shellfish', 'fish', 'shrimp_paste'].includes(t)) ||
+        /(tom|cua|muc|ca |hai san|oc|so|ngheu)/i.test(norm(d.name || d.dish_name || ''))
+      );
+    };
+    let list = dishes.filter((d) => {
       const id = d.dish_id || d.id;
       if (activeColDishSet && !activeColDishSet.has(id)) return false;
       if (region && d.region !== region) return false;
       if (mealSlot && !(Array.isArray(d.meal_slots) && d.meal_slots.includes(mealSlot))) return false;
+      if (soupMode === 'soup' && !isSoupDish(d)) return false;
+      if (soupMode === 'dry' && isSoupDish(d)) return false;
+      if (noSeafood && hasSeafood(d)) return false;
       const p = d.ref_price ?? d.price_vnd ?? 45000;
       if (p < b.min || p > b.max) return false;
       const prep = d.recipe_time_min || d.prep_minutes || 25;
@@ -131,6 +164,22 @@ export function ExplorePage({
       if (q && !norm(d.name || d.dish_name || '').includes(q)) return false;
       return true;
     });
+
+    // If user typed a natural craving phrase (e.g. "trời mưa ấm bụng", "thanh mát") with < 2 substring matches, blend semantic results!
+    if (q.length >= 3 && list.length < 2 && semanticHits.length > 0) {
+      const seen = new Set(list.map((d) => d.dish_id || d.id));
+      for (const hit of semanticHits) {
+        const id = hit.dish_id || hit.id;
+        if (seen.has(id)) continue;
+        if (region && hit.region !== region) continue;
+        if (mealSlot && !(Array.isArray(hit.meal_slots) && hit.meal_slots.includes(mealSlot))) continue;
+        if (soupMode === 'soup' && !isSoupDish(hit)) continue;
+        if (soupMode === 'dry' && isSoupDish(hit)) continue;
+        if (noSeafood && hasSeafood(hit)) continue;
+        seen.add(id);
+        list = [...list, hit];
+      }
+    }
 
     if (sortBy === 'price_asc') {
       return [...list].sort((a, b2) => (a.ref_price ?? a.price_vnd ?? 45000) - (b2.ref_price ?? b2.price_vnd ?? 45000));
@@ -145,7 +194,7 @@ export function ExplorePage({
       return [...list].sort((a, b2) => (a.calories || 450) - (b2.calories || 450));
     }
     return list;
-  }, [dishes, region, mealSlot, budget, fastOnly, savedOnly, savedIds, query, sortBy, activePubColId, publicCols]);
+  }, [dishes, semanticHits, region, mealSlot, soupMode, noSeafood, budget, fastOnly, savedOnly, savedIds, query, sortBy, activePubColId, publicCols]);
 
   const compareDishes = useMemo(
     () => compareIds.map((id) => dishes.find((d) => (d.dish_id || d.id) === id)).filter(Boolean) as Dish[],
@@ -366,6 +415,39 @@ export function ExplorePage({
                 </button>
               );
             })}
+            <button
+              type="button"
+              onClick={() => setSoupMode((m) => (m === 'soup' ? 'all' : 'soup'))}
+              className={`shrink-0 px-3 h-[33px] rounded-full text-[12px] border transition-colors cursor-pointer ${
+                soupMode === 'soup'
+                  ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] border-[var(--tov-herb)]/30 font-semibold'
+                  : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] font-medium'
+              }`}
+            >
+              🍜 Món nước
+            </button>
+            <button
+              type="button"
+              onClick={() => setSoupMode((m) => (m === 'dry' ? 'all' : 'dry'))}
+              className={`shrink-0 px-3 h-[33px] rounded-full text-[12px] border transition-colors cursor-pointer ${
+                soupMode === 'dry'
+                  ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] border-[var(--tov-herb)]/30 font-semibold'
+                  : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] font-medium'
+              }`}
+            >
+              🍚 Món khô
+            </button>
+            <button
+              type="button"
+              onClick={() => setNoSeafood((v) => !v)}
+              className={`shrink-0 px-3 h-[33px] rounded-full text-[12px] border transition-colors cursor-pointer ${
+                noSeafood
+                  ? 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] border-[var(--tov-danger)]/30 font-semibold'
+                  : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] font-medium'
+              }`}
+            >
+              🚫 Ẩn hải sản
+            </button>
             <button
               type="button"
               onClick={() => setFastOnly((v) => !v)}

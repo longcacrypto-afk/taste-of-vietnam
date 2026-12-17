@@ -842,6 +842,65 @@ async function deleteAdminMerchantMembership(repo, id, body = {}, q = null) {
   return changed({ deleted: true, id }, 'REVOKE_MERCHANT_MEMBERSHIP', id, before, null, reason);
 }
 
+async function listAdminMerchantPhotos(repo, q) {
+  const ms = moduleStore(repo);
+  const [photos, places] = await Promise.all([ms.list('M6', 'photo'), repo.listPlaces()]);
+  const placeMap = new Map(places.map(p => [p.id, p.name]));
+  const status = cleanText(q.get('status') || '', 24);
+  let items = photos.map(ph => ({
+    id: ph.id,
+    place_id: ph.place_id,
+    place_name: placeMap.get(ph.place_id) || ph.place_id,
+    caption: ph.caption || '',
+    status: ph.status || 'pending_review',
+    data_url: ph.data_url || null,
+    media_url: ph.media_url || null,
+    rights_confirmed: Boolean(ph.rights_confirmed),
+    uploaded_by: ph.uploaded_by || null,
+    created_at: ph.created_at || null,
+    reviewed_at: ph.reviewed_at || null,
+    reject_reason: ph.reject_reason || null
+  }));
+  if (status && status !== 'all') items = items.filter(x => x.status === status);
+  items.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+  return ok({ total: items.length, pending: photos.filter(x => (x.status || 'pending_review') === 'pending_review').length, items });
+}
+
+async function decideAdminMerchantPhoto(repo, actor, id, decision, body = {}) {
+  const ms = moduleStore(repo);
+  const before = await ms.get(id);
+  if (!before || before.module !== 'M6' || before.kind !== 'photo') throw new PolicyError(404, 'Không tìm thấy ảnh quán chờ duyệt');
+  const reason = cleanText(body.reason || (decision === 'approve' ? 'Duyệt ảnh quán hợp lệ từ Admin CMS' : 'Ảnh quán không đạt tiêu chuẩn hiển thị'), 300);
+  const nowIso = new Date().toISOString();
+  let mediaUrl = before.media_url || null;
+  if (decision === 'approve' && body.set_cover !== false && before.data_url && before.place_id) {
+    try {
+      const uploaded = await saveUploadedMedia(repo, { data_url: before.data_url, filename: `${before.place_id}.jpg`, uploaded_by: actor.id });
+      mediaUrl = uploaded?.url || mediaUrl;
+    } catch {
+      // keep existing mediaUrl if upload conversion is skipped
+    }
+    if (mediaUrl) {
+      const place = await repo.getPlace(before.place_id);
+      if (place) {
+        await repo.savePlace({
+          ...place,
+          img_key: mediaUrl,
+          cms: { ...(place.cms || {}), image_source: { author: 'Chủ quán xác minh', url: '', license: 'Ảnh chủ quán xác nhận bản quyền' } }
+        });
+      }
+    }
+  }
+  const after = await ms.update(id, {
+    status: decision === 'approve' ? 'approved' : 'rejected',
+    reviewed_by: actor.id,
+    reviewed_at: nowIso,
+    ...(mediaUrl ? { media_url: mediaUrl } : {}),
+    ...(decision === 'reject' ? { reject_reason: reason } : {})
+  });
+  return changed(after, decision === 'approve' ? 'APPROVE_MERCHANT_PHOTO' : 'REJECT_MERCHANT_PHOTO', id, { status: before.status }, { status: after.status, media_url: mediaUrl }, reason);
+}
+
 async function listAdminAdsPayments(repo) {
   const ms = moduleStore(repo);
   const [invoices, campaigns] = await Promise.all([ms.list('M7', 'invoice'), repo.listCampaigns()]);
@@ -1176,6 +1235,9 @@ export async function handleAdminConsole(repo, actor, method, path, q, body, sto
   if (p === '/merchants/memberships' && method === 'GET') return listAdminMerchantMemberships(repo);
   m = p.match(/^\/merchants\/memberships\/([^/]+)$/);
   if (m && method === 'DELETE') return deleteAdminMerchantMembership(repo, decodeURIComponent(m[1]), body, q);
+  if (p === '/merchant-photos' && method === 'GET') return listAdminMerchantPhotos(repo, q);
+  m = p.match(/^\/merchant-photos\/([^/]+)\/(approve|reject)$/);
+  if (m && method === 'POST') return decideAdminMerchantPhoto(repo, actor, decodeURIComponent(m[1]), m[2], body);
   if (p === '/ads/payments' && method === 'GET') return listAdminAdsPayments(repo);
   if (p === '/ads/fraud-logs' && method === 'GET') return listAdminAdsFraudLogs(repo);
   if (p === '/vouchers' && method === 'GET') return listAdminVouchers(repo);

@@ -89,6 +89,9 @@ export function HomePage({
   const [savedIds, setSavedIds] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [refreshOffset, setRefreshOffset] = useState(0);
+  const [pendingOrder, setPendingOrder] = useState<{ id: string; dish_name?: string; place_name?: string; partner?: string; created_at?: string } | null>(null);
+  const [confirmingOrder, setConfirmingOrder] = useState(false);
+  const impressedRef = React.useRef<Set<string>>(new Set());
 
   async function loadSuggestions(targetMode: 'eat_out' | 'cook' = mode, isRefresh = false) {
     setLoading(true);
@@ -119,6 +122,16 @@ export function HomePage({
           dish_ids: items.map((d) => d.id || d.dish_id).slice(0, 5),
           latency_ms: Math.round(performance.now() - t0),
         });
+        items
+          .filter((d) => d.is_sponsored)
+          .forEach((d) => {
+            const did = d.dish_id || d.id;
+            const campId = (d as Dish & { campaign_id?: string }).campaign_id || did;
+            if (campId && !impressedRef.current.has(campId)) {
+              impressedRef.current.add(campId);
+              trackEvent('ad_impression', { dish_id: did, campaign_id: campId });
+            }
+          });
       }
       const w = todayRes.live_weather || todayRes.weather;
       const areaPrefix = (w?.area_name || todayRes.area_name || todayRes.location_name || '').trim() || 'Biên Hòa';
@@ -148,6 +161,14 @@ export function HomePage({
         const map: Record<string, boolean> = {};
         (res.collections || []).forEach((c) => (c.dish_ids || []).forEach((id) => { map[id] = true; }));
         setSavedIds(map);
+      })
+      .catch(() => undefined);
+    apiGet<{ items?: Array<{ id: string; dish_name?: string; place_name?: string; partner?: string; created_at?: string; loopback_confirmed_eaten?: boolean }>; redirects?: Array<{ id: string; dish_name?: string; place_name?: string; partner?: string; created_at?: string; loopback_confirmed_eaten?: boolean }> }>('/orders/redirects')
+      .then((res) => {
+        const list = res.items || res.redirects || [];
+        const cutoff = Date.now() - 24 * 3600 * 1000;
+        const recent = list.find((o) => !o.loopback_confirmed_eaten && (!o.created_at || Date.parse(o.created_at) >= cutoff));
+        setPendingOrder(recent || null);
       })
       .catch(() => undefined);
   }, []);
@@ -261,6 +282,47 @@ export function HomePage({
   return (
     <div className="max-w-[1440px] mx-auto px-4 pt-3 pb-10 lg:px-10 xl:px-12 lg:pt-6 lg:pb-14 space-y-6 lg:space-y-8">
       {/* Top Location + Mode Switch Bar (DoorDash / Grubhub / Wolt Pattern) */}
+      {pendingOrder && (
+        <div className="p-3.5 sm:p-4 rounded-[20px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/30 flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-[10.5px] font-bold uppercase tracking-[0.1em] text-[var(--tov-herb)]">
+              🛵 XÁC NHẬN ĐƠN VỪA MỞ {pendingOrder.partner ? `(${pendingOrder.partner.toUpperCase()})` : ''}
+            </div>
+            <div className="text-[13.5px] font-semibold text-[var(--tov-text-primary)] mt-0.5">
+              Bạn đã ăn <strong>{pendingOrder.dish_name || 'món vừa đặt'}</strong>
+              {pendingOrder.place_name ? ` tại ${pendingOrder.place_name}` : ''} chưa?
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={confirmingOrder}
+              onClick={async () => {
+                setConfirmingOrder(true);
+                try {
+                  await apiPost(`/orders/${encodeURIComponent(pendingOrder.id)}/confirm-eaten`, {});
+                  toast('Đã ghi nhận bữa ăn, cập nhật calo hôm nay & tránh gợi ý lặp 72 giờ!', 'herb');
+                  setPendingOrder(null);
+                } catch (err) {
+                  toast((err as Error).message || 'Không thể xác nhận đơn lúc này', 'danger');
+                } finally {
+                  setConfirmingOrder(false);
+                }
+              }}
+              className="px-4 py-1.5 rounded-full bg-[var(--tov-herb)] text-white text-[12px] font-semibold cursor-pointer disabled:opacity-50"
+            >
+              ✓ Đã ăn rồi
+            </button>
+            <button
+              type="button"
+              onClick={() => setPendingOrder(null)}
+              className="px-3 py-1.5 rounded-full border border-[var(--tov-border-hairline)] bg-[var(--tov-bg-surface)] text-[12px] font-semibold text-[var(--tov-text-muted)] cursor-pointer"
+            >
+              Để sau
+            </button>
+          </div>
+        </div>
+      )}
       <div className="flex items-center justify-between gap-2.5">
         <div className="flex items-center gap-2 min-w-0">
           <button

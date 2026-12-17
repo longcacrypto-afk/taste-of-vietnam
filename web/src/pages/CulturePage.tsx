@@ -182,7 +182,7 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
     apiGet<{ items?: TrailItem[]; trails?: TrailItem[] }>('/tourism/trails')
       .then((r) => setTrails(r.items || r.trails || []))
       .catch(() => {});
-    apiGet<{ hard_allergies?: string[] }>('/profile')
+    apiGet<{ hard_allergies?: string[] }>('/me/profile')
       .then((p) => {
         const map: Record<string, string> = {
           shrimp: 'Tôm / Hải sản',
@@ -190,9 +190,11 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
           peanut: 'Đậu phộng',
           fish: 'Cá / Nước mắm',
           egg: 'Trứng',
+          dairy: 'Sữa',
           milk: 'Sữa',
           gluten: 'Gluten / Lúa mì',
           soy: 'Đậu nành',
+          shrimp_paste: 'Mắm tôm',
         };
         const mapped = Array.from(new Set((p.hard_allergies || []).map((t) => map[t]).filter(Boolean)));
         if (mapped.length) setOrderAllergens(mapped);

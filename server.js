@@ -32,8 +32,9 @@ export const store = createInitialStore();
 // ~8 MB of base64 plus JSON — 10 MB covers it. Anything bigger is refused with 413 before parsing.
 export const BODY_LIMIT_BYTES = 1024 * 1024;
 export const IMAGE_BODY_LIMIT_BYTES = 10 * 1024 * 1024;
-const IMAGE_BODY_ROUTES = new Set(['/api/v1/chat', '/api/v1/chat/ingredients', '/api/v1/fridge/photo', '/api/v1/admin/media/upload']);
-export const bodyLimitFor = pathname => (IMAGE_BODY_ROUTES.has(pathname) ? IMAGE_BODY_LIMIT_BYTES : BODY_LIMIT_BYTES);
+const IMAGE_BODY_ROUTES = new Set(['/api/v1/chat', '/api/v1/chat/ingredients', '/api/v1/fridge/photo', '/api/v1/admin/media/upload', '/api/v1/me/avatar', '/api/v1/community/recipes']);
+const IMAGE_BODY_PATTERNS = [/^\/api\/v1\/merchant\/places\/[^/]+\/photos$/, /^\/api\/v1\/community\/recipes\/[^/]+$/];
+export const bodyLimitFor = pathname => (IMAGE_BODY_ROUTES.has(pathname) || IMAGE_BODY_PATTERNS.some(re => re.test(pathname)) ? IMAGE_BODY_LIMIT_BYTES : BODY_LIMIT_BYTES);
 const fmtMb = n => (n / (1024 * 1024)).toLocaleString('vi-VN', { maximumFractionDigits: 1 });
 export const tooLargeMessage = limit => `Dữ liệu gửi lên quá lớn (tối đa ${fmtMb(limit)} MB)`;
 

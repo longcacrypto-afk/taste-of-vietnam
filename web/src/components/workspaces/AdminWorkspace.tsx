@@ -158,6 +158,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
   const [adsPayments, setAdsPayments] = useState<{ total: number; paid_total_vnd: number; items: any[] }>({ total: 0, paid_total_vnd: 0, items: [] });
   const [adsFraudLogs, setAdsFraudLogs] = useState<{ total: number; all_clicks: number; items: any[] }>({ total: 0, all_clicks: 0, items: [] });
   const [merchantMemberships, setMerchantMemberships] = useState<any[]>([]);
+  const [merchantPhotos, setMerchantPhotos] = useState<any[]>([]);
   const [recipeEditorDish, setRecipeEditorDish] = useState<{ id: string; name: string } | null>(null);
   const [versionsPlaceId, setVersionsPlaceId] = useState<string | null>(null);
   const [placeVersions, setPlaceVersions] = useState<Array<{ version: number; created_at?: string; snapshot?: { name?: string; address?: string } }>>([]);
@@ -362,7 +363,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
 
       const auditQs = `limit=${auditLimit}${auditActionFilter ? `&action=${encodeURIComponent(auditActionFilter)}` : ''}`;
       const reportQs = `limit=50${reportFilter !== 'all' ? `&status=${encodeURIComponent(reportFilter)}` : ''}`;
-      const [st, dl, pl, cl, rp, ad, us, au, dm, oc, ca, aip, sh, mg, cols, rl, memRes, payRes, frRes] = await Promise.all([
+      const [st, dl, pl, cl, rp, ad, us, au, dm, oc, ca, aip, sh, mg, cols, rl, memRes, payRes, frRes, phRes] = await Promise.all([
         apiGet<any>('/admin/stats').catch(() => null),
         apiGet<{ items?: AdminDish[] }>(`/admin/catalog/dishes?${dishQs.toString()}`).catch(() => ({ items: [] })),
         apiGet<{ items?: AdminPlace[] }>(`/admin/catalog/places?${placeQs.toString()}`).catch(() => ({ items: [] })),
@@ -382,6 +383,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
         apiGet<{ items?: any[] }>('/admin/merchants/memberships').catch(() => ({ items: [] as any[] })),
         apiGet<{ total?: number; paid_total_vnd?: number; items?: any[] }>('/admin/ads/payments').catch(() => ({ total: 0, paid_total_vnd: 0, items: [] as any[] })),
         apiGet<{ total?: number; all_clicks?: number; items?: any[] }>('/admin/ads/fraud-logs').catch(() => ({ total: 0, all_clicks: 0, items: [] as any[] })),
+        apiGet<{ items?: any[] }>('/admin/merchant-photos?status=all').catch(() => ({ items: [] as any[] })),
       ]);
       if (st) setStats(st);
       setDishes(dl.items || []);
@@ -400,6 +402,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
       setCollections(cols?.items || []);
       if (rl?.roles?.length) setRbacRoles(rl.roles);
       setMerchantMemberships(memRes?.items || []);
+      setMerchantPhotos(phRes?.items || []);
       setAdsPayments({ total: payRes?.total || 0, paid_total_vnd: payRes?.paid_total_vnd || 0, items: payRes?.items || [] });
       setAdsFraudLogs({ total: frRes?.total || 0, all_clicks: frRes?.all_clicks || 0, items: frRes?.items || [] });
       if (aip) {
@@ -3149,6 +3152,80 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                   ))}
                 </div>
               )}
+
+              {/* M6 Merchant Memberships Oversight */}
+              <div className="pt-4 border-t border-[var(--tov-border-hairline)] space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[11.5px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
+                    📷 DUYỆT ẢNH QUÁN CHỦ QUÁN TẢI LÊN M6 ({merchantPhotos.filter((x) => x.status === 'pending_review').length} chờ duyệt / {merchantPhotos.length})
+                  </div>
+                  <span className="text-[11px] text-[var(--tov-text-muted)]">GET / POST /api/v1/admin/merchant-photos</span>
+                </div>
+                {merchantPhotos.length === 0 ? (
+                  <p className="text-[12.5px] text-[var(--tov-text-muted)]">Chưa có ảnh quán nào do chủ quán tải lên.</p>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[12.5px]">
+                    {merchantPhotos.slice(0, 12).map((ph) => (
+                      <div key={ph.id} className="p-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex items-start gap-3">
+                        {(ph.media_url || ph.data_url) && (
+                          <img src={ph.media_url || ph.data_url} alt={ph.caption || ph.place_name} className="w-16 h-16 rounded-[10px] object-cover shrink-0 bg-[var(--tov-bg-elevated)]" />
+                        )}
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="font-semibold flex flex-wrap items-center gap-1.5">
+                            <span className="truncate">{ph.place_name}</span>
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${ph.status === 'approved' ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : ph.status === 'rejected' ? 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]' : 'bg-[#FEF3C7] text-[#92400E]'}`}>
+                              {ph.status === 'approved' ? 'Đã duyệt' : ph.status === 'rejected' ? 'Từ chối' : 'Chờ duyệt'}
+                            </span>
+                          </div>
+                          {ph.caption && <div className="text-[11.5px] text-[var(--tov-text-muted)] truncate">{ph.caption}</div>}
+                          {ph.status === 'pending_review' && (
+                            <div className="flex flex-wrap gap-1.5 pt-1">
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={async () => {
+                                  setBusy(true);
+                                  try {
+                                    await apiPost(`/admin/merchant-photos/${encodeURIComponent(ph.id)}/approve`, { set_cover: true, reason: 'Duyệt & đặt làm ảnh đại diện quán' });
+                                    toast(`Đã duyệt ảnh & cập nhật ảnh quán "${ph.place_name}"!`, 'herb');
+                                    await loadAdminData();
+                                  } catch (err) {
+                                    toast((err as Error).message, 'danger');
+                                  } finally {
+                                    setBusy(false);
+                                  }
+                                }}
+                                className="px-3 py-1 rounded-full bg-[var(--tov-herb)] text-white text-[11px] font-semibold cursor-pointer"
+                              >
+                                Duyệt & làm ảnh quán
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={async () => {
+                                  setBusy(true);
+                                  try {
+                                    await apiPost(`/admin/merchant-photos/${encodeURIComponent(ph.id)}/reject`, { reason: 'Ảnh quán chưa đạt chất lượng hoặc sai quy định' });
+                                    toast('Đã từ chối ảnh quán & ghi Audit Log', 'espresso');
+                                    await loadAdminData();
+                                  } catch (err) {
+                                    toast((err as Error).message, 'danger');
+                                  } finally {
+                                    setBusy(false);
+                                  }
+                                }}
+                                className="px-3 py-1 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[11px] font-semibold cursor-pointer"
+                              >
+                                Từ chối
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
 
               {/* M6 Merchant Memberships Oversight */}
               <div className="pt-4 border-t border-[var(--tov-border-hairline)] space-y-2.5">

@@ -70,6 +70,7 @@ export function buildEatingHistory({ history = [], orders = [], bookings = [], c
       place_id: h.place_id || null, place_name: h.place_name || null,
       mode: cook ? 'cook' : h.place_id || order ? 'eat_out' : 'unknown',
       party_size: party, spend_vnd: spend, spend_is_estimate: spendEstimate,
+      calories: Number.isFinite(Number(d?.calories)) ? Number(d.calories) : null,
       region: d?.region || null, is_soup: typeof d?.is_soup === 'boolean' ? d.is_soup : null, category: d?.category || null,
       source: cook ? 'cook_log' : order ? 'order' : 'feedback'
     });

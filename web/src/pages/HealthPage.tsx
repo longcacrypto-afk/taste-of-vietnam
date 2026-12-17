@@ -109,7 +109,7 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
     apiGet<{ items?: HistoryEntry[]; history?: HistoryEntry[] }>('/me/eating-history')
       .then((r) => setHistory(r.items || r.history || []))
       .catch(() => {});
-    apiGet<{ items?: Dish[] }>('/dishes?limit=20')
+    apiGet<{ items?: Dish[] }>('/dishes?limit=100')
       .then((r) => {
         const list = r.items || [];
         setCatalog(list);

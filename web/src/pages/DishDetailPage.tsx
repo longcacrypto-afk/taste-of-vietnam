@@ -80,9 +80,13 @@ export function DishDetailPage({
   const [scaledMarketCost, setScaledMarketCost] = useState<number | null>(null);
   const [recipeTiming, setRecipeTiming] = useState<{
     total_min?: number;
+    active_min?: number;
+    passive_min?: number;
     ready_at?: string | { time?: string; day_offset?: number } | null;
+    start_by?: string | { time?: string; day_offset?: number } | null;
     saved_by_parallel_min?: number;
   } | null>(null);
+  const [eatAtTime, setEatAtTime] = useState('');
   const [wakeLockOn, setWakeLockOn] = useState(false);
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
 
@@ -258,7 +262,7 @@ export function DishDetailPage({
     const id = dishId || 'DISH-101';
     trackEvent('dish_view', { dish_id: id, source: 'detail' });
     apiGet<{ items?: Place[]; places?: Place[] }>(
-      `/places?dish_id=${encodeURIComponent(id)}&lat=10.9574&lng=106.8426&limit=8`
+      `/places?dish_id=${encodeURIComponent(id)}&limit=8`
     )
       .then((r) => setDishPlaces(r.items || r.places || []))
       .catch(() => setDishPlaces([]));
@@ -283,12 +287,22 @@ export function DishDetailPage({
         }
       })
       .catch(() => undefined);
+    const qs = eatAtTime
+      ? `servings=${servings}&eat_at=${encodeURIComponent(eatAtTime)}`
+      : `servings=${servings}&start=${encodeURIComponent(startClock)}`;
     apiGet<{
       steps?: Array<{ step?: number; start_min?: number; end_min?: number; type?: string; duration_min?: number }>;
       scaled_market_cost_vnd?: number | null;
-      timing?: { total_min?: number; ready_at?: string | { time?: string; day_offset?: number } | null; saved_by_parallel_min?: number };
+      timing?: {
+        total_min?: number;
+        active_min?: number;
+        passive_min?: number;
+        ready_at?: string | { time?: string; day_offset?: number } | null;
+        start_by?: string | { time?: string; day_offset?: number } | null;
+        saved_by_parallel_min?: number;
+      };
     }>(
-      `/dishes/${encodeURIComponent(id)}/recipe?servings=${servings}&start=${encodeURIComponent(startClock)}`
+      `/dishes/${encodeURIComponent(id)}/recipe?${qs}`
     )
       .then((rec) => {
         setRecipeTimeline(rec.steps || []);
@@ -304,7 +318,7 @@ export function DishDetailPage({
     apiGet<{ items?: Dish[]; similar?: Dish[] }>(`/dishes/${encodeURIComponent(id)}/similar`)
       .then((r) => setSimilarDishes((r.items || r.similar || []).slice(0, 4)))
       .catch(() => setSimilarDishes([]));
-  }, [dishId, servings]);
+  }, [dishId, servings, eatAtTime]);
 
   async function toggleSave() {
     const id = dish?.id || dishId;
@@ -1081,12 +1095,42 @@ export function DishDetailPage({
                         typeof recipeTiming?.ready_at === 'string'
                           ? recipeTiming.ready_at
                           : recipeTiming?.ready_at?.time || null;
-                      if (!readyText) return null;
+                      const startByText =
+                        typeof recipeTiming?.start_by === 'string'
+                          ? recipeTiming.start_by
+                          : recipeTiming?.start_by?.time || null;
                       return (
-                        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] text-[11.5px] font-semibold tabular-nums">
-                          <span>⏱ Nấu ngay xong lúc {readyText}</span>
-                          {recipeTiming?.saved_by_parallel_min ? ` (tiết kiệm ${recipeTiming.saved_by_parallel_min}p song song)` : ''}
-                        </span>
+                        <>
+                          {eatAtTime && startByText ? (
+                            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11.5px] font-semibold tabular-nums">
+                              <span>🔥 Bắt đầu nấu lúc {startByText} để ăn lúc {eatAtTime}</span>
+                            </span>
+                          ) : readyText ? (
+                            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] text-[11.5px] font-semibold tabular-nums">
+                              <span>⏱ Nấu ngay xong lúc {readyText}</span>
+                              {recipeTiming?.saved_by_parallel_min ? ` (tiết kiệm ${recipeTiming.saved_by_parallel_min}p song song)` : ''}
+                            </span>
+                          ) : null}
+                          <label className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[11px] text-[var(--tov-text-muted)]">
+                            <span>⏰ Hẹn giờ ăn:</span>
+                            <input
+                              type="time"
+                              value={eatAtTime}
+                              onChange={(e) => setEatAtTime(e.target.value)}
+                              aria-label="Hẹn giờ muốn ăn để tính giờ bắt đầu nấu"
+                              className="bg-transparent text-[var(--tov-text-primary)] font-semibold focus:outline-none cursor-pointer"
+                            />
+                            {eatAtTime && (
+                              <button
+                                type="button"
+                                onClick={() => setEatAtTime('')}
+                                className="text-[var(--tov-text-muted)] hover:text-[var(--tov-danger)] cursor-pointer"
+                              >
+                                ✕
+                              </button>
+                            )}
+                          </label>
+                        </>
                       );
                     })()}
                   </div>
