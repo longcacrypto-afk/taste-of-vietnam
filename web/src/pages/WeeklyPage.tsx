@@ -22,6 +22,10 @@ interface PlanDish {
   calories?: number;
   price_vnd?: number;
   ref_price?: number;
+  cost_vnd?: number | null;
+  per_serving_vnd?: number | null;
+  cost_known?: boolean;
+  cost_label?: string | null;
 }
 
 interface PlanMeal {
@@ -582,7 +586,7 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                         >
                           <div className="aspect-[16/10] rounded-[16px] overflow-hidden bg-[var(--tov-bg-elevated)]">
                             <img
-                              src={getDishImage(d.img_key, did)}
+                              src={getDishImage(d.img_key, did, d.name)}
                               alt={d.name}
                               className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                             />
@@ -593,9 +597,15 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                           <div className="font-editorial font-semibold text-[17px] leading-[22px] text-[var(--tov-text-primary)] group-hover:text-[var(--tov-brand-primary)] transition-colors mt-0.5 line-clamp-2">
                             {d.name}
                           </div>
-                          <div className="text-[12px] text-[var(--tov-text-muted)] mt-0.5">
+                          <div className="text-[12px] text-[var(--tov-text-muted)] mt-0.5 tabular-nums">
                             {d.calories ? `${d.calories} kcal` : 'Cân bằng'} ·{' '}
-                            {d.price_vnd || d.ref_price ? formatVnd(d.price_vnd || d.ref_price) : 'chưa có giá đi chợ'}
+                            {d.cost_vnd
+                              ? formatVnd(d.cost_vnd)
+                              : d.per_serving_vnd
+                                ? `${formatVnd(d.per_serving_vnd)}/người`
+                                : d.price_vnd || d.ref_price
+                                  ? formatVnd(d.price_vnd || d.ref_price)
+                                  : d.cost_label || 'Đang cập nhật giá'}
                           </div>
                         </button>
                         {/* 4 Tray Controls: Đổi món | Ngẫu nhiên | Ghim | Bỏ (Server-persisted via M11) */}

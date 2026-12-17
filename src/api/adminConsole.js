@@ -538,8 +538,8 @@ async function importStarterCatalog(repo, actor, body = {}) {
       weather_fit: item.weather_fit || ['any'],
       ingredients: (item.ingredients || []).map(i => ({
         name: i.name || String(i),
-        amount: Number(i.amount) || 100,
-        unit: i.unit || 'g'
+        amount: i.amount === null || i.amount === undefined || i.amount === '' ? 0 : Number(i.amount),
+        unit: i.unit || (i.amount == null ? 'vừa đủ' : 'g')
       })),
       steps: (item.steps || []).map((s, idx) => ({
         step: idx + 1,
@@ -553,6 +553,18 @@ async function importStarterCatalog(repo, actor, body = {}) {
       } : {}),
       source: { author: 'Bộ món Việt chuẩn Taste of Vietnam', url: '', license: 'Nội bộ Taste of Vietnam' }
     });
+    // Preserve accurate market cost, servings, soup flag & difficulty for M11 Weekly Meal Plan
+    if (Number.isFinite(Number(item.market_cost_base)) && Number(item.market_cost_base) > 0) {
+      d.market_cost_base = Math.round(Number(item.market_cost_base));
+    } else if (Number.isFinite(Number(item.ref_price)) && Number(item.ref_price) > 0) {
+      d.market_cost_base = Math.round(Number(item.ref_price) * 1.15);
+    }
+    if (Number.isFinite(Number(item.base_servings)) && Number(item.base_servings) > 0) {
+      d.base_servings = Math.round(Number(item.base_servings));
+    }
+    if (typeof item.is_soup === 'boolean') d.is_soup = item.is_soup;
+    if (item.difficulty) d.difficulty = item.difficulty;
+    if (item.macros) d.macros = item.macros;
     // Explicitly real non-demo curated dish
     d.is_demo = false;
     await repo.createDish(d);

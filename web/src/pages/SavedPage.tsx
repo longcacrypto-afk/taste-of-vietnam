@@ -294,7 +294,7 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
                   className="block w-full h-full cursor-pointer"
                 >
                   <img
-                    src={getDishImage(d.img_key, d.id)}
+                    src={getDishImage(d.img_key, d.id, d.name)}
                     alt={d.name}
                     className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                   />
@@ -394,7 +394,7 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
                     className="block w-full h-full cursor-pointer"
                   >
                     <img
-                      src={getDishImage(d.img_key, d.id)}
+                      src={getDishImage(d.img_key, d.id, d.name)}
                       alt={d.name}
                       className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                     />

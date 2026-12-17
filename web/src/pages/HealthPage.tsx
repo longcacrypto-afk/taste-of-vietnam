@@ -269,7 +269,7 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
             Dinh dưỡng & Lịch sử bữa ăn
           </h1>
           <p className="text-[13.5px] text-[var(--tov-text-muted)] mt-1">
-            Cân bằng Đạm / Tinh bột chậm / Chất béo tốt cho mâm cơm Việt — đồng bộ Apple Health ở chế độ Sandbox.
+            Cân bằng Đạm, Tinh bột chậm và Chất béo tốt cho mâm cơm Việt hằng ngày.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -511,7 +511,7 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
               </div>
             )}
             <div className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center gap-2 text-[12px]">
-              <span className="font-semibold text-[var(--tov-text-muted)]">Vận động (Sandbox):</span>
+              <span className="font-semibold text-[var(--tov-text-muted)]">Vận động hôm nay:</span>
               <input
                 type="number"
                 min={0}

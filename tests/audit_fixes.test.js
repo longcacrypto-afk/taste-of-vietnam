@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createInitialStore } from '../src/data/seed.js';
 import { handleApiRequest } from '../src/api/router.js';
+import { demoModulesDisabled } from '../src/modules/index.js';
 import { login, loginAdmin } from './helpers/auth.js';
 
 const q = (s = '') => new URLSearchParams(s);
@@ -403,4 +404,51 @@ test('M12 Consumer Place Contribution: POST /community/place-suggestions enters 
   const queue = await handleApiRequest(store, 'GET', '/api/v1/admin/ai-proposals', q(), {}, adminAuth.headers);
   assert.equal(queue.status, 200);
   assert.ok((queue.data.items || []).some(p => p.id === created.data.id && p.source === 'community_user'));
+});
+
+test('Pass 6: SEED_DEMO_MODULES="0" and "false" both disable demo module seeding', () => {
+  const prev = process.env.SEED_DEMO_MODULES;
+  try {
+    process.env.SEED_DEMO_MODULES = '0';
+    assert.equal(demoModulesDisabled(), true);
+    process.env.SEED_DEMO_MODULES = 'false';
+    assert.equal(demoModulesDisabled(), true);
+    process.env.SEED_DEMO_MODULES = 'off';
+    assert.equal(demoModulesDisabled(), true);
+    process.env.SEED_DEMO_MODULES = 'true';
+    assert.equal(demoModulesDisabled(), false);
+    delete process.env.SEED_DEMO_MODULES;
+    assert.equal(demoModulesDisabled(), false);
+  } finally {
+    if (prev === undefined) delete process.env.SEED_DEMO_MODULES;
+    else process.env.SEED_DEMO_MODULES = prev;
+  }
+});
+
+test('Pass 6: Core seed has zero QA-10 test strings, complete DISH-107 recipe, and realistic single-dish menu pricing', () => {
+  const store = createInitialStore();
+  for (const d of store.dishes) {
+    assert.ok(!/QA-\d+/i.test(d.description || ''), `Dish ${d.id} description must not leak QA test text`);
+  }
+  const goiCuon = store.dishes.find(d => d.id === 'DISH-107');
+  assert.ok(goiCuon && goiCuon.ingredients.length >= 4 && goiCuon.steps.length >= 2, 'DISH-107 must have real ingredients & steps');
+  const place402 = store.places.find(p => p.id === 'PLACE-402');
+  const canhChuaRow = place402?.menu?.find(m => m.dish_id === 'DISH-105');
+  assert.ok(canhChuaRow && canhChuaRow.price < 100000, 'Single-dish Canh Chua menu price must not be a 4-person combo price');
+});
+
+test('Pass 6: Admin importStarterCatalog preserves market_cost_base, base_servings, and non-demo curated status', async () => {
+  const store = createInitialStore();
+  const adminAuth = await loginAdmin(store);
+  const res = await handleApiRequest(store, 'POST', '/api/v1/admin/catalog/import-starter', q(), { limit: 6 }, adminAuth.headers);
+  assert.equal(res.status, 200);
+  assert.ok(res.data.imported >= 4, 'Should import starter Vietnamese dishes');
+  const importedIds = new Set((res.data.items || []).map(x => x.id));
+  const importedDishes = store.dishes.filter(d => importedIds.has(d.id));
+  assert.ok(importedDishes.length >= 4);
+  for (const d of importedDishes) {
+    assert.equal(d.is_demo, false, `${d.name} must be real non-demo curated dish`);
+    assert.ok(Number(d.market_cost_base) > 0, `${d.name} must preserve market_cost_base for M11 Weekly Meal Plan`);
+    assert.ok(Number(d.base_servings) >= 1, `${d.name} must preserve base_servings`);
+  }
 });

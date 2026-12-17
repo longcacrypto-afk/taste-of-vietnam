@@ -439,7 +439,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
             <div className="mt-3">
               <div className="aspect-[16/10] rounded-[18px] overflow-hidden bg-[var(--tov-bg-elevated)]">
                 <img
-                  src={getDishImage(picked.img_key, picked.id || picked.dish_id)}
+                  src={getDishImage(picked.img_key, picked.id || picked.dish_id, picked.name)}
                   alt={picked.name}
                   className="w-full h-full object-cover"
                 />

@@ -1956,9 +1956,9 @@ export function MerchantWorkspace() {
         {/* M6-S06: AI MENU OCR */}
         {effectiveView === 'ocr' && (
           <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
-            <h2 className="font-editorial font-semibold text-[24px]">AI Menu OCR Scanner (Real Engine)</h2>
+            <h2 className="font-editorial font-semibold text-[24px]">AI Menu OCR Scanner</h2>
             <p className="text-[13px] text-[var(--tov-text-secondary)]">
-              Dán văn bản bảng giá để bộ phân tích <code>ocrEngine.js</code> tách món, khớp mã món chuẩn & thẻ dị ứng, hoặc chạy thử ảnh mẫu Sandbox.
+              Dán văn bản bảng giá để bộ phân tích AI Menu OCR tách món, khớp mã món chuẩn & thẻ dị ứng, hoặc thử ảnh mẫu Sandbox.
             </p>
             <textarea
               rows={4}

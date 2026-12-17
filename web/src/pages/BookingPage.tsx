@@ -46,7 +46,7 @@ export function BookingPage({ initialPlaceId, onNavigate }: BookingPageProps) {
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [hasBabyChair, setHasBabyChair] = useState(false);
   const [acRoom, setAcRoom] = useState(true);
-  const [note, setNote] = useState('Khu vực mát, lọc cứng dị ứng Lá Guard');
+  const [note, setNote] = useState('');
   const [bookingMsg, setBookingMsg] = useState<string | null>(null);
   const [myBookings, setMyBookings] = useState<
     Array<{ id: string; code?: string; place_name: string; guests: number; time: string; date?: string; status?: string; place_status?: string; place_reason?: string }>
@@ -190,7 +190,7 @@ export function BookingPage({ initialPlaceId, onNavigate }: BookingPageProps) {
         },
         ...prev,
       ]);
-      setBookingMsg(`Đã giữ bàn mã ${created.code || 'BK'} cho ${guests} người lúc ${timeSlot} ngày ${bookingDate} tại ${created.place_name || pName} (Sandbox — chưa gửi SMS thật).`);
+      setBookingMsg(`Đã giữ bàn mã ${created.code || 'BK'} cho ${guests} người lúc ${timeSlot} ngày ${bookingDate} tại ${created.place_name || pName}. Lưu ý: thông báo SMS hiện ở chế độ mô phỏng.`);
       toast('Đặt bàn giữ chỗ thành công!', 'herb');
     } catch (err) {
       setBookingMsg(`Lỗi: ${(err as Error).message || `Không thể tạo lượt đặt bàn lúc ${timeSlot}. Hãy thử khung giờ khác.`}`);
@@ -216,13 +216,13 @@ export function BookingPage({ initialPlaceId, onNavigate }: BookingPageProps) {
       <div className="pb-6 border-b border-[var(--tov-border-hairline)] flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tov-brand-primary)]">
-            ĐẶT BÀN · VÍ VOUCHER · THANH TOÁN SANDBOX
+            ĐẶT BÀN & VÍ VOUCHER
           </div>
           <h1 className="font-editorial font-semibold text-[30px] leading-[36px] lg:text-[38px] lg:leading-[44px] text-[var(--tov-text-primary)] mt-1">
             Đặt chỗ trước & Ưu đãi quán gần
           </h1>
           <p className="text-[14px] text-[var(--tov-text-muted)] mt-1">
-            Mọi giao dịch thanh toán VietQR / MoMo / ZaloPay và xác nhận SMS hiện hoạt động ở chế độ mô phỏng Sandbox.
+            Đặt bàn được lưu trực tiếp tới quán xác minh. Cổng thanh toán trực tuyến và xác nhận SMS hiện chạy ở chế độ mô phỏng Sandbox (không trừ tiền thật).
           </p>
         </div>
         <button
@@ -330,7 +330,8 @@ export function BookingPage({ initialPlaceId, onNavigate }: BookingPageProps) {
               type="text"
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              className="mt-1.5 w-full px-4 py-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[14px] text-[var(--tov-text-primary)]"
+              placeholder="Ví dụ: Khu vực mát, không đậu phộng, có trẻ nhỏ..."
+              className="mt-1.5 w-full px-4 py-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[14px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)]"
             />
           </label>
 
@@ -341,7 +342,7 @@ export function BookingPage({ initialPlaceId, onNavigate }: BookingPageProps) {
           >
             {availableSlots.filter((s) => s.available !== false).length === 0 && !slotsLoading
               ? 'Không có khung giờ trống ngày này'
-              : 'Xác nhận giữ bàn (Sandbox)'}
+              : 'Xác nhận giữ bàn'}
           </button>
 
           {bookingMsg && (
@@ -434,7 +435,7 @@ export function BookingPage({ initialPlaceId, onNavigate }: BookingPageProps) {
         <div className="space-y-5">
           <section className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3.5">
             <div className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[var(--tov-brand-primary)]">
-              VÍ VOUCHER QUÁN · SANDBOX
+              VÍ VOUCHER QUÁN
             </div>
             <h2 className="font-editorial font-semibold text-[23px] text-[var(--tov-text-primary)]">
               Ưu đãi đang có hiệu lực
@@ -519,45 +520,55 @@ export function BookingPage({ initialPlaceId, onNavigate }: BookingPageProps) {
             )}
           </section>
 
-          <section className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[var(--tov-herb)]">
-              MÔ PHỎNG THANH TOÁN (SANDBOX — KHÔNG TRỪ TIỀN THẬT)
+          <details className="p-5 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] group">
+            <summary className="cursor-pointer list-none flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[var(--tov-herb)]">
+                  CỔNG THANH TOÁN (CHẾ ĐỘ MÔ PHỎNG SANDBOX)
+                </div>
+                <div className="text-[13px] text-[var(--tov-text-muted)] mt-0.5">
+                  VietQR / MoMo / ZaloPay chưa kết nối ngân hàng thật — mở để kiểm thử luồng thanh toán.
+                </div>
+              </div>
+              <span className="text-[12px] font-semibold text-[var(--tov-brand-primary)] shrink-0">Mở thử ▾</span>
+            </summary>
+            <div className="mt-4 pt-4 border-t border-[var(--tov-border-hairline)] space-y-4">
+              <div className="flex flex-wrap gap-2">
+                {(
+                  [
+                    ['vietqr', 'VietQR (Sandbox)'],
+                    ['momo', 'MoMo (Sandbox)'],
+                    ['zalopay', 'ZaloPay (Sandbox)'],
+                  ] as const
+                ).map(([id, lbl]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setPayChannel(id)}
+                    className={`px-4 py-2 rounded-full text-[13px] border cursor-pointer ${
+                      payChannel === id
+                        ? 'bg-[var(--tov-espresso)] text-[#FFFFFF] border-transparent font-semibold'
+                        : 'bg-[var(--tov-bg-canvas)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)]'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setPayMsg(
+                    `Mô phỏng thanh toán ${formatVnd(90000)} qua ${payChannel.toUpperCase()} thành công ở chế độ Sandbox — không có tiền nào được chuyển.`
+                  )
+                }
+                className="w-full py-3 rounded-full bg-[var(--tov-espresso)] text-[#FFFFFF] text-[13.5px] font-semibold cursor-pointer"
+              >
+                Chạy thử thanh toán 90.000đ (Sandbox)
+              </button>
+              {payMsg && <p className="text-[12.5px] font-medium text-[var(--tov-herb)]">{payMsg}</p>}
             </div>
-            <div className="flex flex-wrap gap-2">
-              {(
-                [
-                  ['vietqr', 'VietQR Sandbox'],
-                  ['momo', 'MoMo Sandbox'],
-                  ['zalopay', 'ZaloPay Sandbox'],
-                ] as const
-              ).map(([id, lbl]) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setPayChannel(id)}
-                  className={`px-4 py-2 rounded-full text-[13px] border cursor-pointer ${
-                    payChannel === id
-                      ? 'bg-[var(--tov-espresso)] text-[#FFFFFF] border-transparent font-semibold'
-                      : 'bg-[var(--tov-bg-canvas)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)]'
-                  }`}
-                >
-                  {lbl}
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={() =>
-                setPayMsg(
-                  `Mô phỏng thanh toán ${formatVnd(90000)} qua ${payChannel.toUpperCase()} thành công ở chế độ Sandbox — không có tiền nào được chuyển.`
-                )
-              }
-              className="w-full py-3 rounded-full bg-[var(--tov-espresso)] text-[#FFFFFF] text-[13.5px] font-semibold cursor-pointer"
-            >
-              Chạy thử thanh toán 90.000đ (Sandbox)
-            </button>
-            {payMsg && <p className="text-[12.5px] font-medium text-[var(--tov-herb)]">{payMsg}</p>}
-          </section>
+          </details>
         </div>
       </div>
     </div>

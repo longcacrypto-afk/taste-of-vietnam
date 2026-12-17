@@ -1008,7 +1008,7 @@ export function MamAiPage({
                             >
                               <div className="relative aspect-[16/10] rounded-[12px] overflow-hidden bg-[var(--tov-bg-elevated)]">
                                 <img
-                                  src={dishImageUrl(opt.img_key, opt.dish_id)}
+                                  src={dishImageUrl(opt.img_key, opt.dish_id, opt.dish_name)}
                                   alt={opt.dish_name}
                                   className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform"
                                 />
@@ -1228,7 +1228,7 @@ export function MamAiPage({
                   className="w-full p-2 rounded-[14px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] flex items-center gap-2.5 text-left transition-colors cursor-pointer group"
                 >
                   <img
-                    src={dishImageUrl(d.img_key, id)}
+                    src={dishImageUrl(d.img_key, id, name)}
                     alt={name}
                     className="w-10 h-10 rounded-[10px] object-cover shrink-0 bg-[var(--tov-bg-elevated)]"
                   />

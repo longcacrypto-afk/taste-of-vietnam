@@ -559,7 +559,7 @@ export function DishDetailPage({
           <div className="p-5 lg:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-5">
             <div className="relative h-[200px] lg:h-[250px] rounded-[18px] overflow-hidden bg-[var(--tov-bg-elevated)]">
               <img
-                src={dishImageUrl(dish?.img_key, dish?.id || dishId)}
+                src={dishImageUrl(dish?.img_key, dish?.id || dishId, dish?.name)}
                 alt={cur.title}
                 className="w-full h-full object-cover"
               />
@@ -872,7 +872,7 @@ export function DishDetailPage({
         <div className="space-y-5">
           <div className="relative w-full h-[270px] lg:h-[420px] lg:rounded-[22px] overflow-hidden bg-[var(--tov-bg-elevated)]">
             <img
-              src={dishImageUrl(dish?.img_key, dish?.id || dishId)}
+              src={dishImageUrl(dish?.img_key, dish?.id || dishId, dish?.name)}
               alt={dish?.name || 'Món Việt'}
               className="w-full h-full object-cover"
             />
@@ -993,7 +993,7 @@ export function DishDetailPage({
                       className="p-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] flex items-center gap-2.5 text-left cursor-pointer"
                     >
                       <img
-                        src={dishImageUrl(sd.img_key, sid)}
+                        src={dishImageUrl(sd.img_key, sid, sd.name || sd.dish_name)}
                         alt={sd.name}
                         className="w-11 h-11 rounded-[10px] object-cover shrink-0"
                       />

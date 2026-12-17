@@ -20,7 +20,7 @@ services:
       - key: SEED_DEMO_CATALOG
         value: "false"
       - key: SEED_DEMO_MODULES
-        value: "0"
+        value: "false"
       - key: DB_AUTO_MIGRATE
         value: "true"
       - key: PORT

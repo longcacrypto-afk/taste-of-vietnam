@@ -52,10 +52,10 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
   const [suggestions, setSuggestions] = useState<FridgeSuggestion[]>([]);
   const [comp, setComp] = useState('all');
   const [newName, setNewName] = useState('');
-  const [newQty, setNewQty] = useState('300g');
+  const [newQty, setNewQty] = useState('');
   const [adding, setAdding] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [barcode, setBarcode] = useState('8934601234019');
+  const [barcode, setBarcode] = useState('');
   const [scanMsg, setScanMsg] = useState<string | null>(null);
   const [photoDrafts, setPhotoDrafts] = useState<Array<{ name: string; qty: number; unit: string; compartment: string; expires_in_days?: number; keep: boolean; allergyWarn?: string }>>([]);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -732,7 +732,7 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
                   className="w-full text-left p-2.5 rounded-[16px] hover:bg-[var(--tov-bg-elevated)] transition-colors flex items-center gap-3 cursor-pointer"
                 >
                   <img
-                    src={getDishImage(s.img_key || undefined, s.dish_id)}
+                    src={getDishImage(s.img_key || undefined, s.dish_id, s.name)}
                     alt={s.name}
                     className="w-[64px] h-[64px] rounded-[12px] object-cover shrink-0 bg-[var(--tov-bg-elevated)]"
                   />

@@ -165,7 +165,7 @@ export function CommunityPage({ initialTab, initialPlaceId, onNavigate }: Commun
   const [pollsList, setPollsList] = useState<PollRoom[]>([]);
   const [activePollMeta, setActivePollMeta] = useState<PollRoom | null>(null);
   const [activePollId, setActivePollId] = useState<string | null>(null);
-  const [pollTitle, setPollTitle] = useState('Trưa nay team Biên Hòa ăn gì?');
+  const [pollTitle, setPollTitle] = useState('');
   const [pollSlot, setPollSlot] = useState<'breakfast' | 'lunch' | 'dinner' | 'snack'>('lunch');
   const [pollDeadlineMin, setPollDeadlineMin] = useState(180);
   const [pollCode, setPollCode] = useState('');
@@ -242,7 +242,7 @@ export function CommunityPage({ initialTab, initialPlaceId, onNavigate }: Commun
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewText, setReviewText] = useState('');
   const [reviewDishId, setReviewDishId] = useState('');
-  const [gpsMode, setGpsMode] = useState<'sandbox' | 'real'>('sandbox');
+  const [gpsMode, setGpsMode] = useState<'sandbox' | 'real'>('real');
   const [reviewBusy, setReviewBusy] = useState(false);
   const [reviewMsg, setReviewMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -2547,7 +2547,7 @@ export function CommunityPage({ initialTab, initialPlaceId, onNavigate }: Commun
                       } ${cantVote ? 'opacity-60 cursor-not-allowed' : 'hover:border-[var(--tov-brand-primary)] cursor-pointer'}`}
                     >
                       <img
-                        src={getDishImage(o.img_key, o.dish_id)}
+                        src={getDishImage(o.img_key, o.dish_id, o.name)}
                         alt={o.name}
                         className="w-[64px] h-[64px] rounded-[12px] object-cover shrink-0"
                       />

@@ -39,9 +39,14 @@ const seededStores = new WeakSet();
 export const DEMO_PURGED_ID = 'SYS-DEMO-PURGED';
 const seeding = new WeakMap();
 
+export function demoModulesDisabled() {
+  const v = String(process.env.SEED_DEMO_MODULES ?? '').trim().toLowerCase();
+  return v === 'false' || v === '0' || v === 'no' || v === 'off';
+}
+
 /** Insert each module's demo records once (when that module has none). */
 export async function ensureDemoData(repo, { force = false } = {}) {
-  if (process.env.SEED_DEMO_MODULES === 'false' && !force) return;
+  if (demoModulesDisabled() && !force) return;
   const key = repo.store || repo.pool || repo;
   if (seededStores.has(key)) return;
   if (!seeding.has(key)) {

@@ -181,11 +181,6 @@ export function ExplorePage({
             <VnIcon name="shield" className="w-3.5 h-3.5" />
             Lá Guard 100%
           </span>
-          {dishes.some((d) => d.is_demo) && (
-            <span className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] text-[12px] font-semibold">
-              Dữ liệu demo
-            </span>
-          )}
           <button
             type="button"
             onClick={() => onNavigate('community', { tab: 'kitchen' })}
@@ -456,7 +451,7 @@ export function ExplorePage({
                     className="p-3 rounded-[18px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-border-strong)] flex items-center gap-3.5 transition-all cursor-pointer group"
                   >
                     <img
-                      src={dishImageUrl(d.img_key)}
+                      src={dishImageUrl(d.img_key, id, name)}
                       alt={name}
                       loading="lazy"
                       className="w-24 h-20 rounded-[12px] object-cover shrink-0 bg-[var(--tov-bg-elevated)]"
@@ -514,7 +509,7 @@ export function ExplorePage({
                 >
                   <div className="relative w-full aspect-[4/3] rounded-[16px] overflow-hidden bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)]">
                     <img
-                      src={dishImageUrl(d.img_key)}
+                      src={dishImageUrl(d.img_key, id, name)}
                       alt={name}
                       loading="lazy"
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
@@ -654,7 +649,7 @@ export function ExplorePage({
           >
             <div className="relative h-[220px] bg-[var(--tov-bg-elevated)]">
               <img
-                src={dishImageUrl(quickViewDish.img_key)}
+                src={dishImageUrl(quickViewDish.img_key, quickViewDish.dish_id || quickViewDish.id, quickViewDish.dish_name || quickViewDish.name)}
                 alt={quickViewDish.dish_name || quickViewDish.name}
                 className="w-full h-full object-cover"
               />
@@ -780,7 +775,7 @@ export function ExplorePage({
                     className="rounded-[18px] border border-[var(--tov-border-hairline)] overflow-hidden bg-[var(--tov-bg-subtle)] flex flex-col"
                   >
                     <img
-                      src={dishImageUrl(d.img_key)}
+                      src={dishImageUrl(d.img_key, id, name)}
                       alt={name}
                       className="w-full h-32 object-cover bg-[var(--tov-bg-elevated)]"
                     />

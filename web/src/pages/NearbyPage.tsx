@@ -4,6 +4,7 @@ import { getDishImage } from '../lib/imageMap';
 import { VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
+import { RealPlaceMap } from '../components/RealPlaceMap';
 
 interface NearbyPageProps {
   initialPlaceId?: string;
@@ -252,15 +253,31 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
     setReviewBusy(true);
     setReviewFeedback(null);
     try {
+      let coords = geoCoords;
+      if (!coords && navigator.geolocation) {
+        coords = await new Promise<{ lat: number; lng: number } | null>((resolve) => {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+            () => resolve(null),
+            { enableHighAccuracy: true, timeout: 4000 }
+          );
+        });
+        if (coords) {
+          setGeoCoords(coords);
+          setGeoLabel(`${coords.lat.toFixed(3)}, ${coords.lng.toFixed(3)}`);
+        }
+      }
+      const lat = coords ? coords.lat : Number(selected.lat ?? 10.9574);
+      const lng = coords ? coords.lng : Number(selected.lng ?? 106.8426);
       await apiPost(`/places/${encodeURIComponent(pid)}/reviews`, {
-        lat: Number(selected.lat ?? 10.9574),
-        lng: Number(selected.lng ?? 106.8426),
+        lat,
+        lng,
         rating: reviewRating,
         text: reviewText.trim(),
       });
       setReviewText('');
       setReviewFormOpen(false);
-      setReviewFeedback({ type: 'ok', text: `Đã đăng đánh giá ${reviewRating} ★ xác thực GPS cho ${selected.name}!` });
+      setReviewFeedback({ type: 'ok', text: `Đã đăng đánh giá ${reviewRating} ★ cho ${selected.name}!` });
       toast(`Đã gửi đánh giá ${reviewRating} ★ cho ${selected.name}`, 'herb');
       await loadSelectedReviews(pid);
     } catch (err) {
@@ -270,50 +287,23 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
     }
   };
 
-  // Deterministic pin coordinates inside the stylized Bien Hoa map canvas
-  const mapBounds = useMemo(() => {
-    const lats = filtered.map((p) => p.lat || 10.957).filter(Boolean);
-    const lngs = filtered.map((p) => p.lng || 106.842).filter(Boolean);
-    const minLat = Math.min(...lats, 10.945);
-    const maxLat = Math.max(...lats, 10.97);
-    const minLng = Math.min(...lngs, 106.825);
-    const maxLng = Math.max(...lngs, 106.86);
-    return { minLat, maxLat, minLng, maxLng };
-  }, [filtered]);
-
-  const pinPositions = useMemo(() => {
-    const raw = filtered.map((p, idx) => {
-      const lat = p.lat ?? 10.952 + (idx % 4) * 0.004;
-      const lng = p.lng ?? 106.835 + (idx % 3) * 0.008;
-      const xRatio = (lng - mapBounds.minLng) / Math.max(0.008, mapBounds.maxLng - mapBounds.minLng);
-      const yRatio = 1 - (lat - mapBounds.minLat) / Math.max(0.008, mapBounds.maxLat - mapBounds.minLat);
-      return {
-        x: Math.max(14, Math.min(84, 15 + xRatio * 68)),
-        y: Math.max(16, Math.min(72, 18 + yRatio * 50)),
-      };
-    });
-    // Gentle collision-spreading so nearby Bien Hoa pins never stack on top of each other
-    for (let pass = 0; pass < 4; pass++) {
-      for (let i = 0; i < raw.length; i++) {
-        for (let j = i + 1; j < raw.length; j++) {
-          const dx = raw[j].x - raw[i].x;
-          const dy = raw[j].y - raw[i].y;
-          const dist = Math.hypot(dx, dy);
-          if (dist < 11) {
-            const angle = dist > 0.1 ? Math.atan2(dy, dx) : (j * 1.15);
-            const push = (11.5 - dist) / 2;
-            raw[i].x = Math.max(12, Math.min(86, raw[i].x - Math.cos(angle) * push));
-            raw[i].y = Math.max(16, Math.min(74, raw[i].y - Math.sin(angle) * push));
-            raw[j].x = Math.max(12, Math.min(86, raw[j].x + Math.cos(angle) * push));
-            raw[j].y = Math.max(16, Math.min(74, raw[j].y + Math.sin(angle) * push));
-          }
-        }
-      }
-    }
-    return raw.map((pt) => ({ left: `${pt.x.toFixed(1)}%`, top: `${pt.y.toFixed(1)}%` }));
-  }, [filtered, mapBounds]);
-
-  const projectPin = (_p: PlaceItem, idx: number) => pinPositions[idx] || { left: '50%', top: '45%' };
+  const mapPoints = useMemo(
+    () =>
+      filtered
+        .filter((p) => Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng)))
+        .map((p) => ({
+          id: p.id || p.place_id || p.name,
+          name: p.name,
+          address: p.address,
+          lat: Number(p.lat),
+          lng: Number(p.lng),
+          priceVnd: p.menu?.[0]?.price || p.dish_price_vnd || p.ref_price || null,
+          rating: p.rating ?? null,
+          distanceM: p.distance_m ?? null,
+          isOpen: isPlaceOpen(p),
+        })),
+    [filtered]
+  );
 
   return (
     <div className="max-w-[1440px] mx-auto px-5 pt-5 pb-8 lg:px-[64px] lg:pt-[32px] lg:pb-[64px]">
@@ -419,10 +409,7 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
         <div className="space-y-3 order-2 lg:order-1">
           <div className="flex items-center justify-between text-[12px] text-[var(--tov-text-muted)] px-1">
             <span>{filtered.length} quán phù hợp</span>
-            <span>
-              Ưu tiên gần nhất
-              {filtered.some((p) => (p as PlaceItem & { is_demo?: boolean }).is_demo) ? ' · Dữ liệu demo' : ' · Quán xác minh'}
-            </span>
+            <span>Ưu tiên gần nhất · Quán xác minh</span>
           </div>
 
           {loading ? (
@@ -458,7 +445,7 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
                   >
                     <div className="w-[88px] h-[88px] rounded-[14px] overflow-hidden shrink-0 bg-[var(--tov-bg-elevated)]">
                       <img
-                        src={getDishImage(p.img_key, p.menu?.[0]?.dish_id)}
+                        src={getDishImage(p.img_key, p.menu?.[0]?.dish_id, p.name || p.menu?.[0]?.name)}
                         alt={p.name}
                         className="w-full h-full object-cover"
                       />
@@ -509,89 +496,22 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
           )}
         </div>
 
-        {/* Right Editorial Map Canvas + Selected Place Floating Detail Card (Matches Figma 6:314 & 26:366) */}
+        {/* Right Real Interactive OpenStreetMap / Leaflet Map + Selected Place Card */}
         <div className="order-1 lg:order-2 lg:sticky lg:top-[96px] space-y-4">
-          <div className="relative h-[320px] lg:h-[480px] rounded-[24px] overflow-hidden border border-[var(--tov-border-hairline)] bg-[var(--tov-bg-elevated)]">
-            {/* Warm Architectural Cartography SVG — Biên Hòa river & grid */}
-            <svg
-              viewBox="0 0 800 520"
-              className="absolute inset-0 w-full h-full object-cover opacity-90"
-              preserveAspectRatio="xMidYMid slice"
-              aria-hidden="true"
-            >
-              <rect width="800" height="520" fill="var(--tov-bg-elevated)" />
-              {/* Đồng Nai River bend */}
-              <path
-                d="M-30 390 C 120 340, 260 440, 420 385 C 580 330, 680 390, 840 340 L 840 420 C 670 470, 560 410, 410 455 C 250 505, 110 420, -30 465 Z"
-                fill="var(--tov-herb-soft)"
-              />
-              {/* Main avenues */}
-              <g stroke="var(--tov-border-hairline)" strokeWidth="6" fill="none">
-                <path d="M 40 110 L 760 140" />
-                <path d="M 80 250 L 740 220" />
-                <path d="M 180 20 L 240 480" />
-                <path d="M 470 20 L 430 490" />
-                <path d="M 650 30 L 620 470" />
-              </g>
-              <g stroke="var(--tov-bg-surface)" strokeWidth="2.5" fill="none" opacity="0.8">
-                <path d="M 40 110 L 760 140" />
-                <path d="M 80 250 L 740 220" />
-                <path d="M 180 20 L 240 480" />
-                <path d="M 470 20 L 430 490" />
-              </g>
-              {/* Soft green parks */}
-              <rect x="265" y="145" width="110" height="65" rx="16" fill="var(--tov-herb-soft)" opacity="0.7" />
-              <rect x="520" y="65" width="90" height="52" rx="14" fill="var(--tov-herb-soft)" opacity="0.6" />
-              {/* Street Labels */}
-              <text x="58" y="102" fontSize="11" fill="var(--tov-text-muted)" fontFamily="Be Vietnam Pro, sans-serif">
-                Đường Cách Mạng Tháng 8
-              </text>
-              <text x="485" y="210" fontSize="11" fill="var(--tov-text-muted)" fontFamily="Be Vietnam Pro, sans-serif">
-                Đường Võ Thị Sáu · Biên Hòa
-              </text>
-              <text x="295" y="422" fontSize="11" fill="var(--tov-herb)" fontFamily="Be Vietnam Pro, sans-serif" fontWeight="600">
-                Sông Đồng Nai
-              </text>
-            </svg>
-
-            {/* User Location Pulse */}
-            <div
-              className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center"
-              title="Vị trí của bạn · Biên Hòa"
-            >
-              <span className="w-8 h-8 rounded-full bg-[var(--tov-herb)]/20 animate-ping absolute" />
-              <span className="w-3.5 h-3.5 rounded-full bg-[var(--tov-herb)] border-2 border-[#FFFFFF] shadow" />
-            </div>
-
-            {/* Interactive Price Pill Pins */}
-            {filtered.map((p, i) => {
-              const pid = p.id || p.place_id || p.name;
-              const active = selected && (selected.id || selected.place_id) === pid;
-              const price = p.menu?.[0]?.price || p.dish_price_vnd || p.ref_price || null;
-              const pos = projectPin(p, i);
-              return (
-                <button
-                  key={pid}
-                  type="button"
-                  onClick={() => { setSelectedId(pid); setShowAllMenu(false); }}
-                  style={{ left: pos.left, top: pos.top }}
-                  className={`absolute -translate-x-1/2 -translate-y-1/2 px-3 py-1.5 rounded-full text-[12px] font-semibold shadow-md transition-transform cursor-pointer ${
-                    active
-                      ? 'bg-[var(--tov-brand-primary)] text-[#FFFFFF] scale-110 z-20'
-                      : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-primary)] border border-[var(--tov-border-hairline)] hover:scale-105 z-10'
-                  }`}
-                >
-                  {price ? `${Math.round(price / 1000)}k` : p.name.slice(0, 8)}
-                </button>
-              );
-            })}
-
-            {/* Map Top-Left Pill */}
-            <div className="absolute top-4 left-4 px-3.5 py-1.5 rounded-full bg-[var(--tov-bg-surface)]/95 backdrop-blur border border-[var(--tov-border-hairline)] text-[12px] font-medium text-[var(--tov-text-primary)] inline-flex items-center gap-1.5">
-              <VnIcon name="pin" className="w-3.5 h-3.5 text-[var(--tov-brand-primary)]" />
-              <span>{geoLabel ? `GPS (${geoLabel})` : mapCenterLabel} · Bán kính {radiusM >= 1000 ? `${radiusM / 1000}km` : `${radiusM}m`}</span>
-            </div>
-          </div>
+          <RealPlaceMap
+            places={mapPoints}
+            selectedId={selected ? (selected.id || selected.place_id || selected.name) : null}
+            userLat={geoCoords?.lat ?? 10.9574}
+            userLng={geoCoords?.lng ?? 106.8426}
+            hasRealGps={Boolean(geoCoords)}
+            radiusM={radiusM}
+            centerLabel={geoLabel ? `GPS (${geoLabel})` : mapCenterLabel}
+            onSelect={(pid) => {
+              setSelectedId(pid);
+              setShowAllMenu(false);
+            }}
+            onRequestGps={requestMyGps}
+          />
 
           {/* Selected Place Editorial Detail Card (Menu + Direct Dish Links) */}
           {selected && (
@@ -814,7 +734,7 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
                   >
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <span className="text-[11.5px] font-semibold text-[var(--tov-herb)]">
-                        ✔ Check-in GPS tại quán (Sandbox)
+                        {geoCoords ? '✔ Đã định vị GPS thực tế của bạn' : '✔ Xác thực GPS khi gửi đánh giá'}
                       </span>
                       <div className="flex gap-1">
                         {[1, 2, 3, 4, 5].map((s) => (

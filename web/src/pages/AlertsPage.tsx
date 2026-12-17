@@ -118,7 +118,7 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
     setPrefs(next);
     try {
       await apiPut('/me/notification-settings', { ...next, lunch, dinner });
-      setNotice({ ok: true, text: 'Đã lưu tùy chỉnh thông báo (Push Sandbox).' });
+      setNotice({ ok: true, text: 'Đã lưu tùy chỉnh thông báo của bạn.' });
     } catch (err) {
       setPrefs(prev);
       setNotice({ ok: false, text: (err as Error).message || 'Không lưu được tùy chỉnh lúc này.' });
@@ -128,7 +128,7 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
   const sendTestAlert = async () => {
     try {
       await apiPost('/notifications/test', { slot: 'lunch' });
-      setNotice({ ok: true, text: 'Đã gửi 1 thông báo gợi ý thử nghiệm vào danh sách (Sandbox).' });
+      setNotice({ ok: true, text: 'Đã gửi 1 thông báo gợi ý thử nghiệm vào hộp thư bên dưới.' });
       await loadAlerts();
     } catch (err) {
       setNotice({ ok: false, text: (err as Error).message || 'Không thể gửi thông báo thử nghiệm lúc này.' });
@@ -138,7 +138,7 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
   const saveSchedule = async () => {
     try {
       await apiPut('/me/meal-schedule', { lunch, dinner, max_per_day: 2 });
-      setNotice({ ok: true, text: `Đã lưu lịch nhắc bữa ăn: Trưa ${lunch} · Tối ${dinner} (Thông báo đẩy chế độ Sandbox).` });
+      setNotice({ ok: true, text: `Đã lưu lịch nhắc bữa ăn: Trưa ${lunch} · Tối ${dinner}.` });
       await loadAlerts();
     } catch (err) {
       setNotice({ ok: false, text: (err as Error).message || 'Giờ nhắc không hợp lệ — kiểm tra lại giờ trưa phải trước giờ tối.' });
@@ -150,7 +150,7 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[var(--tov-border-hairline)]">
         <div>
           <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tov-brand-primary)]">
-            THÔNG BÁO & LỊCH NHẮC BỮA ĂN · SANDBOX
+            THÔNG BÁO & LỊCH NHẮC BỮA ĂN
           </div>
           <h1 className="font-editorial font-semibold text-[30px] leading-[36px] lg:text-[38px] lg:leading-[44px] text-[var(--tov-text-primary)] mt-1 flex items-center gap-3">
             <span>Trung tâm Thông báo</span>
@@ -161,7 +161,7 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
             )}
           </h1>
           <p className="text-[14px] text-[var(--tov-text-muted)] mt-1">
-            Chỉ gửi tối đa 2 nhắc bữa hữu ích mỗi ngày — tôn trọng thời gian của bạn, không gửi spam.
+            Chỉ gửi tối đa 2 nhắc bữa hữu ích mỗi ngày — thông báo đẩy trình duyệt đang chạy chế độ mô phỏng Sandbox.
           </p>
         </div>
         <div className="flex flex-wrap gap-2 self-start sm:self-auto">
@@ -170,7 +170,7 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
             onClick={sendTestAlert}
             className="px-4 py-2.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[13px] font-semibold cursor-pointer"
           >
-            + Gửi nhắc thử (Sandbox)
+            + Gửi nhắc thử
           </button>
           <button
             type="button"

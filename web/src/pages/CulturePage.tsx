@@ -54,7 +54,7 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
   const [menuInput, setMenuInput] = useState('Bún Bò Huế Đặc Biệt - 55k\nPhở Bò Tái Nạm - 45k\nGỏi Cuốn Tôm Thịt - 30k');
   const [orderDish, setOrderDish] = useState('Phở Bò Tái Nạm');
   const [orderSpice, setOrderSpice] = useState<'không cay' | 'ít cay' | 'cay vừa'>('ít cay');
-  const [orderAllergens, setOrderAllergens] = useState<string[]>(['Tôm / Hải sản', 'Đậu phộng']);
+  const [orderAllergens, setOrderAllergens] = useState<string[]>([]);
   const [phrases, setPhrases] = useState<Array<{ vi?: string; translated?: string; phonetic?: string; category?: string }>>([]);
   const [translated, setTranslated] = useState<
     Array<{
@@ -181,6 +181,22 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
       .catch(() => {});
     apiGet<{ items?: TrailItem[]; trails?: TrailItem[] }>('/tourism/trails')
       .then((r) => setTrails(r.items || r.trails || []))
+      .catch(() => {});
+    apiGet<{ hard_allergies?: string[] }>('/profile')
+      .then((p) => {
+        const map: Record<string, string> = {
+          shrimp: 'Tôm / Hải sản',
+          shellfish: 'Tôm / Hải sản',
+          peanut: 'Đậu phộng',
+          fish: 'Cá / Nước mắm',
+          egg: 'Trứng',
+          milk: 'Sữa',
+          gluten: 'Gluten / Lúa mì',
+          soy: 'Đậu nành',
+        };
+        const mapped = Array.from(new Set((p.hard_allergies || []).map((t) => map[t]).filter(Boolean)));
+        if (mapped.length) setOrderAllergens(mapped);
+      })
       .catch(() => {});
     refreshPassport();
   }, []);
@@ -325,7 +341,7 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
                   >
                     <div className="aspect-[16/10] rounded-[20px] overflow-hidden bg-[var(--tov-bg-elevated)]">
                       <img
-                        src={getDishImage(s.img_key, s.dish_id || s.id)}
+                        src={getDishImage(s.img_key, s.dish_id || s.id, s.title)}
                         alt={s.title}
                         className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                       />
@@ -469,7 +485,7 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
                   <div key={st.id || idx} className="p-4 rounded-[20px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-2.5">
                     <div className="flex items-center gap-4">
                       <img
-                        src={getDishImage(st.img_key, st.dish_id || String(idx))}
+                        src={getDishImage(st.img_key, st.dish_id || String(idx), st.dish_name || st.name || st.place_name)}
                         alt={st.place_name || st.name || ''}
                         className="w-[76px] h-[76px] rounded-[14px] object-cover shrink-0"
                       />

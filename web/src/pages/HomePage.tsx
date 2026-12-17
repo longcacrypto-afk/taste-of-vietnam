@@ -6,21 +6,21 @@ import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
 
 const CATEGORIES: Array<{ id: string; label: string; imgKey: string }> = [
-  { id: 'all', label: 'Gợi ý hôm nay', imgKey: '298' },
-  { id: 'noodle', label: 'Phở & Bún', imgKey: '304' },
-  { id: 'rice', label: 'Cơm nhà', imgKey: '310' },
-  { id: 'quick', label: 'Nhanh ≤ 20p', imgKey: '470' },
-  { id: 'budget', label: 'Dưới 40k', imgKey: '034' },
-  { id: 'veg', label: 'Thanh đạm', imgKey: '304' },
+  { id: 'all', label: 'Gợi ý hôm nay', imgKey: 'pho' },
+  { id: 'noodle', label: 'Phở & Bún', imgKey: 'bun_cha_thit_nuong' },
+  { id: 'rice', label: 'Cơm nhà', imgKey: 'com_nha_kho' },
+  { id: 'quick', label: 'Nhanh ≤ 20p', imgKey: 'banh_mi' },
+  { id: 'budget', label: 'Dưới 40k', imgKey: 'goi_cuon_nom' },
+  { id: 'veg', label: 'Thanh đạm', imgKey: 'canh_chua' },
 ];
 
-const QUICK_TOOLS: Array<{ id: RouteId; label: string; sub: string; icon: IconName }> = [
-  { id: 'mam', label: 'Măm AI', sub: 'Hỏi món & ảnh', icon: 'chefHat' },
-  { id: 'nearby', label: 'Quán gần', sub: 'Bản đồ Biên Hòa', icon: 'pin' },
-  { id: 'weekly', label: 'Thực đơn tuần', sub: 'Mâm cơm 3 món', icon: 'calendar' },
-  { id: 'fridge', label: 'Tủ lạnh AI', sub: 'Cứu hạn dùng', icon: 'shield' },
-  { id: 'spin', label: 'Vòng quay', sub: 'Hộp mù & quẻ', icon: 'sparkles' },
-  { id: 'booking', label: 'Đặt bàn', sub: 'Giữ chỗ & ưu đãi', icon: 'utensils' },
+const QUICK_TOOLS: Array<{ id: RouteId; label: string; sub: string; icon: IconName; accent: string; bg: string }> = [
+  { id: 'mam', label: 'Măm AI', sub: 'Hỏi món & ảnh', icon: 'chefHat', accent: 'text-[#E8452C]', bg: 'bg-[#FFF0ED] dark:bg-[#E8452C]/15' },
+  { id: 'nearby', label: 'Quán gần', sub: 'Bản đồ Biên Hòa', icon: 'pin', accent: 'text-[#108A4E]', bg: 'bg-[#E9F7F0] dark:bg-[#108A4E]/15' },
+  { id: 'weekly', label: 'Thực đơn tuần', sub: 'Mâm cơm 3 món', icon: 'calendar', accent: 'text-[#D97706]', bg: 'bg-[#FEF3C7] dark:bg-[#D97706]/15' },
+  { id: 'fridge', label: 'Tủ lạnh AI', sub: 'Cứu hạn dùng', icon: 'shield', accent: 'text-[#0284C7]', bg: 'bg-[#E0F2FE] dark:bg-[#0284C7]/15' },
+  { id: 'spin', label: 'Vòng quay', sub: 'Hộp mù & quẻ', icon: 'sparkles', accent: 'text-[#7C3AED]', bg: 'bg-[#F3E8FF] dark:bg-[#7C3AED]/15' },
+  { id: 'booking', label: 'Đặt bàn', sub: 'Giữ chỗ & ưu đãi', icon: 'utensils', accent: 'text-[#DB2777]', bg: 'bg-[#FCE7F3] dark:bg-[#DB2777]/15' },
 ];
 
 const AI_CHIPS = [
@@ -41,28 +41,28 @@ const REGIONAL_DISCOVERY: Array<{
     id: 'bac',
     title: 'Ẩm thực Miền Bắc',
     sub: 'Thanh tao, chuẩn vị nước dùng & gia vị truyền thống',
-    imgKey: '298',
+    imgKey: 'pho',
     tag: 'Hà Nội · Đồng bằng Bắc Bộ',
   },
   {
     id: 'trung',
     title: 'Ẩm thực Miền Trung',
     sub: 'Đậm đà, cay nồng sả ớt & tinh hoa cung đình Huế',
-    imgKey: '304',
+    imgKey: 'bun_bo_hue',
     tag: 'Huế · Đà Nẵng · Quảng Nam',
   },
   {
     id: 'nam',
     title: 'Ẩm thực Miền Nam',
     sub: 'Hào sảng, chua ngọt tự nhiên & phong phú miệt vườn',
-    imgKey: '310',
+    imgKey: 'canh_chua',
     tag: 'Sài Gòn · Biên Hòa · Miền Tây',
   },
   {
     id: 'toan_quoc',
     title: 'Món Ngon Toàn Quốc',
     sub: 'Cơm nhà, bánh mì, gỏi cuốn & món ăn quen thuộc khắp 3 miền',
-    imgKey: '470',
+    imgKey: 'com_tam',
     tag: 'Phổ biến · Cả nước',
   },
 ];
@@ -184,12 +184,36 @@ export function HomePage({
 
   const heroDish = pool[0] || todayList[0] || catalog[0] || null;
   const gridDishes = pool.slice(1, 9);
+  const heroIdForFilter = heroDish?.dish_id || heroDish?.id || '';
+  const isWarmWeather = /nắng|3[0-9]°|2[89]°/i.test(weatherLabel);
   const seasonalDish =
-    catalog.find((d) => /canh chua|goi cuon|bun rieu|banh mi/i.test(d.name || d.dish_name || '')) ||
+    catalog.find(
+      (d) =>
+        (d.dish_id || d.id) !== heroIdForFilter &&
+        (isWarmWeather
+          ? /canh chua|gỏi cuốn|bún chả|bánh xèo|gỏi/i.test(d.name || d.dish_name || '')
+          : /bò hầm|bún bò|phở|cá kho|mì quảng|canh chua/i.test(d.name || d.dish_name || ''))
+    ) ||
     pool[4] ||
     catalog[2] ||
     heroDish;
-  const trendingDishes = (catalog.length >= 6 ? catalog.slice(3, 6) : pool.slice(1, 4)).slice(0, 3);
+  const trendingDishes = useMemo(() => {
+    const exclude = new Set([heroIdForFilter, seasonalDish?.dish_id || seasonalDish?.id || '']);
+    const candidates = [...catalog, ...pool].filter((d) => {
+      const id = d.dish_id || d.id;
+      return id && !exclude.has(id);
+    });
+    const seen = new Set<string>();
+    const out: Dish[] = [];
+    for (const d of candidates) {
+      const id = d.dish_id || d.id;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.push(d);
+      if (out.length === 3) break;
+    }
+    return out.length ? out : pool.slice(1, 4);
+  }, [catalog, pool, heroIdForFilter, seasonalDish]);
 
   const heroName = heroDish?.dish_name || heroDish?.name || '';
   const heroId = heroDish?.dish_id || heroDish?.id || '';
@@ -403,7 +427,7 @@ export function HomePage({
             className="relative h-[260px] sm:h-[320px] lg:h-[380px] bg-[var(--tov-bg-elevated)] overflow-hidden cursor-pointer group"
           >
             <img
-              src={dishImageUrl(heroDish?.img_key)}
+              src={dishImageUrl(heroDish?.img_key, heroId, heroName)}
               alt={heroName}
               className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
             />
@@ -503,22 +527,22 @@ export function HomePage({
         </section>
       )}
 
-      {/* Quick Tools Row (N26 / Wolt Modern Action Tiles) */}
-      <section className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+      {/* Quick Tools Row (Elevated Tinted Action Cards) */}
+      <section className="grid grid-cols-3 sm:grid-cols-6 gap-2.5 lg:gap-3">
         {QUICK_TOOLS.map((tool) => (
           <button
             key={tool.id}
             type="button"
             onClick={() => onNavigate(tool.id)}
-            className="p-3 rounded-[16px] bg-[var(--tov-bg-subtle)] hover:bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)] text-left transition-colors cursor-pointer group"
+            className="p-3.5 rounded-[18px] bg-[var(--tov-bg-surface)] hover:border-[var(--tov-brand-primary)]/50 hover:-translate-y-0.5 border border-[var(--tov-border-hairline)] text-left transition-all duration-200 cursor-pointer group shadow-2xs hover:shadow-md"
           >
-            <div className="w-9 h-9 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex items-center justify-center text-[var(--tov-text-primary)] group-hover:text-[var(--tov-brand-primary)] transition-colors mb-2">
-              <VnIcon name={tool.icon} className="w-4 h-4" />
+            <div className={`w-10 h-10 rounded-[12px] ${tool.bg} ${tool.accent} flex items-center justify-center group-hover:scale-105 transition-transform mb-2.5`}>
+              <VnIcon name={tool.icon} className="w-[18px] h-[18px]" />
             </div>
-            <div className="text-[13px] font-semibold text-[var(--tov-text-primary)] truncate">
+            <div className="text-[13.5px] font-semibold text-[var(--tov-text-primary)] group-hover:text-[var(--tov-brand-primary)] transition-colors truncate">
               {tool.label}
             </div>
-            <div className="text-[11px] text-[var(--tov-text-muted)] truncate mt-0.5">{tool.sub}</div>
+            <div className="text-[11.5px] text-[var(--tov-text-muted)] truncate mt-0.5">{tool.sub}</div>
           </button>
         ))}
       </section>
@@ -572,7 +596,7 @@ export function HomePage({
               >
                 <div className="relative w-full aspect-[4/3] rounded-[16px] overflow-hidden bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)]">
                   <img
-                    src={dishImageUrl(d.img_key)}
+                    src={dishImageUrl(d.img_key, id, name)}
                     alt={name}
                     loading="lazy"
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
@@ -632,7 +656,7 @@ export function HomePage({
             className="lg:col-span-7 relative min-h-[230px] lg:min-h-[260px] rounded-[22px] overflow-hidden border border-[var(--tov-border-hairline)] cursor-pointer group"
           >
             <img
-              src={dishImageUrl(seasonalDish.img_key)}
+              src={dishImageUrl(seasonalDish.img_key, seasonalDish.dish_id || seasonalDish.id, seasonalDish.dish_name || seasonalDish.name)}
               alt={seasonalDish.dish_name || seasonalDish.name}
               loading="lazy"
               className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
@@ -702,7 +726,7 @@ export function HomePage({
                     {idx + 1}
                   </span>
                   <img
-                    src={dishImageUrl(d.img_key)}
+                    src={dishImageUrl(d.img_key, id, name)}
                     alt={name}
                     loading="lazy"
                     className="w-11 h-11 rounded-[10px] object-cover shrink-0 bg-[var(--tov-bg-elevated)]"

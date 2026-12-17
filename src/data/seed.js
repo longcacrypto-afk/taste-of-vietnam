@@ -193,14 +193,18 @@ export function createInitialStore() {
         weather_fit: ['rain_cool', 'any'],
         tags: ['Truyền thống', 'Hải sản'],
         img_key: '310',
-        description: 'Món chứa tôm và cua đồng (dùng để kiểm thử bộ lọc cứng dị ứng QA-10).',
+        description: 'Nước dùng riêu cua đồng béo thơm hòa quyện vị chua thanh cà chua, ăn kèm tôm tươi, đậu hũ rán vàng và rau sống thái nhỏ.',
         base_servings: 2,
         market_cost_base: 60000,
         ingredients: [
           { name: 'Tôm tươi & Cua đồng', amount: 300, unit: 'g', img_key: '310' },
-          { name: 'Bún rối & Đậu hũ', amount: 350, unit: 'g', img_key: '034' }
+          { name: 'Bún rối & Đậu hũ', amount: 350, unit: 'g', img_key: '034' },
+          { name: 'Cà chua & Hành ngò', amount: 150, unit: 'g', img_key: '298' }
         ],
-        steps: [{ step: 1, title: 'Nấu riêu cua tôm', duration_min: 15, text: 'Lọc riêu cua và nấu cùng cà chua.' }]
+        steps: [
+          { step: 1, title: 'Giã lọc & Nấu gạch cua', duration_min: 15, text: 'Giã nhuyễn cua đồng lọc lấy nước, đun nhỏ lửa cho riêu kết mảng rồi vớt ra bát.' },
+          { step: 2, title: 'Xào cà chua & Chan bún', duration_min: 10, text: 'Xào cà chua lấy màu đẹp, thả đậu hũ chiên và tôm tươi vào nồi nước dùng, chan lên bún rối nóng.' }
+        ]
       },
       {
         id: 'DISH-107',
@@ -213,16 +217,25 @@ export function createInitialStore() {
         prep_minutes: 15,
         difficulty: 'Dễ nấu',
         spice_level: 0,
-        allergen_tags: ['shrimp', 'shellfish', 'peanut'], // Chứa cả Tôm & Đậu phộng -> Phải bị chặn!
+        allergen_tags: ['shrimp', 'shellfish', 'peanut', 'soy', 'gluten'], // Chứa Tôm, Đậu phộng & Tương đen -> Phải bị chặn!
         is_soup: false, // món nước (M2-S02 filter)
         weather_fit: ['hot_sunny'],
         tags: ['Thanh mát', 'Low Calorie'],
         img_key: '034',
-        description: 'Món chứa tôm và đậu phộng (dùng để kiểm thử bộ lọc cứng dị ứng QA-10).',
+        description: 'Bánh tráng mềm cuốn chặt tôm luộc hồng tươi, thịt ba chỉ thái mỏng, bún và rau sống thơm mát, chấm tương đen đậu phộng béo bùi.',
         base_servings: 2,
         market_cost_base: 40000,
-        ingredients: [],
-        steps: []
+        ingredients: [
+          { name: 'Tôm sú tươi luộc', amount: 200, unit: 'g' },
+          { name: 'Thịt ba chỉ luộc thái mỏng', amount: 150, unit: 'g' },
+          { name: 'Bánh tráng mềm & Bún tươi', amount: 250, unit: 'g' },
+          { name: 'Xà lách, hẹ & rau thơm', amount: 150, unit: 'g' },
+          { name: 'Tương đen & Đậu phộng rang', amount: 60, unit: 'g' }
+        ],
+        steps: [
+          { step: 1, title: 'Luộc tôm thịt & Rửa rau', duration_min: 8, text: 'Luộc chín thịt ba chỉ và tôm sú, bóc vỏ tôm chẻ đôi dọc thân, rửa sạch để ráo xà lách và lá hẹ.' },
+          { step: 2, title: 'Cuốn gỏi & Pha nước chấm', duration_min: 7, text: 'Nhúng ẩm bánh tráng, xếp rau, bún, thịt, tôm và lá hẹ cuốn chặt tay; chấm tương đen đun sánh rắc đậu phộng giã.' }
+        ]
       },
       {
         id: 'DISH-108',
@@ -403,7 +416,7 @@ export function createInitialStore() {
         },
         menu: [
           { dish_id: 'DISH-101', name: 'Phở bò tái nạm', price: 45000, available: true },
-          { dish_id: 'DISH-108', name: 'Combo Phở & Bò hầm gia đình 4 người', price: 240000, available: true }
+          { dish_id: 'DISH-108', name: 'Bò hầm rau củ & bánh mì', price: 55000, available: true }
         ]
       },
       {
@@ -432,7 +445,7 @@ export function createInitialStore() {
         },
         menu: [
           { dish_id: 'DISH-102', name: 'Cơm tấm sườn bì chả', price: 40000, available: true },
-          { dish_id: 'DISH-105', name: 'Set Cơm gia đình Canh chua cá lóc (4 người)', price: 265000, available: true }
+          { dish_id: 'DISH-105', name: 'Canh chua cá lóc miền Tây (tô vừa)', price: 48000, available: true }
         ]
       },
       {

@@ -60,7 +60,7 @@ const UTILITIES: Array<{ id: RouteId; tab?: string; label: string; labelEn: stri
   { id: 'community', tab: 'reviews', label: 'Đánh giá quán (GPS)', labelEn: 'GPS Place Reviews', icon: 'star', desc: 'Đọc & viết đánh giá xác thực quán', descEn: 'Verified check-in reviews' },
   { id: 'community', tab: 'poll', label: 'Ăn nhóm & Bình chọn', labelEn: 'Group Meal Polls', icon: 'users', desc: 'Phòng Vote nhóm & Chuỗi ngày', descEn: 'Vote with friends & streaks' },
   { id: 'culture', label: 'Di sản & Dịch menu AI', labelEn: 'Heritage & Menu AI', icon: 'globe', desc: 'Food Trail, Hộ chiếu & Translator', descEn: 'Food Trail & EN/KO/JA/ZH menu' },
-  { id: 'booking', label: 'Đặt bàn & Voucher', labelEn: 'Booking & Vouchers', icon: 'utensils', desc: 'Giữ chỗ & Thanh toán Sandbox', descEn: 'Table hold & Sandbox deals' },
+  { id: 'booking', label: 'Đặt bàn & Voucher', labelEn: 'Booking & Vouchers', icon: 'utensils', desc: 'Giữ chỗ & Ưu đãi quán gần', descEn: 'Table booking & local deals' },
   { id: 'health', label: 'Dinh dưỡng & Low-GI', labelEn: 'Nutrition & Low-GI', icon: 'heart', desc: 'Macro Ring & Lịch sử bữa ăn', descEn: 'BMR/TDEE & meal tracker' },
   { id: 'alerts', label: 'Thông báo & Lịch nhắc', labelEn: 'Alerts & Reminders', icon: 'bell', desc: 'Nhắc trưa/tối thông minh', descEn: 'Smart meal notifications' },
   { id: 'onboarding', label: 'Đăng nhập & Khẩu vị', labelEn: 'Login & Taste Setup', icon: 'sliders', desc: 'OTP & Onboarding 5 bước', descEn: 'OTP & 5-step onboarding' },

@@ -228,7 +228,7 @@ export function QuickSearchModal({ open, onClose, onNavigate }: QuickSearchModal
                       }`}
                     >
                       <img
-                        src={dishImageUrl(d.img_key, d.id)}
+                        src={dishImageUrl(d.img_key, d.id, d.name || d.dish_name)}
                         alt={d.name}
                         className="w-11 h-11 rounded-[10px] object-cover shrink-0 bg-[var(--tov-bg-elevated)]"
                       />
