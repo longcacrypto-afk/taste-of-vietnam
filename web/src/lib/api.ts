@@ -102,9 +102,20 @@ export function getAuthToken(): string | null {
   return guestToken || readStoredToken();
 }
 
+function notifySwClearApiCache() {
+  try {
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.controller?.postMessage({ type: 'tov-clear-api-cache' });
+    }
+  } catch {
+    // ignore
+  }
+}
+
 export function setAuthToken(tok: string | null) {
   storeToken(tok);
   guestReady = tok ? Promise.resolve(tok) : null;
+  notifySwClearApiCache();
   try {
     window.dispatchEvent(new Event('tov-auth-changed'));
   } catch {
@@ -115,6 +126,7 @@ export function setAuthToken(tok: string | null) {
 export function clearAuthSession() {
   storeToken(null);
   guestReady = null;
+  notifySwClearApiCache();
 }
 
 export function ensureGuestSession(force = false): Promise<string | null> {

@@ -10,11 +10,13 @@
 // =============================================================================
 import { loadEatingSources, buildEatingHistory } from '../services/eatingHistory.js';
 import { AVATAR_PRESETS } from '../services/profileService.js';
+import { placeWithStatus, placeDistance } from '../services/placeQuery.js';
 
 export const AVATAR_MAX_BYTES = 200 * 1024; // decoded image; the UI resizes to 256 px before upload
 const MIME = { jpeg: [0xff, 0xd8, 0xff], png: [0x89, 0x50, 0x4e, 0x47], webp: [0x52, 0x49, 0x46, 0x46] };
 const safeId = userId => String(userId).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 80);
 const avatarId = userId => `M1-AVA-${safeId(userId)}`;
+const savedPlaceId = (userId, placeId) => `M1-SP-${safeId(userId)}-${safeId(placeId)}`;
 const memoryId = userId => `M3-MEM-${safeId(userId)}`; // same id as src/modules/m3.js
 const DAY = 86400000;
 
@@ -121,9 +123,70 @@ async function avatarView(ms, userId, profile) {
 
 export default {
   id: 'M1',
-  personalKinds: ['avatar', 'session', 'deletion'],
+  personalKinds: ['avatar', 'session', 'deletion', 'saved_place'],
   async route(ctx) {
-    const { pathname, method, ms, repo, userId, util } = ctx;
+    const { pathname, method, ms, repo, userId, util, searchParams } = ctx;
+
+    // Saved / Favorite Restaurants (M1-SP-*) — auto-exported & deleted via personalKinds
+    if (pathname === '/api/v1/me/saved-places' && method === 'GET') {
+      if (!userId) return util.unauthorized();
+      const [savedRows, allPlaces] = await Promise.all([
+        ms.list('M1', 'saved_place', { ownerId: userId }),
+        repo.listPlaces()
+      ]);
+      const byId = new Map((allPlaces || []).map(p => [p.id, p]));
+      const lat = searchParams?.has('lat') ? Number(searchParams.get('lat')) : Number(ctx.profile?.lat);
+      const lng = searchParams?.has('lng') ? Number(searchParams.get('lng')) : Number(ctx.profile?.lng);
+      const hasCoords = Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0);
+      const now = new Date();
+      const sorted = [...savedRows].sort((a, b) => String(b.saved_at || '').localeCompare(String(a.saved_at || '')));
+      const items = [];
+      const place_ids = [];
+      for (const row of sorted) {
+        const raw = byId.get(row.place_id);
+        if (!raw || raw.cms?.status === 'archived') continue;
+        const proj = typeof repo._projectPlace === 'function' ? repo._projectPlace(raw) : raw;
+        const withSt = placeWithStatus(proj, now);
+        place_ids.push(raw.id);
+        items.push({
+          ...withSt,
+          distance_m: hasCoords ? placeDistance(proj, lat, lng) : null,
+          saved_at: row.saved_at || row.created_at || null
+        });
+      }
+      return { status: 200, data: { items, place_ids, total: items.length } };
+    }
+
+    if (pathname === '/api/v1/me/saved-places' && method === 'POST') {
+      if (!userId) return util.unauthorized();
+      const placeId = util.cleanText(ctx.body?.place_id, 80);
+      if (!placeId) return util.bad('place_id là bắt buộc');
+      const place = await repo.getPlace(placeId);
+      if (!place || place.cms?.status === 'archived') return util.notFound('Không tìm thấy quán ăn này');
+      const recId = savedPlaceId(userId, placeId);
+      const existing = await ms.get(recId);
+      if (existing) {
+        return { status: 200, data: { saved: true, already_saved: true, place_id: placeId, saved_at: existing.saved_at } };
+      }
+      const saved_at = new Date().toISOString();
+      try {
+        await ms.insert({ module: 'M1', kind: 'saved_place', id: recId, ownerId: userId, data: { place_id: placeId, saved_at } });
+      } catch (e) {
+        if (e.status !== 409) throw e;
+      }
+      return { status: 201, data: { saved: true, already_saved: false, place_id: placeId, saved_at } };
+    }
+
+    const delSavedPlace = pathname.match(/^\/api\/v1\/me\/saved-places\/([^/]+)$/);
+    if (delSavedPlace && method === 'DELETE') {
+      if (!userId) return util.unauthorized();
+      const placeId = decodeURIComponent(delSavedPlace[1]);
+      const recId = savedPlaceId(userId, placeId);
+      const existing = await ms.get(recId);
+      if (existing) await ms.remove(recId);
+      return { status: 200, data: { deleted: true, place_id: placeId } };
+    }
+
     if (pathname === '/api/v1/me/stats' && method === 'GET') {
       if (!userId) return util.unauthorized();
       const mem = await ms.get(memoryId(userId)).catch(() => null);

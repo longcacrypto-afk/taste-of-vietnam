@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ALLERGY_LABEL, apiDelete, apiGet, apiPost, apiPut, Dish, formatDistance, formatVnd, Place, REGION_LABEL, trackEvent } from '../lib/api';
-import { dishImageUrl } from '../lib/imageMap';
+import { dishImageUrl, handleFoodImgError } from '../lib/imageMap';
+import { shareOrCopy } from '../lib/share';
 import { MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
@@ -124,6 +125,34 @@ export function DishDetailPage({
     }
   }
 
+  const [deductingFridge, setDeductingFridge] = useState(false);
+  const [fridgeDeducted, setFridgeDeducted] = useState(false);
+
+  async function deductDishFromFridge() {
+    if (deductingFridge) return;
+    setDeductingFridge(true);
+    try {
+      const id = dish?.id || dishId;
+      const ingNames = ingredients.map((i) => i.name).filter(Boolean);
+      const res = await apiPost<{ deducted_count?: number; removed_count?: number; items?: Array<{ name?: string }> }>('/fridge/deduct', {
+        dish_id: id,
+        ingredients: ingNames,
+      });
+      const count = Number(res.deducted_count ?? res.removed_count ?? res.items?.length ?? 0);
+      setFridgeDeducted(true);
+      toast(
+        count > 0
+          ? `Đã trừ ${count} nguyên liệu đã dùng khỏi Tủ lạnh AI!`
+          : 'Không có nguyên liệu trùng khớp trong Tủ lạnh AI để trừ.',
+        count > 0 ? 'herb' : 'espresso'
+      );
+    } catch (e) {
+      toast((e as Error).message || 'Không trừ được đồ tủ lạnh lúc này', 'danger');
+    } finally {
+      setDeductingFridge(false);
+    }
+  }
+
   async function logEatenOrCooked() {
     setLoggedMeal(true);
     const id = dish?.id || dishId;
@@ -183,6 +212,9 @@ export function DishDetailPage({
     }
   }, []);
   const [similarDishes, setSimilarDishes] = useState<Dish[]>([]);
+  const [pairingDishes, setPairingDishes] = useState<Array<Dish & { pairing_role?: string }>>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
   const [dishMode, setDishMode] = useState<'cook' | 'dine'>('cook');
   const [dishPlaces, setDishPlaces] = useState<Place[]>([]);
   const [weeklyOpen, setWeeklyOpen] = useState(false);
@@ -408,14 +440,19 @@ export function DishDetailPage({
     const id = dishId || 'DISH-101';
     const now = new Date();
     const startClock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    setLoadError(null);
     apiGet<Dish & { scaled_market_cost_vnd?: number }>(`/dishes/${encodeURIComponent(id)}?servings=${servings}`)
       .then((res) => {
         setDish(res);
+        setLoadError(null);
+        if (res?.name) document.title = `${res.name} · Taste of Vietnam`;
         if (typeof res.scaled_market_cost_vnd === 'number' && res.scaled_market_cost_vnd > 0) {
           setScaledMarketCost(res.scaled_market_cost_vnd);
         }
       })
-      .catch(() => undefined);
+      .catch((err) => {
+        setLoadError((err as Error).message || 'Không tải được chi tiết món ăn lúc này.');
+      });
     const qs = eatAtTime
       ? `servings=${servings}&eat_at=${encodeURIComponent(eatAtTime)}`
       : `servings=${servings}&start=${encodeURIComponent(startClock)}`;
@@ -444,10 +481,16 @@ export function DishDetailPage({
         setRecipeTimeline([]);
         setRecipeTiming(null);
       });
-    apiGet<{ items?: Dish[]; similar?: Dish[] }>(`/dishes/${encodeURIComponent(id)}/similar`)
-      .then((r) => setSimilarDishes((r.items || r.similar || []).slice(0, 4)))
-      .catch(() => setSimilarDishes([]));
-  }, [dishId, servings, eatAtTime]);
+    apiGet<{ items?: Dish[]; similar?: Dish[]; pairings?: Array<Dish & { pairing_role?: string }> }>(`/dishes/${encodeURIComponent(id)}/similar`)
+      .then((r) => {
+        setSimilarDishes((r.items || r.similar || []).slice(0, 4));
+        setPairingDishes((r.pairings || []).slice(0, 3));
+      })
+      .catch(() => {
+        setSimilarDishes([]);
+        setPairingDishes([]);
+      });
+  }, [dishId, servings, eatAtTime, reloadTick]);
 
   async function toggleSave() {
     const id = dish?.id || dishId;
@@ -619,6 +662,32 @@ export function DishDetailPage({
     }
   }, [cookingStep, autoVoiceCook, speakSingleStep]);
 
+  // Keyboard shortcuts in Focused Cooking Mode: ← prev step, → next step, Space toggle timer
+  useEffect(() => {
+    if (cookingStep === null) return;
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setCookingStep((cur) => (cur !== null ? Math.max(0, cur - 1) : cur));
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setCookingStep((cur) => (cur !== null ? Math.min(Math.max(0, steps.length - 1), cur + 1) : cur));
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        const defaultSec = (Number(recipeTimeline[cookingStep]?.duration_min) || Number(steps[cookingStep]?.duration_min) || 5) * 60;
+        setStepTimers((prev) => {
+          const existing = prev[cookingStep] || { remainingSec: defaultSec, running: false };
+          const sec = existing.remainingSec <= 0 ? defaultSec : existing.remainingSec;
+          return { ...prev, [cookingStep]: { remainingSec: sec, running: !existing.running } };
+        });
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [cookingStep, steps, recipeTimeline]);
+
   if (cookingStep !== null) {
     const cur = steps[cookingStep] || steps[0];
     const scaledDurationMin = (idx: number) =>
@@ -758,13 +827,13 @@ export function DishDetailPage({
                   {autoVoiceCook ? '✓ Tự đọc khi chuyển bước' : 'Tự đọc khi chuyển bước: Tắt'}
                 </button>
               </div>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1.5">
                 {([0.9, 1, 1.25] as const).map((r) => (
                   <button
                     key={r}
                     type="button"
                     onClick={() => setVoiceRate(r)}
-                    className={`px-2 py-1 rounded-full text-[11px] font-bold cursor-pointer ${
+                    className={`min-h-[34px] min-w-[38px] px-2.5 py-1.5 rounded-full text-[11.5px] font-bold cursor-pointer ${
                       voiceRate === r
                         ? 'bg-[var(--tov-espresso)] text-white'
                         : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-muted)]'
@@ -869,7 +938,7 @@ export function DishDetailPage({
                       key={ot.idx}
                       type="button"
                       onClick={() => goToStep(ot.idx)}
-                      className="px-2.5 py-0.5 rounded-full bg-[var(--tov-bg-surface)] text-[var(--tov-text-primary)] font-semibold tabular-nums cursor-pointer"
+                      className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-surface)] text-[var(--tov-text-primary)] font-semibold tabular-nums cursor-pointer"
                     >
                       ⏱ Bước {ot.idx + 1}: {String(Math.floor(ot.remainingSec / 60)).padStart(2, '0')}:{String(ot.remainingSec % 60).padStart(2, '0')}
                     </button>
@@ -1036,16 +1105,30 @@ export function DishDetailPage({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={async () => {
-                await logEatenOrCooked();
-                setCookingStep(null);
-              }}
-              className="w-full py-3 rounded-[14px] bg-[var(--tov-herb)] hover:opacity-92 text-white text-[13.5px] font-semibold cursor-pointer transition-opacity"
-            >
-              ✓ Hoàn thành & lưu nhật ký ({kcal} kcal)
-            </button>
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  await logEatenOrCooked();
+                  setCookingStep(null);
+                }}
+                className="w-full py-3 rounded-[14px] bg-[var(--tov-herb)] hover:opacity-92 text-white text-[13.5px] font-semibold cursor-pointer transition-opacity"
+              >
+                ✓ Hoàn thành & lưu nhật ký ({kcal} kcal)
+              </button>
+              <button
+                type="button"
+                disabled={deductingFridge || fridgeDeducted}
+                onClick={deductDishFromFridge}
+                className="w-full py-2.5 rounded-[14px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-herb)] text-[var(--tov-herb)] text-[12.5px] font-semibold cursor-pointer disabled:opacity-60"
+              >
+                {fridgeDeducted
+                  ? '✓ Đã trừ nguyên liệu trong Tủ lạnh AI'
+                  : deductingFridge
+                    ? 'Đang trừ đồ tủ lạnh...'
+                    : '🧊 Trừ nguyên liệu đã nấu khỏi Tủ lạnh AI'}
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -1141,43 +1224,117 @@ export function DishDetailPage({
     </div>
   );
 
+  const PAIRING_ROLE_VI: Record<string, string> = {
+    man: 'Món mặn kèm',
+    canh: 'Món canh kèm',
+    rau: 'Món rau kèm',
+    trang_mieng: 'Tráng miệng',
+    don: 'Món ăn kèm',
+  };
+
   const similarDishesSection =
-    similarDishes.length > 0 ? (
-      <div className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
-        <div className="text-[11px] font-bold uppercase tracking-[0.1em] text-[var(--tov-brand-primary)]">
-          Món tương tự an toàn dị ứng
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {similarDishes.map((sd) => {
-            const sid = sd.id || sd.dish_id || '';
-            return (
-              <button
-                key={sid}
-                type="button"
-                onClick={() => onNavigate('dish', { dishId: sid })}
-                className="p-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] flex items-center gap-2.5 text-left cursor-pointer"
-              >
-                <img
-                  src={dishImageUrl(sd.img_key, sid, sd.name || sd.dish_name)}
-                  alt={sd.name}
-                  className="w-11 h-11 rounded-[10px] object-cover shrink-0"
-                />
-                <div className="min-w-0">
-                  <div className="text-[12.5px] font-semibold text-[var(--tov-text-primary)] truncate">
-                    {sd.name || sd.dish_name}
-                  </div>
-                  <div className="text-[11px] text-[var(--tov-text-muted)]">
-                    {formatVnd(sd.ref_price ?? sd.price_vnd)}
-                  </div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
+    pairingDishes.length > 0 || similarDishes.length > 0 ? (
+      <div className="space-y-4">
+        {pairingDishes.length > 0 && (
+          <div className="p-5 rounded-[22px] bg-[var(--tov-herb-soft)]/55 border border-[var(--tov-herb)]/20 space-y-3">
+            <div className="text-[11px] font-bold uppercase tracking-[0.1em] text-[var(--tov-herb)]">
+              🍽 Món ăn kèm chuẩn mâm (Lá Guard an toàn)
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {pairingDishes.map((pd) => {
+                const pid = pd.id || pd.dish_id || '';
+                return (
+                  <button
+                    key={pid}
+                    type="button"
+                    onClick={() => onNavigate('dish', { dishId: pid })}
+                    className="p-2.5 rounded-[14px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-herb)] flex items-center gap-2.5 text-left cursor-pointer"
+                  >
+                    <img
+                      src={dishImageUrl(pd.img_key, pid, pd.name || pd.dish_name)}
+                      alt={pd.name}
+                      onError={(e) => handleFoodImgError(e, pid, pd.name || pd.dish_name)}
+                      className="w-11 h-11 rounded-[10px] object-cover shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-bold uppercase tracking-[0.06em] text-[var(--tov-herb)]">
+                        {PAIRING_ROLE_VI[pd.pairing_role || ''] || 'Ăn kèm'}
+                      </div>
+                      <div className="text-[12.5px] font-semibold text-[var(--tov-text-primary)] truncate">
+                        {pd.name || pd.dish_name}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+        {similarDishes.length > 0 && (
+          <div className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
+            <div className="text-[11px] font-bold uppercase tracking-[0.1em] text-[var(--tov-brand-primary)]">
+              Món tương tự an toàn dị ứng
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {similarDishes.map((sd) => {
+                const sid = sd.id || sd.dish_id || '';
+                return (
+                  <button
+                    key={sid}
+                    type="button"
+                    onClick={() => onNavigate('dish', { dishId: sid })}
+                    className="p-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] flex items-center gap-2.5 text-left cursor-pointer"
+                  >
+                    <img
+                      src={dishImageUrl(sd.img_key, sid, sd.name || sd.dish_name)}
+                      alt={sd.name}
+                      onError={(e) => handleFoodImgError(e, sid, sd.name || sd.dish_name)}
+                      className="w-11 h-11 rounded-[10px] object-cover shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-[12.5px] font-semibold text-[var(--tov-text-primary)] truncate">
+                        {sd.name || sd.dish_name}
+                      </div>
+                      <div className="text-[11px] text-[var(--tov-text-muted)]">
+                        {formatVnd(sd.ref_price ?? sd.price_vnd)}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
     ) : null;
 
   if (!dish) {
+    if (loadError) {
+      return (
+        <div className="max-w-[720px] mx-auto px-4 py-14 text-center space-y-4">
+          <div className="font-editorial font-semibold text-[24px] text-[var(--tov-text-primary)]">
+            Không tải được công thức món ăn
+          </div>
+          <p className="text-[13.5px] text-[var(--tov-text-muted)]">{loadError}</p>
+          <div className="flex items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setReloadTick((t) => t + 1)}
+              className="px-5 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13px] font-semibold cursor-pointer"
+            >
+              ↻ Thử lại
+            </button>
+            <button
+              type="button"
+              onClick={() => (onBack ? onBack() : onNavigate('explore'))}
+              className="px-5 py-2.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] text-[13px] font-semibold cursor-pointer"
+            >
+              ← Về Khám phá
+            </button>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="max-w-[1440px] mx-auto px-4 pt-3 pb-24 lg:px-12 lg:py-8 space-y-5 animate-pulse">
         <div className="h-[240px] lg:h-[400px] rounded-[20px] bg-[var(--tov-bg-elevated)]" />
@@ -1192,9 +1349,18 @@ export function DishDetailPage({
     );
   }
 
+  const handleShareDish = async () => {
+    const url = window.location.href;
+    const title = `${dish?.name || 'Món Việt'} · Taste of Vietnam`;
+    const res = await shareOrCopy({ title, url });
+    if (res === 'copied') toast('Đã sao chép liên kết công thức để chia sẻ!', 'herb');
+    else if (res === 'shared') toast('Đã chia sẻ công thức món ăn!', 'herb');
+    else if (res === 'failed') toast('Không thể sao chép liên kết lúc này', 'danger');
+  };
+
   return (
     <div className="max-w-[1440px] mx-auto pb-[calc(132px+env(safe-area-inset-bottom,0px))] lg:px-12 lg:py-8 space-y-0 lg:space-y-4">
-      <div className="hidden lg:flex items-center justify-between">
+      <div className="no-print hidden lg:flex items-center justify-between">
         <button
           type="button"
           onClick={() => (onBack ? onBack() : onNavigate('explore'))}
@@ -1203,26 +1369,22 @@ export function DishDetailPage({
           <VnIcon name="arrowLeft" className="w-4 h-4" />
           <span>Quay lại</span>
         </button>
-        <button
-          type="button"
-          onClick={async () => {
-            const url = window.location.href;
-            const title = `${dish?.name || 'Món Việt'} · Taste of Vietnam`;
-            try {
-              if (navigator.share) {
-                await navigator.share({ title, url });
-              } else {
-                await navigator.clipboard.writeText(`${title}\n${url}`);
-                toast('Đã sao chép liên kết công thức để chia sẻ!', 'herb');
-              }
-            } catch {
-              toast('Đã sao chép liên kết công thức!', 'herb');
-            }
-          }}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[12.5px] font-semibold text-[var(--tov-text-primary)] cursor-pointer transition-colors"
-        >
-          <span>🔗 Chia sẻ món</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[12.5px] font-semibold text-[var(--tov-text-primary)] cursor-pointer transition-colors"
+          >
+            <span>🖨 In công thức</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleShareDish}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[12.5px] font-semibold text-[var(--tov-text-primary)] cursor-pointer transition-colors"
+          >
+            <span>🔗 Chia sẻ món</span>
+          </button>
+        </div>
       </div>
       <div className="lg:grid lg:grid-cols-[minmax(0,640fr)_minmax(0,560fr)] lg:gap-[48px] lg:items-start">
         {/* Left Column: Dish Photo (Mobile top + Desktop left) + Desktop-only Steps & Similar */}
@@ -1231,24 +1393,13 @@ export function DishDetailPage({
             <img
               src={dishImageUrl(dish?.img_key, dish?.id || dishId, dish?.name)}
               alt={dish?.name || 'Món Việt'}
+              onError={(e) => handleFoodImgError(e, dish?.id || dishId, dish?.name)}
               className="w-full h-full object-cover"
             />
-            <div className="lg:hidden absolute top-3.5 right-3.5 flex items-center gap-2">
+            <div className="no-print lg:hidden absolute top-3.5 right-3.5 flex items-center gap-2">
               <button
                 type="button"
-                onClick={async () => {
-                  const url = window.location.href;
-                  const title = `${dish?.name || 'Món Việt'} · Taste of Vietnam`;
-                  try {
-                    if (navigator.share) await navigator.share({ title, url });
-                    else {
-                      await navigator.clipboard.writeText(`${title}\n${url}`);
-                      toast('Đã chép liên kết món ăn!', 'herb');
-                    }
-                  } catch {
-                    toast('Đã chép liên kết món ăn!', 'herb');
-                  }
-                }}
+                onClick={handleShareDish}
                 aria-label="Chia sẻ món"
                 className="w-9 h-9 rounded-full bg-[#0F0F12]/65 backdrop-blur-md text-white text-[13px] font-semibold inline-flex items-center justify-center"
               >
@@ -1500,7 +1651,7 @@ export function DishDetailPage({
                       type="button"
                       onClick={() => setVoiceRate(r)}
                       title={`Tốc độ đọc ${r}x`}
-                      className={`px-2 py-0.5 rounded-full text-[11px] font-bold cursor-pointer ${
+                      className={`min-h-[32px] min-w-[36px] px-2.5 py-1 rounded-full text-[11.5px] font-bold cursor-pointer ${
                         voiceRate === r
                           ? 'bg-[var(--tov-espresso)] text-white'
                           : 'text-[var(--tov-text-muted)] hover:text-[var(--tov-text-primary)]'

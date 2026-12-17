@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { apiDelete, apiGet, apiPatch, apiPost, formatVnd } from '../lib/api';
-import { getDishImage } from '../lib/imageMap';
+import { getDishImage, handleFoodImgError } from '../lib/imageMap';
+import { shareOrCopy } from '../lib/share';
 import { VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
@@ -279,21 +280,67 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
     }
   };
 
+  const [clearingBought, setClearingBought] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const shareWeeklyPlan = async () => {
+    const lines = (days || []).map((d) => {
+      const mealNames: string[] = [];
+      if (d.slots && d.slots.length > 0) {
+        d.slots.forEach((sl) => {
+          const names = (sl.positions || []).filter((p) => !p.off && p.meal).map((p) => p.meal?.name).filter(Boolean);
+          if (names.length) {
+            const slotName = sl.slot === 'breakfast' ? 'Sáng' : sl.slot === 'lunch' ? 'Trưa' : sl.slot === 'dinner' ? 'Tối' : sl.slot;
+            mealNames.push(`${slotName}: ${names.join(', ')}`);
+          }
+        });
+      }
+      return mealNames.length ? `• ${d.day || d.date}: ${mealNames.join(' | ')}` : null;
+    }).filter(Boolean);
+    const fullText = `🍱 Thực đơn ${mealsPerDay} bữa/ngày (${servings} người) · Taste of Vietnam:\n${lines.join('\n')}`;
+    const res = await shareOrCopy({ title: 'Thực đơn 7 ngày · Taste of Vietnam', text: fullText, copyText: fullText });
+    if (res === 'copied') toast('Đã chép thực đơn 7 ngày (sẵn gửi Zalo gia đình)!', 'herb');
+    else if (res === 'shared') toast('Đã chia sẻ thực đơn tuần!', 'herb');
+  };
+
+  const clearBoughtGroceries = async () => {
+    if (clearingBought || boughtCount === 0) return;
+    setClearingBought(true);
+    try {
+      const res = await apiPost<{ items?: GroceryItem[]; cleared_count?: number }>('/groceries/clear-bought', {});
+      if (Array.isArray(res.items)) setGroceries(res.items);
+      else await loadData();
+      toast(`Đã dọn ${res.cleared_count ?? boughtCount} mục đã mua khỏi giỏ đi chợ!`, 'herb');
+    } catch (err) {
+      toast((err as Error).message || 'Không dọn được mục đã mua lúc này', 'danger');
+    } finally {
+      setClearingBought(false);
+    }
+  };
+
   const addExtraGrocery = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!extraName.trim()) return;
-    const name = extraName.trim();
+    const raw = extraName.trim();
+    if (!raw) return;
+    // Parse optional trailing quantity+unit, e.g. "Sữa tươi 2 hộp" or "Thịt bò 500g"
+    const m = raw.match(/^(.*?)\s+(\d+(?:[.,]\d+)?)\s*([A-Za-zÀ-ỹ]+)$/);
+    const name = m && m[1].trim() ? m[1].trim() : raw;
+    const amount = m ? Number(m[2].replace(',', '.')) || 1 : 1;
+    const unit = m && m[3] ? m[3].trim() : 'gói';
     setExtraName('');
     try {
-      await apiPost('/groceries/items', { name, amount: 1, unit: 'gói' });
+      await apiPost('/groceries/items', { name, amount, unit });
       await loadData();
-    } catch {
-      setGroceries((prev) => [{ id: 'extra-' + Date.now(), name, amount: 1, unit: 'gói', checked: false }, ...prev]);
+      toast(`Đã thêm "${name}" (${amount} ${unit}) vào giỏ đi chợ`, 'herb');
+    } catch (err) {
+      setExtraName(raw);
+      toast((err as Error).message || 'Không thêm được mục vào giỏ đi chợ', 'danger');
     }
   };
 
   const loadData = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const [p, g] = await Promise.all([
         apiGet<WeeklyPlanRes>('/meal-plans/weekly'),
@@ -304,8 +351,8 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
       if (p.meals_per_day === 2 || p.meals_per_day === 3) setMealsPerDay(p.meals_per_day);
       setWeeklyBudget(typeof p.weekly_budget_vnd === 'number' && p.weekly_budget_vnd > 0 ? p.weekly_budget_vnd : null);
       setGroceries(g.items || []);
-    } catch {
-      // keep previous state
+    } catch (err) {
+      setLoadError((err as Error).message || 'Không tải được thực đơn tuần lúc này.');
     } finally {
       setLoading(false);
     }
@@ -432,8 +479,11 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
     );
     try {
       await apiPatch(`/groceries/items/${encodeURIComponent(item.id)}`, { checked: next, bought: next });
-    } catch {
-      // optimistic state retained
+    } catch (err) {
+      setGroceries((prev) =>
+        prev.map((g) => (g.id === item.id ? { ...g, checked: !next, bought: !next } : g))
+      );
+      toast((err as Error).message || 'Không lưu được trạng thái giỏ đi chợ', 'danger');
     }
   };
 
@@ -571,6 +621,20 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
           >
             Tủ lạnh AI
           </button>
+          <button
+            type="button"
+            onClick={shareWeeklyPlan}
+            className="no-print hidden sm:inline-flex shrink-0 whitespace-nowrap px-3.5 py-2 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] font-medium text-[var(--tov-text-primary)] hover:border-[var(--tov-brand-primary)] transition-colors cursor-pointer"
+          >
+            🔗 Chia sẻ
+          </button>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="no-print hidden lg:inline-flex shrink-0 whitespace-nowrap px-3.5 py-2 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] font-medium text-[var(--tov-text-primary)] hover:border-[var(--tov-brand-primary)] transition-colors cursor-pointer"
+          >
+            🖨 In
+          </button>
         </div>
 
         {/* Native Mobile Segmented Switch: Meals vs Consolidated Grocery */}
@@ -621,6 +685,19 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
           );
         })}
       </div>
+
+      {loadError && (
+        <div className="mt-4 p-4 rounded-[18px] bg-[var(--tov-danger-soft)] border border-[var(--tov-danger)]/25 flex items-center justify-between gap-3">
+          <span className="text-[13px] font-medium text-[var(--tov-danger)]">{loadError}</span>
+          <button
+            type="button"
+            onClick={loadData}
+            className="px-3.5 py-1.5 rounded-full bg-[var(--tov-danger)] text-white text-[12px] font-semibold shrink-0 cursor-pointer"
+          >
+            ↻ Thử lại
+          </button>
+        </div>
+      )}
 
       {/* Desktop 2-Col (Left Mâm Cơm 1fr + Right 420px Consolidated Grocery List) */}
       <div className="mt-4 lg:mt-6 grid grid-cols-1 lg:grid-cols-[1fr_420px] gap-5 lg:gap-[32px] items-start">
@@ -880,6 +957,7 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                             <img
                               src={getDishImage(d.img_key, did, d.name)}
                               alt={d.name}
+                              onError={(e) => handleFoodImgError(e, did, d.name)}
                               className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                             />
                           </div>
@@ -1126,7 +1204,7 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
               type="text"
               value={extraName}
               onChange={(e) => setExtraName(e.target.value)}
-              placeholder="Thêm đồ cần mua thêm..."
+              placeholder="Thêm đồ (vd: Sữa tươi 2 hộp)..."
               className="flex-1 px-3.5 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px] text-[var(--tov-text-primary)] focus:outline-none focus:border-[var(--tov-brand-primary)]"
             />
             <button
@@ -1198,8 +1276,9 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                                 <button
                                   type="button"
                                   title="Xóa mục tự thêm"
+                                  aria-label={`Xóa ${item.name}`}
                                   onClick={() => deleteExtraGrocery(item.id)}
-                                  className="text-[11.5px] text-[var(--tov-text-muted)] hover:text-[var(--tov-danger)] px-1 cursor-pointer"
+                                  className="w-9 h-9 rounded-full inline-flex items-center justify-center text-[13px] text-[var(--tov-text-muted)] hover:bg-[var(--tov-danger-soft)] hover:text-[var(--tov-danger)] cursor-pointer"
                                 >
                                   ✕
                                 </button>
@@ -1259,8 +1338,9 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                         <button
                           type="button"
                           title="Xóa mục tự thêm"
+                          aria-label={`Xóa ${item.name}`}
                           onClick={() => deleteExtraGrocery(item.id)}
-                          className="text-[11.5px] text-[var(--tov-text-muted)] hover:text-[var(--tov-danger)] px-1 cursor-pointer"
+                          className="w-9 h-9 rounded-full inline-flex items-center justify-center text-[13px] text-[var(--tov-text-muted)] hover:bg-[var(--tov-danger-soft)] hover:text-[var(--tov-danger)] cursor-pointer"
                         >
                           ✕
                         </button>
@@ -1291,6 +1371,14 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                 {syncingFridge
                   ? 'Đang cất vào Tủ lạnh AI...'
                   : `🧊 Cất ${boughtCount} món đã mua vào Tủ lạnh AI`}
+              </button>
+              <button
+                type="button"
+                disabled={clearingBought}
+                onClick={clearBoughtGroceries}
+                className="w-full py-2 px-4 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)] text-[12px] font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {clearingBought ? 'Đang dọn...' : `✓ Dọn ${boughtCount} mục đã mua`}
               </button>
               <p className="text-[11px] text-[var(--tov-text-muted)] text-center">
                 Tự phân ngăn mát / ngăn rau củ / cánh tủ & theo dõi hạn dùng chống lãng phí.

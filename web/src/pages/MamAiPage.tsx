@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ALLERGY_LABEL, apiDelete, apiGet, apiPatch, apiPost, ChatOption, Dish, formatDistance, formatVnd, REGION_LABEL, trackEvent } from '../lib/api';
-import { dishImageUrl } from '../lib/imageMap';
+import { ALLERGY_LABEL, apiDelete, apiGet, apiPatch, apiPost, apiPut, ChatOption, Dish, formatDistance, formatVnd, REGION_LABEL, trackEvent } from '../lib/api';
+import { dishImageUrl, handleFoodImgError } from '../lib/imageMap';
 import { compressImageToDataUrl } from '../lib/imageUpload';
 import { MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
@@ -45,6 +45,7 @@ interface ChatMsg {
   visionIngredients?: VisionIngredientDraft[];
   visionDishRef?: VisionDishRef | null;
   visionConfirmed?: boolean;
+  failedQuery?: string;
 }
 
 interface ConvSummary {
@@ -156,21 +157,82 @@ export function MamAiPage({
     }
   };
 
+  const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
+  const [quickSavedIds, setQuickSavedIds] = useState<Record<string, boolean>>({});
+  const [quickEatenIds, setQuickEatenIds] = useState<Record<string, boolean>>({});
+
   useEffect(() => {
     loadMeta();
+    return () => {
+      try {
+        window.speechSynthesis?.cancel();
+      } catch {
+        // ignore
+      }
+    };
   }, []);
 
-  const speakText = (t: string) => {
-    if (!voiceOn || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  const speakUtterance = (t: string, msgId?: string) => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window) || !t.trim()) return;
     try {
+      if (msgId && speakingMsgId === msgId) {
+        window.speechSynthesis.cancel();
+        setSpeakingMsgId(null);
+        return;
+      }
       window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(t);
       u.lang = 'vi-VN';
+      const voices = window.speechSynthesis.getVoices?.() || [];
+      const viVoice = voices.find((v) => /vi(-|_)?VN/i.test(v.lang)) || voices.find((v) => /^vi/i.test(v.lang));
+      if (viVoice) u.voice = viVoice;
+      u.onend = () => setSpeakingMsgId((cur) => (cur === (msgId || null) ? null : cur));
+      u.onerror = () => setSpeakingMsgId((cur) => (cur === (msgId || null) ? null : cur));
+      if (msgId) setSpeakingMsgId(msgId);
       window.speechSynthesis.speak(u);
     } catch {
-      // ignore
+      setSpeakingMsgId(null);
     }
   };
+
+  const speakText = (t: string, msgId?: string) => {
+    if (!voiceOn) return;
+    speakUtterance(t, msgId);
+  };
+
+  async function quickSaveDish(dishId: string, name: string) {
+    try {
+      await apiPost('/me/collections', { dish_id: dishId });
+      setQuickSavedIds((prev) => ({ ...prev, [dishId]: true }));
+      toast(`Đã lưu "${name}" vào Bộ sưu tập!`, 'herb');
+    } catch (e) {
+      toast((e as Error).message || 'Không lưu được món này', 'danger');
+    }
+  }
+
+  async function quickAddWeekly(dishId: string, name: string) {
+    try {
+      const today = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+      const hr = new Date().getHours();
+      const slot = hr < 10 ? 'breakfast' : hr < 15 ? 'lunch' : 'dinner';
+      const slotVi = slot === 'breakfast' ? 'Bữa sáng' : slot === 'lunch' ? 'Bữa trưa' : 'Bữa tối';
+      await apiPut('/meal-plans/weekly', { days: [{ date: today, meals: { [slot]: dishId } }] });
+      toast(`Đã xếp "${name}" vào ${slotVi} hôm nay!`, 'herb');
+      loadMeta();
+    } catch (e) {
+      toast((e as Error).message || 'Không thêm được vào thực đơn tuần', 'danger');
+    }
+  }
+
+  async function quickLogEaten(dishId: string, name: string) {
+    try {
+      await apiPost('/suggestions/feedback', { dish_id: dishId, action: 'eaten' });
+      setQuickEatenIds((prev) => ({ ...prev, [dishId]: true }));
+      toast(`Đã ghi nhận "${name}" vào lịch sử ăn hôm nay!`, 'herb');
+    } catch (e) {
+      toast((e as Error).message || 'Không ghi nhận được bữa ăn', 'danger');
+    }
+  }
 
   async function startNewConversation() {
     setMsgs([]);
@@ -203,7 +265,7 @@ export function MamAiPage({
         text: m.content || m.text || '',
         options: m.options && m.options.length > 0 ? m.options : m.suggestions?.length ? mapSuggestionsToOptions(m.suggestions) : undefined,
         quickReplies: m.quick_replies,
-        dishRef: m.dish_ref || null,
+        visionDishRef: m.dish_ref || null,
       }));
       setMsgs((prev) => (before ? [...mapped, ...prev] : mapped));
       setHasMoreHistory(Boolean(res.has_more));
@@ -329,17 +391,18 @@ export function MamAiPage({
       if (cid) setActiveConvId(cid);
       const reply = res.assistant_message || res.reply || 'Dưới đây là 3 phương án thực tế phù hợp nhu cầu của bạn:';
       const opts = res.options?.length ? res.options : mapSuggestionsToOptions(res.suggestions);
+      const replyId = 'm-' + Date.now();
       setMsgs((prev) => [
         ...prev,
         {
-          id: 'm-' + Date.now(),
+          id: replyId,
           role: 'mam',
           text: reply,
           options: opts,
           quickReplies: res.quick_replies || [],
         },
       ]);
-      speakText(reply);
+      speakText(reply, replyId);
       loadMeta();
     } catch (err) {
       setMsgs((prev) => [
@@ -348,6 +411,7 @@ export function MamAiPage({
           id: 'e-' + Date.now(),
           role: 'mam',
           text: (err as Error).message || 'Măm chưa kết nối được lúc này, bạn thử lại nhé.',
+          failedQuery: clean,
         },
       ]);
     } finally {
@@ -661,16 +725,18 @@ export function MamAiPage({
                       <button
                         type="button"
                         title="Đổi tên"
+                        aria-label="Đổi tên hội thoại"
                         onClick={() => { setEditingConvId(c.id); setEditingConvTitle(c.title || ''); }}
-                        className="text-[11px] text-[var(--tov-text-muted)] hover:text-[var(--tov-text-primary)] px-1 cursor-pointer shrink-0"
+                        className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[12px] text-[var(--tov-text-muted)] hover:bg-[var(--tov-bg-elevated)] hover:text-[var(--tov-text-primary)] cursor-pointer shrink-0"
                       >
                         ✎
                       </button>
                       <button
                         type="button"
                         title="Xóa hội thoại"
+                        aria-label="Xóa hội thoại"
                         onClick={() => deleteConversation(c.id)}
-                        className="text-[11px] text-[var(--tov-text-muted)] hover:text-[var(--tov-danger)] px-1 cursor-pointer shrink-0"
+                        className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[12px] text-[var(--tov-text-muted)] hover:bg-[var(--tov-danger-soft)] hover:text-[var(--tov-danger)] cursor-pointer shrink-0"
                       >
                         ✕
                       </button>
@@ -822,21 +888,53 @@ export function MamAiPage({
             ) : (
               <div className="space-y-1.5">
                 {convs.slice(0, 8).map((c) => (
-                  <div key={c.id} className="px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => { openConversation(c.id); setMobileHistoryOpen(false); }}
-                      className="flex-1 text-left font-medium truncate"
-                    >
-                      {c.title || 'Cuộc trò chuyện với Măm'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => deleteConversation(c.id)}
-                      className="text-[11px] text-[var(--tov-text-muted)] hover:text-[var(--tov-danger)] shrink-0"
-                    >
-                      Xóa
-                    </button>
+                  <div key={c.id} className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] flex items-center justify-between gap-1.5">
+                    {editingConvId === c.id ? (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          saveRenameConversation(c.id);
+                        }}
+                        className="flex-1 flex items-center gap-1.5 min-w-0"
+                      >
+                        <input
+                          autoFocus
+                          value={editingConvTitle}
+                          onChange={(e) => setEditingConvTitle(e.target.value)}
+                          onKeyDown={(e) => { if (e.key === 'Escape') setEditingConvId(null); }}
+                          className="flex-1 min-w-0 px-2.5 py-1 rounded-[8px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-brand-primary)] text-[12.5px]"
+                        />
+                        <button type="submit" className="px-2.5 py-1 rounded-full bg-[var(--tov-herb)] text-white text-[11.5px] font-semibold shrink-0 cursor-pointer">
+                          Lưu
+                        </button>
+                      </form>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => { openConversation(c.id); setMobileHistoryOpen(false); }}
+                          className="flex-1 text-left font-medium truncate py-1 cursor-pointer"
+                        >
+                          {c.title || 'Cuộc trò chuyện với Măm'}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Đổi tên hội thoại"
+                          onClick={() => { setEditingConvId(c.id); setEditingConvTitle(c.title || ''); }}
+                          className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[12px] text-[var(--tov-text-muted)] hover:text-[var(--tov-text-primary)] shrink-0 cursor-pointer"
+                        >
+                          ✎
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Xóa hội thoại"
+                          onClick={() => deleteConversation(c.id)}
+                          className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[12px] text-[var(--tov-text-muted)] hover:text-[var(--tov-danger)] shrink-0 cursor-pointer"
+                        >
+                          ✕
+                        </button>
+                      </>
+                    )}
                   </div>
                 ))}
               </div>
@@ -896,7 +994,28 @@ export function MamAiPage({
                       <MascotAvatar who="mam" size="w-8 h-8" className="mt-0.5" />
                       <div className="space-y-2 flex-1">
                         <div className="text-[14.5px] leading-[23px] text-[var(--tov-text-primary)]">{m.text}</div>
-                        <div className="flex items-center gap-2 text-[11.5px]">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+                          <button
+                            type="button"
+                            onClick={() => speakUtterance(m.text, m.id)}
+                            className={`px-2.5 py-1 rounded-full border cursor-pointer ${
+                              speakingMsgId === m.id
+                                ? 'bg-[var(--tov-brand-primary)] border-transparent text-white font-semibold'
+                                : 'border-[var(--tov-border-hairline)] text-[var(--tov-text-muted)] hover:text-[var(--tov-text-primary)]'
+                            }`}
+                          >
+                            {speakingMsgId === m.id ? '⏹ Dừng đọc' : '🔊 Đọc'}
+                          </button>
+                          {m.failedQuery && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => send(m.failedQuery!)}
+                              className="px-3 py-1 rounded-full bg-[var(--tov-brand-primary)] text-white font-semibold cursor-pointer disabled:opacity-50"
+                            >
+                              ↻ Thử lại
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => sendFeedback(m.id, 'up', m.options?.[0]?.dish_id)}
@@ -1035,48 +1154,94 @@ export function MamAiPage({
                           const placeName = opt.place?.place_name || opt.place_name || null;
                           const distM = opt.place?.distance_m ?? opt.distance_m ?? null;
                           const priceVal = opt.estimated_group_cost_vnd || opt.price_per_person_vnd || opt.price_vnd;
+                          const isSavedOpt = Boolean(quickSavedIds[opt.dish_id]);
+                          const isEatenOpt = Boolean(quickEatenIds[opt.dish_id]);
                           return (
-                            <button
+                            <div
                               key={opt.dish_id}
-                              type="button"
+                              role="button"
+                              tabIndex={0}
                               onClick={() => onNavigate('dish', { dishId: opt.dish_id })}
-                              className="w-[238px] shrink-0 snap-start sm:w-auto p-3 rounded-[18px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-left transition-all space-y-2.5 cursor-pointer group"
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  onNavigate('dish', { dishId: opt.dish_id });
+                                }
+                              }}
+                              className="w-[244px] shrink-0 snap-start sm:w-auto p-3 rounded-[18px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-left transition-all flex flex-col justify-between gap-2.5 cursor-pointer group"
                             >
-                              <div className="relative aspect-[16/10] rounded-[12px] overflow-hidden bg-[var(--tov-bg-elevated)]">
-                                <img
-                                  src={dishImageUrl(opt.img_key, opt.dish_id, opt.dish_name)}
-                                  alt={opt.dish_name}
-                                  className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform"
-                                />
-                                {opt.is_sponsored && (
-                                  <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-[#0F0F12]/75 text-white text-[9.5px] font-semibold">
-                                    Tài trợ
-                                  </span>
-                                )}
-                                {opt.is_demo && (
-                                  <span className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-black/60 text-white text-[9.5px] font-semibold">
-                                    Dữ liệu demo
-                                  </span>
-                                )}
+                              <div className="space-y-2.5">
+                                <div className="relative aspect-[16/10] rounded-[12px] overflow-hidden bg-[var(--tov-bg-elevated)]">
+                                  <img
+                                    src={dishImageUrl(opt.img_key, opt.dish_id, opt.dish_name)}
+                                    alt={opt.dish_name}
+                                    onError={(e) => handleFoodImgError(e, opt.dish_id, opt.dish_name)}
+                                    className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform"
+                                  />
+                                  {opt.is_sponsored && (
+                                    <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-[#0F0F12]/75 text-white text-[9.5px] font-semibold">
+                                      Tài trợ
+                                    </span>
+                                  )}
+                                  {opt.is_demo && (
+                                    <span className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-black/60 text-white text-[9.5px] font-semibold">
+                                      Dữ liệu demo
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="space-y-1">
+                                  <div className="font-semibold text-[13.5px] text-[var(--tov-text-primary)] line-clamp-1">
+                                    {opt.dish_name}
+                                  </div>
+                                  <div className="text-[12.5px] font-semibold text-[var(--tov-brand-primary)] tabular-nums">
+                                    {formatVnd(priceVal)}
+                                  </div>
+                                  <div className="text-[11px] text-[var(--tov-text-muted)] line-clamp-1">
+                                    {placeName
+                                      ? `${placeName}${distM ? ` · ${formatDistance(distM)}` : ''}`
+                                      : opt.matched?.length
+                                        ? `Khớp ${opt.matched.length} nguyên liệu${opt.uses_expiring ? ' · Cứu hạn dùng' : ''}`
+                                        : opt.prep_minutes
+                                          ? `Tự nấu · ${opt.prep_minutes} phút`
+                                          : 'Xem chi tiết công thức'}
+                                  </div>
+                                </div>
                               </div>
-                              <div className="space-y-1">
-                                <div className="font-semibold text-[13.5px] text-[var(--tov-text-primary)] line-clamp-1">
-                                  {opt.dish_name}
-                                </div>
-                                <div className="text-[12.5px] font-semibold text-[var(--tov-brand-primary)] tabular-nums">
-                                  {formatVnd(priceVal)}
-                                </div>
-                                <div className="text-[11px] text-[var(--tov-text-muted)] line-clamp-1">
-                                  {placeName
-                                    ? `${placeName}${distM ? ` · ${formatDistance(distM)}` : ''}`
-                                    : opt.matched?.length
-                                      ? `Khớp ${opt.matched.length} nguyên liệu${opt.uses_expiring ? ' · Cứu hạn dùng' : ''}`
-                                      : opt.prep_minutes
-                                        ? `Tự nấu · ${opt.prep_minutes} phút`
-                                        : 'Xem chi tiết công thức'}
-                                </div>
+                              <div
+                                className="pt-2 border-t border-[var(--tov-border-hairline)] grid grid-cols-3 gap-1"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => quickSaveDish(opt.dish_id, opt.dish_name)}
+                                  className={`py-1.5 rounded-full text-[11px] font-semibold cursor-pointer text-center ${
+                                    isSavedOpt
+                                      ? 'bg-[var(--tov-brand-primary)] text-white'
+                                      : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)]'
+                                  }`}
+                                >
+                                  {isSavedOpt ? '✓ Lưu' : '♡ Lưu'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => quickAddWeekly(opt.dish_id, opt.dish_name)}
+                                  className="py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)] text-[11px] font-semibold cursor-pointer text-center"
+                                >
+                                  + Tuần
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => quickLogEaten(opt.dish_id, opt.dish_name)}
+                                  className={`py-1.5 rounded-full text-[11px] font-semibold cursor-pointer text-center ${
+                                    isEatenOpt
+                                      ? 'bg-[var(--tov-herb)] text-white'
+                                      : 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]'
+                                  }`}
+                                >
+                                  {isEatenOpt ? '✓ Ăn' : 'Đã ăn'}
+                                </button>
                               </div>
-                            </button>
+                            </div>
                           );
                         })}
                       </div>

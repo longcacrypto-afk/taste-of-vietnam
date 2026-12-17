@@ -39,6 +39,7 @@ import { weatherForProfile } from '../services/weatherProvider.js';
 import { areasFromPlaces } from '../services/areas.js';
 import { moduleStore } from '../modules/moduleStore.js';
 import { handleModuleRoute, exportModuleData, deleteModuleData } from '../modules/index.js';
+import { roleOf } from '../modules/m11_mam.js';
 import { recordPlaceEvents } from '../services/placeStats.js';
 
 // User-supplied text: drop HTML tags and stray angle brackets / control chars, trim, cap length.
@@ -375,8 +376,50 @@ async function routeApiRequest(store, method, pathname, searchParams, body = {},
     const dishes = await repo.listDishes();
     const current = dishes.find(d => d.id === similarMatch[1]);
     if (!current) return { status: 404, data: { error: 'Dish not found' } };
-    const items = dishes.filter(d => d.id !== current.id && isDishSafeForUser(d, profile)).slice(0, 3);
-    return { status: 200, data: { base_dish: current.name, items } };
+    const dietMode = profile?.diet_mode;
+    const dietOk = d =>
+      !dietMode || ['balanced', 'all', 'none', 'normal', 'omnivore'].includes(dietMode) ||
+      (Array.isArray(d.diet_flags) && (d.diet_flags.includes(dietMode) || (dietMode === 'vegetarian' && d.diet_flags.includes('vegan'))));
+    // Rule 4: never suggest drinks; enforce hard Lá Guard allergy filter + user diet_mode
+    const safePool = dishes.filter(d => d.id !== current.id && d.category !== 'drink' && isDishSafeForUser(d, profile) && dietOk(d));
+    const curSlots = new Set(Array.isArray(current.meal_slots) ? current.meal_slots : []);
+    const curTags = new Set(Array.isArray(current.tags) ? current.tags : []);
+    const curPrice = Number(current.ref_price) || 0;
+    const curRole = roleOf(current);
+
+    const scored = safePool.map(d => {
+      let score = 0;
+      if (current.region && d.region && d.region === current.region) score += 3;
+      const dSlots = Array.isArray(d.meal_slots) ? d.meal_slots : [];
+      if (dSlots.some(s => curSlots.has(s))) score += 2;
+      if (typeof current.is_soup === 'boolean' && typeof d.is_soup === 'boolean' && d.is_soup === current.is_soup) score += 2;
+      for (const t of (Array.isArray(d.tags) ? d.tags : [])) if (curTags.has(t)) score += 1;
+      const dp = Number(d.ref_price) || 0;
+      if (curPrice > 0 && dp > 0 && Math.abs(dp - curPrice) / curPrice <= 0.3) score += 1;
+      return { dish: d, score };
+    });
+    scored.sort((a, b) => b.score - a.score || a.dish.id.localeCompare(b.dish.id));
+    const items = scored.slice(0, 4).map(s => s.dish);
+
+    // Complementary tray pairings (mâm cơm cân bằng: mặn ↔ canh + rau; món đơn → tráng miệng/rau)
+    const wantRoles =
+      curRole === 'man' ? ['canh', 'rau', 'trang_mieng']
+        : curRole === 'canh' ? ['man', 'rau', 'trang_mieng']
+        : curRole === 'rau' ? ['man', 'canh', 'trang_mieng']
+        : curRole === 'trang_mieng' ? ['man', 'canh', 'don']
+        : ['trang_mieng', 'rau', 'canh'];
+    const usedIds = new Set([current.id, ...items.map(i => i.id)]);
+    const pairings = [];
+    for (const r of wantRoles) {
+      const pick = safePool.find(d => !usedIds.has(d.id) && roleOf(d) === r && (!current.region || d.region === current.region || d.region === 'toan_quoc'))
+        || safePool.find(d => !usedIds.has(d.id) && roleOf(d) === r);
+      if (pick) {
+        usedIds.add(pick.id);
+        pairings.push({ ...pick, pairing_role: r });
+      }
+      if (pairings.length >= 3) break;
+    }
+    return { status: 200, data: { base_dish: current.name, base_role: curRole, items, pairings } };
   }
 
   const regionalVariantsMatch = pathname.match(/^\/api\/v1\/dishes\/([^/]+)\/regional-variants$/);

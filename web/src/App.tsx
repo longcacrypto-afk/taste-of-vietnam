@@ -182,16 +182,46 @@ export function App() {
     document.documentElement.classList.toggle('dark', dark);
     try {
       window.localStorage.setItem('tov_theme', dark ? 'dark' : 'light');
+      const meta = document.getElementById('tov-theme-color') || document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', dark ? '#0B0B0D' : '#FFFFFF');
     } catch {
       // ignore
     }
   }, [dark]);
 
+  const scrollPositionsRef = React.useRef<Map<string, number>>(new Map());
+  const navKeyFor = (st: NavState) => `${st.route}:${st.dishId || ''}:${st.placeId || ''}:${st.tab || ''}`;
+
+  useEffect(() => {
+    const ROUTE_TITLES: Record<RouteId, string> = {
+      home: 'Hôm nay ăn gì · Taste of Vietnam',
+      explore: 'Khám phá món ngon · Taste of Vietnam',
+      dish: 'Công thức & Chi tiết món · Taste of Vietnam',
+      mam: 'Măm AI · Trợ lý Ẩm thực Việt',
+      nearby: 'Quán gần xác minh · Taste of Vietnam',
+      weekly: 'Thực đơn 7 ngày & Đi chợ · Taste of Vietnam',
+      fridge: 'Tủ lạnh AI · Giải cứu nguyên liệu',
+      spin: 'Vòng quay & Hộp mù · Taste of Vietnam',
+      saved: 'Món & Quán đã lưu · Taste of Vietnam',
+      profile: 'Hồ sơ khẩu vị & Lá Guard · Taste of Vietnam',
+      onboarding: 'Thiết lập khẩu vị · Taste of Vietnam',
+      alerts: 'Thông báo & Lịch nhắc · Taste of Vietnam',
+      community: 'Bếp Cộng Đồng & Ăn nhóm · Taste of Vietnam',
+      culture: 'Di sản Ẩm thực & Dịch Thực đơn · Taste of Vietnam',
+      booking: 'Đặt bàn & Ví Voucher · Taste of Vietnam',
+      health: 'Dinh dưỡng & Low-GI · Taste of Vietnam',
+      workspaces: 'Quản trị & Đối tác · Taste of Vietnam',
+    };
+    document.title = ROUTE_TITLES[nav.route] || 'Hôm nay ăn gì · Taste of Vietnam';
+  }, [nav.route]);
+
   useEffect(() => {
     const onPop = () => {
       const parsed = parseLocation();
+      const savedY = scrollPositionsRef.current.get(navKeyFor(parsed)) ?? 0;
       setNav(parsed);
       setHistoryStack((prev) => (prev.length > 1 ? prev.slice(0, -1) : [parsed]));
+      window.requestAnimationFrame(() => window.scrollTo({ top: savedY, behavior: 'instant' as ScrollBehavior }));
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -235,14 +265,21 @@ export function App() {
       next.route === 'dish' && next.dishId
         ? `/dishes/${encodeURIComponent(next.dishId)}`
         : ROUTE_TO_PATH[next.route] || '/';
-    const targetPath = prefix ? (relPath === '/' ? prefix : prefix + relPath) : relPath;
-    if (window.location.pathname !== targetPath) {
-      window.history.pushState({}, '', targetPath);
+    const base = prefix ? (relPath === '/' ? prefix : prefix + relPath) : relPath;
+    const qs = new URLSearchParams();
+    if (next.placeId) qs.set('placeId', next.placeId);
+    if (next.tab) qs.set('tab', next.tab);
+    if (next.region) qs.set('region', next.region);
+    const search = qs.toString() ? `?${qs.toString()}` : '';
+    const targetUrl = base + search;
+    if (window.location.pathname + window.location.search !== targetUrl) {
+      window.history.pushState({}, '', targetUrl);
     }
   }, []);
 
   const handleNavigate = useCallback(
     (route: RouteId, extra?: { dishId?: string; placeId?: string; prompt?: string; region?: string; tab?: string }) => {
+      scrollPositionsRef.current.set(navKeyFor(nav), window.scrollY || 0);
       const next: NavState = {
         route,
         dishId: extra?.dishId,
@@ -273,16 +310,17 @@ export function App() {
       pushPath(next);
       window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
     },
-    [pushPath]
+    [nav, pushPath]
   );
 
   const handleBack = useCallback(() => {
     if (historyStack.length > 1) {
       const prev = historyStack[historyStack.length - 2];
+      const savedY = scrollPositionsRef.current.get(navKeyFor(prev)) ?? 0;
       setHistoryStack((s) => s.slice(0, -1));
       setNav(prev);
       pushPath(prev);
-      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      window.requestAnimationFrame(() => window.scrollTo({ top: savedY, behavior: 'instant' as ScrollBehavior }));
       return;
     }
     const fallbackRoute = SUBPAGE_PARENT[nav.route] || 'home';
@@ -318,40 +356,6 @@ export function App() {
           onToggleTheme={toggleTheme}
         />
       )}
-      {nav.route === 'explore' && <ExplorePage key={`explore-${authMe?.id || 'guest'}`} onNavigate={handleNavigate} initialRegion={nav.region} />}
-      {nav.route === 'dish' && (
-        <DishDetailPage
-          key={`dish-${nav.dishId || 'DISH-101'}-${authMe?.id || 'guest'}`}
-          dishId={nav.dishId || 'DISH-101'}
-          onNavigate={handleNavigate}
-          onBack={handleBack}
-        />
-      )}
-      {nav.route === 'mam' && (
-        <MamAiPage
-          key={`mam-${authMe?.id || 'guest'}`}
-          initialPrompt={nav.prompt}
-          onClearInitialPrompt={() => setNav((prev) => ({ ...prev, prompt: undefined }))}
-          onNavigate={handleNavigate}
-        />
-      )}
-      {nav.route === 'nearby' && <NearbyPage key={`nearby-${authMe?.id || 'guest'}`} initialPlaceId={nav.placeId} onNavigate={handleNavigate} />}
-      {nav.route === 'weekly' && <WeeklyPage key={`weekly-${authMe?.id || 'guest'}`} onNavigate={handleNavigate} />}
-      {nav.route === 'fridge' && <FridgePage key={`fridge-${authMe?.id || 'guest'}`} onNavigate={handleNavigate} />}
-      {nav.route === 'spin' && <SpinPage key={`spin-${authMe?.id || 'guest'}`} onNavigate={handleNavigate} />}
-      {nav.route === 'saved' && <SavedPage key={`saved-${authMe?.id || 'guest'}`} onNavigate={handleNavigate} />}
-      {nav.route === 'profile' && (
-        <ProfilePage
-          profile={profile}
-          onProfileChange={setProfile}
-          authMe={authMe}
-          onOpenAuth={(mode) => setAuthModal({ open: true, mode })}
-          onLogout={handleLogout}
-          dark={dark}
-          onToggleTheme={toggleTheme}
-          onNavigate={handleNavigate}
-        />
-      )}
       <Suspense
         fallback={
           <div className="max-w-[1440px] mx-auto px-5 py-12 lg:px-[64px]">
@@ -359,6 +363,40 @@ export function App() {
           </div>
         }
       >
+        {nav.route === 'explore' && <ExplorePage key={`explore-${authMe?.id || 'guest'}`} onNavigate={handleNavigate} initialRegion={nav.region} />}
+        {nav.route === 'dish' && (
+          <DishDetailPage
+            key={`dish-${nav.dishId || 'DISH-101'}-${authMe?.id || 'guest'}`}
+            dishId={nav.dishId || 'DISH-101'}
+            onNavigate={handleNavigate}
+            onBack={handleBack}
+          />
+        )}
+        {nav.route === 'mam' && (
+          <MamAiPage
+            key={`mam-${authMe?.id || 'guest'}`}
+            initialPrompt={nav.prompt}
+            onClearInitialPrompt={() => setNav((prev) => ({ ...prev, prompt: undefined }))}
+            onNavigate={handleNavigate}
+          />
+        )}
+        {nav.route === 'nearby' && <NearbyPage key={`nearby-${authMe?.id || 'guest'}`} initialPlaceId={nav.placeId} onNavigate={handleNavigate} />}
+        {nav.route === 'weekly' && <WeeklyPage key={`weekly-${authMe?.id || 'guest'}`} onNavigate={handleNavigate} />}
+        {nav.route === 'fridge' && <FridgePage key={`fridge-${authMe?.id || 'guest'}`} onNavigate={handleNavigate} />}
+        {nav.route === 'spin' && <SpinPage key={`spin-${authMe?.id || 'guest'}`} onNavigate={handleNavigate} />}
+        {nav.route === 'saved' && <SavedPage key={`saved-${authMe?.id || 'guest'}`} onNavigate={handleNavigate} />}
+        {nav.route === 'profile' && (
+          <ProfilePage
+            profile={profile}
+            onProfileChange={setProfile}
+            authMe={authMe}
+            onOpenAuth={(mode) => setAuthModal({ open: true, mode })}
+            onLogout={handleLogout}
+            dark={dark}
+            onToggleTheme={toggleTheme}
+            onNavigate={handleNavigate}
+          />
+        )}
         {nav.route === 'onboarding' && (
           <OnboardingPage
             key={`onboarding-${authMe?.id || 'guest'}`}
@@ -388,7 +426,7 @@ export function App() {
           />
         )}
         {nav.route === 'health' && <HealthPage key={`health-${authMe?.id || 'guest'}`} onNavigate={handleNavigate} />}
-        {nav.route === 'workspaces' && <WorkspacesPage key={`workspaces-${authMe?.id || 'guest'}`} />}
+        {nav.route === 'workspaces' && <WorkspacesPage key={`workspaces-${authMe?.id || 'guest'}`} initialAuthMe={authMe} />}
       </Suspense>
         </Shell>
         <AuthModal

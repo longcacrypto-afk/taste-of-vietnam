@@ -207,3 +207,25 @@ export function dishImageUrl(key?: string | null, seed?: string, dishName?: stri
 export function getDishImage(key?: string | null, dishId?: string, dishName?: string | null): string {
   return dishImageUrl(key, dishId, dishName);
 }
+
+/** Deterministic local Vietnamese food photo fallback when an uploaded or external image fails to load. */
+export function fallbackDishImage(seed?: string, dishName?: string | null): string {
+  if (dishName) {
+    const inferred = inferDishArchetype(dishName);
+    if (inferred && DISH_ARCHETYPE_PHOTOS[inferred]) return DISH_ARCHETYPE_PHOTOS[inferred];
+  }
+  return hashPick(dishName || seed);
+}
+
+/** Loop-safe React onError handler for dish & restaurant <img> tags. */
+export function handleFoodImgError(
+  e: { currentTarget: HTMLImageElement },
+  seed?: string,
+  dishName?: string | null
+): void {
+  const img = e.currentTarget;
+  if (img.dataset.fb === "1") return;
+  img.dataset.fb = "1";
+  const next = fallbackDishImage(seed, dishName);
+  if (img.src !== next) img.src = next;
+}

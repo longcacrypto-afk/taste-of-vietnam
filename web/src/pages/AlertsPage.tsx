@@ -13,6 +13,8 @@ interface NotifItem {
   body?: string;
   message?: string;
   type?: string;
+  slot?: string;
+  deeplink?: string;
   status?: string;
   read?: boolean;
   is_read?: boolean;
@@ -367,9 +369,21 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
                               e.stopPropagation();
                               onNavigate('booking');
                             }}
-                            className="mt-2.5 px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold cursor-pointer"
+                            className="mt-2.5 px-3 py-1.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold cursor-pointer"
                           >
                             Xem đặt bàn {n.booking.place_name ? `· ${n.booking.place_name}` : ''} →
+                          </button>
+                        )}
+                        {(n.slot === 'fridge' || n.deeplink === 'fridge') && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onNavigate('fridge');
+                            }}
+                            className="mt-2.5 px-3.5 py-1.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[12px] font-semibold cursor-pointer"
+                          >
+                            🧊 Mở Tủ lạnh AI giải cứu ngay →
                           </button>
                         )}
                       </div>

@@ -31,7 +31,7 @@ const TZ_OFFSET_H = 7; // Vietnam has no DST
 const WINDOW_MS = 3 * 3600_000;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const SLOTS = ['lunch', 'dinner'];
-const SLOT_LABEL = { lunch: 'Bữa trưa', dinner: 'Bữa tối', test: 'Gửi thử', booking: 'Đặt bàn' };
+const SLOT_LABEL = { lunch: 'Bữa trưa', dinner: 'Bữa tối', test: 'Gửi thử', booking: 'Đặt bàn', fridge: 'Tủ lạnh AI' };
 const DEFAULTS = { lunch: '10:30', dinner: '17:00' };
 const PUSH_SANDBOX = { sandbox: true, delivered: false, channel: 'web_push',
   note: 'Chưa cấu hình dịch vụ Web Push — thông báo chỉ hiển thị trong ứng dụng.' };
@@ -315,6 +315,45 @@ async function syncBookingNotes(ms, userId) {
   }
 }
 
+// One daily transactional digest when M18 fridge items expire within 48h or have expired.
+// Never counts toward the 2/day meal-reminder cap.
+async function syncFridgeExpiryNotes(ctx, today) {
+  const { ms, authUser } = ctx;
+  if (!authUser?.id) return;
+  const id = `M8-FRIDGE-${authUser.id}-${today}`;
+  if (await ms.get(id)) return;
+  const rows = await ms.list('M18', 'item', { ownerId: authUser.id });
+  if (!rows.length) return;
+  const now = clock();
+  const urgent = [];
+  let expiredCount = 0;
+  for (const r of rows) {
+    if (!r.expires_at) continue;
+    const hrs = Math.round((Date.parse(r.expires_at) - now) / 3600_000);
+    if (!Number.isFinite(hrs)) continue;
+    if (hrs <= 48) {
+      if (hrs <= 0) expiredCount += 1;
+      urgent.push({ name: r.name, hrs });
+    }
+  }
+  if (!urgent.length) return;
+  urgent.sort((a, b) => a.hrs - b.hrs);
+  const topNames = urgent.slice(0, 3).map(x => x.name).join(', ');
+  const more = urgent.length > 3 ? ` và ${urgent.length - 3} nguyên liệu khác` : '';
+  const title = expiredCount > 0
+    ? `🧊 Tủ lạnh có ${urgent.length} nguyên liệu cần kiểm tra gấp`
+    : `🧊 ${urgent.length} nguyên liệu sắp hết hạn trong 48 giờ`;
+  const body = expiredCount > 0
+    ? `${topNames}${more} đã quá hạn hoặc sát hạn — mở Tủ lạnh AI để xem món giải cứu an toàn dị ứng.`
+    : `${topNames}${more} sắp đến hạn dùng — nấu sớm để tránh lãng phí thực phẩm nhé!`;
+  try {
+    await ms.insert({ module: M, kind: 'notification', id, ownerId: authUser.id, data: {
+      slot: 'fridge', slot_time: null, local_date: today, test: false, title, body,
+      tip_title: 'Nhắc hạn dùng Tủ lạnh AI', dishes: [], weather: null, booking: null,
+      deeplink: 'fridge', channel: 'in_app', push: PUSH_SANDBOX, delivered_at: isoOf(now), read_at: null } });
+  } catch (e) { if (e.status !== 409) throw e; }
+}
+
 /** Deliver today's due reminders (slot time passed, inside the 3h window, under the cap). */
 async function dispatchDue(ctx, settings) {
   const now = clock(), today = local(now).date;
@@ -366,6 +405,7 @@ async function summary(ctx) {
   }
   await dispatchDue(ctx, settings);
   await syncBookingNotes(ms, authUser.id);
+  await syncFridgeExpiryNotes(ctx, today);
   const inbox = (await inboxFor(ms, authUser.id)).map(pubNote);
   const sent = await sentToday(ms, authUser.id, today);
   const up = upcoming(settings, inbox);

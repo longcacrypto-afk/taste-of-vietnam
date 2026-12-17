@@ -1,13 +1,26 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { apiDelete, apiGet, apiPatch, apiPost, apiPut, Dish, formatVnd, REGION_LABEL } from '../lib/api';
-import { getDishImage } from '../lib/imageMap';
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut, Dish, formatDistance, formatVnd, REGION_LABEL } from '../lib/api';
+import { getDishImage, handleFoodImgError } from '../lib/imageMap';
 import { VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
 import { MobileSheet } from '../components/MobileSheet';
 
 interface SavedPageProps {
-  onNavigate: (r: RouteId, extra?: { dishId?: string; prompt?: string }) => void;
+  onNavigate: (r: RouteId, extra?: { dishId?: string; placeId?: string; prompt?: string }) => void;
+}
+
+interface SavedPlaceRow {
+  id: string;
+  name: string;
+  address?: string;
+  img_key?: string;
+  rating?: number;
+  distance_m?: number | null;
+  is_currently_open?: boolean;
+  open_status?: string | { label?: string; open?: boolean; status?: string };
+  has_ac?: boolean;
+  saved_at?: string | null;
 }
 
 interface Collection {
@@ -21,6 +34,8 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
   const { toast } = useAppUi();
   const [collections, setCollections] = useState<Collection[]>([]);
   const [dishes, setDishes] = useState<Dish[]>([]);
+  const [savedPlaces, setSavedPlaces] = useState<SavedPlaceRow[]>([]);
+  const [savedTab, setSavedTab] = useState<'dishes' | 'places'>('dishes');
   const [activeColId, setActiveColId] = useState<string>('all');
   const [newColName, setNewColName] = useState('');
   const [mobileCreateOpen, setMobileCreateOpen] = useState(false);
@@ -35,8 +50,9 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
   const loadAll = async () => {
     setLoading(true);
     try {
-      const [colRes, d1, d2] = await Promise.all([
+      const [colRes, spRes, d1, d2] = await Promise.all([
         apiGet<{ collections?: Collection[] }>('/me/collections').catch(() => ({ collections: [] })),
+        apiGet<{ items?: SavedPlaceRow[] }>('/me/saved-places').catch(() => ({ items: [] as SavedPlaceRow[] })),
         apiGet<{ items?: Dish[]; dishes?: Dish[] }>('/dishes?limit=100&page=1').catch(
           (): { items?: Dish[]; dishes?: Dish[] } => ({ items: [] })
         ),
@@ -45,6 +61,7 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
         ),
       ]);
       setCollections(colRes.collections || []);
+      setSavedPlaces(spRes.items || []);
       const seen = new Set<string>();
       const merged: Dish[] = [];
       for (const d of [...(d1.items || d1.dishes || []), ...(d2.items || d2.dishes || [])]) {
@@ -210,6 +227,135 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
         </form>
       </div>
 
+      {/* Primary Switch: Món đã lưu vs Quán đã lưu */}
+      <div className="mt-4 inline-grid grid-cols-2 p-1 rounded-full bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)] w-full sm:w-auto">
+        <button
+          type="button"
+          onClick={() => setSavedTab('dishes')}
+          className={`px-4 py-2 rounded-full text-[12.5px] font-semibold cursor-pointer transition-colors ${
+            savedTab === 'dishes' ? 'bg-[var(--tov-espresso)] text-white shadow-xs' : 'text-[var(--tov-text-secondary)]'
+          }`}
+        >
+          🍜 Món đã lưu ({allSavedIds.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setSavedTab('places')}
+          className={`px-4 py-2 rounded-full text-[12.5px] font-semibold cursor-pointer transition-colors ${
+            savedTab === 'places' ? 'bg-[var(--tov-brand-primary)] text-white shadow-xs' : 'text-[var(--tov-text-secondary)]'
+          }`}
+        >
+          🏪 Quán đã lưu ({savedPlaces.length})
+        </button>
+      </div>
+
+      {savedTab === 'places' ? (
+        <div className="mt-5">
+          {loading ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="h-[160px] rounded-[20px] bg-[var(--tov-bg-elevated)] animate-pulse" />
+              ))}
+            </div>
+          ) : savedPlaces.length === 0 ? (
+            <div className="p-8 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-center space-y-3">
+              <div className="font-editorial font-semibold text-[22px] text-[var(--tov-text-primary)]">
+                Bạn chưa lưu quán ăn nào
+              </div>
+              <p className="text-[13.5px] text-[var(--tov-text-muted)] max-w-[420px] mx-auto">
+                Bấm nút ♡ Lưu quán ở trang Quán gần để gom danh sách các quán ruột quanh bạn.
+              </p>
+              <button
+                type="button"
+                onClick={() => onNavigate('nearby')}
+                className="px-5 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13px] font-semibold cursor-pointer"
+              >
+                Khám phá Quán gần →
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {savedPlaces.map((p) => {
+                const open =
+                  typeof p.is_currently_open === 'boolean'
+                    ? p.is_currently_open
+                    : typeof p.open_status === 'object'
+                      ? p.open_status?.open !== false
+                      : p.open_status !== 'closed';
+                const statusLbl =
+                  typeof p.open_status === 'object' && p.open_status?.label
+                    ? p.open_status.label
+                    : open
+                      ? 'Đang mở'
+                      : 'Tạm nghỉ';
+                return (
+                  <article
+                    key={p.id}
+                    className="p-4 rounded-[20px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex flex-col justify-between gap-3"
+                  >
+                    <div className="flex gap-3.5 items-center">
+                      <img
+                        src={getDishImage(p.img_key, p.id, p.name)}
+                        alt={p.name}
+                        onError={(e) => handleFoodImgError(e, p.id, p.name)}
+                        className="w-[76px] h-[76px] rounded-[14px] object-cover shrink-0 bg-[var(--tov-bg-elevated)]"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className={`text-[10.5px] font-semibold uppercase tracking-[0.08em] ${open ? 'text-[var(--tov-herb)]' : 'text-[var(--tov-text-muted)]'}`}>
+                          {statusLbl}
+                          {p.has_ac ? ' · Máy lạnh' : ''}
+                        </div>
+                        <h3 className="font-editorial font-semibold text-[18px] leading-snug text-[var(--tov-text-primary)] truncate mt-0.5">
+                          {p.name}
+                        </h3>
+                        <p className="text-[12px] text-[var(--tov-text-muted)] truncate mt-0.5">
+                          {p.address || 'Quán xác minh'}
+                        </p>
+                        <div className="text-[12px] text-[var(--tov-text-secondary)] mt-1 flex items-center gap-2">
+                          {typeof p.rating === 'number' && p.rating > 0 && <span>★ {p.rating.toFixed(1)}</span>}
+                          {typeof p.distance_m === 'number' && p.distance_m > 0 && <span>· {formatDistance(p.distance_m)}</span>}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 pt-2 border-t border-[var(--tov-border-hairline)]">
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('nearby', { placeId: p.id })}
+                        className="flex-1 py-2 rounded-full bg-[var(--tov-espresso)] text-white text-[12px] font-semibold cursor-pointer"
+                      >
+                        Xem bản đồ
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('booking', { placeId: p.id })}
+                        className="flex-1 py-2 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold cursor-pointer"
+                      >
+                        Đặt bàn
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await apiDelete(`/me/saved-places/${encodeURIComponent(p.id)}`);
+                            setSavedPlaces((prev) => prev.filter((x) => x.id !== p.id));
+                            toast(`Đã bỏ lưu ${p.name}`, 'espresso');
+                          } catch (err) {
+                            toast((err as Error).message || 'Không bỏ lưu được quán', 'danger');
+                          }
+                        }}
+                        className="px-3 py-2 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)] hover:text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer"
+                      >
+                        Bỏ lưu
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : (
+      <>
       {/* Collection Pills */}
       <div className="mt-5 flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
         <button
@@ -316,6 +462,7 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
                   <img
                     src={getDishImage(d.img_key, d.id, d.name)}
                     alt={d.name}
+                    onError={(e) => handleFoodImgError(e, d.id, d.name)}
                     className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                   />
                 </button>
@@ -475,6 +622,8 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
       )}
 
       {/* Day & Meal-Slot Picker Bottom Sheet for "+ Lịch tuần" */}
+      </>
+      )}
       <MobileSheet
         open={Boolean(planDish)}
         onClose={() => setPlanDish(null)}

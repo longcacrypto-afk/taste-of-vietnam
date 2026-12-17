@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiDelete, apiGet, apiPost, formatDistance, formatVnd, Place, trackEvent } from '../lib/api';
-import { getDishImage } from '../lib/imageMap';
+import { getDishImage, handleFoodImgError } from '../lib/imageMap';
+import { shareOrCopy } from '../lib/share';
 import { VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
@@ -44,6 +45,7 @@ interface PlaceItem extends Omit<Place, 'open_status'> {
 const FILTERS = [
   { id: 'all', label: 'Tất cả quán' },
   { id: 'open', label: 'Đang mở' },
+  { id: 'saved', label: '♥ Đã lưu' },
   { id: 'ac', label: 'Có máy lạnh' },
   { id: 'top', label: 'Đánh giá ≥ 4.6' },
 ] as const;
@@ -67,6 +69,7 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
   const [mobileView, setMobileView] = useState<'list' | 'map'>(initialPlaceId ? 'map' : 'list');
   const [selectedId, setSelectedId] = useState<string | null>(initialPlaceId || null);
   const [loading, setLoading] = useState(true);
+  const [savedPlaceIds, setSavedPlaceIds] = useState<Set<string>>(new Set());
   const [geoCoords, setGeoCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [geoLabel, setGeoLabel] = useState<string | null>(null);
   const [mapCenterLabel, setMapCenterLabel] = useState<string>('Khu vực hiện tại');
@@ -182,6 +185,43 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
   }, [loadPlaces, geoCoords, radiusM, filter]);
 
   useEffect(() => {
+    apiGet<{ place_ids?: string[]; items?: Array<{ id?: string; place_id?: string }> }>('/me/saved-places')
+      .then((res) => {
+        const ids = res.place_ids || (res.items || []).map((x) => x.id || x.place_id || '').filter(Boolean);
+        setSavedPlaceIds(new Set(ids));
+      })
+      .catch(() => {});
+  }, []);
+
+  const toggleSavePlace = async (pid: string, name?: string) => {
+    if (!pid) return;
+    const isSaved = savedPlaceIds.has(pid);
+    setSavedPlaceIds((prev) => {
+      const next = new Set(prev);
+      if (isSaved) next.delete(pid);
+      else next.add(pid);
+      return next;
+    });
+    try {
+      if (isSaved) {
+        await apiDelete(`/me/saved-places/${encodeURIComponent(pid)}`);
+        toast(`Đã bỏ lưu ${name || 'quán ăn'}`, 'espresso');
+      } else {
+        await apiPost('/me/saved-places', { place_id: pid });
+        toast(`Đã lưu ${name || 'quán ăn'} vào Quán yêu thích`, 'herb');
+      }
+    } catch (err) {
+      setSavedPlaceIds((prev) => {
+        const next = new Set(prev);
+        if (isSaved) next.add(pid);
+        else next.delete(pid);
+        return next;
+      });
+      toast((err as Error).message || 'Không cập nhật được quán đã lưu', 'danger');
+    }
+  };
+
+  useEffect(() => {
     if (mapMode !== 'food_map') return;
     setFoodMapLoading(true);
     apiGet<{ items?: typeof foodMapItems; places?: typeof foodMapItems }>('/me/food-map')
@@ -215,7 +255,9 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
       s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
     const q = norm(searchQuery.trim());
     return places.filter((p) => {
+      const pid = p.id || p.place_id || '';
       if (filter === 'open' && !isPlaceOpen(p)) return false;
+      if (filter === 'saved' && !savedPlaceIds.has(pid)) return false;
       if (filter === 'ac' && !p.has_ac) return false;
       if (filter === 'top' && (p.rating || 0) < 4.6) return false;
       if (q) {
@@ -224,7 +266,7 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
       }
       return true;
     });
-  }, [places, filter, searchQuery]);
+  }, [places, filter, searchQuery, savedPlaceIds]);
 
   const [deepLinkedPlace, setDeepLinkedPlace] = useState<PlaceItem | null>(null);
 
@@ -602,6 +644,7 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
                       <img
                         src={getDishImage(p.img_key, p.menu?.[0]?.dish_id, p.name || p.menu?.[0]?.name)}
                         alt={p.name}
+                        onError={(e) => handleFoodImgError(e, p.menu?.[0]?.dish_id || pid, p.name || p.menu?.[0]?.name)}
                         className="w-full h-full object-cover"
                       />
                     </div>
@@ -736,6 +779,35 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
                     className="px-4 py-2.5 rounded-full bg-[var(--tov-herb)] text-[#FFFFFF] text-[13px] font-semibold cursor-pointer"
                   >
                     Đặt bàn
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleSavePlace(selected.id || selected.place_id || '', selected.name)}
+                    aria-pressed={savedPlaceIds.has(selected.id || selected.place_id || '')}
+                    className={`px-3.5 py-2.5 rounded-full border text-[13px] font-semibold transition-colors cursor-pointer ${
+                      savedPlaceIds.has(selected.id || selected.place_id || '')
+                        ? 'bg-[var(--tov-brand-soft)] border-[var(--tov-brand-primary)] text-[var(--tov-brand-primary)]'
+                        : 'border-[var(--tov-border-hairline)] text-[var(--tov-text-primary)] hover:border-[var(--tov-brand-primary)]'
+                    }`}
+                  >
+                    {savedPlaceIds.has(selected.id || selected.place_id || '') ? '♥ Đã lưu' : '♡ Lưu quán'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const pid = selected.id || selected.place_id || '';
+                      const url = `${window.location.origin}/v2/places?placeId=${encodeURIComponent(pid)}`;
+                      const res = await shareOrCopy({
+                        title: selected.name,
+                        text: `${selected.name}${selected.address ? ` — ${selected.address}` : ''}`,
+                        url,
+                      });
+                      if (res === 'copied') toast('Đã chép liên kết quán ăn!', 'herb');
+                      else if (res === 'shared') toast('Đã chia sẻ quán ăn!', 'herb');
+                    }}
+                    className="px-3.5 py-2.5 rounded-full border border-[var(--tov-border-hairline)] text-[13px] font-medium text-[var(--tov-text-primary)] hover:border-[var(--tov-brand-primary)] transition-colors cursor-pointer"
+                  >
+                    Chia sẻ
                   </button>
                   <button
                     type="button"

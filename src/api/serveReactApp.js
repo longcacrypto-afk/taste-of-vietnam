@@ -23,30 +23,98 @@ const MIME_MAP = {
 };
 
 const V2_SW_BODY = Buffer.from(`
-const CACHE = 'tov-kitchen-v1';
-self.addEventListener('install', (e) => { self.skipWaiting(); });
-self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+const SHELL_CACHE = 'tov-kitchen-v2';
+const IMG_CACHE = 'tov-img-v1';
+const API_CACHE = 'tov-api-v1';
+const KEEP = new Set([SHELL_CACHE, IMG_CACHE, API_CACHE]);
+const MAX_IMGS = 120;
+
+async function trimCache(name, max) {
+  const cache = await caches.open(name);
+  const keys = await cache.keys();
+  if (keys.length > max) {
+    await Promise.all(keys.slice(0, keys.length - max).map((k) => cache.delete(k)));
+  }
+}
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(SHELL_CACHE).then((c) => c.addAll(['/v2', '/v2/manifest.json']).catch(() => {})));
+  self.skipWaiting();
 });
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches.keys()
+      .then((ks) => Promise.all(ks.filter((k) => !KEEP.has(k)).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('message', (e) => {
+  if (e.data && e.data.type === 'tov-clear-api-cache') {
+    e.waitUntil(caches.delete(API_CACHE));
+  }
+});
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  const cacheableAsset = url.pathname.startsWith('/v2/assets/') || url.pathname.startsWith('/assets/dishes/');
-  const cacheableRecipe = url.pathname.startsWith('/api/v1/dishes/');
-  if (cacheableAsset) {
-    e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => {
-      if (res.ok) { const cp = res.clone(); caches.open(CACHE).then((c) => c.put(req, cp)); }
-      return res;
-    })));
+
+  // Navigation fallback for offline SPA reloads
+  if (req.mode === 'navigate' && (url.pathname === '/' || url.pathname.startsWith('/v2'))) {
+    e.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res.ok) {
+            const cp = res.clone();
+            caches.open(SHELL_CACHE).then((c) => c.put('/v2', cp));
+          }
+          return res;
+        })
+        .catch(() => caches.match('/v2'))
+    );
     return;
   }
-  if (cacheableRecipe) {
-    e.respondWith(fetch(req).then((res) => {
-      if (res.ok) { const cp = res.clone(); caches.open(CACHE).then((c) => c.put(req, cp)); }
-      return res;
-    }).catch(() => caches.match(req)));
+
+  // Immutable hashed bundles
+  if (url.pathname.startsWith('/v2/assets/')) {
+    e.respondWith(
+      caches.match(req).then((hit) => hit || fetch(req).then((res) => {
+        if (res.ok) { const cp = res.clone(); caches.open(SHELL_CACHE).then((c) => c.put(req, cp)); }
+        return res;
+      }))
+    );
+    return;
+  }
+
+  // Food photos, mascots & PWA icons (bounded cache)
+  const isFoodMedia =
+    url.pathname.startsWith('/assets/dishes/') ||
+    url.pathname.startsWith('/assets/img/') ||
+    /^\\/assets\\/(mascot_|avatar_|icon-)/.test(url.pathname);
+  if (isFoodMedia) {
+    e.respondWith(
+      caches.match(req).then((hit) => hit || fetch(req).then((res) => {
+        if (res.ok) {
+          const cp = res.clone();
+          caches.open(IMG_CACHE).then((c) => c.put(req, cp).then(() => trimCache(IMG_CACHE, MAX_IMGS)));
+        }
+        return res;
+      }))
+    );
+    return;
+  }
+
+  // Recipes API (Network-First, cleared on auth/profile changes for allergy safety)
+  if (url.pathname.startsWith('/api/v1/dishes/')) {
+    e.respondWith(
+      fetch(req).then((res) => {
+        if (res.ok) { const cp = res.clone(); caches.open(API_CACHE).then((c) => c.put(req, cp)); }
+        return res;
+      }).catch(() => caches.match(req))
+    );
   }
 });
 `.trim());
@@ -67,8 +135,10 @@ const V2_MANIFEST_BODY = Buffer.from(
       lang: 'vi',
       categories: ['food', 'lifestyle', 'utilities'],
       icons: [
-        { src: '/assets/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
-        { src: '/assets/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+        { src: '/assets/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: '/assets/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+        { src: '/assets/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+        { src: '/assets/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
       ],
       shortcuts: [
         { name: 'Gợi ý hôm nay', short_name: 'Hôm nay', url: '/v2', icons: [{ src: '/assets/icon-192.png', sizes: '192x192' }] },
@@ -175,7 +245,7 @@ export function serveReactApp(req, res, pathname) {
     return true;
   }
 
-  if (pathname === '/v2/manifest.json') {
+  if (pathname === '/v2/manifest.json' || pathname === '/manifest.json') {
     if (!['GET', 'HEAD'].includes(req.method)) {
       res.writeHead(405, { Allow: 'GET, HEAD', 'Cache-Control': 'no-store' });
       res.end();

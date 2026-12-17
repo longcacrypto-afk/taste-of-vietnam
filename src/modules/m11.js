@@ -644,6 +644,32 @@ export default {
         days_count: data.days.filter(d => !d.is_past).length, ...data.groceries } };
     }
 
+    if (pathname === '/api/v1/groceries/clear-bought' && method === 'POST') {
+      if (!userId) return util.unauthorized();
+      const c = await context(ctx);
+      const cur = await currentPlan(ctx, c);
+      if (cur.error) return cur.error;
+      const beforeExtras = (cur.plan.extra_items || []).length;
+      const clearedChecked = Object.values(cur.plan.checked || {}).filter(Boolean).length;
+      const removedExtras = (cur.plan.extra_items || []).filter(e => e.checked).length;
+      const updated = await ctx.ms.update(cur.plan.id, x => ({
+        ...x,
+        checked: {},
+        extra_items: (x.extra_items || []).filter(e => !e.checked)
+      }));
+      const data = await respond(ctx, updated, c, ingredientList(ctx, searchParams.get('fridge')));
+      return {
+        status: 200,
+        data: {
+          cleared_count: clearedChecked + removedExtras,
+          removed_extra_count: removedExtras,
+          remaining_extra_count: beforeExtras - removedExtras,
+          plan_id: data.id,
+          ...data.groceries
+        }
+      };
+    }
+
     if (pathname === '/api/v1/groceries/items' && method === 'POST') {
       if (!userId) return util.unauthorized();
       const name = util.cleanText(body.name, 60);

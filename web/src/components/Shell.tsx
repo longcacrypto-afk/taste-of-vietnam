@@ -89,19 +89,32 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
   const [unreadAlerts, setUnreadAlerts] = useState(0);
   const isLoggedIn = Boolean(authMe && !authMe.guest);
   useBodyScrollLock(mobileMenuOpen);
+  const [showTopBtn, setShowTopBtn] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<{ prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> } | null>(null);
+  const lastAlertFetchRef = React.useRef<number>(0);
 
   useEffect(() => {
     const openSearch = () => setSearchOpen(true);
     const openUtils = () => setMobileMenuOpen(true);
+    const onScroll = () => setShowTopBtn((window.scrollY || 0) > 520);
+    const onBip = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as unknown as { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> });
+    };
     window.addEventListener('tov:open-quick-search', openSearch);
     window.addEventListener('tov:open-mobile-utilities', openUtils);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('beforeinstallprompt', onBip);
     return () => {
       window.removeEventListener('tov:open-quick-search', openSearch);
       window.removeEventListener('tov:open-mobile-utilities', openUtils);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('beforeinstallprompt', onBip);
     };
   }, []);
 
-  useEffect(() => {
+  const fetchUnreadAlerts = React.useCallback(() => {
+    lastAlertFetchRef.current = Date.now();
     apiGet<{
       unread_count?: number;
       inbox?: Array<{ read?: boolean; is_read?: boolean; read_at?: string | null; status?: string }>;
@@ -116,7 +129,27 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
         setUnreadAlerts(list.filter((n) => !(n.read || n.is_read || n.read_at)).length);
       })
       .catch(() => setUnreadAlerts(0));
-  }, [route, authMe?.id]);
+  }, []);
+
+  useEffect(() => {
+    fetchUnreadAlerts();
+  }, [authMe?.id, fetchUnreadAlerts]);
+
+  useEffect(() => {
+    if (route === 'alerts' || Date.now() - lastAlertFetchRef.current > 60_000) {
+      fetchUnreadAlerts();
+    }
+  }, [route, fetchUnreadAlerts]);
+
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastAlertFetchRef.current > 60_000) {
+        fetchUnreadAlerts();
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [fetchUnreadAlerts]);
 
   const mobileSubTitle = MOBILE_SUBPAGE_TITLE[route]?.[lang] || null;
 
@@ -127,6 +160,7 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
         setSearchOpen((v) => !v);
       } else if (e.key === 'Escape') {
         setUtilOpen(false);
+        setAccountOpen(false);
         setMobileMenuOpen(false);
       }
     };
@@ -188,6 +222,7 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
                   <button
                     key={item.id}
                     type="button"
+                    aria-current={active ? 'page' : undefined}
                     onClick={() => { setUtilOpen(false); onNavigate(item.id); }}
                     className={`px-3 py-2 rounded-full text-[13px] transition-colors cursor-pointer whitespace-nowrap ${
                       active
@@ -562,6 +597,7 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
             <button
               key={item.id}
               type="button"
+              aria-current={active ? 'page' : undefined}
               onClick={() => { setMobileMenuOpen(false); onNavigate(item.id); }}
               className={`flex flex-col items-center justify-center gap-0.5 h-[48px] cursor-pointer transition-colors ${
                 active ? 'text-[var(--tov-brand-primary)] font-semibold' : 'text-[var(--tov-text-muted)] font-medium'
@@ -622,6 +658,26 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
               </div>
             </div>
 
+            {installPrompt && (
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await installPrompt.prompt();
+                    await installPrompt.userChoice;
+                  } catch {
+                    // ignore
+                  }
+                  setInstallPrompt(null);
+                  setMobileMenuOpen(false);
+                }}
+                className="w-full p-3 rounded-[16px] bg-[var(--tov-brand-soft)] border border-[var(--tov-brand-primary)]/30 text-[var(--tov-brand-primary)] text-[13px] font-semibold flex items-center justify-between cursor-pointer"
+              >
+                <span>📲 Cài ứng dụng Taste of VN lên màn hình chính</span>
+                <span>Cài ngay →</span>
+              </button>
+            )}
+
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
@@ -678,6 +734,19 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
             </div>
           </div>
         </div>
+      )}
+
+      {/* Subtle Back-to-Top Floating Button on Long Pages */}
+      {showTopBtn && route !== 'mam' && (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          aria-label="Lên đầu trang"
+          title="Lên đầu trang"
+          className="no-print fixed right-4 bottom-[calc(var(--tov-mob-nav-h)+72px)] lg:bottom-6 lg:right-6 z-30 w-10 h-10 rounded-full bg-[var(--tov-bg-surface)]/95 border border-[var(--tov-border-hairline)] text-[var(--tov-text-primary)] shadow-md hover:border-[var(--tov-brand-primary)] flex items-center justify-center text-[16px] font-bold cursor-pointer backdrop-blur-md transition-all"
+        >
+          ↑
+        </button>
       )}
 
       <QuickSearchModal

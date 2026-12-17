@@ -611,4 +611,23 @@ export class MemoryRepository {
   async listAudit(limit = 100) {
     return (this.store.auditLogs || []).slice(0, limit);
   }
+
+  // Parity with PostgresRepository.listFraudLogs(limit)
+  async listFraudLogs(limit = 50) {
+    const cap = Math.max(1, Math.min(500, Number(limit) || 50));
+    const fraudList = Array.isArray(this.store.fraudLog) ? this.store.fraudLog : [];
+    const clickList = Array.isArray(this.store.adClicks) ? this.store.adClicks : [];
+    const totalScreened = Math.max(clickList.length, fraudList.length);
+    return {
+      total_clicks_screened: totalScreened,
+      total_fraud_blocked: fraudList.length,
+      logs: fraudList.slice(0, cap).map((r, idx) => ({
+        id: r.id || `fraud-${idx + 1}`,
+        campaign_id: r.campaign_id || null,
+        fingerprint: r.fingerprint || r.device_id || r.ip_hash || 'unknown',
+        reason: r.reason || 'Trùng lặp click trong 60 giây',
+        blocked_at: r.blocked_at || r.timestamp || null
+      }))
+    };
+  }
 }

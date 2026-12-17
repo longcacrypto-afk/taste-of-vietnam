@@ -1,16 +1,21 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { apiGet } from '../lib/api';
-import { MerchantWorkspace } from '../components/workspaces/MerchantWorkspace';
-import { AdsWorkspace } from '../components/workspaces/AdsWorkspace';
-import { AdminWorkspace } from '../components/workspaces/AdminWorkspace';
-import { AnalyticsWorkspace } from '../components/workspaces/AnalyticsWorkspace';
+
+const MerchantWorkspace = lazy(() => import('../components/workspaces/MerchantWorkspace').then((m) => ({ default: m.MerchantWorkspace })));
+const AdsWorkspace = lazy(() => import('../components/workspaces/AdsWorkspace').then((m) => ({ default: m.AdsWorkspace })));
+const AdminWorkspace = lazy(() => import('../components/workspaces/AdminWorkspace').then((m) => ({ default: m.AdminWorkspace })));
+const AnalyticsWorkspace = lazy(() => import('../components/workspaces/AnalyticsWorkspace').then((m) => ({ default: m.AnalyticsWorkspace })));
 
 type SpaceId = 'merchant' | 'ads' | 'admin' | 'analytics';
 
 const ADMIN_ROLES = new Set(['super_admin', 'admin', 'ops_admin', 'content_moderator']);
 const MERCHANT_ROLES = new Set(['merchant', 'owner', 'merchant_owner', 'merchant_staff']);
 
-export function WorkspacesPage() {
+interface WorkspacesPageProps {
+  initialAuthMe?: { role?: string; guest?: boolean; email?: string | null; storage?: string; postgres_connected?: boolean } | null;
+}
+
+export function WorkspacesPage({ initialAuthMe }: WorkspacesPageProps) {
   const initialTab = (() => {
     const q = new URLSearchParams(window.location.search).get('tab');
     if (q === 'admin' || q === 'ads' || q === 'analytics' || q === 'merchant') return q;
@@ -27,34 +32,44 @@ export function WorkspacesPage() {
       // ignore
     }
   };
-  const [authInfo, setAuthInfo] = useState<{ role: string; email?: string | null; storage?: string; postgres?: boolean }>({ role: 'guest' });
+  const [authInfo, setAuthInfo] = useState<{ role: string; email?: string | null; storage?: string; postgres?: boolean }>(() => {
+    if (!initialAuthMe) return { role: 'guest' };
+    return {
+      role: initialAuthMe.guest ? 'guest' : initialAuthMe.role || 'user',
+      email: initialAuthMe.email,
+      storage: initialAuthMe.storage,
+      postgres: initialAuthMe.postgres_connected,
+    };
+  });
   const [dishCount, setDishCount] = useState(0);
   const [placeCount, setPlaceCount] = useState(0);
   const [adsPrefill, setAdsPrefill] = useState<{ placeId?: string; dishId?: string } | null>(null);
 
   useEffect(() => {
     const hasExplicitTab = Boolean(new URLSearchParams(window.location.search).get('tab'));
+    const applyAuth = (me: { role?: string; guest?: boolean; email?: string | null; storage?: string; postgres_connected?: boolean }) => {
+      const r = me.guest ? 'guest' : me.role || 'user';
+      setAuthInfo({
+        role: r,
+        email: me.email,
+        storage: me.storage,
+        postgres: me.postgres_connected,
+      });
+      if (!hasExplicitTab) {
+        if (ADMIN_ROLES.has(r)) setSpace('admin');
+        else if (MERCHANT_ROLES.has(r)) setSpace('merchant');
+      }
+    };
     const syncRole = () => {
       apiGet<{ role?: string; guest?: boolean; email?: string | null; storage?: string; postgres_connected?: boolean }>('/auth/me')
-        .then((me) => {
-          const r = me.guest ? 'guest' : me.role || 'user';
-          setAuthInfo({
-            role: r,
-            email: me.email,
-            storage: me.storage,
-            postgres: me.postgres_connected,
-          });
-          if (!hasExplicitTab) {
-            if (ADMIN_ROLES.has(r)) setSpace('admin');
-            else if (MERCHANT_ROLES.has(r)) setSpace('merchant');
-          }
-        })
+        .then(applyAuth)
         .catch(() => setAuthInfo({ role: 'guest' }));
     };
-    syncRole();
+    if (initialAuthMe) applyAuth(initialAuthMe);
+    else syncRole();
     window.addEventListener('tov-auth-changed', syncRole);
     return () => window.removeEventListener('tov-auth-changed', syncRole);
-  }, []);
+  }, [initialAuthMe]);
 
   useEffect(() => {
     apiGet<{ total?: number; items?: unknown[] }>('/dishes?limit=5')
@@ -134,7 +149,7 @@ export function WorkspacesPage() {
             </span>
             {authInfo.storage && (
               <span className="px-2.5 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10.5px] font-bold">
-                {authInfo.postgres ? 'PostgreSQL + PostGIS' : authInfo.storage === 'local_file' ? 'Local Persistent DB' : 'DB Active'}
+                {authInfo.postgres ? 'Đồng bộ PostgreSQL' : authInfo.storage === 'local_file' ? 'Lưu tạm trên máy' : 'CSDL đang hoạt động'}
               </span>
             )}
           </div>
@@ -161,22 +176,31 @@ export function WorkspacesPage() {
       </div>
 
       <div className="mt-4 lg:mt-5">
-        {space === 'merchant' && (
-          <MerchantWorkspace
-            onSwitchToAds={(prefill) => {
-              if (prefill) setAdsPrefill(prefill);
-              selectSpace('ads');
-            }}
-          />
-        )}
-        {space === 'ads' && (
-          <AdsWorkspace
-            prefill={adsPrefill}
-            onClearPrefill={() => setAdsPrefill(null)}
-          />
-        )}
-        {space === 'admin' && <AdminWorkspace dishCount={dishCount} placeCount={placeCount} />}
-        {space === 'analytics' && <AnalyticsWorkspace />}
+        <Suspense
+          fallback={
+            <div className="space-y-4">
+              <div className="h-[120px] rounded-[20px] bg-[var(--tov-bg-elevated)] animate-pulse" />
+              <div className="h-[320px] rounded-[20px] bg-[var(--tov-bg-elevated)] animate-pulse" />
+            </div>
+          }
+        >
+          {space === 'merchant' && (
+            <MerchantWorkspace
+              onSwitchToAds={(prefill) => {
+                if (prefill) setAdsPrefill(prefill);
+                selectSpace('ads');
+              }}
+            />
+          )}
+          {space === 'ads' && (
+            <AdsWorkspace
+              prefill={adsPrefill}
+              onClearPrefill={() => setAdsPrefill(null)}
+            />
+          )}
+          {space === 'admin' && <AdminWorkspace dishCount={dishCount} placeCount={placeCount} />}
+          {space === 'analytics' && <AnalyticsWorkspace />}
+        </Suspense>
       </div>
     </div>
   );

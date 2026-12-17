@@ -213,14 +213,26 @@ export const RealPlaceMap: React.FC<RealPlaceMapProps> = ({
 
       marker.addTo(layer);
     });
+  }, [places, selectedId, isDark]);
 
+  // Fit bounds ONLY when place list / radius / user location changes — NOT when clicking a pin
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const validCoords: L.LatLngExpression[] = [];
+    if (Number.isFinite(userLat) && Number.isFinite(userLng)) {
+      validCoords.push([userLat, userLng]);
+    }
+    places.forEach((p) => {
+      if (Number.isFinite(p.lat) && Number.isFinite(p.lng)) validCoords.push([p.lat, p.lng]);
+    });
     if (validCoords.length >= 2) {
       const bounds = L.latLngBounds(validCoords);
       map.fitBounds(bounds, { padding: [46, 46], maxZoom: 15, animate: false });
     } else if (validCoords.length === 1) {
       map.setView(validCoords[0], 14, { animate: false });
     }
-  }, [places, selectedId, isDark, userLat, userLng]);
+  }, [places, radiusM, userLat, userLng]);
 
   // Smoothly pan to selected place when user clicks a card in the list
   useEffect(() => {

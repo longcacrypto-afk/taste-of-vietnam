@@ -1835,3 +1835,90 @@ test('Pass 18: Consumer P0 fixes & new APIs (chat name_vi, places radius_m/promo
   assert.equal(cGet.status, 200);
   assert.ok(cGet.data.items.some(c => c.id === cPost.data.id));
 });
+
+test('Pass 20 Full-Stack Upgrades: Saved Places + PDPD, Similar & Pairings (no drinks), Clear-Bought Groceries, M18->M8 Fridge Digest, Memory listFraudLogs & RateLimiter', async () => {
+  const store = createInitialStore();
+  const userAuth = await login(store, '0900000090');
+
+  // 1. Saved / Favorite Restaurants (M1) + PDPD export inclusion
+  const spPost = await handleApiRequest(store, 'POST', '/api/v1/me/saved-places', q(), { place_id: 'PLACE-401' }, userAuth.headers);
+  assert.equal(spPost.status, 201);
+  assert.equal(spPost.data.saved, true);
+
+  const spPostDup = await handleApiRequest(store, 'POST', '/api/v1/me/saved-places', q(), { place_id: 'PLACE-401' }, userAuth.headers);
+  assert.equal(spPostDup.status, 200);
+  assert.equal(spPostDup.data.already_saved, true);
+
+  const spList = await handleApiRequest(store, 'GET', '/api/v1/me/saved-places', q(), {}, userAuth.headers);
+  assert.equal(spList.status, 200);
+  assert.equal(spList.data.total, 1);
+  assert.equal(spList.data.items[0].id, 'PLACE-401');
+
+  const exp = await handleApiRequest(store, 'GET', '/api/v1/me/export', q(), {}, userAuth.headers);
+  assert.equal(exp.status, 200);
+  assert.ok(JSON.stringify(exp.data).includes('PLACE-401'));
+
+  const spDel = await handleApiRequest(store, 'DELETE', '/api/v1/me/saved-places/PLACE-401', q(), {}, userAuth.headers);
+  assert.equal(spDel.status, 200);
+  const spAfter = await handleApiRequest(store, 'GET', '/api/v1/me/saved-places', q(), {}, userAuth.headers);
+  assert.equal(spAfter.data.total, 0);
+
+  // 2. Real Similarity & Complementary Pairings (Rule #4: never include drinks)
+  store.dishes.unshift({
+    id: 'DISH-DRINK-TEST',
+    name: 'Trà Sữa Trân Châu',
+    category: 'drink',
+    region: 'nam',
+    ref_price: 35000,
+    allergen_tags: [],
+    diet_flags: [],
+  });
+  const simRes = await handleApiRequest(store, 'GET', '/api/v1/dishes/DISH-101/similar', q(), {}, userAuth.headers);
+  assert.equal(simRes.status, 200);
+  assert.ok(Array.isArray(simRes.data.items) && simRes.data.items.length > 0);
+  assert.ok(simRes.data.items.every(d => d.category !== 'drink' && d.id !== 'DISH-DRINK-TEST'));
+  assert.ok(Array.isArray(simRes.data.pairings));
+  assert.ok(simRes.data.pairings.every(d => d.category !== 'drink'));
+
+  // 3. Grocery bulk clear-bought (M11)
+  const wp = await handleApiRequest(store, 'POST', '/api/v1/meal-plans/weekly', q(), { servings: 2, meals_per_day: 2 }, userAuth.headers);
+  assert.ok([200, 201].includes(wp.status));
+  const addEx = await handleApiRequest(store, 'POST', '/api/v1/groceries/items', q(), { name: 'Sữa tươi', amount: 2, unit: 'hộp' }, userAuth.headers);
+  assert.equal(addEx.status, 201);
+  const chkEx = await handleApiRequest(store, 'PATCH', `/api/v1/groceries/items/${encodeURIComponent(addEx.data.id)}`, q(), { checked: true }, userAuth.headers);
+  assert.equal(chkEx.status, 200);
+  const clr = await handleApiRequest(store, 'POST', '/api/v1/groceries/clear-bought', q(), {}, userAuth.headers);
+  assert.equal(clr.status, 200);
+  assert.ok(clr.data.cleared_count >= 1);
+  assert.ok(!clr.data.items.some(i => i.id === addEx.data.id));
+
+  // 4. M18 expiring fridge item -> M8 daily transactional fridge digest (does not eat meal cap)
+  const addExp = await handleApiRequest(store, 'POST', '/api/v1/fridge/inventory', q(), {
+    name: 'Cá lóc tươi', quantity: 500, unit: 'g', compartment: 'chill', expires_in_days: 1
+  }, userAuth.headers);
+  assert.equal(addExp.status, 201);
+  const notifs = await handleApiRequest(store, 'GET', '/api/v1/notifications', q(), {}, userAuth.headers);
+  assert.equal(notifs.status, 200);
+  const fridgeNote = (notifs.data.inbox || []).find(n => n.slot === 'fridge' || n.deeplink === 'fridge');
+  assert.ok(fridgeNote, 'Expected M18 -> M8 fridge expiry digest in inbox');
+  assert.ok(fridgeNote.body.includes('Cá lóc tươi'));
+  assert.equal(notifs.data.sent_today, 0, 'Fridge digest must not consume daily meal-reminder cap');
+
+  // 5. MemoryRepository.listFraudLogs parity & RateLimiter 429 behavior
+  const { MemoryRepository } = await import('../src/db/memoryRepository.js');
+  const memRepo = new MemoryRepository(store);
+  store.fraudLog = [{ campaign_id: 'CAMP-1', fingerprint: 'fp-123', blocked_at: new Date().toISOString() }];
+  const fl = await memRepo.listFraudLogs(20);
+  assert.equal(fl.total_fraud_blocked, 1);
+  assert.equal(fl.logs.length, 1);
+  assert.equal(fl.logs[0].fingerprint, 'fp-123');
+
+  const { createRateLimiter } = await import('../src/services/rateLimiter.js');
+  const rl = createRateLimiter();
+  const fakeReq = { headers: { 'x-forwarded-for': '203.0.113.9' }, socket: { remoteAddress: '127.0.0.1' } };
+  let blocked = null;
+  for (let i = 0; i < 15; i++) {
+    blocked = rl.check('POST', '/api/v1/auth/register', fakeReq, { forceEnable: true, now: 1000000 });
+  }
+  assert.ok(blocked && blocked.status === 429 && blocked.retryAfterSec >= 1);
+});

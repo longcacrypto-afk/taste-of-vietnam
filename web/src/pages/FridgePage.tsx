@@ -238,8 +238,11 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
     }
   };
 
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   const loadFridge = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const [inv, sug] = await Promise.all([
         apiGet<{ items?: FridgeItem[] }>('/fridge/inventory'),
@@ -247,8 +250,8 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
       ]);
       setItems(inv.items || []);
       setSuggestions(sug.items || []);
-    } catch {
-      // ignore
+    } catch (err) {
+      setLoadError((err as Error).message || 'Không tải được dữ liệu tủ lạnh lúc này.');
     } finally {
       setLoading(false);
     }
@@ -389,6 +392,19 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
           </button>
         </div>
       </div>
+
+      {loadError && (
+        <div className="mt-4 p-4 rounded-[18px] bg-[var(--tov-danger-soft)] border border-[var(--tov-danger)]/25 flex items-center justify-between gap-3">
+          <span className="text-[13px] font-medium text-[var(--tov-danger)]">{loadError}</span>
+          <button
+            type="button"
+            onClick={loadFridge}
+            className="px-3.5 py-1.5 rounded-full bg-[var(--tov-danger)] text-white text-[12px] font-semibold shrink-0 cursor-pointer"
+          >
+            ↻ Thử lại
+          </button>
+        </div>
+      )}
 
       {/* Priority Rescue Banner for Expiring Ingredients (Backlog-1) */}
       {expiring.length > 0 && (

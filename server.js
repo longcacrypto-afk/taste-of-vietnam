@@ -4,6 +4,7 @@
 // =============================================================================
 
 import http from 'node:http';
+import zlib from 'node:zlib';
 import { serveUiPage } from './ui-design/servePages.js';
 import { serveReactApp, reactAppReady } from './src/api/serveReactApp.js';
 import fs from 'node:fs';
@@ -19,6 +20,7 @@ import { getJwtSecret } from './src/services/authService.js';
 import { llmHealth } from './src/services/llmClient.js';
 import { hydrateRuntimeLlmFromRepo } from './src/api/adminOpsConsole.js';
 import { readMediaBinary } from './src/services/mediaStore.js';
+import { defaultRateLimiter } from './src/services/rateLimiter.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Auto-load .env when present (Node 20.12+ / 22 native support)
@@ -113,6 +115,11 @@ export function createAppServer() {
     // 1b. Persistent Media Binary Serving (GET /api/v1/media/MED-XXXXXXXXXX)
     const mediaMatch = pathname.match(/^\/api\/v1\/media\/(MED-[A-F0-9]{10})$/);
     if (mediaMatch && (req.method === 'GET' || req.method === 'HEAD')) {
+      const etag = `W/"${mediaMatch[1]}"`;
+      if (req.headers['if-none-match'] === etag) {
+        res.writeHead(304, { ETag: etag, 'Cache-Control': 'public, max-age=31536000, immutable' });
+        return res.end();
+      }
       const media = await readMediaBinary(getRepository(store), mediaMatch[1]);
       if (!media) {
         res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -121,6 +128,7 @@ export function createAppServer() {
       res.writeHead(200, {
         'Content-Type': media.mime_type,
         'Content-Length': media.buffer.length,
+        ETag: etag,
         'Cache-Control': 'public, max-age=31536000, immutable'
       });
       return req.method === 'HEAD' ? res.end() : res.end(media.buffer);
@@ -128,6 +136,15 @@ export function createAppServer() {
 
     // 2. REST API Gateway (/api/v1/*)
     if (pathname.startsWith('/api/v1/')) {
+      const rateBlocked = defaultRateLimiter.check(req.method, pathname, req);
+      if (rateBlocked) {
+        res.writeHead(429, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'Retry-After': String(rateBlocked.retryAfterSec)
+        });
+        return res.end(JSON.stringify(rateBlocked.data));
+      }
       let body = {};
       if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
         const limit = bodyLimitFor(pathname);
@@ -140,11 +157,28 @@ export function createAppServer() {
       }
       try {
         const result = await handleApiRequest(store, req.method, pathname, urlObj.searchParams, body, req.headers);
+        const jsonStr = process.env.NODE_ENV === 'production'
+          ? JSON.stringify(result.data)
+          : JSON.stringify(result.data, null, 2);
+        const rawBuf = Buffer.from(jsonStr || 'null', 'utf8');
+        const wantsGzip = rawBuf.length >= 1024 && /\bgzip\b/i.test(req.headers['accept-encoding'] || '');
+        if (wantsGzip) {
+          const gz = zlib.gzipSync(rawBuf, { level: 5 });
+          res.writeHead(result.status, {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'no-store',
+            'Content-Encoding': 'gzip',
+            Vary: 'Accept-Encoding',
+            'Content-Length': gz.length
+          });
+          return res.end(gz);
+        }
         res.writeHead(result.status, {
           'Content-Type': 'application/json; charset=utf-8',
-          'Cache-Control': 'no-store'
+          'Cache-Control': 'no-store',
+          'Content-Length': rawBuf.length
         });
-        return res.end(JSON.stringify(result.data, null, 2));
+        return res.end(rawBuf);
       } catch (err) {
         console.error(`[API 500] ${req.method} ${pathname}:`, err?.stack || err?.message || err);
         if (!res.headersSent) {
@@ -161,15 +195,16 @@ export function createAppServer() {
       }
     }
 
-    // 3. Serve PWA Web Manifest & Service Worker
-    if (pathname === '/manifest.json') {
+    // 3. Serve PWA Web Manifest & Service Worker (let v2 React app handle /sw.js when UI_MODE=v2)
+    const isV2Primary = process.env.UI_MODE === 'v2' && reactAppReady();
+    if (pathname === '/manifest.json' && !isV2Primary) {
       const manifestFile = path.join(__dirname, 'ui-design', 'manifest.json');
       if (fs.existsSync(manifestFile)) {
         res.writeHead(200, { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'no-cache' });
         return fs.createReadStream(manifestFile).pipe(res);
       }
     }
-    if (pathname === '/sw.js') {
+    if (pathname === '/sw.js' && !isV2Primary) {
       const swFile = path.join(__dirname, 'ui-design', 'sw.js');
       if (fs.existsSync(swFile)) {
         res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
@@ -177,33 +212,58 @@ export function createAppServer() {
       }
     }
 
-    // 3b. Serve Static Assets (/assets/*)
+    // 3b. Serve Static Assets (/assets/*) with ETag/304 & gzip for text assets
     if (pathname.startsWith('/assets/')) {
       const assetRelative = pathname.replace(/^\/assets\//, '');
       const assetPath = path.normalize(path.join(__dirname, 'ui-design', 'assets', assetRelative));
       const assetsRoot = path.normalize(path.join(__dirname, 'ui-design', 'assets'));
-      if (assetPath.startsWith(assetsRoot) && fs.existsSync(assetPath) && fs.statSync(assetPath).isFile()) {
-        const ext = path.extname(assetPath).toLowerCase();
-        const mimeMap = {
-          '.js': 'application/javascript; charset=utf-8',
-          '.css': 'text/css; charset=utf-8',
-          '.json': 'application/json; charset=utf-8',
-          '.png': 'image/png',
-          '.jpg': 'image/jpeg',
-          '.jpeg': 'image/jpeg',
-          '.svg': 'image/svg+xml',
-          '.ico': 'image/x-icon',
-          '.webp': 'image/webp'
-        };
-        const contentType = mimeMap[ext] || 'application/octet-stream';
-        res.writeHead(200, {
-          'Content-Type': contentType,
-          // split-img: /assets/img/<name>.<content hash>.<ext> (ui-design/build.js) never changes under its name.
-          'Cache-Control': /^img\/[\w-]+\.[0-9a-f]{12}\.(jpg|png|webp)$/.test(assetRelative) ? 'public, max-age=31536000, immutable' : 'public, max-age=86400',
-          'Content-Length': fs.statSync(assetPath).size
-        });
-        if (req.method === 'HEAD') return res.end();
-        return fs.createReadStream(assetPath).pipe(res);
+      if (assetPath.startsWith(assetsRoot) && fs.existsSync(assetPath)) {
+        const stat = fs.statSync(assetPath);
+        if (stat.isFile()) {
+          const ext = path.extname(assetPath).toLowerCase();
+          const mimeMap = {
+            '.js': 'application/javascript; charset=utf-8',
+            '.css': 'text/css; charset=utf-8',
+            '.json': 'application/json; charset=utf-8',
+            '.png': 'image/png',
+            '.jpg': 'image/jpeg',
+            '.jpeg': 'image/jpeg',
+            '.svg': 'image/svg+xml',
+            '.ico': 'image/x-icon',
+            '.webp': 'image/webp'
+          };
+          const contentType = mimeMap[ext] || 'application/octet-stream';
+          const cacheControl = /^img\/[\w-]+\.[0-9a-f]{12}\.(jpg|png|webp)$/.test(assetRelative)
+            ? 'public, max-age=31536000, immutable'
+            : 'public, max-age=86400';
+          const etag = `W/"${stat.size}-${Math.floor(stat.mtimeMs)}"`;
+          if (req.headers['if-none-match'] === etag) {
+            res.writeHead(304, { ETag: etag, 'Cache-Control': cacheControl });
+            return res.end();
+          }
+          const isText = ext === '.js' || ext === '.css' || ext === '.json' || ext === '.svg';
+          const wantsGz = isText && stat.size >= 1024 && /\bgzip\b/i.test(req.headers['accept-encoding'] || '');
+          if (wantsGz && req.method !== 'HEAD') {
+            const gz = zlib.gzipSync(fs.readFileSync(assetPath), { level: 5 });
+            res.writeHead(200, {
+              'Content-Type': contentType,
+              'Cache-Control': cacheControl,
+              ETag: etag,
+              'Content-Encoding': 'gzip',
+              Vary: 'Accept-Encoding',
+              'Content-Length': gz.length
+            });
+            return res.end(gz);
+          }
+          res.writeHead(200, {
+            'Content-Type': contentType,
+            'Cache-Control': cacheControl,
+            ETag: etag,
+            'Content-Length': stat.size
+          });
+          if (req.method === 'HEAD') return res.end();
+          return fs.createReadStream(assetPath).pipe(res);
+        }
       }
     }
 

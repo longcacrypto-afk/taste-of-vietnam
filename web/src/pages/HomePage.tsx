@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { apiDelete, apiGet, apiPost, Dish, formatVnd, REGION_LABEL, trackEvent } from '../lib/api';
-import { dishImageUrl } from '../lib/imageMap';
+import { dishImageUrl, handleFoodImgError } from '../lib/imageMap';
 import { IconName, MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
@@ -113,22 +113,33 @@ export function HomePage({
   const [confirmingOrder, setConfirmingOrder] = useState(false);
   const impressedRef = React.useRef<Set<string>>(new Set());
 
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  // Load 24-item catalog once on mount instead of re-fetching on every mode/meal-slot toggle
+  useEffect(() => {
+    apiGet<{ items?: Dish[]; total?: number }>('/dishes?limit=24&page=1')
+      .then((catRes) => {
+        const safeMeals = (catRes.items || []).filter((d) => (d as Dish & { category?: string }).category !== 'drink');
+        setCatalog(safeMeals);
+        setTotalDishes(catRes.total || safeMeals.length || 0);
+      })
+      .catch(() => {});
+  }, []);
+
   async function loadSuggestions(targetMode: 'eat_out' | 'cook' = mode, isRefresh = false, targetSlot: MealSlotId = mealSlot) {
     setLoading(true);
+    setLoadError(null);
     try {
       const t0 = performance.now();
-      const [todayRes, catRes] = await Promise.all([
-        apiGet<{
-          items?: Dish[];
-          reasons?: string[];
-          cooldown_skipped_count?: number;
-          area_name?: string;
-          location_name?: string;
-          weather?: { temp_c?: number; temperature_c?: number; label?: string; summary?: string; area_name?: string };
-          live_weather?: { temp_c?: number; temperature_c?: number; label?: string; area_name?: string };
-        }>(`/suggestions/today?mode=${targetMode}&meal_slot=${targetSlot}`),
-        apiGet<{ items?: Dish[]; total?: number }>('/dishes?limit=24&page=1'),
-      ]);
+      const todayRes = await apiGet<{
+        items?: Dish[];
+        reasons?: string[];
+        cooldown_skipped_count?: number;
+        area_name?: string;
+        location_name?: string;
+        weather?: { temp_c?: number; temperature_c?: number; label?: string; summary?: string; area_name?: string };
+        live_weather?: { temp_c?: number; temperature_c?: number; label?: string; area_name?: string };
+      }>(`/suggestions/today?mode=${targetMode}&meal_slot=${targetSlot}`);
       const items = (todayRes.items || []).filter((d) => (d as Dish & { category?: string }).category !== 'drink');
       setTodayList(items);
       const cdCount = Number(todayRes.cooldown_skipped_count || 0);
@@ -167,11 +178,8 @@ export function HomePage({
       } else if (areaPrefix) {
         setWeatherLabel(areaPrefix);
       }
-      const safeMeals = (catRes.items || []).filter((d) => (d as Dish & { category?: string }).category !== 'drink');
-      setCatalog(safeMeals);
-      setTotalDishes(catRes.total || safeMeals.length || 0);
-    } catch {
-      // keep existing state
+    } catch (err) {
+      setLoadError((err as Error).message || 'Không tải được gợi ý hôm nay — vui lòng kiểm tra mạng.');
     } finally {
       setLoading(false);
     }
@@ -429,9 +437,9 @@ export function HomePage({
       {/* Mobile Compact Greeting + Mode Toggle + Search Pill (DoorDash / Grubhub pattern) */}
       <div className="lg:hidden space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <h1 className="font-editorial text-[22px] leading-tight text-[var(--tov-text-primary)]">
+          <div className="font-editorial font-bold text-[22px] leading-tight text-[var(--tov-text-primary)]">
             {t('home.greeting')}
-          </h1>
+          </div>
           <div className="inline-flex sm:hidden p-0.5 rounded-full bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)]">
             <button
               type="button"
@@ -548,7 +556,20 @@ export function HomePage({
           className="rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] overflow-hidden lg:grid lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]"
           style={{ boxShadow: 'var(--tov-shadow-card)' }}
         >
-          {/* Full-Bleed Crisp Food Photo */}
+          {loadError && (
+        <div className="p-4 rounded-[18px] bg-[var(--tov-danger-soft)] border border-[var(--tov-danger)]/25 flex items-center justify-between gap-3">
+          <span className="text-[13px] font-medium text-[var(--tov-danger)]">{loadError}</span>
+          <button
+            type="button"
+            onClick={() => loadSuggestions(mode, false, mealSlot)}
+            className="px-3.5 py-1.5 rounded-full bg-[var(--tov-danger)] text-white text-[12px] font-semibold shrink-0 cursor-pointer"
+          >
+            ↻ Thử lại
+          </button>
+        </div>
+      )}
+
+      {/* Full-Bleed Crisp Food Photo */}
           <div
             onClick={() => openDishWithTracking(heroDish)}
             className="relative h-[190px] sm:h-[290px] lg:h-[380px] bg-[var(--tov-bg-elevated)] overflow-hidden cursor-pointer group"
@@ -556,6 +577,7 @@ export function HomePage({
             <img
               src={dishImageUrl(heroDish?.img_key, heroId, heroName)}
               alt={heroName}
+              onError={(e) => handleFoodImgError(e, heroId, heroName)}
               className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/15 pointer-events-none" />

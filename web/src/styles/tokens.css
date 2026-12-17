@@ -135,3 +135,36 @@ button, a, [role="button"] {
     transition-duration: 0.01ms !important;
   }
 }
+
+:focus-visible {
+  outline: 2px solid var(--tov-brand-primary);
+  outline-offset: 2px;
+}
+
+@media print {
+  header,
+  nav,
+  .no-print,
+  [role="dialog"],
+  [data-sticky-bar] {
+    display: none !important;
+  }
+
+  html,
+  body,
+  .dark {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  * {
+    box-shadow: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+}
