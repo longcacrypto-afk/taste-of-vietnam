@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ALLERGY_LABEL, apiGet, apiPost, Dish, formatDistance, formatVnd, Place, REGION_LABEL, trackEvent } from '../lib/api';
+import { ALLERGY_LABEL, apiDelete, apiGet, apiPost, Dish, formatDistance, formatVnd, Place, REGION_LABEL, trackEvent } from '../lib/api';
 import { dishImageUrl } from '../lib/imageMap';
 import { MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
@@ -26,16 +26,17 @@ export function DishDetailPage({
   async function submitDishRating() {
     setDishRated(true);
     try {
+      const action = dishRating >= 4 ? 'liked' : 'skipped';
       await apiPost('/suggestions/feedback', {
         dish_id: dish?.id || dishId,
-        action: dishRating >= 4 ? 'liked' : 'disliked',
-        rating: dishRating,
-        tags: dishFeedbackTags,
+        action,
+        ...(action === 'skipped' ? { skip_reason: dishFeedbackTags.join(', ') || `Đánh giá ${dishRating} sao` } : {}),
       });
-    } catch {
-      // ignore if offline
+      toast(`Đã lưu đánh giá ${dishRating} ★ cho ${dish?.name || 'món ăn này'}!`, 'herb');
+    } catch (e) {
+      setDishRated(false);
+      toast((e as Error).message || 'Không thể gửi đánh giá lúc này', 'danger');
     }
-    toast(`Đã lưu đánh giá ${dishRating} ★ cho ${dish?.name || 'món ăn này'}!`, 'herb');
   }
 
   async function logEatenOrCooked() {
@@ -174,6 +175,13 @@ export function DishDetailPage({
     )
       .then((r) => setDishPlaces(r.items || r.places || []))
       .catch(() => setDishPlaces([]));
+    apiGet<{ collections?: Array<{ dish_ids?: string[] }> }>('/me/collections')
+      .then((res) => {
+        const allIds = new Set<string>();
+        (res.collections || []).forEach((c) => (c.dish_ids || []).forEach((x) => allIds.add(x)));
+        setSaved(allIds.has(id));
+      })
+      .catch(() => undefined);
   }, [dishId]);
 
   useEffect(() => {
@@ -192,35 +200,28 @@ export function DishDetailPage({
   }, [dishId, servings]);
 
   async function toggleSave() {
-    setSaved((v) => !v);
-    trackEvent('save_dish', { dish_id: dish?.id || dishId });
+    const id = dish?.id || dishId;
+    const next = !saved;
+    setSaved(next);
+    if (next) trackEvent('save_dish', { dish_id: id });
     try {
-      await apiPost('/me/collections', { dish_id: dish?.id || dishId });
-      toast('Đã lưu món vào Bộ sưu tập cá nhân', 'herb');
-    } catch {
-      // ignore if demo
+      if (next) {
+        await apiPost('/me/collections', { dish_id: id });
+        toast('Đã lưu món vào Bộ sưu tập cá nhân', 'herb');
+      } else {
+        await apiDelete(`/me/collections/${encodeURIComponent(id)}`);
+        toast('Đã bỏ lưu món khỏi Bộ sưu tập', 'espresso');
+      }
+    } catch (e) {
+      setSaved(!next);
+      toast((e as Error).message || 'Không cập nhật được bộ sưu tập', 'danger');
     }
   }
 
-  const ingredients = dish?.scaled_ingredients?.length
-    ? dish.scaled_ingredients
-    : [
-        { name: 'Bánh phở tươi sợi vừa', quantity: 175 * servings, unit: 'g' },
-        { name: 'Thịt bò tái & nạm bò', quantity: 125 * servings, unit: 'g' },
-        { name: 'Nước dùng xương ống hầm', quantity: 0.5 * servings, unit: 'lít' },
-        { name: 'Gừng, hành tím nướng & quế hồi', quantity: 20 * servings, unit: 'g' },
-      ];
-
-  const steps = dish?.steps?.length
-    ? dish.steps
-    : [
-        { step_no: 1, title: 'Nướng gia vị & Đun nước dùng', text: 'Nướng thơm gừng, hành tím, thảo quả rồi thả vào nồi nước dùng xương bò đang sôi lăn tăn.', duration_min: 10 },
-        { step_no: 2, title: 'Thái thịt bò & Chần bánh phở', text: 'Thái mỏng thịt bò thăn ngang thớ, chần nhanh bánh phở qua nước sôi trong 15 giây.', duration_min: 5 },
-        { step_no: 3, title: 'Xếp tô & Chan nước dùng nóng', text: 'Xếp bánh phở, thịt bò, hành lá, ngò gai và chan ngập nước dùng sôi già.', duration_min: 5 },
-      ];
-
-  const prep = dish?.recipe_time_min || dish?.prep_minutes || 25;
-  const kcal = Math.round(((dish?.calories || 480) * servings) / 2);
+  const ingredients = dish?.scaled_ingredients || [];
+  const steps = dish?.steps || [];
+  const prep = dish?.recipe_time_min || dish?.prep_minutes || 0;
+  const kcal = dish?.calories ? Math.round(dish.calories) : 0;
 
   const formatIngQty = (ing: { name: string; quantity?: number; unit?: string; note?: string; display?: string; amount?: number }) => {
     if (ing.display) return ing.display;
@@ -398,7 +399,7 @@ export function DishDetailPage({
               CĂN BẾP VIỆT · CHẾ ĐỘ NẤU TẬP TRUNG
             </div>
             <h1 className="font-editorial text-[26px] lg:text-[32px] leading-tight text-[var(--tov-text-primary)] mt-0.5">
-              Nấu {dish?.name || 'Phở Bò Tái Nạm Hà Nội'}
+              Nấu {dish?.name || 'món ăn'}
             </h1>
             <p className="text-[13px] text-[var(--tov-text-muted)] mt-0.5">
               Đã hoàn thành {doneCount}/{steps.length} bước · {servings} khẩu phần
@@ -799,7 +800,12 @@ export function DishDetailPage({
               </button>
             </div>
             <div className="divide-y divide-[var(--tov-border-hairline)]">
-              {steps.map((st, idx) => {
+              {steps.length === 0 ? (
+                <div className="py-4 text-[13px] text-[var(--tov-text-muted)]">
+                  {dish ? 'Món này chưa có các bước chế biến chi tiết. Bạn có thể hỏi Măm AI cách nấu ngay bên cạnh.' : 'Đang tải các bước thực hiện...'}
+                </div>
+              ) : (
+                steps.map((st, idx) => {
                 const tl = recipeTimeline[idx];
                 const speakingThis = voiceStepIdx === idx && voicePlaying;
                 const phaseLabel =
@@ -853,7 +859,8 @@ export function DishDetailPage({
                     </div>
                   </div>
                 );
-              })}
+              })
+              )}
             </div>
           </div>
 
@@ -902,7 +909,7 @@ export function DishDetailPage({
             </div>
             <div className="flex items-start justify-between gap-3">
               <h1 className="font-editorial font-medium text-[30px] lg:text-[40px] leading-[1.12] text-[var(--tov-text-primary)]">
-                {dish?.name || 'Phở Bò Tái Nạm Hà Nội'}
+                {dish?.name || 'Đang tải món ăn...'}
               </h1>
               <button
                 type="button"
@@ -914,8 +921,7 @@ export function DishDetailPage({
               </button>
             </div>
             <p className="text-[14px] leading-[22px] text-[var(--tov-text-secondary)]">
-              {dish?.description ||
-                'Nước dùng xương ống hầm thanh ngọt tự nhiên, thơm nhẹ hoa hồi và quế chi nướng.'}
+              {dish?.description || (dish ? 'Công thức đã qua kiểm lọc dị ứng Lá Guard.' : 'Đang tải mô tả món ăn...')}
             </p>
             {/* Real Lá Guard Allergen Safety Pill */}
             {(() => {
@@ -941,12 +947,12 @@ export function DishDetailPage({
           <div className="grid grid-cols-3 py-3.5 border-y border-[var(--tov-border-hairline)]">
             <div>
               <div className="text-[11px] text-[var(--tov-text-muted)]">Thời gian nấu</div>
-              <div className="text-[14px] font-semibold text-[var(--tov-text-primary)] mt-0.5">{prep} phút</div>
+              <div className="text-[14px] font-semibold text-[var(--tov-text-primary)] mt-0.5">{prep ? `${prep} phút` : 'Đang cập nhật'}</div>
             </div>
             <div>
               <div className="text-[11px] text-[var(--tov-text-muted)]">Năng lượng</div>
               <div className="text-[14px] font-semibold text-[var(--tov-text-primary)] tabular-nums mt-0.5">
-                {kcal} kcal
+                {kcal ? `${kcal} kcal/phần` : 'Đang cập nhật'}
               </div>
             </div>
             <div>
@@ -1245,7 +1251,12 @@ export function DishDetailPage({
               </div>
 
               <div className="divide-y divide-[var(--tov-border-hairline)]">
-                {ingredients.map((ing, idx) => (
+                {ingredients.length === 0 ? (
+                  <div className="py-3 text-[13px] text-[var(--tov-text-muted)]">
+                    {dish ? 'Chưa có danh sách nguyên liệu cho món này.' : 'Đang tải nguyên liệu...'}
+                  </div>
+                ) : (
+                  ingredients.map((ing, idx) => (
                   <div key={idx} className="py-3 flex items-center justify-between gap-4 text-[14px]">
                     <span className="text-[var(--tov-text-primary)]">{ing.name}</span>
                     <span className="font-medium text-[var(--tov-text-secondary)] tabular-nums shrink-0">
@@ -1257,7 +1268,8 @@ export function DishDetailPage({
                             : ing.note || 'Vừa đủ')}
                     </span>
                   </div>
-                ))}
+                ))
+                )}
               </div>
             </div>
           )}
@@ -1269,10 +1281,10 @@ export function DishDetailPage({
                 TỰ NẤU ({servings} NGƯỜI)
               </div>
               <div className="font-editorial font-semibold text-[22px] text-[var(--tov-text-primary)] mt-0.5 tabular-nums">
-                {formatVnd(Math.round((dish?.ref_price || 45000) * 0.7 * servings))}
+                {dish?.ref_price ? formatVnd(Math.round(dish.ref_price * 0.7 * servings)) : 'Chưa có giá'}
               </div>
               <div className="text-[11.5px] text-[var(--tov-herb)] mt-0.5">
-                Tiết kiệm ~30% · {prep} phút
+                {dish?.ref_price ? `Tiết kiệm ~30% · ${prep || 20} phút` : 'Cập nhật từ công thức'}
               </div>
             </div>
             <div className="p-4 rounded-[18px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
@@ -1280,7 +1292,7 @@ export function DishDetailPage({
                 ĐI ĂN QUÁN ({servings} NGƯỜI)
               </div>
               <div className="font-editorial font-semibold text-[22px] text-[var(--tov-text-primary)] mt-0.5 tabular-nums">
-                {formatVnd((dish?.ref_price || 45000) * servings)}
+                {dish?.ref_price ? formatVnd(dish.ref_price * servings) : 'Chưa có giá'}
               </div>
               <div className="text-[11.5px] text-[var(--tov-text-muted)] mt-0.5">
                 Quán xác minh đang mở
@@ -1291,12 +1303,14 @@ export function DishDetailPage({
           <div className="flex flex-col sm:flex-row gap-2.5">
             <button
               type="button"
+              disabled={steps.length === 0}
               onClick={() => {
+                if (steps.length === 0) return;
                 setTimerSec((steps[0]?.duration_min || 5) * 60);
                 setTimerRunning(false);
                 setCookingStep(0);
               }}
-              className="flex-1 py-3.5 rounded-full bg-[#0F0F12] dark:bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[14px] font-semibold hover:opacity-90 transition-opacity cursor-pointer"
+              className="flex-1 py-3.5 rounded-full bg-[#0F0F12] dark:bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[14px] font-semibold hover:opacity-90 disabled:opacity-40 transition-opacity cursor-pointer"
             >
               Bắt đầu nấu từng bước
             </button>

@@ -12,18 +12,23 @@ interface HistoryEntry {
   dish_name?: string;
   name?: string;
   eaten_at?: string;
+  at?: string;
+  created_at?: string;
   calories?: number;
   slot?: string;
   is_demo?: boolean;
 }
 
-const DEMO_HISTORY: HistoryEntry[] = [
-  { dish_id: 'DISH-101', dish_name: 'Phở Bò Tái Nạm Hà Nội', slot: 'Sáng hôm nay', calories: 480, is_demo: true },
-  { dish_id: 'DISH-102', dish_name: 'Cơm Tấm Sườn Bì Chả', slot: 'Trưa hôm nay', calories: 620, is_demo: true },
-  { dish_id: 'DISH-105', dish_name: 'Canh Chua Cá Lóc Miền Tây', slot: 'Tối hôm qua', calories: 340, is_demo: true },
-];
+function localDayKey(iso?: string): string {
+  const d = iso ? new Date(iso) : new Date();
+  if (Number.isNaN(d.getTime())) return '';
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
 
-const WEEK_TREND_LABELS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+const VN_DAY_SHORT = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 
 export function HealthPage({ onNavigate }: HealthPageProps) {
   const { toast } = useAppUi();
@@ -117,14 +122,26 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
     }
   };
 
-  const displayHistory = history.length ? history : DEMO_HISTORY;
-  const usingDemoHistory = history.length === 0;
+  const dishKcalById = useMemo(() => {
+    const map = new Map<string, number>();
+    catalog.forEach((d) => {
+      const id = d.dish_id || d.id;
+      if (id && d.calories) map.set(id, d.calories);
+    });
+    return map;
+  }, [catalog]);
 
-  // Compute today's consumed kcal from the latest 3 meals (or live entries)
+  const entryKcal = (item: HistoryEntry) =>
+    item.calories || (item.dish_id ? dishKcalById.get(item.dish_id) || 0 : 0);
+
+  const todayKey = localDayKey();
+
+  // Compute today's consumed kcal strictly from real entries recorded today
   const consumed = useMemo(() => {
-    const todayEntries = displayHistory.slice(0, 3);
-    return todayEntries.reduce((sum, item) => sum + (item.calories || 420), 0);
-  }, [displayHistory]);
+    return history
+      .filter((item) => localDayKey(item.eaten_at || item.at || item.created_at) === todayKey)
+      .reduce((sum, item) => sum + entryKcal(item), 0);
+  }, [history, todayKey, dishKcalById]);
 
   const pct = Math.min(100, Math.round((consumed / Math.max(1000, targetKcal)) * 100));
 
@@ -145,9 +162,25 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
   }, [targetKcal, consumed, lowGi]);
 
   const weekBars = useMemo(() => {
-    const base = [0.84, 0.92, 0.79, 0.96, 0.88, 0.91];
-    return [...base.map((r) => Math.round(targetKcal * r)), consumed];
-  }, [targetKcal, consumed]);
+    const byDay = new Map<string, number>();
+    history.forEach((h) => {
+      const k = localDayKey(h.eaten_at || h.at || h.created_at);
+      if (k) byDay.set(k, (byDay.get(k) || 0) + entryKcal(h));
+    });
+    const out: Array<{ label: string; key: string; kcal: number; isToday: boolean }> = [];
+    const now = new Date();
+    for (let offset = 6; offset >= 0; offset -= 1) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset);
+      const key = localDayKey(d.toISOString());
+      out.push({
+        label: offset === 0 ? 'Nay' : VN_DAY_SHORT[d.getDay()],
+        key,
+        kcal: byDay.get(key) || 0,
+        isToday: offset === 0,
+      });
+    }
+    return out;
+  }, [history, dishKcalById]);
 
   const handleSync = async () => {
     try {
@@ -186,16 +219,16 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
       dish_id: dish.dish_id || dish.id,
       dish_name: dish.dish_name || dish.name,
       slot: quickSlot,
-      calories: dish.calories || 450,
+      calories: dish.calories || 0,
       eaten_at: new Date().toISOString(),
     };
-    setHistory((prev) => [entry, ...(prev.length ? prev : DEMO_HISTORY)]);
     try {
       await apiPost('/suggestions/feedback', { dish_id: entry.dish_id, action: 'eaten' });
-    } catch {
-      // ignore if demo
+      setHistory((prev) => [entry, ...prev]);
+      toast(`Đã ghi nhận "${entry.dish_name}"${entry.calories ? ` (+${entry.calories} kcal)` : ''} vào nhật ký hôm nay`, 'herb');
+    } catch (err) {
+      toast((err as Error).message || 'Không ghi nhận được bữa ăn lúc này', 'danger');
     }
-    toast(`Đã ghi nhận "${entry.dish_name}" (+${entry.calories} kcal) vào nhật ký hôm nay`, 'herb');
   };
 
   return (
@@ -377,36 +410,34 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
                   Biểu đồ năng lượng 7 ngày
                 </h2>
                 <p className="text-[12px] text-[var(--tov-text-muted)]">
-                  So sánh năng lượng nạp thực tế với ngưỡng mục tiêu {targetKcal} kcal/ngày
+                  Dữ liệu thật từ lịch sử ăn uống so với mục tiêu {targetKcal} kcal/ngày
                 </p>
               </div>
-              {usingDemoHistory && (
-                <span className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)] text-[11px] font-semibold">
-                  Dữ liệu demo
-                </span>
-              )}
             </div>
             <div className="grid grid-cols-7 gap-2 items-end h-[126px] pt-4">
-              {weekBars.map((val, idx) => {
-                const hPct = Math.min(100, Math.max(18, Math.round((val / Math.max(2200, targetKcal * 1.15)) * 100)));
-                const isToday = idx === 6;
+              {weekBars.map((bar) => {
+                const hPct = bar.kcal > 0 ? Math.min(100, Math.max(12, Math.round((bar.kcal / Math.max(2200, targetKcal * 1.15)) * 100))) : 4;
                 return (
-                  <div key={WEEK_TREND_LABELS[idx]} className="flex flex-col items-center gap-1.5 h-full justify-end">
+                  <div key={bar.key} className="flex flex-col items-center gap-1.5 h-full justify-end">
                     <span className="text-[10px] font-semibold text-[var(--tov-text-muted)] tabular-nums">
-                      {val}
+                      {bar.kcal}
                     </span>
                     <div
                       className={`w-full max-w-[36px] rounded-t-[8px] transition-all ${
-                        isToday ? 'bg-[var(--tov-brand-primary)]' : 'bg-[var(--tov-herb)]/75'
+                        bar.kcal === 0
+                          ? 'bg-[var(--tov-bg-elevated)]'
+                          : bar.isToday
+                            ? 'bg-[var(--tov-brand-primary)]'
+                            : 'bg-[var(--tov-herb)]/75'
                       }`}
                       style={{ height: `${hPct}%` }}
                     />
                     <span
                       className={`text-[11.5px] font-semibold ${
-                        isToday ? 'text-[var(--tov-brand-primary)]' : 'text-[var(--tov-text-secondary)]'
+                        bar.isToday ? 'text-[var(--tov-brand-primary)]' : 'text-[var(--tov-text-secondary)]'
                       }`}
                     >
-                      {WEEK_TREND_LABELS[idx]}
+                      {bar.label}
                     </span>
                   </div>
                 );
@@ -499,34 +530,42 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
                   Món bạn đã dùng gần đây
                 </h2>
               </div>
-              {usingDemoHistory && (
-                <span className="px-2.5 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)] text-[10.5px] font-semibold shrink-0">
-                  Dữ liệu demo
-                </span>
-              )}
+              <span className="text-[11.5px] font-semibold text-[var(--tov-text-muted)] tabular-nums">
+                {history.length} bữa
+              </span>
             </div>
 
-            <div className="divide-y divide-[var(--tov-border-hairline)]">
-              {displayHistory.slice(0, 8).map((h, i) => (
-                <div key={i} className="py-3 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <button
-                      type="button"
-                      onClick={() => h.dish_id && onNavigate('dish', { dishId: h.dish_id })}
-                      className="text-left font-semibold text-[14px] text-[var(--tov-text-primary)] hover:text-[var(--tov-brand-primary)] truncate block cursor-pointer"
-                    >
-                      {h.dish_name || h.name}
-                    </button>
-                    <div className="text-[12px] text-[var(--tov-text-muted)]">
-                      {h.slot || (h.eaten_at ? new Date(h.eaten_at).toLocaleDateString('vi-VN') : 'Gần đây')}
+            {history.length === 0 ? (
+              <div className="py-6 text-center text-[13px] text-[var(--tov-text-muted)]">
+                Chưa có bữa ăn nào được ghi nhận. Hãy dùng khung bên trên hoặc bấm "Đã ăn / Đã nấu" ở trang chi tiết món.
+              </div>
+            ) : (
+              <div className="divide-y divide-[var(--tov-border-hairline)]">
+                {history.slice(0, 10).map((h, i) => {
+                  const kcalVal = entryKcal(h);
+                  const ts = h.eaten_at || h.at || h.created_at;
+                  return (
+                    <div key={i} className="py-3 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => h.dish_id && onNavigate('dish', { dishId: h.dish_id })}
+                          className="text-left font-semibold text-[14px] text-[var(--tov-text-primary)] hover:text-[var(--tov-brand-primary)] truncate block cursor-pointer"
+                        >
+                          {h.dish_name || h.name}
+                        </button>
+                        <div className="text-[12px] text-[var(--tov-text-muted)]">
+                          {h.slot || (ts ? new Date(ts).toLocaleDateString('vi-VN') : 'Gần đây')}
+                        </div>
+                      </div>
+                      <span className="text-[13px] font-bold text-[var(--tov-herb)] tabular-nums shrink-0">
+                        {kcalVal ? `${kcalVal} kcal` : 'Đã ghi'}
+                      </span>
                     </div>
-                  </div>
-                  <span className="text-[13px] font-bold text-[var(--tov-herb)] tabular-nums shrink-0">
-                    {h.calories || 420} kcal
-                  </span>
-                </div>
-              ))}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </section>
       </div>

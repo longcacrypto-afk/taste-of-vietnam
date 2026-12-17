@@ -80,9 +80,9 @@ export function HomePage({
 }) {
   const { toast, t, lang } = useAppUi();
   const [todayList, setTodayList] = useState<Dish[]>([]);
-  const [weatherLabel, setWeatherLabel] = useState<string>('Biên Hòa · 26°C');
+  const [weatherLabel, setWeatherLabel] = useState<string>('Biên Hòa');
   const [catalog, setCatalog] = useState<Dish[]>([]);
-  const [totalDishes, setTotalDishes] = useState<number>(158);
+  const [totalDishes, setTotalDishes] = useState<number>(0);
   const [mode, setMode] = useState<'eat_out' | 'cook'>('eat_out');
   const [category, setCategory] = useState('all');
   const [conciergePrompt, setConciergePrompt] = useState('');
@@ -129,6 +129,16 @@ export function HomePage({
   useEffect(() => {
     loadSuggestions(mode);
   }, [mode]);
+
+  useEffect(() => {
+    apiGet<{ collections?: Array<{ dish_ids?: string[] }> }>('/me/collections')
+      .then((res) => {
+        const map: Record<string, boolean> = {};
+        (res.collections || []).forEach((c) => (c.dish_ids || []).forEach((id) => { map[id] = true; }));
+        setSavedIds(map);
+      })
+      .catch(() => undefined);
+  }, []);
 
   const pool = useMemo(() => {
     const seen = new Set<string>();

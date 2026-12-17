@@ -499,6 +499,25 @@ export default {
       }
       return { status: 200, data: { cleared: true, history_cleared_at: isGuest(ctx.authUser) ? null : at } };
     }
+    const memOne = pathname.match(/^\/api\/v1\/chat\/memory\/([^/]+)$/);
+    if (memOne && method === 'DELETE') {
+      if (!userId) return util.unauthorized();
+      const targetKey = decodeURIComponent(memOne[1]);
+      const at = new Date().toISOString();
+      if (isGuest(ctx.authUser)) {
+        const s = await loadSession(ms, userId);
+        if (s?.memory?.facts) {
+          await ms.update(s.id, cur => ({ ...cur, memory: { ...(cur.memory || {}), facts: (cur.memory?.facts || []).filter(f => f.k !== targetKey), updated_at: at } }));
+        }
+        return { status: 200, data: { removed: targetKey } };
+      }
+      const cur = await ms.get(memoryId(userId));
+      if (cur) {
+        const nextFacts = (cur.facts || []).filter(f => f.k !== targetKey);
+        await ms.update(cur.id, prev => ({ ...prev, facts: nextFacts, updated_at: at }));
+      }
+      return { status: 200, data: { removed: targetKey } };
+    }
 
     // ── Eating history (all sources), habit insights, personal food map ──────
     if (pathname === '/api/v1/me/eating-history' && method === 'GET') {

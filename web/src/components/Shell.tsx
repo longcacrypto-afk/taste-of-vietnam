@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { apiGet } from '../lib/api';
 import { IconName, MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
 import { QuickSearchModal } from './QuickSearchModal';
@@ -72,7 +73,17 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [unreadAlerts, setUnreadAlerts] = useState(0);
   const isLoggedIn = Boolean(authMe && !authMe.guest);
+
+  useEffect(() => {
+    apiGet<{ items?: Array<{ read?: boolean; is_read?: boolean; read_at?: string | null }> }>('/notifications')
+      .then((res) => {
+        const list = res.items || [];
+        setUnreadAlerts(list.filter((n) => !(n.read || n.is_read || n.read_at)).length);
+      })
+      .catch(() => setUnreadAlerts(0));
+  }, [route]);
 
   const mobileSubTitle = MOBILE_SUBPAGE_TITLE[route]?.[lang] || null;
 
@@ -280,7 +291,9 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
               }`}
             >
               <VnIcon name="bell" className="w-4 h-4" />
-              <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[var(--tov-brand-primary)]" />
+              {unreadAlerts > 0 && (
+                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[var(--tov-brand-primary)]" />
+              )}
             </button>
             <button
               type="button"

@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { apiDelete, apiGet, apiPost, ChatOption, Dish, formatDistance, formatVnd, REGION_LABEL, trackEvent } from '../lib/api';
+import { apiDelete, apiGet, apiPatch, apiPost, ChatOption, Dish, formatDistance, formatVnd, REGION_LABEL, trackEvent } from '../lib/api';
 import { dishImageUrl } from '../lib/imageMap';
 import { MascotAvatar, VnIcon } from '../lib/icons';
+import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
 
 interface ChatMsg {
@@ -21,10 +22,14 @@ interface ConvSummary {
 }
 
 interface MemoryItem {
-  id: string;
+  key?: string;
+  id?: string;
+  label?: string;
   fact?: string;
   text?: string;
   content?: string;
+  count?: number;
+  source?: string;
 }
 
 const STARTERS = [
@@ -43,6 +48,7 @@ export function MamAiPage({
   onClearInitialPrompt: () => void;
   onNavigate: (r: RouteId, extra?: { dishId?: string }) => void;
 }) {
+  const { toast } = useAppUi();
   const [msgs, setMsgs] = useState<ChatMsg[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -50,6 +56,8 @@ export function MamAiPage({
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
   const [convs, setConvs] = useState<ConvSummary[]>([]);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
+  const [editingConvId, setEditingConvId] = useState<string | null>(null);
+  const [editingConvTitle, setEditingConvTitle] = useState('');
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [fridgeCount, setFridgeCount] = useState<number>(0);
   const [weeklyCount, setWeeklyCount] = useState<number>(0);
@@ -126,12 +134,49 @@ export function MamAiPage({
     }
   }
 
-  async function forgetMemory(id?: string) {
-    setMemories((prev) => (id ? prev.filter((m) => m.id !== id) : []));
+  async function forgetMemory(key?: string) {
     try {
-      await apiDelete('/chat/memory');
-    } catch {
-      // ignore
+      if (key) {
+        await apiDelete(`/chat/memory/${encodeURIComponent(key)}`);
+        setMemories((prev) => prev.filter((m) => (m.key || m.id) !== key));
+        toast('Đã quên ghi nhớ này', 'herb');
+      } else {
+        await apiDelete('/chat/memory');
+        setMemories([]);
+        toast('Đã xóa toàn bộ trí nhớ của Măm', 'espresso');
+      }
+    } catch (e) {
+      toast((e as Error).message || 'Không thể xóa ghi nhớ lúc này', 'danger');
+    }
+  }
+
+  async function saveRenameConversation(id: string) {
+    const title = editingConvTitle.trim();
+    if (!title) {
+      setEditingConvId(null);
+      return;
+    }
+    try {
+      const res = await apiPatch<{ conversation?: ConvSummary }>(`/chat/conversations/${encodeURIComponent(id)}`, { title });
+      setConvs((prev) => prev.map((c) => (c.id === id ? { ...c, title: res.conversation?.title || title } : c)));
+      setEditingConvId(null);
+      toast('Đã đổi tên cuộc trò chuyện', 'herb');
+    } catch (e) {
+      toast((e as Error).message || 'Không đổi được tên cuộc trò chuyện', 'danger');
+    }
+  }
+
+  async function deleteConversation(id: string) {
+    try {
+      await apiDelete(`/chat/conversations/${encodeURIComponent(id)}`);
+      setConvs((prev) => prev.filter((c) => c.id !== id));
+      if (activeConvId === id) {
+        setActiveConvId(null);
+        setMsgs([]);
+      }
+      toast('Đã xóa cuộc trò chuyện', 'espresso');
+    } catch (e) {
+      toast((e as Error).message || 'Không xóa được cuộc trò chuyện', 'danger');
     }
   }
 
@@ -246,9 +291,10 @@ export function MamAiPage({
 
   async function sendFeedback(msgId: string, dir: 'up' | 'down', dishId?: string) {
     setMsgs((prev) => prev.map((m) => (m.id === msgId ? { ...m, feedback: dir } : m)));
+    if (!dishId) return;
     try {
       await apiPost('/suggestions/feedback', {
-        dish_id: dishId || 'DISH-101',
+        dish_id: dishId,
         action: dir === 'up' ? 'liked' : 'skipped',
       });
     } catch {
@@ -342,18 +388,59 @@ export function MamAiPage({
               </p>
             ) : (
               convs.map((c) => (
-                <button
+                <div
                   key={c.id}
-                  type="button"
-                  onClick={() => openConversation(c.id)}
-                  className={`w-full p-3 rounded-[14px] border text-left text-[12.5px] cursor-pointer ${
+                  className={`w-full p-2.5 rounded-[14px] border text-left text-[12.5px] flex items-center gap-1.5 ${
                     activeConvId === c.id
                       ? 'bg-[var(--tov-brand-soft)] border-[var(--tov-brand-primary)] text-[var(--tov-text-primary)] font-semibold'
                       : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'
                   }`}
                 >
-                  <div className="truncate">{c.title || 'Cuộc trò chuyện với Măm'}</div>
-                </button>
+                  {editingConvId === c.id ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        saveRenameConversation(c.id);
+                      }}
+                      className="flex-1 flex items-center gap-1 min-w-0"
+                    >
+                      <input
+                        autoFocus
+                        value={editingConvTitle}
+                        onChange={(e) => setEditingConvTitle(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === 'Escape') setEditingConvId(null); }}
+                        className="flex-1 min-w-0 px-2 py-1 rounded-[8px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-brand-primary)] text-[12px] text-[var(--tov-text-primary)]"
+                      />
+                      <button type="submit" className="text-[11px] font-bold text-[var(--tov-herb)] cursor-pointer shrink-0">Lưu</button>
+                    </form>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => openConversation(c.id)}
+                        className="flex-1 min-w-0 text-left truncate cursor-pointer"
+                      >
+                        {c.title || 'Cuộc trò chuyện với Măm'}
+                      </button>
+                      <button
+                        type="button"
+                        title="Đổi tên"
+                        onClick={() => { setEditingConvId(c.id); setEditingConvTitle(c.title || ''); }}
+                        className="text-[11px] text-[var(--tov-text-muted)] hover:text-[var(--tov-text-primary)] px-1 cursor-pointer shrink-0"
+                      >
+                        ✎
+                      </button>
+                      <button
+                        type="button"
+                        title="Xóa hội thoại"
+                        onClick={() => deleteConversation(c.id)}
+                        className="text-[11px] text-[var(--tov-text-muted)] hover:text-[var(--tov-danger)] px-1 cursor-pointer shrink-0"
+                      >
+                        ✕
+                      </button>
+                    </>
+                  )}
+                </div>
               ))
             ))}
 
@@ -363,21 +450,34 @@ export function MamAiPage({
                 Măm chưa lưu ghi nhớ khẩu vị nào. Khi bạn chia sẻ gu ăn uống, Măm sẽ ghi nhớ và bạn có thể xóa bất kỳ lúc nào.
               </p>
             ) : (
-              memories.map((m) => (
-                <div
-                  key={m.id}
-                  className="p-3 rounded-[14px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex items-start justify-between gap-2 text-[12px]"
+              <>
+                {memories.map((m, idx) => {
+                  const mKey = m.key || m.id || String(idx);
+                  const mText = m.label || m.fact || m.text || m.content || mKey;
+                  return (
+                    <div
+                      key={mKey}
+                      className="p-3 rounded-[14px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex items-start justify-between gap-2 text-[12px]"
+                    >
+                      <span className="text-[var(--tov-text-secondary)]">{mText}</span>
+                      <button
+                        type="button"
+                        onClick={() => forgetMemory(m.key || m.id)}
+                        className="text-[var(--tov-brand-primary)] font-semibold shrink-0 cursor-pointer"
+                      >
+                        Quên
+                      </button>
+                    </div>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => forgetMemory()}
+                  className="w-full py-2 rounded-[12px] border border-[var(--tov-danger)]/30 text-[var(--tov-danger)] text-[11.5px] font-semibold hover:bg-[var(--tov-danger-soft)] cursor-pointer transition-colors"
                 >
-                  <span className="text-[var(--tov-text-secondary)]">{m.fact || m.text || m.content}</span>
-                  <button
-                    type="button"
-                    onClick={() => forgetMemory(m.id)}
-                    className="text-[var(--tov-brand-primary)] font-semibold shrink-0 cursor-pointer"
-                  >
-                    Quên
-                  </button>
-                </div>
-              ))
+                  Xóa toàn bộ trí nhớ Măm
+                </button>
+              </>
             ))}
         </div>
 
@@ -456,26 +556,44 @@ export function MamAiPage({
                 <div className="text-[12px] text-[var(--tov-text-muted)]">Măm chưa lưu ghi nhớ cá nhân nào.</div>
               ) : (
                 <div className="space-y-1.5">
-                  {memories.map((m) => (
-                    <div key={m.id} className="px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px]">
-                      {m.fact || m.text || m.content}
-                    </div>
-                  ))}
+                  {memories.map((m, idx) => {
+                    const mKey = m.key || m.id || String(idx);
+                    const mText = m.label || m.fact || m.text || m.content || mKey;
+                    return (
+                      <div key={mKey} className="px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px] flex items-center justify-between gap-2">
+                        <span className="truncate">{mText}</span>
+                        <button type="button" onClick={() => forgetMemory(m.key || m.id)} className="text-[var(--tov-brand-primary)] font-semibold shrink-0">
+                          Quên
+                        </button>
+                      </div>
+                    );
+                  })}
+                  <button type="button" onClick={() => forgetMemory()} className="text-[11.5px] font-semibold text-[var(--tov-danger)]">
+                    Xóa toàn bộ trí nhớ
+                  </button>
                 </div>
               )
             ) : convs.length === 0 ? (
               <div className="text-[12px] text-[var(--tov-text-muted)]">Chưa có lịch sử trò chuyện. Hãy hỏi Măm ngay bên dưới.</div>
             ) : (
               <div className="space-y-1.5">
-                {convs.slice(0, 6).map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => { openConversation(c.id); setMobileHistoryOpen(false); }}
-                    className="w-full text-left px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] font-medium truncate"
-                  >
-                    {c.title || 'Cuộc trò chuyện với Măm'}
-                  </button>
+                {convs.slice(0, 8).map((c) => (
+                  <div key={c.id} className="px-3 py-2 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => { openConversation(c.id); setMobileHistoryOpen(false); }}
+                      className="flex-1 text-left font-medium truncate"
+                    >
+                      {c.title || 'Cuộc trò chuyện với Măm'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteConversation(c.id)}
+                      className="text-[11px] text-[var(--tov-text-muted)] hover:text-[var(--tov-danger)] shrink-0"
+                    >
+                      Xóa
+                    </button>
+                  </div>
                 ))}
               </div>
             )}
@@ -561,17 +679,20 @@ export function MamAiPage({
                                 key={idx}
                                 type="button"
                                 onClick={async () => {
-                                  const did = vc.dish_id || 'DISH-101';
-                                  try {
-                                    await apiPost('/suggestions/feedback', { dish_id: did, action: 'eaten' });
-                                  } catch {
-                                    // ignore
+                                  if (vc.dish_id) {
+                                    try {
+                                      await apiPost('/suggestions/feedback', { dish_id: vc.dish_id, action: 'eaten' });
+                                    } catch {
+                                      // ignore
+                                    }
+                                    onNavigate('dish', { dishId: vc.dish_id });
+                                  } else {
+                                    send(`Gợi ý quán hoặc công thức cho món ${vc.name}`);
                                   }
-                                  onNavigate('dish', { dishId: did });
                                 }}
                                 className="px-4 py-2 rounded-full bg-[var(--tov-herb)] text-[#FFFFFF] text-[12.5px] font-semibold cursor-pointer"
                               >
-                                ✓ Xác nhận & lưu "{vc.name}" vào lịch sử
+                                {vc.dish_id ? `✓ Xác nhận & lưu "${vc.name}" vào lịch sử` : `✓ Xác nhận & tìm "${vc.name}"`}
                               </button>
                             ))}
                           </div>
@@ -744,7 +865,7 @@ export function MamAiPage({
           >
             <span className="inline-flex items-center gap-2">
               <VnIcon name="calendar" className="w-4 h-4 text-[var(--tov-brand-primary)]" />
-              <span>{weeklyCount || 21} bữa trong lịch tuần</span>
+              <span>{weeklyCount} bữa trong lịch tuần</span>
             </span>
             <VnIcon name="chevronRight" className="w-3.5 h-3.5 text-[var(--tov-text-muted)]" />
           </button>

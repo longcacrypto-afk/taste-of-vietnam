@@ -90,7 +90,7 @@ export function ProfilePage({
   const isRealAccount = Boolean(authMe && !authMe.guest);
   const [stats, setStats] = useState<StatsRes | null>(null);
   const [sessions, setSessions] = useState<SessionItem[]>([]);
-  const [completeness, setCompleteness] = useState<number>(85);
+  const [completeness, setCompleteness] = useState<number>(0);
   const [avatar, setAvatar] = useState<'mam' | 'miu' | 'la' | 'bep'>('mam');
   const [avatarModal, setAvatarModal] = useState(false);
 
@@ -156,7 +156,14 @@ export function ProfilePage({
     apiGet<{ score?: number; percent?: number }>('/me/completeness')
       .then((r) => {
         if (typeof r.percent === 'number') setCompleteness(r.percent);
-        else if (typeof r.score === 'number' && r.score > 0) setCompleteness(r.score);
+        else if (typeof r.score === 'number') setCompleteness(r.score);
+      })
+      .catch(() => {});
+    apiGet<{ preset?: string }>('/me/avatar')
+      .then((a) => {
+        if (a?.preset === 'mam' || a?.preset === 'miu' || a?.preset === 'la' || a?.preset === 'bep') {
+          setAvatar(a.preset);
+        }
       })
       .catch(() => {});
   }, []);
@@ -280,27 +287,27 @@ export function ProfilePage({
     }
     try {
       await apiPost('/me/deletion', { confirm: 'XÓA' });
-    } catch {
-      // demo guest
+      setDeletionPending(true);
+      setDeleteOpen(false);
+      setDeleteWord('');
+      setPdpdMsg('Đã ghi nhận hẹn xóa tài khoản sau 14 ngày (NĐ 356/2025). Bạn có thể hủy bất kỳ lúc nào.');
+    } catch (e) {
+      setPdpdMsg((e as Error).message || 'Không thể tạo yêu cầu xóa tài khoản lúc này.');
     }
-    setDeletionPending(true);
-    setDeleteOpen(false);
-    setDeleteWord('');
-    setPdpdMsg('Đã ghi nhận hẹn xóa tài khoản sau 14 ngày (NĐ 356/2025). Bạn có thể hủy bất kỳ lúc nào.');
   };
 
   const handleCancelDeletion = async () => {
     try {
       await apiDelete('/me/deletion');
-    } catch {
-      // ignore
+      setDeletionPending(false);
+      setPdpdMsg('Đã hủy yêu cầu xóa — tài khoản và toàn bộ dữ liệu của bạn được giữ nguyên.');
+    } catch (e) {
+      setPdpdMsg((e as Error).message || 'Không thể hủy yêu cầu xóa lúc này.');
     }
-    setDeletionPending(false);
-    setPdpdMsg('Đã hủy yêu cầu xóa — tài khoản và toàn bộ dữ liệu của bạn được giữ nguyên.');
   };
 
   const kcalObj = typeof stats?.kcal_today === 'object' && stats.kcal_today !== null ? stats.kcal_today : null;
-  const kcalToday = kcalObj ? (kcalObj.kcal ?? 0) : (typeof stats?.kcal_today === 'number' ? stats.kcal_today : 620);
+  const kcalToday = kcalObj ? (kcalObj.kcal ?? 0) : (typeof stats?.kcal_today === 'number' ? stats.kcal_today : 0);
   const kcalPct = Math.min(100, Math.round((kcalToday / Math.max(1000, kcalGoal)) * 100));
 
   return (
@@ -620,7 +627,18 @@ export function ProfilePage({
               <button
                 key={who}
                 type="button"
-                onClick={() => { setAvatar(who); setAvatarModal(false); setNotice('Đã cập nhật ảnh đại diện.'); }}
+                onClick={async () => {
+                  const prev = avatar;
+                  setAvatar(who);
+                  setAvatarModal(false);
+                  try {
+                    await apiPut('/me/avatar', { preset: who });
+                    setNotice('Đã lưu ảnh đại diện Linh vật Gốm Bát Tràng.');
+                  } catch (e) {
+                    setAvatar(prev);
+                    setNotice((e as Error).message || 'Không lưu được ảnh đại diện lúc này.');
+                  }
+                }}
                 className={`p-1.5 rounded-full border-2 cursor-pointer ${avatar === who ? 'border-[var(--tov-brand-primary)]' : 'border-transparent'}`}
               >
                 <MascotAvatar who={who} size="w-12 h-12" />
@@ -1028,7 +1046,16 @@ export function ProfilePage({
                   <button
                     key={g}
                     type="button"
-                    onClick={() => setKcalGoal(g)}
+                    onClick={async () => {
+                      setKcalGoal(g);
+                      try {
+                        const updated = await apiPatch<Profile>('/me/profile', { kcal_goal: g });
+                        onProfileChange({ ...(profile || {}), ...updated });
+                        setNotice(`Đã lưu mục tiêu năng lượng ${g} kcal/ngày.`);
+                      } catch (e) {
+                        setNotice((e as Error).message || 'Không lưu được mục tiêu năng lượng.');
+                      }
+                    }}
                     className={`px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer ${
                       kcalGoal === g ? 'bg-[var(--tov-herb)] text-white' : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)]'
                     }`}
@@ -1043,12 +1070,12 @@ export function ProfilePage({
             </div>
             <div className="grid grid-cols-3 gap-3 pt-3 border-t border-[var(--tov-border-hairline)]">
               <div>
-                <div className="font-editorial font-semibold text-[24px] leading-none">{stats?.cooked_count ?? 4}</div>
+                <div className="font-editorial font-semibold text-[24px] leading-none">{stats?.cooked_count ?? 0}</div>
                 <div className="text-[11.5px] text-[var(--tov-text-muted)] mt-1">Món đã nấu</div>
               </div>
               <div>
                 <div className="font-editorial font-semibold text-[24px] leading-none text-[var(--tov-brand-primary)]">
-                  {stats?.streak_days ?? 5}
+                  {stats?.streak_days ?? 0}
                 </div>
                 <div className="text-[11.5px] text-[var(--tov-text-muted)] mt-1">Chuỗi ngày</div>
               </div>

@@ -49,7 +49,9 @@ export default {
   async route({ ms, repo, method, pathname, profile, util }) {
     if (!pathname.startsWith('/api/v1/collections/public')) return null;
     if (method !== 'GET') return { status: 405, data: { error: 'Chỉ hỗ trợ GET' } };
-    const all = (await ms.list(M, 'collection')).sort((a, b) => (a.sort || 0) - (b.sort || 0));
+    const all = (await ms.list(M, 'collection'))
+      .filter(c => c.published !== false)
+      .sort((a, b) => (a.sort || 0) - (b.sort || 0));
     const byId = new Map((await repo.listDishes()).map(d => [d.id, d]));
     if (pathname === '/api/v1/collections/public') {
       const items = all.map(c => resolve(c, byId, profile));

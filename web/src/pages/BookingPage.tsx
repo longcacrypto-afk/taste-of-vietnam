@@ -41,8 +41,9 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
   const [note, setNote] = useState('Khu vực mát, lọc cứng dị ứng Lá Guard');
   const [bookingMsg, setBookingMsg] = useState<string | null>(null);
   const [myBookings, setMyBookings] = useState<
-    Array<{ id: string; code?: string; place_name: string; guests: number; time: string; date?: string; place_status?: string; place_reason?: string }>
+    Array<{ id: string; code?: string; place_name: string; guests: number; time: string; date?: string; status?: string; place_status?: string; place_reason?: string }>
   >([]);
+  const [bookingFilter, setBookingFilter] = useState<'active' | 'all'>('active');
   const [voucherCode, setVoucherCode] = useState('');
   const [voucherMsg, setVoucherMsg] = useState<string | null>(null);
   const [payChannel, setPayChannel] = useState<'vietqr' | 'momo' | 'zalopay'>('momo');
@@ -52,36 +53,38 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
     e.preventDefault();
     const code = voucherCode.trim().toUpperCase();
     if (!code) return;
-    const match = vouchers.find((v) => (v.code || '').toUpperCase() === code) || vouchers[0];
-    try {
-      if (match) {
-        let walletId = match.wallet_id;
-        if (!walletId) {
-          const saved = await apiPost<{ wallet_id?: string }>(`/vouchers/${encodeURIComponent(match.id)}/save`, {});
-          walletId = saved.wallet_id || null;
-        }
-        if (walletId) {
-          const redeemed = await apiPost<{ discount_vnd?: number; payable_vnd?: number }>('/vouchers/redeem', {
-            wallet_id: walletId,
-            place_id: match.place_ids?.[0] || placeId,
-            bill_vnd: Math.max(90000, match.min_bill_vnd || 90000),
-            method: payChannel === 'vietqr' ? 'momo' : payChannel,
-          });
-          setVoucherMsg(
-            `Đã đổi mã "${code}" thật (Sandbox): giảm ${formatVnd(redeemed.discount_vnd || match.discount_vnd || 15000)} · còn phải trả ${formatVnd(redeemed.payable_vnd || 75000)}.`
-          );
-          toast(`Áp dụng voucher ${code} thành công!`, 'herb');
-          setVoucherCode('');
-          return;
-        }
-      }
-    } catch (err) {
-      setVoucherMsg((err as Error).message || `Đã ghi nhận mã "${code}" vào ví ưu đãi (Sandbox).`);
-      setVoucherCode('');
+    const match = vouchers.find((v) => (v.code || '').toUpperCase() === code);
+    if (!match) {
+      setVoucherMsg(`Mã ưu đãi "${code}" không tồn tại hoặc không có trong danh sách ưu đãi hiện hành.`);
+      toast('Mã ưu đãi không hợp lệ', 'danger');
       return;
     }
-    setVoucherMsg(`Đã áp dụng mã "${code}" vào ví ưu đãi (Sandbox).`);
-    setVoucherCode('');
+    try {
+      let walletId = match.wallet_id;
+      if (!walletId) {
+        const saved = await apiPost<{ wallet_id?: string }>(`/vouchers/${encodeURIComponent(match.id)}/save`, {});
+        walletId = saved.wallet_id || null;
+      }
+      if (!walletId) {
+        setVoucherMsg('Không thể lưu mã ưu đãi vào ví lúc này.');
+        return;
+      }
+      const redeemed = await apiPost<{ discount_vnd?: number; payable_vnd?: number }>('/vouchers/redeem', {
+        wallet_id: walletId,
+        place_id: match.place_ids?.[0] || placeId,
+        bill_vnd: Math.max(90000, match.min_bill_vnd || 90000),
+        method: payChannel === 'vietqr' ? 'momo' : payChannel,
+      });
+      setVoucherMsg(
+        `Đã đổi mã "${code}" (Sandbox): giảm ${formatVnd(redeemed.discount_vnd || match.discount_vnd || 0)} · còn phải trả ${formatVnd(redeemed.payable_vnd || 0)}.`
+      );
+      toast(`Áp dụng voucher ${code} thành công!`, 'herb');
+      setVoucherCode('');
+    } catch (err) {
+      const msg = (err as Error).message || `Không thể đổi mã "${code}" lúc này.`;
+      setVoucherMsg(msg);
+      toast(msg, 'danger');
+    }
   };
 
   useEffect(() => {
@@ -110,15 +113,15 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
       });
     apiGet<{ items?: Array<{ id: string; code?: string; place_name?: string; party_size?: number; time?: string; date?: string; status?: string; place_status?: string; place_reason?: string }> }>('/bookings')
       .then((r) => {
-        const active = (r.items || []).filter((b) => b.status !== 'cancelled');
         setMyBookings(
-          active.map((b) => ({
+          (r.items || []).map((b) => ({
             id: b.id,
             code: b.code,
             place_name: b.place_name || 'Quán xác minh',
             guests: b.party_size || 2,
             time: b.time || '12:00',
             date: b.date,
+            status: b.status || 'confirmed',
             place_status: b.place_status,
             place_reason: b.place_reason,
           }))
@@ -181,21 +184,18 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
   };
 
   const cancelBooking = async (id: string) => {
-    setMyBookings((prev) => prev.filter((x) => x.id !== id));
     try {
       await apiDelete(`/bookings/${encodeURIComponent(id)}`);
+      setMyBookings((prev) => prev.map((x) => (x.id === id ? { ...x, status: 'cancelled' } : x)));
       toast('Đã hủy lượt đặt bàn và trả lại chỗ cho quán', 'espresso');
-    } catch {
-      // optimistic local
+    } catch (e) {
+      toast((e as Error).message || 'Không thể hủy lượt đặt bàn lúc này', 'danger');
     }
   };
 
-  const displayVouchers: VoucherItem[] = vouchers.length
-    ? vouchers
-    : [
-        { id: 'v1', code: 'BIENHOA15', title: 'Giảm 15.000đ · Đơn từ 60.000đ', place_name: 'Tiệm Bánh Mì Cô Ba', discount_vnd: 15000, expires_label: '31/12/2026' },
-        { id: 'v2', code: 'TRADA0D', title: 'Miễn phí Trà đá · Khung trưa 11h–13h', place_name: 'Cơm Tấm Bụi Sài Gòn', discount_vnd: 10000, expires_label: 'Còn 18 suất' },
-      ];
+  const visibleBookings = bookingFilter === 'active'
+    ? myBookings.filter((b) => b.status !== 'cancelled')
+    : myBookings;
 
   return (
     <div className="max-w-[1440px] mx-auto px-5 pt-5 pb-10 lg:px-[64px] lg:pt-[32px] lg:pb-[64px]">
@@ -335,43 +335,74 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
 
           {myBookings.length > 0 && (
             <div className="pt-3 border-t border-[var(--tov-border-hairline)] space-y-2">
-              <div className="text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-text-muted)]">
-                LỊCH ĐẶT BÀN CỦA BẠN ({myBookings.length})
-              </div>
-              {myBookings.map((b) => (
-                <div key={b.id} className="p-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-2 text-[13px]">
-                  <div className="min-w-0">
-                    <span>
-                      <strong>{b.place_name}</strong> · {b.guests} khách · {b.time} {b.date ? `(${b.date})` : ''}
-                    </span>
-                    <div className="mt-0.5 flex items-center gap-1.5 text-[11.5px]">
-                      <span
-                        className={`px-2 py-0.5 rounded-full font-semibold ${
-                          b.place_status === 'confirmed'
-                            ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]'
-                            : b.place_status === 'rejected'
-                              ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]'
-                              : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]'
-                        }`}
-                      >
-                        {b.place_status === 'confirmed'
-                          ? '✓ Quán đã xác nhận'
-                          : b.place_status === 'rejected'
-                            ? 'Quán từ chối'
-                            : 'Chờ quán xác nhận'}
-                      </span>
-                      {b.place_reason && <span className="text-[var(--tov-text-muted)]">· {b.place_reason}</span>}
-                    </div>
-                  </div>
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-text-muted)]">
+                  LỊCH ĐẶT BÀN CỦA BẠN ({visibleBookings.length})
+                </div>
+                <div className="flex gap-1 text-[11px] font-semibold">
                   <button
                     type="button"
-                    onClick={() => cancelBooking(b.id)}
-                    className="text-[var(--tov-danger)] font-semibold text-[12px] shrink-0 cursor-pointer"
+                    onClick={() => setBookingFilter('active')}
+                    className={`px-2.5 py-0.5 rounded-full cursor-pointer ${bookingFilter === 'active' ? 'bg-[var(--tov-espresso)] text-white' : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]'}`}
                   >
-                    Hủy bàn
+                    Đang giữ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBookingFilter('all')}
+                    className={`px-2.5 py-0.5 rounded-full cursor-pointer ${bookingFilter === 'all' ? 'bg-[var(--tov-espresso)] text-white' : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]'}`}
+                  >
+                    Tất cả ({myBookings.length})
                   </button>
                 </div>
-              ))}
+              </div>
+              {visibleBookings.length === 0 ? (
+                <div className="text-[12.5px] text-[var(--tov-text-muted)] py-2">Không có lượt đặt bàn đang giữ.</div>
+              ) : (
+                visibleBookings.map((b) => {
+                  const isCancelled = b.status === 'cancelled';
+                  return (
+                    <div key={b.id} className={`p-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-2 text-[13px] ${isCancelled ? 'opacity-65' : ''}`}>
+                      <div className="min-w-0">
+                        <span>
+                          <strong>{b.place_name}</strong> · {b.guests} khách · {b.time} {b.date ? `(${b.date})` : ''}
+                        </span>
+                        <div className="mt-0.5 flex items-center gap-1.5 text-[11.5px]">
+                          <span
+                            className={`px-2 py-0.5 rounded-full font-semibold ${
+                              isCancelled
+                                ? 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]'
+                                : b.place_status === 'confirmed'
+                                  ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]'
+                                  : b.place_status === 'rejected'
+                                    ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]'
+                                    : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]'
+                            }`}
+                          >
+                            {isCancelled
+                              ? 'Đã hủy'
+                              : b.place_status === 'confirmed'
+                                ? '✓ Quán đã xác nhận'
+                                : b.place_status === 'rejected'
+                                  ? 'Quán từ chối'
+                                  : 'Chờ quán xác nhận'}
+                          </span>
+                          {b.place_reason && <span className="text-[var(--tov-text-muted)]">· {b.place_reason}</span>}
+                        </div>
+                      </div>
+                      {!isCancelled && (
+                        <button
+                          type="button"
+                          onClick={() => cancelBooking(b.id)}
+                          className="text-[var(--tov-danger)] font-semibold text-[12px] shrink-0 cursor-pointer"
+                        >
+                          Hủy bàn
+                        </button>
+                      )}
+                    </div>
+                  );
+                })
+              )}
             </div>
           )}
         </form>
@@ -401,34 +432,44 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
               </button>
             </form>
             {voucherMsg && <p className="text-[12.5px] font-medium text-[var(--tov-herb)]">{voucherMsg}</p>}
-            {displayVouchers.map((v) => (
-              <div key={v.id} className="p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--tov-brand-primary)]">
-                    {v.code || 'VOUCHER'} · {v.place_name}
-                  </div>
-                  <div className="font-semibold text-[14.5px] text-[var(--tov-text-primary)] mt-0.5">{v.title}</div>
-                  <div className="text-[12px] text-[var(--tov-text-muted)]">HSD: {v.expires_label || '31/12/2026'}</div>
-                </div>
-                <div className="flex flex-col items-end gap-1.5 shrink-0">
-                  <span className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold">
-                    -{formatVnd(v.discount_vnd || 15000)}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const code = v.code || 'BIENHOA15';
-                      setVoucherCode(code);
-                      navigator.clipboard?.writeText(code).catch(() => {});
-                      toast(`Đã chép & điền mã "${code}" vào ô đổi ưu đãi`, 'herb');
-                    }}
-                    className="text-[11.5px] font-semibold text-[var(--tov-brand-primary)] hover:underline cursor-pointer"
-                  >
-                    Dùng mã ngay
-                  </button>
-                </div>
+            {vouchers.length === 0 ? (
+              <div className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px] text-[var(--tov-text-muted)]">
+                Hiện chưa có voucher ưu đãi nào đang mở từ các quán đối tác.
               </div>
-            ))}
+            ) : (
+              vouchers.map((v) => (
+                <div key={v.id} className="p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--tov-brand-primary)]">
+                      {v.code || 'VOUCHER'} · {v.place_name || (v.place_names || []).join(', ')}
+                    </div>
+                    <div className="font-semibold text-[14.5px] text-[var(--tov-text-primary)] mt-0.5">{v.title}</div>
+                    {v.expires_label && <div className="text-[12px] text-[var(--tov-text-muted)]">HSD: {v.expires_label}</div>}
+                  </div>
+                  <div className="flex flex-col items-end gap-1.5 shrink-0">
+                    {v.discount_vnd ? (
+                      <span className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold">
+                        -{formatVnd(v.discount_vnd)}
+                      </span>
+                    ) : null}
+                    {v.code && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const code = v.code || '';
+                          setVoucherCode(code);
+                          navigator.clipboard?.writeText(code).catch(() => {});
+                          toast(`Đã chép & điền mã "${code}" vào ô đổi ưu đãi`, 'herb');
+                        }}
+                        className="text-[11.5px] font-semibold text-[var(--tov-brand-primary)] hover:underline cursor-pointer"
+                      >
+                        Dùng mã ngay
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
           </section>
 
           <section className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">

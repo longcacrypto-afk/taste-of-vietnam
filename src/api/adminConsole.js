@@ -580,6 +580,67 @@ async function importStarterCatalog(repo, actor, body = {}) {
   );
 }
 
+async function listAdminCollections(repo) {
+  const rows = (await moduleStore(repo).list('W', 'collection')).sort((a, b) => (a.sort || 0) - (b.sort || 0));
+  return ok({ total: rows.length, items: rows });
+}
+
+async function createAdminCollection(repo, actor, body = {}) {
+  const title = cleanText(body.title || '', 120);
+  if (title.length < 3) throw new PolicyError(400, 'Cần tiêu đề bộ sưu tập (tối thiểu 3 ký tự)');
+  const slug = cleanText(body.slug || '', 80) || removeVietnameseTones(title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 64) || `col-${Date.now()}`;
+  const dishIds = Array.isArray(body.dish_ids) ? [...new Set(body.dish_ids.map(x => cleanText(x, 40)).filter(Boolean))].slice(0, 30) : [];
+  if (!dishIds.length) throw new PolicyError(400, 'Bộ sưu tập cần ít nhất 1 món ăn');
+  const id = `W-COL-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+  const data = {
+    slug,
+    title,
+    description: cleanText(body.description || '', 400),
+    region: ['bac', 'trung', 'nam', 'toan_quoc'].includes(body.region) ? body.region : 'toan_quoc',
+    tags: Array.isArray(body.tags) ? body.tags.map(t => cleanText(t, 32)).filter(Boolean).slice(0, 6) : ['Biên tập'],
+    img_key: cleanText(body.img_key || '', 512) || '298',
+    sort: Number.isFinite(Number(body.sort)) ? Math.round(Number(body.sort)) : 10,
+    dish_ids: dishIds,
+    published: body.published !== false,
+    story_id: null
+  };
+  const created = await moduleStore(repo).insert({ module: 'W', kind: 'collection', id, ownerId: actor.id, isDemo: false, data });
+  return changed(created, 'CREATE_COLLECTION', id, null, created, cleanText(body.reason || `Tạo bộ sưu tập "${title}"`, 300), 201);
+}
+
+async function updateAdminCollection(repo, id, body = {}) {
+  const ms = moduleStore(repo);
+  const before = await ms.get(id);
+  if (!before || before.module !== 'W' || before.kind !== 'collection') throw new PolicyError(404, 'Không tìm thấy bộ sưu tập');
+  const patch = {};
+  if (body.title !== undefined) {
+    const t = cleanText(body.title, 120);
+    if (t.length < 3) throw new PolicyError(400, 'Tiêu đề tối thiểu 3 ký tự');
+    patch.title = t;
+  }
+  if (body.description !== undefined) patch.description = cleanText(body.description, 400);
+  if (body.region !== undefined && ['bac', 'trung', 'nam', 'toan_quoc'].includes(body.region)) patch.region = body.region;
+  if (body.img_key !== undefined) patch.img_key = cleanText(body.img_key, 512);
+  if (body.sort !== undefined && Number.isFinite(Number(body.sort))) patch.sort = Math.round(Number(body.sort));
+  if (Array.isArray(body.dish_ids)) {
+    const ids = [...new Set(body.dish_ids.map(x => cleanText(x, 40)).filter(Boolean))].slice(0, 30);
+    if (!ids.length) throw new PolicyError(400, 'Bộ sưu tập cần ít nhất 1 món ăn');
+    patch.dish_ids = ids;
+  }
+  if (Array.isArray(body.tags)) patch.tags = body.tags.map(t => cleanText(t, 32)).filter(Boolean).slice(0, 6);
+  if (typeof body.published === 'boolean') patch.published = body.published;
+  const after = await ms.update(id, patch);
+  return changed(after, 'UPDATE_COLLECTION', id, before, after, cleanText(body.reason || `Cập nhật bộ sưu tập "${after.title}"`, 300));
+}
+
+async function deleteAdminCollection(repo, id, body = {}) {
+  const ms = moduleStore(repo);
+  const before = await ms.get(id);
+  if (!before || before.module !== 'W' || before.kind !== 'collection') throw new PolicyError(404, 'Không tìm thấy bộ sưu tập');
+  await ms.remove(id);
+  return changed({ deleted: true, id }, 'DELETE_COLLECTION', id, before, null, cleanText(body.reason || `Xóa bộ sưu tập "${before.title}"`, 300));
+}
+
 /** null when the path is not a console route (handleAdminRoute keeps dispatching). */
 export async function handleAdminConsole(repo, actor, method, path, q, body, store) {
   const p = path.slice('/api/v1/admin'.length);
@@ -593,6 +654,11 @@ export async function handleAdminConsole(repo, actor, method, path, q, body, sto
   if (p === '/system/health' && method === 'GET') return systemHealth(repo);
   if (p === '/system/backup' && method === 'GET') return systemBackup(repo);
   if (p === '/catalog/import-starter' && method === 'POST') return importStarterCatalog(repo, actor, body);
+  if (p === '/collections' && method === 'GET') return listAdminCollections(repo);
+  if (p === '/collections' && method === 'POST') return createAdminCollection(repo, actor, body);
+  let colMatch = p.match(/^\/collections\/([^/]+)$/);
+  if (colMatch && method === 'PATCH') return updateAdminCollection(repo, decodeURIComponent(colMatch[1]), body);
+  if (colMatch && method === 'DELETE') return deleteAdminCollection(repo, decodeURIComponent(colMatch[1]), body);
   let m = p.match(/^\/users\/([^/]+)\/(role|lock|unlock|reset-password)$/);
   if (m && method === 'POST') return userAction(repo, actor, decodeURIComponent(m[1]), m[2], body);
   if (p === '/catalog/dishes' && method === 'GET') return ok(await listDishes(repo, q));

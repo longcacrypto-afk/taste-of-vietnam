@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ALLERGY_LABEL, apiDelete, apiGet, apiPost, apiPut, formatVnd, Place } from '../lib/api';
+import { ALLERGY_LABEL, apiDelete, apiGet, apiPatch, apiPost, apiPut, formatVnd, Place } from '../lib/api';
 import { getDishImage } from '../lib/imageMap';
 import { MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
@@ -85,7 +85,7 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
   // --- TAB 1: GROUP POLL STATE (M12 REAL API) ---
   const [activePollId, setActivePollId] = useState<string | null>(null);
   const [pollTitle, setPollTitle] = useState('Trưa nay team Biên Hòa ăn gì?');
-  const [pollCode, setPollCode] = useState('BH2611');
+  const [pollCode, setPollCode] = useState('');
   const [pollClosed, setPollClosed] = useState(false);
   const [newPollDish, setNewPollDish] = useState('');
   const [joinCode, setJoinCode] = useState('');
@@ -115,6 +115,7 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
   const [recipeNotice, setRecipeNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [tipTarget, setTipTarget] = useState<CommunityRecipe | null>(null);
   const [tipDone, setTipDone] = useState<string | null>(null);
+  const [editingRecipe, setEditingRecipe] = useState<{ id: string; title: string; prep: string; difficulty: string; ingredients: string } | null>(null);
 
   // Author VietQR Payout Account (M20)
   const [payoutOpen, setPayoutOpen] = useState(false);
@@ -314,29 +315,29 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
   }, [hydratePoll]);
 
   // --- POLL HANDLERS (M12 REAL API) ---
-  const totalVotes = options.reduce((s, o) => s + o.votes, 0) || 1;
+  const totalVotes = options.reduce((s, o) => s + o.votes, 0);
   const voteFor = async (dishId: string) => {
     if (pollClosed) {
       setPollNotice('Phòng bình chọn này đã chốt món.');
       return;
     }
-    if (activePollId) {
-      try {
-        const updated = await apiPost<{
-          id?: string;
-          code?: string;
-          title?: string;
-          status?: string;
-          options?: Array<{ id?: string; dish_id?: string; dish_name?: string; name?: string; votes?: number; img_key?: string }>;
-        }>(`/polls/${encodeURIComponent(activePollId)}/vote`, { dish_id: dishId });
-        hydratePoll(updated);
-        toast('Đã ghi nhận phiếu bình chọn thật vào phòng nhóm!', 'herb');
-        return;
-      } catch (err) {
-        setPollNotice((err as Error).message || 'Hãy tham gia hoặc tạo phòng mới trước khi bình chọn.');
-      }
+    if (!activePollId) {
+      setPollNotice('Hãy bấm "Tạo phòng mới & Lấy mã mời" trước khi bình chọn cùng nhóm.');
+      return;
     }
-    setOptions((prev) => prev.map((o) => (o.dish_id === dishId ? { ...o, votes: o.votes + 1 } : o)));
+    try {
+      const updated = await apiPost<{
+        id?: string;
+        code?: string;
+        title?: string;
+        status?: string;
+        options?: Array<{ id?: string; dish_id?: string; dish_name?: string; name?: string; votes?: number; img_key?: string }>;
+      }>(`/polls/${encodeURIComponent(activePollId)}/vote`, { dish_id: dishId });
+      hydratePoll(updated);
+      toast('Đã ghi nhận phiếu bình chọn thật vào phòng nhóm!', 'herb');
+    } catch (err) {
+      setPollNotice((err as Error).message || 'Không ghi nhận được phiếu bình chọn lúc này.');
+    }
   };
 
   const createRealPoll = async () => {
@@ -1002,19 +1003,55 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
                           </div>
                         )}
 
-                        <div className="mt-4 pt-3 border-t border-[var(--tov-border-hairline)] flex items-center justify-between gap-2">
-                          <button
-                            type="button"
-                            onClick={() => likeRecipe(r)}
-                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer transition-colors ${
-                              r.liked_by_me
-                                ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]'
-                                : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)]'
-                            }`}
-                          >
-                            <span>{r.liked_by_me ? '♥' : '♡'}</span>
-                            <span className="tabular-nums">{likeCount} thích</span>
-                          </button>
+                        <div className="mt-4 pt-3 border-t border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => likeRecipe(r)}
+                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer transition-colors ${
+                                r.liked_by_me
+                                  ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]'
+                                  : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)]'
+                              }`}
+                            >
+                              <span>{r.liked_by_me ? '♥' : '♡'}</span>
+                              <span className="tabular-nums">{likeCount} thích</span>
+                            </button>
+                            {r.is_mine && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setEditingRecipe({
+                                      id: r.id,
+                                      title: r.title,
+                                      prep: String(prepMin ?? 20),
+                                      difficulty: r.difficulty || 'Dễ',
+                                      ingredients: ingredients.join('\n'),
+                                    })
+                                  }
+                                  className="px-2.5 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[11.5px] font-semibold text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)] cursor-pointer"
+                                >
+                                  Sửa
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    try {
+                                      await apiDelete(`/community/recipes/${encodeURIComponent(r.id)}`);
+                                      toast('Đã xóa công thức của bạn', 'espresso');
+                                      await loadRecipes(recipeSearch, recipeFilter);
+                                    } catch (e) {
+                                      toast((e as Error).message || 'Không xóa được công thức', 'danger');
+                                    }
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-full bg-[var(--tov-danger-soft)] text-[11.5px] font-semibold text-[var(--tov-danger)] cursor-pointer"
+                                >
+                                  Xóa
+                                </button>
+                              </>
+                            )}
+                          </div>
 
                           <button
                             type="button"
@@ -1032,6 +1069,65 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
                   );
                 })}
               </div>
+            )}
+
+            {editingRecipe && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  try {
+                    const ings = editingRecipe.ingredients.split('\n').map((s) => s.trim()).filter(Boolean);
+                    await apiPatch(`/community/recipes/${encodeURIComponent(editingRecipe.id)}`, {
+                      title: editingRecipe.title.trim(),
+                      prep_time_minutes: Math.max(1, Number(editingRecipe.prep) || 20),
+                      difficulty: editingRecipe.difficulty,
+                      ingredients: ings,
+                    });
+                    toast('Đã cập nhật công thức cộng đồng!', 'herb');
+                    setEditingRecipe(null);
+                    await loadRecipes(recipeSearch, recipeFilter);
+                  } catch (err) {
+                    toast((err as Error).message || 'Không cập nhật được công thức', 'danger');
+                  }
+                }}
+                className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-brand-primary)]/40 space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--tov-brand-primary)]">
+                    CHỈNH SỬA CÔNG THỨC CỦA BẠN
+                  </div>
+                  <button type="button" onClick={() => setEditingRecipe(null)} className="text-[12px] text-[var(--tov-text-muted)] cursor-pointer">
+                    Đóng ✕
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input
+                    required
+                    value={editingRecipe.title}
+                    onChange={(e) => setEditingRecipe({ ...editingRecipe, title: e.target.value })}
+                    placeholder="Tên công thức"
+                    className="sm:col-span-2 px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    value={editingRecipe.prep}
+                    onChange={(e) => setEditingRecipe({ ...editingRecipe, prep: e.target.value })}
+                    placeholder="Phút"
+                    className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                  />
+                </div>
+                <textarea
+                  rows={3}
+                  value={editingRecipe.ingredients}
+                  onChange={(e) => setEditingRecipe({ ...editingRecipe, ingredients: e.target.value })}
+                  placeholder="Nguyên liệu (mỗi dòng 1 mục)"
+                  className="w-full p-3 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                />
+                <button type="submit" className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12.5px] font-semibold cursor-pointer">
+                  Lưu chỉnh sửa công thức
+                </button>
+              </form>
             )}
 
             {tipTarget && (
@@ -1342,15 +1438,17 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
               <div>
                 <div className="flex items-center gap-2">
                   <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-herb)]">
-                    PHÒNG #{pollCode} · ĐÃ GỘP LÁ GUARD CẢ NHÓM
+                    {activePollId && pollCode ? `PHÒNG #${pollCode} · ĐÃ GỘP LÁ GUARD CẢ NHÓM` : 'BẢN NHÁP PHÒNG BÌNH CHỌN · BẤM TẠO PHÒNG ĐỂ LẤY MÃ MỜI'}
                   </div>
-                  <button
-                    type="button"
-                    onClick={copyPollCode}
-                    className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-brand-soft)] hover:text-[var(--tov-brand-primary)] text-[10.5px] font-semibold cursor-pointer"
-                  >
-                    Chép mã
-                  </button>
+                  {activePollId && pollCode && (
+                    <button
+                      type="button"
+                      onClick={copyPollCode}
+                      className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-brand-soft)] hover:text-[var(--tov-brand-primary)] text-[10.5px] font-semibold cursor-pointer"
+                    >
+                      Chép mã
+                    </button>
+                  )}
                 </div>
                 <input
                   type="text"
@@ -1366,7 +1464,7 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
 
             <div className="space-y-3">
               {options.map((o) => {
-                const pct = Math.round((o.votes / totalVotes) * 100);
+                const pct = totalVotes > 0 ? Math.round((o.votes / totalVotes) * 100) : 0;
                 return (
                   <button
                     key={o.dish_id}

@@ -117,6 +117,7 @@ export function MerchantWorkspace() {
   const [newDishAllergens, setNewDishAllergens] = useState<string[]>([]);
   const [newDishNoAllergens, setNewDishNoAllergens] = useState(true);
   const [newDishIngredients, setNewDishIngredients] = useState('');
+  const [editingMenu, setEditingMenu] = useState<{ id: string; name: string; price_vnd: string; category: string } | null>(null);
 
   // OCR state
   const [ocrText, setOcrText] = useState('1. Phở bò tái nạm 45k\n2. Phở gà ta lá chanh 42.000đ\n3. Bún bò Huế đặc biệt 55k');
@@ -757,6 +758,24 @@ export function MerchantWorkspace() {
 
       {/* Main Content */}
       <div className="space-y-5 min-w-0">
+        {merchantMe?.places?.length > 1 && (
+          <div className="lg:hidden p-3 rounded-[16px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex items-center justify-between gap-2">
+            <span className="text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[var(--tov-text-muted)] shrink-0">
+              Cơ sở:
+            </span>
+            <select
+              value={selectedPlaceId}
+              onChange={(e) => setSelectedPlaceId(e.target.value)}
+              className="flex-1 min-w-0 px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px] font-semibold"
+            >
+              {merchantMe.places.map((p: any) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} ({p.role_label})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         {!hasPlaceAccess && (
           <div className="p-4 rounded-[18px] bg-[#FEF3C7] text-[#92400E] dark:bg-amber-950/70 dark:text-amber-200 text-[13px] flex flex-wrap items-center justify-between gap-2">
             <span>Tài khoản hiện tại chưa được gán quán nào. Hãy gửi yêu cầu xác minh nhận quán bên dưới để Admin duyệt quyền quản lý quán thật của bạn.</span>
@@ -780,14 +799,11 @@ export function MerchantWorkspace() {
               <div className="flex items-center gap-2">
                 <span className={`w-2 h-2 rounded-full ${wsLive.connected ? 'bg-[var(--tov-herb)] animate-pulse' : 'bg-[var(--tov-text-muted)]'}`} />
                 <span className="font-semibold text-[var(--tov-text-primary)]">
-                  {wsLive.connected ? 'Luồng trực tiếp WebSocket (/ws/merchant)' : 'Đang kết nối luồng thời gian thực...'}
-                </span>
-                <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px] text-[var(--tov-text-muted)]">
-                  Sandbox tick 5s
+                  {wsLive.connected ? 'Trực tiếp · Đang nhận sự kiện quán' : 'Đang kết nối luồng thời gian thực...'}
                 </span>
               </div>
               <div className="text-[var(--tov-herb)] font-semibold tabular-nums">
-                Phiên này: +{wsLive.impressions} hiển thị · +{wsLive.clicks} lượt bấm
+                {wsLive.updatedAt ? `Cập nhật ${new Date(wsLive.updatedAt).toLocaleTimeString('vi-VN')}` : 'Sẵn sàng'}
               </div>
             </div>
 
@@ -798,11 +814,6 @@ export function MerchantWorkspace() {
                     <div className="text-[11px] font-semibold uppercase tracking-[0.07em] leading-snug text-[var(--tov-text-muted)]">
                       {c.label}
                     </div>
-                    {c.demo > 0 && (
-                      <span className="inline-block px-1.5 py-0.5 rounded bg-[var(--tov-bg-elevated)] text-[9.5px] font-medium text-[var(--tov-text-muted)]">
-                        Demo+Thật
-                      </span>
-                    )}
                   </div>
                   <div>
                     <div className="font-editorial font-semibold text-[28px] sm:text-[30px] text-[var(--tov-text-primary)] tabular-nums leading-tight">
@@ -1497,59 +1508,130 @@ export function MerchantWorkspace() {
 
             <div className="space-y-2.5">
               {menu.map((m) => (
-                <div key={m.id} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <div className="font-semibold text-[14.5px] flex flex-wrap items-center gap-2">
-                      <span>{m.name}</span>
-                      <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px]">{m.status_label}</span>
-                      {m.on_recommendations && <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10.5px] font-semibold">Lên gợi ý M3</span>}
+                <div key={m.id} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <div className="font-semibold text-[14.5px] flex flex-wrap items-center gap-2">
+                        <span>{m.name}</span>
+                        <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px]">{m.status_label}</span>
+                        {m.on_recommendations && <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10.5px] font-semibold">Lên gợi ý M3</span>}
+                      </div>
+                      <div className="text-[12.5px] text-[var(--tov-text-muted)]">
+                        {formatVnd(m.price_vnd)} · {m.category} · Dị ứng:{' '}
+                        {(m.allergen_tags || []).length ? m.allergen_tags.map((a: string) => ALLERGY_LABEL[a] || a).join(', ') : m.allergen_note || 'An toàn chuẩn hóa'}
+                      </div>
                     </div>
-                    <div className="text-[12.5px] text-[var(--tov-text-muted)]">
-                      {formatVnd(m.price_vnd)} · {m.category} · Dị ứng:{' '}
-                      {(m.allergen_tags || []).length ? m.allergen_tags.map((a: string) => ALLERGY_LABEL[a] || a).join(', ') : m.allergen_note || 'An toàn chuẩn hóa'}
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          setEditingMenu(
+                            editingMenu?.id === m.id
+                              ? null
+                              : {
+                                  id: m.id,
+                                  name: m.name || '',
+                                  price_vnd: String(m.price_vnd || 45000),
+                                  category: m.category || 'Món chính',
+                                }
+                          )
+                        }
+                        className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold text-[var(--tov-text-primary)] cursor-pointer"
+                      >
+                        {editingMenu?.id === m.id ? 'Đóng' : 'Sửa'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy || m.status === 'pending_review'}
+                        onClick={async () => {
+                          setBusy(true);
+                          try {
+                            await apiPatch(`/merchant/menu/${encodeURIComponent(m.id)}`, { available: !m.available });
+                            await loadPlaceData(selectedPlaceId, analyticsDays);
+                          } catch (e) {
+                            toast((e as Error).message, 'danger');
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                        className={`px-3.5 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer disabled:opacity-40 ${
+                          m.available ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]'
+                        }`}
+                      >
+                        {m.available ? 'Còn món' : 'Tạm hết'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          setBusy(true);
+                          try {
+                            await apiDelete(`/merchant/menu/${encodeURIComponent(m.id)}`);
+                            toast('Đã xóa món khỏi Cổng Quán', 'espresso');
+                            await loadPlaceData(selectedPlaceId, analyticsDays);
+                          } catch (e) {
+                            toast((e as Error).message, 'danger');
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded-full border border-[var(--tov-border-hairline)] text-[12px] text-[var(--tov-text-muted)] cursor-pointer"
+                      >
+                        Xóa
+                      </button>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={busy || m.status === 'pending_review'}
-                      onClick={async () => {
+                  {editingMenu && editingMenu.id === m.id && (
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
                         setBusy(true);
                         try {
-                          await apiPatch(`/merchant/menu/${encodeURIComponent(m.id)}`, { available: !m.available });
+                          await apiPatch(`/merchant/menu/${encodeURIComponent(m.id)}`, {
+                            name: editingMenu.name.trim(),
+                            price_vnd: Math.max(0, Math.round(Number(editingMenu.price_vnd) || 0)),
+                            category: editingMenu.category.trim() || 'Món chính',
+                          });
+                          toast(`Đã cập nhật món "${editingMenu.name.trim()}"`, 'herb');
+                          setEditingMenu(null);
                           await loadPlaceData(selectedPlaceId, analyticsDays);
-                        } catch (e) {
-                          toast((e as Error).message, 'danger');
+                        } catch (err) {
+                          toast((err as Error).message || 'Không cập nhật được món', 'danger');
                         } finally {
                           setBusy(false);
                         }
                       }}
-                      className={`px-3.5 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer disabled:opacity-40 ${
-                        m.available ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]'
-                      }`}
+                      className="pt-2.5 border-t border-[var(--tov-border-hairline)] grid grid-cols-1 sm:grid-cols-4 gap-2"
                     >
-                      {m.available ? 'Còn món' : 'Tạm hết'}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={async () => {
-                        setBusy(true);
-                        try {
-                          await apiDelete(`/merchant/menu/${encodeURIComponent(m.id)}`);
-                          toast('Đã xóa món khỏi Cổng Quán', 'espresso');
-                          await loadPlaceData(selectedPlaceId, analyticsDays);
-                        } catch (e) {
-                          toast((e as Error).message, 'danger');
-                        } finally {
-                          setBusy(false);
-                        }
-                      }}
-                      className="px-3 py-1.5 rounded-full border border-[var(--tov-border-hairline)] text-[12px] text-[var(--tov-text-muted)] cursor-pointer"
-                    >
-                      Xóa
-                    </button>
-                  </div>
+                      <input
+                        required
+                        value={editingMenu.name}
+                        onChange={(e) => setEditingMenu({ ...editingMenu, name: e.target.value })}
+                        placeholder="Tên món"
+                        className="sm:col-span-2 px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        value={editingMenu.price_vnd}
+                        onChange={(e) => setEditingMenu({ ...editingMenu, price_vnd: e.target.value })}
+                        placeholder="Giá (đ)"
+                        className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                      />
+                      <div className="flex gap-1.5">
+                        <input
+                          value={editingMenu.category}
+                          onChange={(e) => setEditingMenu({ ...editingMenu, category: e.target.value })}
+                          placeholder="Nhóm món"
+                          className="w-full px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                        />
+                        <button type="submit" disabled={busy} className="px-3.5 py-1.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12px] font-semibold shrink-0 cursor-pointer">
+                          Lưu
+                        </button>
+                      </div>
+                    </form>
+                  )}
                 </div>
               ))}
             </div>

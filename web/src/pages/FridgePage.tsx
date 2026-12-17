@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { apiDelete, apiGet, apiPost } from '../lib/api';
+import { apiDelete, apiGet, apiPatch, apiPost } from '../lib/api';
 import { getDishImage } from '../lib/imageMap';
 import { MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
@@ -56,6 +56,8 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
   const [scanMsg, setScanMsg] = useState<string | null>(null);
   const [photoDrafts, setPhotoDrafts] = useState<Array<{ name: string; qty: number; unit: string; compartment: string; keep: boolean; allergyWarn?: string }>>([]);
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [editingItem, setEditingItem] = useState<{ id: string; name: string; quantity: string; unit: string; compartment: string; expires_in_days: string } | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const handleFridgePhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []).slice(0, 4);
@@ -209,19 +211,48 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
     if (!newName.trim()) return;
     setAdding(true);
     try {
+      const rawQty = newQty.trim();
+      const match = rawQty.match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);
+      const quantity = match ? Number(match[1].replace(',', '.')) : 1;
+      const unit = match ? (match[2].trim() || 'phần') : (rawQty || 'phần');
       await apiPost('/fridge/inventory', {
         name: newName.trim(),
-        quantity: 1,
-        unit: newQty.trim() || 'phần',
+        quantity: Number.isFinite(quantity) && quantity > 0 ? quantity : 1,
+        unit,
         compartment: comp === 'all' ? 'chill' : comp,
       });
       setNewName('');
       toast(`Đã thêm "${newName.trim()}" vào tủ lạnh`, 'herb');
       await loadFridge();
-    } catch {
-      // ignore
+    } catch (err) {
+      toast((err as Error).message || 'Không thêm được nguyên liệu', 'danger');
     } finally {
       setAdding(false);
+    }
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingItem || !editingItem.name.trim()) return;
+    setSavingEdit(true);
+    try {
+      const payload: Record<string, unknown> = {
+        name: editingItem.name.trim(),
+        quantity: Math.max(0.1, Number(editingItem.quantity) || 1),
+        unit: editingItem.unit.trim() || 'phần',
+        compartment: editingItem.compartment,
+      };
+      if (editingItem.expires_in_days !== '') {
+        payload.expires_in_days = Math.max(0, Number(editingItem.expires_in_days));
+      }
+      await apiPatch(`/fridge/inventory/${encodeURIComponent(editingItem.id)}`, payload);
+      toast(`Đã cập nhật "${editingItem.name.trim()}"`, 'herb');
+      setEditingItem(null);
+      await loadFridge();
+    } catch (err) {
+      toast((err as Error).message || 'Không cập nhật được nguyên liệu', 'danger');
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -387,14 +418,14 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
                 {filtered.map((item) => {
                   const urgent = item.is_expiring_soon || (item.expires_in_days != null && item.expires_in_days <= 2);
                   return (
-                    <div key={item.id} className="px-5 py-4 flex items-center justify-between gap-4">
+                    <div key={item.id} className="px-4 sm:px-5 py-3.5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4">
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold text-[15px] text-[var(--tov-text-primary)] truncate">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-semibold text-[15px] text-[var(--tov-text-primary)]">
                             {item.name}
                           </span>
                           {item.is_demo && (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)] shrink-0">
                               Dữ liệu demo
                             </span>
                           )}
@@ -404,7 +435,7 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
                         <span
                           className={`px-3 py-1 rounded-full text-[11.5px] font-semibold ${
                             urgent
@@ -418,6 +449,23 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
                               : `Còn ${item.expires_in_days} ngày`
                             : 'Còn tươi'}
                         </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditingItem({
+                              id: item.id,
+                              name: item.name,
+                              quantity: String(item.quantity ?? 1),
+                              unit: item.unit || 'g',
+                              compartment: item.compartment || 'chill',
+                              expires_in_days: item.expires_in_days != null ? String(item.expires_in_days) : '3',
+                            })
+                          }
+                          title="Chỉnh sửa nguyên liệu"
+                          className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[11.5px] font-semibold text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)] cursor-pointer"
+                        >
+                          Sửa
+                        </button>
                         <button
                           type="button"
                           onClick={() => handleConsumePartial(item)}
@@ -441,6 +489,72 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
               </div>
             )}
           </div>
+
+          {editingItem && (
+            <form
+              onSubmit={handleSaveEdit}
+              className="mt-4 p-4 rounded-[20px] bg-[var(--tov-bg-surface)] border border-[var(--tov-brand-primary)]/40 space-y-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[11px] font-bold uppercase tracking-[0.1em] text-[var(--tov-brand-primary)]">
+                  CHỈNH SỬA NGUYÊN LIỆU TỦ LẠNH
+                </div>
+                <button type="button" onClick={() => setEditingItem(null)} className="text-[12px] text-[var(--tov-text-muted)] cursor-pointer">
+                  Đóng ✕
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
+                <input
+                  value={editingItem.name}
+                  onChange={(e) => setEditingItem({ ...editingItem, name: e.target.value })}
+                  placeholder="Tên nguyên liệu"
+                  className="sm:col-span-2 px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                />
+                <input
+                  type="number"
+                  step="0.1"
+                  min={0.1}
+                  value={editingItem.quantity}
+                  onChange={(e) => setEditingItem({ ...editingItem, quantity: e.target.value })}
+                  placeholder="Số lượng"
+                  className="px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                />
+                <input
+                  value={editingItem.unit}
+                  onChange={(e) => setEditingItem({ ...editingItem, unit: e.target.value })}
+                  placeholder="Đơn vị"
+                  className="px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                />
+                <input
+                  type="number"
+                  min={0}
+                  max={365}
+                  value={editingItem.expires_in_days}
+                  onChange={(e) => setEditingItem({ ...editingItem, expires_in_days: e.target.value })}
+                  placeholder="Hạn (ngày)"
+                  className="px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <select
+                  value={editingItem.compartment}
+                  onChange={(e) => setEditingItem({ ...editingItem, compartment: e.target.value })}
+                  className="px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                >
+                  {COMPARTMENTS.filter((c) => c.id !== 'all').map((c) => (
+                    <option key={c.id} value={c.id}>{c.label}</option>
+                  ))}
+                </select>
+                <button
+                  type="submit"
+                  disabled={savingEdit}
+                  className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12.5px] font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  {savingEdit ? 'Đang lưu...' : 'Lưu thay đổi'}
+                </button>
+              </div>
+            </form>
+          )}
         </section>
 
         {/* Right: Soft-Rose Expiry Rescue Card + Bếp Ceramic Chef Suggestions (Exact Figma 26:112) */}

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { apiGet, apiPost, formatDistance, formatVnd, Place, trackEvent } from '../lib/api';
+import { apiDelete, apiGet, apiPost, formatDistance, formatVnd, Place, trackEvent } from '../lib/api';
 import { getDishImage } from '../lib/imageMap';
 import { VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
@@ -45,6 +45,7 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [geoLabel, setGeoLabel] = useState<string | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [reportReason, setReportReason] = useState<'closed' | 'wrong_price' | 'wrong_location' | 'wrong_menu' | 'other'>('closed');
   const [reportMsg, setReportMsg] = useState<string | null>(null);
@@ -98,24 +99,42 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
     }
   };
 
-  useEffect(() => {
-    let alive = true;
+  const loadPlaces = useCallback((lat?: number, lng?: number) => {
     setLoading(true);
-    apiGet<{ items?: PlaceItem[]; places?: PlaceItem[] }>('/places?limit=24')
+    const qs = Number.isFinite(lat) && Number.isFinite(lng) ? `?lat=${lat}&lng=${lng}&limit=24` : '?limit=24';
+    apiGet<{ items?: PlaceItem[]; places?: PlaceItem[] }>(`/places${qs}`)
       .then((res) => {
-        if (!alive) return;
         const list = res.items || res.places || [];
         setPlaces(list);
-        if (list[0]) setSelectedId(list[0].id || list[0].place_id || null);
+        if (list[0]) setSelectedId((cur) => cur || list[0].id || list[0].place_id || null);
       })
       .catch(() => {})
-      .finally(() => {
-        if (alive) setLoading(false);
-      });
-    return () => {
-      alive = false;
-    };
+      .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    loadPlaces();
+  }, [loadPlaces]);
+
+  const requestMyGps = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      toast('Trình duyệt không hỗ trợ định vị GPS.', 'espresso');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(5));
+        const lng = Number(pos.coords.longitude.toFixed(5));
+        setGeoLabel(`${lat}, ${lng}`);
+        loadPlaces(lat, lng);
+        toast('Đã cập nhật danh sách quán theo vị trí GPS của bạn!', 'herb');
+      },
+      () => {
+        toast('Bạn chưa cấp quyền GPS — đang giữ tâm mặc định Biên Hòa.', 'espresso');
+      },
+      { timeout: 8000 }
+    );
+  };
 
   const filtered = useMemo(() => {
     const norm = (s: string) =>
@@ -257,6 +276,14 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={requestMyGps}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12.5px] font-semibold cursor-pointer hover:opacity-90 transition-opacity"
+          >
+            <VnIcon name="pin" className="w-3.5 h-3.5" />
+            <span>{geoLabel ? `GPS: ${geoLabel}` : 'Vị trí của tôi'}</span>
+          </button>
+          <button
+            type="button"
             onClick={() => onNavigate('booking')}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-white text-[12.5px] font-semibold cursor-pointer hover:opacity-90 transition-opacity"
           >
@@ -315,7 +342,10 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
         <div className="space-y-3 order-2 lg:order-1">
           <div className="flex items-center justify-between text-[12px] text-[var(--tov-text-muted)] px-1">
             <span>{filtered.length} quán phù hợp</span>
-            <span>Ưu tiên gần nhất · Dữ liệu demo</span>
+            <span>
+              Ưu tiên gần nhất
+              {filtered.some((p) => (p as PlaceItem & { is_demo?: boolean }).is_demo) ? ' · Dữ liệu demo' : ' · Quán xác minh'}
+            </span>
           </div>
 
           {loading ? (
@@ -357,8 +387,8 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--tov-herb)]">
-                          Đang mở · {hours}
+                        <span className={`text-[10.5px] font-semibold uppercase tracking-[0.08em] ${p.is_open_override === false || p.open_status === 'closed' ? 'text-[var(--tov-text-muted)]' : 'text-[var(--tov-herb)]'}`}>
+                          {p.is_open_override === false || p.open_status === 'closed' ? 'Tạm nghỉ' : 'Đang mở'} · {hours}
                         </span>
                         {p.is_sponsored && (
                           <span className="px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]">
@@ -720,6 +750,23 @@ export function NearbyPage({ onNavigate }: NearbyPageProps) {
                             <span className="px-1.5 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)] text-[10px]">
                               Dữ liệu demo
                             </span>
+                          )}
+                          {rv.is_mine && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await apiDelete(`/reviews/${encodeURIComponent(rv.id)}`);
+                                  setPlaceReviews((prev) => prev.filter((x) => x.id !== rv.id));
+                                  toast('Đã xóa đánh giá của bạn', 'espresso');
+                                } catch (e) {
+                                  toast((e as Error).message || 'Không xóa được đánh giá', 'danger');
+                                }
+                              }}
+                              className="ml-auto text-[11px] font-semibold text-[var(--tov-danger)] hover:underline cursor-pointer"
+                            >
+                              Xóa
+                            </button>
                           )}
                         </div>
                         <p className="text-[12.5px] text-[var(--tov-text-secondary)] leading-relaxed">{rv.text}</p>

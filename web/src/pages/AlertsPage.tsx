@@ -163,7 +163,17 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
       <div className="mt-6 grid grid-cols-1 lg:grid-cols-[1fr_420px] gap-6 lg:gap-[32px] items-start">
         {/* Left Notification Feed */}
         <section className="space-y-3">
-          {notifs.map((n) => {
+          {notifs.length === 0 ? (
+            <div className="p-8 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-center space-y-2">
+              <div className="font-editorial text-[20px] text-[var(--tov-text-primary)]">
+                Chưa có thông báo nào
+              </div>
+              <p className="text-[13px] text-[var(--tov-text-muted)]">
+                Bạn sẽ nhận tối đa 2 gợi ý bữa ăn mỗi ngày đúng giờ đã cài đặt, hoặc bấm "+ Gửi nhắc thử (Sandbox)" ở trên để kiểm tra.
+              </p>
+            </div>
+          ) : (
+            notifs.map((n) => {
             const unread = !(n.read || n.is_read || n.read_at);
             return (
               <div
@@ -199,7 +209,8 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
                 </div>
               </div>
             );
-          })}
+          })
+          )}
         </section>
 
         {/* Right Meal Reminder Schedule & Notification Preferences */}

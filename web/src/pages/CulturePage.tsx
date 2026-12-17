@@ -40,21 +40,7 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
   const [orderAllergens, setOrderAllergens] = useState<string[]>(['Tôm / Hải sản', 'Đậu phộng']);
   const [translated, setTranslated] = useState<
     Array<{ vi: string; translated: string; note?: string; priceHint?: string; warning?: string }>
-  >([
-    {
-      vi: 'Bún Bò Huế Đặc Biệt · 55.000đ',
-      translated: 'Hue-Style Spicy Beef & Lemongrass Noodle Soup',
-      note: 'Rich beef shank & pork hock broth infused with lemongrass and chili oil.',
-      priceHint: '$2.20 (demo)',
-      warning: 'Lá Guard: Có mắm ruốc (hải sản)',
-    },
-    {
-      vi: 'Phở Bò Tái Nạm · 45.000đ',
-      translated: 'Hanoi Rare & Brisket Beef Pho',
-      note: 'Slow-simmered star anise & charred ginger beef bone broth.',
-      priceHint: '$1.80 (demo)',
-    },
-  ]);
+  >([]);
   const [translating, setTranslating] = useState(false);
   const [checkinMsg, setCheckinMsg] = useState<string | null>(null);
   const [stamps, setStamps] = useState(0);
@@ -195,7 +181,7 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
             vi: x.line || x.catalogue_name || x.original_vietnamese_name || x.original || '',
             translated: x.translated_title || x.translated || x.catalogue_name || '',
             note: x.cultural_note,
-            priceHint: x.price_hint?.amount ? `${x.price_hint.amount} (demo)` : undefined,
+            priceHint: x.price_hint?.amount ? `${x.price_hint.amount}${x.price_hint.currency ? ` ${x.price_hint.currency}` : ''}` : undefined,
             warning: x.allergen_warning || x.allergen_warning_vi || x.allergen_note || undefined,
           }))
         );
@@ -406,33 +392,6 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
               </div>
             ))}
           </div>
-
-          {activeStory && (
-            <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-brand-primary)]/35 space-y-3">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-brand-primary)]">
-                    {activeStory.region || 'DI SẢN ẨM THỰC VIỆT'}
-                  </div>
-                  <h3 className="font-editorial text-[24px] text-[var(--tov-text-primary)] mt-0.5">
-                    {activeStory.title}
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveStory(null)}
-                  className="px-3 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold cursor-pointer"
-                >
-                  Đóng
-                </button>
-              </div>
-              <div className="space-y-2.5 text-[14px] leading-relaxed text-[var(--tov-text-secondary)]">
-                {(activeStory.body || []).map((p, i) => (
-                  <p key={i}>{p}</p>
-                ))}
-              </div>
-            </div>
-          )}
 
           <aside className="p-6 rounded-[26px] bg-[var(--tov-espresso)] text-[#FFFFFF] space-y-5">
             <div className="flex items-center gap-3.5">

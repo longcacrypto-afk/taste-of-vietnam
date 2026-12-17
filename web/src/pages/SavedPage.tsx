@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { apiDelete, apiGet, apiPost, Dish, formatVnd, REGION_LABEL } from '../lib/api';
+import { apiDelete, apiGet, apiPatch, apiPost, Dish, formatVnd, REGION_LABEL } from '../lib/api';
 import { getDishImage } from '../lib/imageMap';
 import { VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
@@ -22,6 +22,8 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
   const [dishes, setDishes] = useState<Dish[]>([]);
   const [activeColId, setActiveColId] = useState<string>('all');
   const [newColName, setNewColName] = useState('');
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameText, setRenameText] = useState('');
   const [creating, setCreating] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -85,21 +87,56 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
 
   const handleSaveDish = async (dishId: string) => {
     try {
-      await apiPost('/me/collections', { dish_id: dishId });
+      if (activeColId !== 'all') {
+        await apiPost(`/me/collections/${encodeURIComponent(activeColId)}/dishes`, { dish_id: dishId });
+      } else {
+        await apiPost('/me/collections', { dish_id: dishId });
+      }
       toast('Đã lưu món vào Bộ sưu tập cá nhân', 'herb');
       await loadAll();
-    } catch {
-      toast('Đã ghi nhận lưu món', 'herb');
+    } catch (e) {
+      toast((e as Error).message || 'Không lưu được món vào bộ sưu tập', 'danger');
     }
   };
 
   const handleRemoveDish = async (dishId: string) => {
     try {
-      await apiDelete(`/me/collections/${encodeURIComponent(dishId)}`);
+      if (activeColId !== 'all') {
+        await apiDelete(`/me/collections/${encodeURIComponent(activeColId)}/dishes/${encodeURIComponent(dishId)}`);
+      } else {
+        await apiDelete(`/me/collections/${encodeURIComponent(dishId)}`);
+      }
       toast('Đã bỏ món khỏi danh sách lưu', 'espresso');
       await loadAll();
-    } catch {
-      // ignore
+    } catch (e) {
+      toast((e as Error).message || 'Không bỏ lưu được món', 'danger');
+    }
+  };
+
+  const handleRenameCol = async (id: string) => {
+    const clean = renameText.trim();
+    if (!clean) {
+      setRenamingId(null);
+      return;
+    }
+    try {
+      await apiPatch(`/me/collections/${encodeURIComponent(id)}`, { name: clean });
+      toast(`Đã đổi tên bộ sưu tập thành "${clean}"`, 'herb');
+      setRenamingId(null);
+      await loadAll();
+    } catch (e) {
+      toast((e as Error).message || 'Không đổi được tên bộ sưu tập', 'danger');
+    }
+  };
+
+  const handleDeleteCol = async (col: Collection) => {
+    try {
+      await apiDelete(`/me/collections/${encodeURIComponent(col.id)}`);
+      toast(`Đã xóa bộ sưu tập "${col.name}"`, 'espresso');
+      setActiveColId('all');
+      await loadAll();
+    } catch (e) {
+      toast((e as Error).message || 'Không thể xóa bộ sưu tập mặc định', 'danger');
     }
   };
 
@@ -184,6 +221,60 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
           );
         })}
       </div>
+
+      {/* Active Custom Collection Manage Bar (Rename / Delete) */}
+      {(() => {
+        const activeCol = collections.find((c) => c.id === activeColId);
+        if (!activeCol || activeCol.id === 'default') return null;
+        return (
+          <div className="mt-3 p-3 rounded-[16px] bg-[var(--tov-bg-subtle)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-2">
+            {renamingId === activeCol.id ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleRenameCol(activeCol.id);
+                }}
+                className="flex items-center gap-2 flex-1"
+              >
+                <input
+                  autoFocus
+                  value={renameText}
+                  onChange={(e) => setRenameText(e.target.value)}
+                  className="flex-1 max-w-[300px] px-3 py-1.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-brand-primary)] text-[13px]"
+                />
+                <button type="submit" className="px-3 py-1.5 rounded-full bg-[var(--tov-herb)] text-white text-[12px] font-semibold cursor-pointer">
+                  Lưu tên
+                </button>
+                <button type="button" onClick={() => setRenamingId(null)} className="text-[12px] text-[var(--tov-text-muted)] cursor-pointer">
+                  Hủy
+                </button>
+              </form>
+            ) : (
+              <>
+                <span className="text-[12.5px] font-semibold text-[var(--tov-text-secondary)]">
+                  Đang xem bộ sưu tập: <strong className="text-[var(--tov-text-primary)]">{activeCol.name}</strong>
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => { setRenamingId(activeCol.id); setRenameText(activeCol.name); }}
+                    className="px-3 py-1 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px] font-semibold cursor-pointer"
+                  >
+                    ✎ Đổi tên
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteCol(activeCol)}
+                    className="px-3 py-1 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer"
+                  >
+                    Xóa bộ này
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Saved Dishes Borderless 4-Col Grid */}
       {loading ? (

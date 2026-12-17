@@ -391,9 +391,10 @@ export class MemoryRepository {
     const prior=this.pending || Promise.resolve();
     let release; this.pending=new Promise(r=>{release=r;});
     await prior;
-    const backup=structuredClone(this.store);
+    const { repo: _repoRef, ...cloneable } = this.store;
+    const backup = structuredClone(cloneable);
     try { return await fn(this); }
-    catch(e) { for(const k of Object.keys(this.store)) delete this.store[k]; Object.assign(this.store,backup); throw e; }
+    catch(e) { for(const k of Object.keys(this.store)) if (k !== 'repo') delete this.store[k]; Object.assign(this.store,backup); throw e; }
     finally { release(); }
   }
   async bootstrapSuperAdmin(id) {

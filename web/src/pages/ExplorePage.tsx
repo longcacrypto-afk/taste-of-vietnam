@@ -60,8 +60,9 @@ export function ExplorePage({
       apiGet<{ items?: Dish[]; total?: number }>('/dishes?limit=100&page=1').catch(() => ({ items: [] })),
       apiGet<{ items?: Dish[]; total?: number }>('/dishes?limit=100&page=2').catch(() => ({ items: [] })),
       apiGet<{ items?: Array<{ id: string; title: string; description?: string; dish_count?: number; hidden_by_allergy?: number; dishes?: Array<{ id: string }>; is_demo?: boolean }> }>('/collections/public').catch(() => ({ items: [] })),
+      apiGet<{ collections?: Array<{ dish_ids?: string[] }> }>('/me/collections').catch(() => ({ collections: [] })),
     ])
-      .then(([p1, p2, pub]) => {
+      .then(([p1, p2, pub, meCols]) => {
         const seen = new Set<string>();
         const merged: Dish[] = [];
         for (const d of [...(p1.items || []), ...(p2.items || [])]) {
@@ -73,6 +74,9 @@ export function ExplorePage({
         }
         setDishes(merged);
         setPublicCols(pub.items || []);
+        const savedMap: Record<string, boolean> = {};
+        (meCols.collections || []).forEach((c) => (c.dish_ids || []).forEach((id) => { savedMap[id] = true; }));
+        setSavedIds(savedMap);
       })
       .finally(() => setLoading(false));
   }, []);
@@ -134,10 +138,16 @@ export function ExplorePage({
     const next = !savedIds[id];
     setSavedIds((prev) => ({ ...prev, [id]: next }));
     try {
-      await apiPost('/me/collections', { dish_id: id });
-      toast(next ? 'Đã lưu món vào Bộ sưu tập' : 'Đã bỏ đánh dấu lưu', 'herb');
-    } catch {
-      // ignore if demo
+      if (next) {
+        await apiPost('/me/collections', { dish_id: id });
+        toast('Đã lưu món vào Bộ sưu tập', 'herb');
+      } else {
+        await apiDelete(`/me/collections/${encodeURIComponent(id)}`);
+        toast('Đã bỏ lưu món khỏi Bộ sưu tập', 'espresso');
+      }
+    } catch (err) {
+      setSavedIds((prev) => ({ ...prev, [id]: !next }));
+      toast((err as Error).message || 'Không cập nhật được bộ sưu tập', 'danger');
     }
   }
 

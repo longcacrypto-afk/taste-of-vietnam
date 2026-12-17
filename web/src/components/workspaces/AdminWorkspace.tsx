@@ -230,6 +230,17 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
 
   const [ocrQueue, setOcrQueue] = useState<Array<{ id: string; place_id?: string; place_name?: string; items?: unknown[]; status?: string; created_at?: string }>>([]);
 
+  // Editorial Collections (W) CRUD, Pagination & Report Detail Drawer
+  const [collections, setCollections] = useState<Array<{ id: string; title: string; slug?: string; description?: string; dish_ids?: string[]; published?: boolean; is_demo?: boolean }>>([]);
+  const [colTitle, setColTitle] = useState('');
+  const [colDesc, setColDesc] = useState('');
+  const [colDishIdsText, setColDishIdsText] = useState('');
+  const [dishVisible, setDishVisible] = useState(25);
+  const [placeVisible, setPlaceVisible] = useState(20);
+  const [userVisible, setUserVisible] = useState(20);
+  const [expandedReportId, setExpandedReportId] = useState<string | null>(null);
+  const [reportDetails, setReportDetails] = useState<Record<string, any>>({});
+
   const loadMe = useCallback(async () => {
     setAuthLoading(true);
     try {
@@ -249,14 +260,14 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
     try {
       const auditQs = `limit=${auditLimit}${auditActionFilter ? `&action=${encodeURIComponent(auditActionFilter)}` : ''}`;
       const reportQs = `limit=40${reportFilter !== 'all' ? `&status=${encodeURIComponent(reportFilter)}` : ''}`;
-      const [st, dl, pl, cl, rp, ad, us, au, dm, oc, ca, aip, sh, mg] = await Promise.all([
+      const [st, dl, pl, cl, rp, ad, us, au, dm, oc, ca, aip, sh, mg, cols] = await Promise.all([
         apiGet<any>('/admin/stats').catch(() => null),
-        apiGet<{ items?: AdminDish[] }>(`/admin/catalog/dishes?limit=40&q=${encodeURIComponent(dishSearch)}`).catch(() => ({ items: [] })),
-        apiGet<{ items?: AdminPlace[] }>(`/admin/catalog/places?limit=40&q=${encodeURIComponent(placeSearch)}`).catch(() => ({ items: [] })),
-        apiGet<{ items?: any[]; claims?: any[] }>('/admin/claims?status=all&limit=20').catch((): { items?: any[]; claims?: any[] } => ({ items: [] })),
+        apiGet<{ items?: AdminDish[] }>(`/admin/catalog/dishes?limit=120&q=${encodeURIComponent(dishSearch)}`).catch(() => ({ items: [] })),
+        apiGet<{ items?: AdminPlace[] }>(`/admin/catalog/places?limit=100&q=${encodeURIComponent(placeSearch)}`).catch(() => ({ items: [] })),
+        apiGet<{ items?: any[]; claims?: any[] }>('/admin/claims?status=all&limit=40').catch((): { items?: any[]; claims?: any[] } => ({ items: [] })),
         apiGet<{ items?: any[]; reports?: any[] }>(`/admin/reports?${reportQs}`).catch((): { items?: any[]; reports?: any[] } => ({ items: [] })),
-        apiGet<{ items?: any[]; campaigns?: any[] }>('/admin/ads?limit=20').catch((): { items?: any[]; campaigns?: any[] } => ({ items: [] })),
-        apiGet<{ users?: any[] }>('/admin/users?guests=include&limit=30').catch((): { users?: any[] } => ({ users: [] })),
+        apiGet<{ items?: any[]; campaigns?: any[] }>('/admin/ads?limit=40').catch((): { items?: any[]; campaigns?: any[] } => ({ items: [] })),
+        apiGet<{ users?: any[] }>('/admin/users?guests=include&limit=100').catch((): { users?: any[] } => ({ users: [] })),
         apiGet<{ logs?: any[]; items?: any[]; total?: number }>(`/admin/audit-logs?${auditQs}`).catch((): { logs?: any[]; items?: any[]; total?: number } => ({ logs: [], total: 0 })),
         apiGet<any>('/admin/demo-data').catch(() => null),
         apiGet<{ items?: any[]; queue?: any[] }>('/admin/ocr-review').catch((): { items?: any[]; queue?: any[] } => ({ items: [] })),
@@ -264,6 +275,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
         apiGet<any>(`/admin/ai-proposals?status=${encodeURIComponent(aiStatusFilter)}`).catch(() => null),
         apiGet<any>('/admin/system/health').catch(() => null),
         apiGet<{ items?: any[] }>('/admin/media').catch(() => ({ items: [] })),
+        apiGet<{ items?: any[] }>('/admin/collections').catch(() => ({ items: [] })),
       ]);
       if (st) setStats(st);
       setDishes(dl.items || []);
@@ -279,6 +291,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
       if (ca) setCacheStats(ca);
       if (sh) setSysHealth(sh);
       setMediaGallery(mg?.items || []);
+      setCollections(cols?.items || []);
       if (aip) {
         setAiProposals(aip.items || []);
         if (aip.counts) setAiCounts(aip.counts);
@@ -1948,7 +1961,7 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                 </div>
               )}
               <div className="divide-y divide-[var(--tov-border-hairline)]">
-                {dishes.slice(0, 25).map((d) => {
+                {dishes.slice(0, dishVisible).map((d) => {
                   const isHidden = Boolean(d.hidden ?? d.admin_hidden);
                   const cmsStatus = d.cms_status || d.cms?.status;
                   const algInfo = allergenViewByDish[d.id];
@@ -2018,6 +2031,48 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                       )}
                       <button type="button" disabled={busy} onClick={() => handleToggleDishVisibility(d)} className="px-3 py-1 rounded-full border border-[var(--tov-border-hairline)] text-[11.5px] font-semibold cursor-pointer">
                         {isHidden ? 'Hiện lại' : 'Ẩn món'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          setBusy(true);
+                          try {
+                            await apiPost(`/admin/dishes/${encodeURIComponent(d.id)}/archive`, {
+                              version: d.cms?.version,
+                              reason: 'Lưu trữ món ăn từ Admin CMS',
+                            });
+                            toast(`Đã lưu trữ món "${d.name}"`, 'espresso');
+                            await loadAdminData();
+                          } catch (err) {
+                            toast((err as Error).message || 'Không thể lưu trữ món', 'danger');
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                        className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[11.5px] font-semibold text-[var(--tov-text-secondary)] cursor-pointer"
+                      >
+                        Lưu trữ
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          if (!window.confirm(`Xóa vĩnh viễn món "${d.name}" (${d.id}) khỏi CSDL?`)) return;
+                          setBusy(true);
+                          try {
+                            await apiDelete(`/admin/dishes/${encodeURIComponent(d.id)}?reason=${encodeURIComponent('Xóa món từ Admin CMS')}`);
+                            toast(`Đã xóa món "${d.name}"`, 'espresso');
+                            await loadAdminData();
+                          } catch (err) {
+                            toast((err as Error).message || 'Không thể xóa món này', 'danger');
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                        className="px-2.5 py-1 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[11.5px] font-semibold cursor-pointer"
+                      >
+                        Xóa
                       </button>
                     </div>
                     {editDishId === d.id && (
@@ -2110,6 +2165,136 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                   );
                 })}
               </div>
+              {dishes.length > dishVisible && (
+                <button
+                  type="button"
+                  onClick={() => setDishVisible((v) => v + 25)}
+                  className="w-full py-2.5 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[12.5px] font-semibold text-[var(--tov-text-primary)] cursor-pointer"
+                >
+                  Xem thêm món ({dishVisible}/{dishes.length})
+                </button>
+              )}
+            </div>
+
+            {/* Editorial Public Collections Manager (Module W CRUD) */}
+            <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-editorial font-semibold text-[22px]">Bộ sưu tập biên tập công khai ({collections.length})</h3>
+                  <p className="text-[12.5px] text-[var(--tov-text-muted)]">Hiển thị nổi bật trên trang Khám phá (/v2/explore) và tự động lọc cứng dị ứng Lá Guard theo từng người dùng.</p>
+                </div>
+                <span className="text-[11.5px] font-semibold text-[var(--tov-herb)]">GET/POST/PATCH/DELETE /api/v1/admin/collections</span>
+              </div>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (colTitle.trim().length < 2) return;
+                  setBusy(true);
+                  try {
+                    const dish_ids = colDishIdsText.split(/[,\s]+/).map((s) => s.trim()).filter(Boolean);
+                    await apiPost('/admin/collections', {
+                      title: colTitle.trim(),
+                      description: colDesc.trim(),
+                      dish_ids,
+                      published: true,
+                      reason: 'Tạo bộ sưu tập biên tập từ Admin CMS',
+                    });
+                    setColTitle('');
+                    setColDesc('');
+                    setColDishIdsText('');
+                    toast('Đã tạo bộ sưu tập biên tập công khai!', 'herb');
+                    await loadAdminData();
+                  } catch (err) {
+                    toast((err as Error).message || 'Không tạo được bộ sưu tập', 'danger');
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+                className="grid grid-cols-1 md:grid-cols-4 gap-2.5"
+              >
+                <input
+                  required
+                  value={colTitle}
+                  onChange={(e) => setColTitle(e.target.value)}
+                  placeholder="Tên bộ sưu tập (vd: Món nước ngày mưa)..."
+                  className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                />
+                <input
+                  value={colDesc}
+                  onChange={(e) => setColDesc(e.target.value)}
+                  placeholder="Mô tả ngắn..."
+                  className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                />
+                <input
+                  value={colDishIdsText}
+                  onChange={(e) => setColDishIdsText(e.target.value)}
+                  placeholder="Mã món (vd: DISH-101, DISH-102)..."
+                  className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                />
+                <button type="submit" disabled={busy || colTitle.trim().length < 2} className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13px] font-semibold cursor-pointer disabled:opacity-50">
+                  + Tạo bộ sưu tập
+                </button>
+              </form>
+              {collections.length > 0 && (
+                <div className="divide-y divide-[var(--tov-border-hairline)]">
+                  {collections.map((c) => (
+                    <div key={c.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-[13px]">
+                      <div className="min-w-0">
+                        <div className="font-semibold flex items-center gap-2 flex-wrap">
+                          <span>{c.title}</span>
+                          <span className="text-[11px] font-normal text-[var(--tov-text-muted)]">{(c.dish_ids || []).length} món</span>
+                          {c.published === false && <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px]">Đang ẩn</span>}
+                          {c.is_demo && <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px]">Demo</span>}
+                        </div>
+                        {c.description && <div className="text-[12px] text-[var(--tov-text-muted)]">{c.description}</div>}
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={async () => {
+                            setBusy(true);
+                            try {
+                              await apiPatch(`/admin/collections/${encodeURIComponent(c.id)}`, {
+                                published: c.published === false,
+                                reason: 'Đổi trạng thái xuất bản bộ sưu tập',
+                              });
+                              toast(c.published === false ? 'Đã xuất bản bộ sưu tập' : 'Đã ẩn bộ sưu tập', 'herb');
+                              await loadAdminData();
+                            } catch (err) {
+                              toast((err as Error).message, 'danger');
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                          className="px-3 py-1 rounded-full border border-[var(--tov-border-hairline)] text-[11.5px] font-semibold cursor-pointer"
+                        >
+                          {c.published === false ? 'Xuất bản' : 'Ẩn'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={async () => {
+                            setBusy(true);
+                            try {
+                              await apiDelete(`/admin/collections/${encodeURIComponent(c.id)}?reason=${encodeURIComponent('Xóa bộ sưu tập từ Admin CMS')}`);
+                              toast(`Đã xóa bộ sưu tập "${c.title}"`, 'espresso');
+                              await loadAdminData();
+                            } catch (err) {
+                              toast((err as Error).message, 'danger');
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                          className="px-3 py-1 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[11.5px] font-semibold cursor-pointer"
+                        >
+                          Xóa
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -2268,7 +2453,7 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                 <input value={placeSearch} onChange={(e) => setPlaceSearch(e.target.value)} placeholder="Tìm tên quán..." className="px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px] w-[220px]" />
               </div>
               <div className="divide-y divide-[var(--tov-border-hairline)]">
-                {places.slice(0, 20).map((p) => {
+                {places.slice(0, placeVisible).map((p) => {
                   const isHidden = Boolean(p.hidden ?? p.admin_hidden);
                   return (
                   <div key={p.id} className="py-3 flex flex-wrap items-center justify-between gap-2 text-[13px]">
@@ -2340,6 +2525,26 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                         className="px-3 py-1 rounded-full border border-[var(--tov-border-hairline)] text-[11.5px] font-semibold cursor-pointer"
                       >
                         {isHidden ? 'Hiện quán' : 'Ẩn quán'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          if (!window.confirm(`Lưu trữ quán "${p.name}" (${p.id})?`)) return;
+                          setBusy(true);
+                          try {
+                            await apiPost(`/admin/places/${encodeURIComponent(p.id)}/archive`, { reason: 'Lưu trữ quán ăn từ Admin CMS' });
+                            toast(`Đã lưu trữ quán "${p.name}"`, 'espresso');
+                            await loadAdminData();
+                          } catch (err) {
+                            toast((err as Error).message || 'Không thể lưu trữ quán', 'danger');
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                        className="px-2.5 py-1 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[11.5px] font-semibold cursor-pointer"
+                      >
+                        Lưu trữ
                       </button>
                     </div>
                     {editPlaceId === p.id && (
@@ -2539,20 +2744,48 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                   );
                 })}
               </div>
+              {places.length > placeVisible && (
+                <button
+                  type="button"
+                  onClick={() => setPlaceVisible((v) => v + 20)}
+                  className="w-full py-2.5 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[12.5px] font-semibold text-[var(--tov-text-primary)] cursor-pointer"
+                >
+                  Xem thêm quán ({placeVisible}/{places.length})
+                </button>
+              )}
               {claims.length > 0 && (
                 <div className="pt-3 space-y-2">
                   <div className="text-[11.5px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-text-muted)]">HỒ SƠ NHẬN QUÁN CHỦ QUÁN (CLAIMS)</div>
                   {claims.map((c) => (
-                    <div key={c.id} className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-2 text-[13px]">
-                      <div className="min-w-0">
-                        <div className="font-semibold">{c.place_name || c.place_id} · {c.status}</div>
-                        <div className="text-[12px] text-[var(--tov-text-muted)]">
-                          {c.claimant?.name || c.owner_id} {c.claimant?.phone_masked ? `(${c.claimant.phone_masked})` : ''}
+                    <div key={c.id} className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex flex-wrap items-start justify-between gap-2 text-[13px]">
+                      <div className="min-w-0 space-y-1">
+                        <div className="font-semibold flex flex-wrap items-center gap-2">
+                          <span>{c.place_name || c.place_id}</span>
+                          <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px]">{c.status}</span>
+                          {c.evidence?.place_phone_matches && (
+                            <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10.5px] font-semibold">
+                              ✓ SĐT khớp danh bạ quán
+                            </span>
+                          )}
                         </div>
-                        {c.note && <div className="text-[11.5px] text-[var(--tov-text-secondary)] mt-0.5">{c.note}</div>}
+                        <div className="text-[12px] text-[var(--tov-text-muted)]">
+                          Người gửi: {c.evidence?.contact_name || c.claimant?.name || c.owner_id}
+                          {c.evidence?.role_label || c.evidence?.role_at_place ? ` (${c.evidence.role_label || c.evidence.role_at_place})` : ''}
+                          {c.claimant?.phone_masked ? ` · ${c.claimant.phone_masked}` : ''}
+                        </div>
+                        <div className="text-[11.5px] text-[var(--tov-text-secondary)] flex flex-wrap gap-x-3 gap-y-0.5">
+                          {c.evidence?.place_phone && <span>📞 SĐT quán: <strong>{c.evidence.place_phone}</strong></span>}
+                          {c.evidence?.license_no && <span>📄 GPKD/ATTP: <strong>{c.evidence.license_no}</strong></span>}
+                          {Array.isArray(c.evidence?.links) && c.evidence.links.map((lk: string, li: number) => (
+                            <a key={li} href={lk} target="_blank" rel="noopener noreferrer" className="text-[var(--tov-brand-primary)] underline">
+                              Bằng chứng #{li + 1} ↗
+                            </a>
+                          ))}
+                        </div>
+                        {c.note && <div className="text-[11.5px] text-[var(--tov-text-secondary)]">Ghi chú: {c.note}</div>}
                       </div>
                       {c.status === 'pending_review' && (
-                        <div className="flex gap-2">
+                        <div className="flex gap-2 shrink-0">
                           <button type="button" disabled={busy} onClick={() => handleClaimDecision(c.id, 'approve')} className="px-3 py-1 rounded-full bg-[var(--tov-herb)] text-white text-[12px] font-semibold cursor-pointer">Duyệt</button>
                           <button type="button" disabled={busy} onClick={() => handleClaimDecision(c.id, 'reject')} className="px-3 py-1 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer">Từ chối</button>
                         </div>
@@ -2650,36 +2883,71 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
             {reports.length === 0 ? (
               <p className="text-[13.5px] text-[var(--tov-text-muted)]">Không có báo cáo nào thuộc bộ lọc này.</p>
             ) : (
-              reports.map((r) => (
-                <div key={r.id} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-3 text-[13px]">
-                  <div>
-                    <div className="font-semibold">{r.place_id} · {r.reason}</div>
-                    <div className="text-[12px] text-[var(--tov-text-muted)]">Trạng thái: {r.status} {r.note ? `· ${r.note}` : ''}</div>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {['pending_review', 'auto_paused'].includes(r.status) && (
-                      <>
-                        <button type="button" disabled={busy} onClick={() => handleReportResolve(r.id, 'resolved')} className="px-3.5 py-1.5 rounded-full bg-[var(--tov-herb)] text-white text-[12px] font-semibold cursor-pointer">Đã xử lý</button>
-                        <button type="button" disabled={busy} onClick={() => handleReportResolve(r.id, 'rejected')} className="px-3.5 py-1.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer">Từ chối</button>
-                      </>
-                    )}
-                    {r.status === 'auto_paused' && r.place_id && (
+              reports.map((r) => {
+                const detail = reportDetails[r.id];
+                const isExp = expandedReportId === r.id;
+                return (
+                <div key={r.id} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-2 text-[13px]">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <div className="font-semibold">{r.place_name || r.place_id} · {r.reason}</div>
+                      <div className="text-[12px] text-[var(--tov-text-muted)]">
+                        Trạng thái: <strong>{r.status}</strong>
+                        {r.created_at ? ` · ${new Date(r.created_at).toLocaleString('vi-VN')}` : ''}
+                        {r.note ? ` · ${r.note}` : ''}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
-                        disabled={busy}
                         onClick={async () => {
-                          await apiPost(`/admin/places/${encodeURIComponent(r.place_id)}/unpause`, { reason: reportReason.trim() || 'Đã xác minh quán hoạt động trở lại' });
-                          toast(`Đã mở lại quán ${r.place_id}`, 'herb');
-                          loadAdminData();
+                          if (isExp) {
+                            setExpandedReportId(null);
+                            return;
+                          }
+                          setExpandedReportId(r.id);
+                          if (!detail) {
+                            const full = await apiGet<any>(`/admin/reports/${encodeURIComponent(r.id)}`).catch(() => null);
+                            if (full) setReportDetails((prev) => ({ ...prev, [r.id]: full }));
+                          }
                         }}
-                        className="px-3.5 py-1.5 rounded-full bg-[var(--tov-espresso)] text-white text-[12px] font-semibold cursor-pointer"
+                        className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[11.5px] font-semibold cursor-pointer"
                       >
-                        Mở lại quán
+                        {isExp ? 'Ẩn chi tiết' : 'Chi tiết'}
                       </button>
-                    )}
+                      {['pending_review', 'auto_paused'].includes(r.status) && (
+                        <>
+                          <button type="button" disabled={busy} onClick={() => handleReportResolve(r.id, 'resolved')} className="px-3.5 py-1.5 rounded-full bg-[var(--tov-herb)] text-white text-[12px] font-semibold cursor-pointer">Đã xử lý</button>
+                          <button type="button" disabled={busy} onClick={() => handleReportResolve(r.id, 'rejected')} className="px-3.5 py-1.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer">Từ chối</button>
+                        </>
+                      )}
+                      {r.status === 'auto_paused' && r.place_id && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={async () => {
+                            await apiPost(`/admin/places/${encodeURIComponent(r.place_id)}/unpause`, { reason: reportReason.trim() || 'Đã xác minh quán hoạt động trở lại' });
+                            toast(`Đã mở lại quán ${r.place_id}`, 'herb');
+                            loadAdminData();
+                          }}
+                          className="px-3.5 py-1.5 rounded-full bg-[var(--tov-espresso)] text-white text-[12px] font-semibold cursor-pointer"
+                        >
+                          Mở lại quán
+                        </button>
+                      )}
+                    </div>
                   </div>
+                  {isExp && (
+                    <div className="p-3 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px] text-[var(--tov-text-secondary)] space-y-1">
+                      <div><strong>Mã báo cáo:</strong> {r.id} · <strong>Mã quán:</strong> {r.place_id}</div>
+                      {detail?.reporter && <div><strong>Người báo cáo:</strong> {detail.reporter.name || detail.reporter.id}</div>}
+                      {detail?.place && <div><strong>Địa chỉ quán:</strong> {detail.place.address || 'Chưa rõ'} · Trạng thái quán: {detail.place.paused ? 'Đang tạm dừng' : 'Đang mở'}</div>}
+                      {detail?.resolution && <div><strong>Kết quả xử lý:</strong> {detail.resolution}</div>}
+                    </div>
+                  )}
                 </div>
-              ))
+                );
+              })
             )}
           </div>
         )}
@@ -2690,9 +2958,28 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
             <p className="text-[13px] text-[var(--tov-text-secondary)]">Kiểm tra tự động nhãn "Tài trợ", trần 1/3 slot và lọc cứng Lá Guard trước khi kích hoạt.</p>
             {ads.map((c) => (
               <div key={c.id} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-3 text-[13px]">
-                <div>
-                  <div className="font-semibold">{c.name || c.title || c.id} · {c.status}</div>
-                  <div className="text-[12px] text-[var(--tov-text-muted)]">Ngân sách: {formatVnd(c.budget_vnd || c.daily_budget || 0)}</div>
+                <div className="space-y-1">
+                  <div className="font-semibold flex flex-wrap items-center gap-2">
+                    <span>{c.name || c.title || c.id}</span>
+                    <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px]">{c.status}</span>
+                  </div>
+                  <div className="text-[12px] text-[var(--tov-text-muted)]">
+                    {c.place_name ? `Quán: ${c.place_name} · ` : ''}
+                    {c.dish_name ? `Món: ${c.dish_name} · ` : ''}
+                    Ngân sách: {formatVnd(c.budget_vnd || c.daily_budget || 0)}
+                  </div>
+                  {c.pre_checks && (
+                    <div className="flex flex-wrap gap-1.5 text-[10.5px] font-semibold">
+                      {Object.entries(c.pre_checks).map(([k, ok]) => (
+                        <span
+                          key={k}
+                          className={`px-2 py-0.5 rounded-full ${ok ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]'}`}
+                        >
+                          {ok ? '✓' : '✕'} {k}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {c.status !== 'active' && (
@@ -2864,7 +3151,7 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                 </div>
               )}
               <div className="divide-y divide-[var(--tov-border-hairline)]">
-                {users.slice(0, 15).map((u) => (
+                {users.slice(0, userVisible).map((u) => (
                   <div key={u.id} className="py-3 flex flex-wrap items-center justify-between gap-2 text-[13px]">
                     <div>
                       <div className="font-semibold">
@@ -2915,6 +3202,15 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                   </div>
                 ))}
               </div>
+              {users.length > userVisible && (
+                <button
+                  type="button"
+                  onClick={() => setUserVisible((v) => v + 20)}
+                  className="w-full py-2.5 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[12.5px] font-semibold text-[var(--tov-text-primary)] cursor-pointer"
+                >
+                  Xem thêm tài khoản ({userVisible}/{users.length})
+                </button>
+              )}
             </div>
 
             <div className="p-6 rounded-[24px] bg-[var(--tov-danger-soft)] border border-[var(--tov-danger)]/20 space-y-3">

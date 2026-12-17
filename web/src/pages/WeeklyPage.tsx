@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { apiGet, apiPatch, apiPost, formatVnd } from '../lib/api';
+import { apiDelete, apiGet, apiPatch, apiPost, formatVnd } from '../lib/api';
 import { getDishImage } from '../lib/imageMap';
 import { VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
@@ -65,6 +65,7 @@ interface WeeklyPlanRes {
   start_date?: string;
   end_date?: string;
   servings?: number;
+  meals_per_day?: number;
   total_cost_vnd?: number;
   total_calories?: number;
   distinct_dishes?: number;
@@ -84,6 +85,7 @@ interface GroceryItem {
   aisle?: string;
   checked?: boolean;
   bought?: boolean;
+  extra?: boolean;
 }
 
 const SLOT_LABEL: Record<string, string> = {
@@ -101,6 +103,8 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
   const [groceries, setGroceries] = useState<GroceryItem[]>([]);
   const [dayIdx, setDayIdx] = useState(0);
   const [servings, setServings] = useState<number>(2);
+  const [mealsPerDay, setMealsPerDay] = useState<2 | 3>(2);
+  const [showAllGroceries, setShowAllGroceries] = useState(false);
   const [loading, setLoading] = useState(true);
   const [regenerating, setRegenerating] = useState(false);
   const [extraName, setExtraName] = useState('');
@@ -230,6 +234,7 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
       ]);
       setPlan(p);
       if (p.servings) setServings(p.servings);
+      if (p.meals_per_day === 2 || p.meals_per_day === 3) setMealsPerDay(p.meals_per_day);
       setGroceries(g.items || []);
     } catch {
       // keep previous state
@@ -242,18 +247,29 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
     loadData();
   }, []);
 
-  const handleRegenerate = async (nextServings?: number) => {
+  const handleRegenerate = async (nextServings?: number, nextMealsPerDay?: 2 | 3) => {
     const targetServings = nextServings ?? servings;
+    const targetMpd = nextMealsPerDay ?? mealsPerDay;
     setRegenerating(true);
     try {
-      await apiPost('/meal-plans/weekly', { servings: targetServings, meals_per_day: 2 });
+      await apiPost('/meal-plans/weekly', { servings: targetServings, meals_per_day: targetMpd });
       setSwappedDishes({});
       await loadData();
-      toast(`Đã tạo thực đơn 7 ngày cho ${targetServings} người`, 'herb');
-    } catch {
-      // ignore
+      toast(`Đã tạo thực đơn 7 ngày (${targetMpd} bữa/ngày · ${targetServings} người)`, 'herb');
+    } catch (e) {
+      toast((e as Error).message || 'Không tạo được thực đơn tuần', 'danger');
     } finally {
       setRegenerating(false);
+    }
+  };
+
+  const deleteExtraGrocery = async (id: string) => {
+    try {
+      await apiDelete(`/groceries/items/${encodeURIComponent(id)}`);
+      setGroceries((prev) => prev.filter((g) => g.id !== id));
+      toast('Đã xóa mục khỏi giỏ đi chợ', 'espresso');
+    } catch (e) {
+      toast((e as Error).message || 'Chỉ xóa được mục bạn tự thêm', 'danger');
     }
   };
 
@@ -332,11 +348,30 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
             Mâm cơm cả tuần, đi chợ một lần
           </h1>
           <p className="text-[14px] text-[var(--tov-text-muted)] mt-1.5">
-            {plan?.distinct_dishes || 19} món không trùng lặp · Tự động trừ nguyên liệu đã có trong tủ lạnh.
+            {plan?.distinct_dishes ?? 0} món không trùng lặp · Tự động trừ nguyên liệu đã có trong tủ lạnh.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex p-1 rounded-full bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)]">
+            {([2, 3] as const).map((mpd) => (
+              <button
+                key={mpd}
+                type="button"
+                onClick={() => {
+                  setMealsPerDay(mpd);
+                  handleRegenerate(servings, mpd);
+                }}
+                className={`px-3 py-1 rounded-full text-[12px] font-semibold cursor-pointer transition-colors ${
+                  mealsPerDay === mpd
+                    ? 'bg-[var(--tov-herb)] text-white'
+                    : 'text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)]'
+                }`}
+              >
+                {mpd === 2 ? '2 bữa' : '3 bữa (+Sáng)'}
+              </button>
+            ))}
+          </div>
           <div className="inline-flex p-1 rounded-full bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)]">
             {[2, 4, 6].map((n) => (
               <button
@@ -412,7 +447,7 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                 Dự toán cả tuần
               </div>
               <div className="font-editorial font-semibold text-[22px] text-[var(--tov-text-primary)] mt-0.5">
-                {formatVnd(plan?.total_cost_vnd || 1245000)}
+                {plan?.total_cost_vnd ? formatVnd(plan.total_cost_vnd) : 'Chưa tính'}
               </div>
             </div>
             <div>
@@ -420,7 +455,7 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                 Năng lượng tuần
               </div>
               <div className="font-editorial font-semibold text-[22px] text-[var(--tov-text-primary)] mt-0.5">
-                {(plan?.total_calories || 9720).toLocaleString('vi-VN')} kcal
+                {(plan?.total_calories ?? 0).toLocaleString('vi-VN')} kcal
               </div>
             </div>
             <div>
@@ -634,7 +669,9 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                             className="p-2.5 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-left text-[13px] cursor-pointer"
                           >
                             <div className="font-semibold truncate">{opt.name}</div>
-                            <div className="text-[11.5px] text-[var(--tov-text-muted)]">{opt.calories || 360} kcal</div>
+                            <div className="text-[11.5px] text-[var(--tov-text-muted)]">
+                              {opt.calories ? `${opt.calories} kcal` : 'Món Việt an toàn'}
+                            </div>
                           </button>
                         ))}
                     </div>
@@ -693,16 +730,19 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                 Đang đồng bộ nguyên liệu từ thực đơn tuần...
               </p>
             ) : (
-              groceries.slice(0, 16).map((item) => {
+              (showAllGroceries ? groceries : groceries.slice(0, 16)).map((item) => {
                 const done = Boolean(item.checked || item.bought);
+                const isCustom = Boolean(item.extra || item.id.startsWith('X-'));
                 return (
-                  <button
+                  <div
                     key={item.id}
-                    type="button"
-                    onClick={() => toggleGrocery(item)}
-                    className="w-full py-3 flex items-center justify-between gap-3 text-left cursor-pointer group"
+                    className="w-full py-3 flex items-center justify-between gap-2 group"
                   >
-                    <div className="flex items-center gap-3 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => toggleGrocery(item)}
+                      className="flex-1 flex items-center gap-3 min-w-0 text-left cursor-pointer"
+                    >
                       <span
                         className={`w-5 h-5 rounded-[6px] border flex items-center justify-center shrink-0 transition-colors ${
                           done
@@ -725,17 +765,38 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                           {item.in_fridge ? ' · Đã có sẵn một phần' : ''}
                         </div>
                       </div>
+                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {item.est_cost_vnd ? (
+                        <span className="text-[12.5px] font-semibold text-[var(--tov-text-secondary)]">
+                          {formatVnd(item.est_cost_vnd)}
+                        </span>
+                      ) : null}
+                      {isCustom && (
+                        <button
+                          type="button"
+                          title="Xóa mục tự thêm"
+                          onClick={() => deleteExtraGrocery(item.id)}
+                          className="text-[11.5px] text-[var(--tov-text-muted)] hover:text-[var(--tov-danger)] px-1 cursor-pointer"
+                        >
+                          ✕
+                        </button>
+                      )}
                     </div>
-                    {item.est_cost_vnd ? (
-                      <span className="text-[12.5px] font-semibold text-[var(--tov-text-secondary)] shrink-0">
-                        {formatVnd(item.est_cost_vnd)}
-                      </span>
-                    ) : null}
-                  </button>
+                  </div>
                 );
               })
             )}
           </div>
+          {groceries.length > 16 && (
+            <button
+              type="button"
+              onClick={() => setShowAllGroceries((v) => !v)}
+              className="mt-3 w-full py-2 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[12px] font-semibold text-[var(--tov-text-primary)] cursor-pointer"
+            >
+              {showAllGroceries ? 'Thu gọn danh sách' : `Xem tất cả ${groceries.length} nguyên liệu`}
+            </button>
+          )}
         </aside>
       </div>
     </div>
