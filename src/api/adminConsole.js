@@ -490,9 +490,19 @@ async function systemHealth(repo) {
       otp_sandbox: String(process.env.OTP_SANDBOX || '').trim().toLowerCase() === 'true',
       sms_otp_configured: Boolean(process.env.SMS_API_KEY && process.env.SMS_SECRET_KEY),
       email_reset_configured: emailResetConfigured(),
-      payments_sandbox: String(process.env.PAYMENTS_SANDBOX || '').trim().toLowerCase() === 'true',
+      payments_sandbox: String(process.env.PAYMENTS_SANDBOX || '').trim().toLowerCase() !== 'false',
+      payos_configured: Boolean(process.env.PAYOS_CLIENT_ID && process.env.PAYOS_API_KEY && process.env.PAYOS_CHECKSUM_KEY),
+      require_safety_approval: String(process.env.REQUIRE_SAFETY_APPROVAL || '').trim().toLowerCase() === 'true',
+      seed_demo_catalog: String(process.env.SEED_DEMO_CATALOG || '').trim().toLowerCase() === 'true',
+      seed_demo_modules: String(process.env.SEED_DEMO_MODULES || '').trim().toLowerCase() === 'true' || process.env.SEED_DEMO_MODULES === '1',
+      mam_image_daily_limit: Number(process.env.MAM_IMAGE_DAILY_LIMIT) || 20,
       llm_configured: llm.configured,
-      llm_model: llm.model
+      llm_model: llm.model,
+      llm_vision_model: process.env.LLM_VISION_MODEL || llm.model || null
+    },
+    runtime: {
+      memory_rss_mb: Math.round(process.memoryUsage().rss / (1024 * 1024)),
+      heap_used_mb: Math.round(process.memoryUsage().heapUsed / (1024 * 1024))
     }
   });
 }
@@ -741,15 +751,69 @@ async function deleteAdminReview(repo, id, body = {}, q = null) {
   return changed({ deleted: true, id }, 'DELETE_REVIEW', id, before, null, reason);
 }
 
-async function listAdminBookings(repo, q) {
+async function listAdminDishRatings(repo, q) {
   const ms = moduleStore(repo);
-  let rows = await ms.list('M13', 'booking');
-  const status = cleanText(q.get('status') || '', 24);
-  if (status && status !== 'all') rows = rows.filter(b => (b.status || 'confirmed') === status);
+  const [rows, dishes] = await Promise.all([ms.list('M12', 'dish_rating'), repo.listDishes()]);
+  const dishMap = new Map(dishes.map(d => [d.id, d.name]));
+  let items = rows.map(r => ({
+    id: r.id,
+    dish_id: r.dish_id,
+    dish_name: r.dish_name || dishMap.get(r.dish_id) || r.dish_id,
+    author_name: r.author_name || 'Thực khách',
+    rating: Number(r.rating) || 5,
+    tags: Array.isArray(r.tags) ? r.tags : [],
+    comment: r.comment || '',
+    owner_id: r.owner_id || null,
+    created_at: r.created_at || null,
+    updated_at: r.updated_at || r.created_at || null
+  }));
   const term = cleanText(q.get('q') || '', 80);
   if (term) {
     const t = fold(term);
-    rows = rows.filter(b => fold(b.place_name).includes(t) || fold(b.code).includes(t) || fold(b.note).includes(t));
+    items = items.filter(r => fold(r.dish_name).includes(t) || fold(r.author_name).includes(t) || fold(r.comment).includes(t) || (r.tags || []).some(tg => fold(tg).includes(t)));
+  }
+  const star = Number(q.get('rating') || 0);
+  if (star >= 1 && star <= 5) items = items.filter(r => r.rating === star);
+  items.sort((a, b) => String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')));
+  const p = pageOf(items, q, 50);
+  return ok({ ...p, ratings: p.items });
+}
+
+async function deleteAdminDishRating(repo, id, body = {}, q = null) {
+  const rawReason = body.reason || q?.get('reason') || 'Gỡ đánh giá món ăn vi phạm từ Admin CMS';
+  const reason = reasonOf({ reason: rawReason }, 3);
+  const ms = moduleStore(repo);
+  const before = await ms.get(id);
+  if (!before || before.module !== 'M12' || before.kind !== 'dish_rating') throw new PolicyError(404, 'Không tìm thấy đánh giá món ăn');
+  await ms.remove(id);
+  return changed({ deleted: true, id }, 'DELETE_DISH_RATING', id, before, null, reason);
+}
+
+async function listAdminBookings(repo, q) {
+  const ms = moduleStore(repo);
+  const [rawRows, users] = await Promise.all([ms.list('M13', 'booking'), repo.listUsersForAdmin()]);
+  const userMap = new Map(users.map(u => [u.id, u]));
+  let rows = rawRows.map(b => {
+    const u = b.owner_id ? userMap.get(b.owner_id) : null;
+    const customerName = u?.profile?.display_name || u?.profile?.name || u?.name || (u?.guest ? 'Khách vãng lai' : 'Khách');
+    return {
+      ...b,
+      customer_name: customerName,
+      customer_phone_masked: u?.phone ? maskPhone(u.phone) : ''
+    };
+  });
+  const status = cleanText(q.get('status') || '', 32);
+  if (status && status !== 'all') {
+    if (status === 'confirmed' || status === 'active') {
+      rows = rows.filter(b => ['confirmed_instant', 'confirmed', 'checked_in'].includes(b.status || 'confirmed_instant'));
+    } else {
+      rows = rows.filter(b => (b.status || 'confirmed_instant') === status);
+    }
+  }
+  const term = cleanText(q.get('q') || '', 80);
+  if (term) {
+    const t = fold(term);
+    rows = rows.filter(b => fold(b.place_name).includes(t) || fold(b.code).includes(t) || fold(b.note).includes(t) || fold(b.customer_name).includes(t));
   }
   rows.sort((a, b) => String(b.created_at || b.date || '').localeCompare(String(a.created_at || a.date || '')));
   const p = pageOf(rows, q, 50);
@@ -842,6 +906,114 @@ async function deleteAdminMerchantMembership(repo, id, body = {}, q = null) {
   return changed({ deleted: true, id }, 'REVOKE_MERCHANT_MEMBERSHIP', id, before, null, reason);
 }
 
+async function createAdminMerchantMembership(repo, actor, body = {}) {
+  const placeId = cleanText(body.place_id || '', 40);
+  const place = await repo.getPlace(placeId);
+  if (!place) throw new PolicyError(404, 'Không tìm thấy quán ăn');
+  const role = ['owner', 'manager', 'staff'].includes(body.role) ? body.role : 'owner';
+  const userId = cleanText(body.user_id || '', 80) || null;
+  let user = null;
+  if (userId) {
+    const users = await repo.listUsersForAdmin();
+    user = users.find(u => u.id === userId);
+    if (!user) throw new PolicyError(404, 'Không tìm thấy tài khoản người dùng');
+  }
+  const phone = cleanText(body.phone || user?.phone || '', 30);
+  const name = cleanText(body.name || user?.profile?.name || user?.name || user?.email || 'Chủ quán', 80);
+  if (!user && !phone) throw new PolicyError(400, 'Cần chọn tài khoản người dùng hoặc nhập số điện thoại');
+  const ms = moduleStore(repo);
+  const existing = (await ms.list('M6', 'membership')).find(
+    m => ((user && m.user_id === user.id) || (phone && m.phone === phone)) && (m.place_ids || []).includes(place.id)
+  );
+  if (existing) throw new PolicyError(409, 'Người dùng này đã có quyền quản lý tại quán này');
+  const created = await ms.insert({
+    module: 'M6',
+    kind: 'membership',
+    ownerId: actor.id,
+    isDemo: false,
+    data: {
+      user_id: user?.id || null,
+      phone: phone || null,
+      name,
+      title: cleanText(body.title || (role === 'owner' ? 'Chủ quán' : role === 'manager' ? 'Quản lý' : 'Nhân viên'), 60),
+      role,
+      place_ids: [place.id],
+      granted_by_admin: actor.id
+    }
+  });
+  if (user && ['user', 'consumer', 'guest'].includes(user.role)) {
+    const targetUserRole = role === 'staff' ? 'merchant_staff' : 'merchant_owner';
+    await repo.setUserRole(user.id, targetUserRole).catch(() => {});
+  }
+  return changed(created, 'GRANT_MERCHANT_MEMBERSHIP', created.id, null, created, cleanText(body.reason || `Gán quyền ${role} cho ${name} tại ${place.name}`, 300), 201);
+}
+
+async function pauseAdminPlace(repo, id, body = {}) {
+  const place = await repo.getPlace(id);
+  if (!place) throw new PolicyError(404, 'Không tìm thấy quán ăn');
+  const reason = reasonOf(body, 3);
+  if (place.is_open_override === false) throw new PolicyError(409, 'Quán hiện đang tạm dừng');
+  const before = { is_open_override: place.is_open_override };
+  const after = await repo.savePlace({
+    ...place,
+    is_open_override: false,
+    pause_reason: reason,
+    paused_at: new Date().toISOString()
+  });
+  return changed({ place: after }, 'PAUSE_PLACE', id, before, { is_open_override: false, pause_reason: reason }, reason);
+}
+
+async function listAdminMerchantProfileChanges(repo) {
+  const ms = moduleStore(repo);
+  const [profs, places] = await Promise.all([ms.list('M6', 'profile'), repo.listPlaces()]);
+  const placeMap = new Map(places.map(p => [p.id, p]));
+  const items = profs
+    .filter(pr => pr.pending && Object.keys(pr.pending).some(k => ['name', 'address', 'opening_hours', 'hours_text'].includes(k)))
+    .map(pr => {
+      const cur = placeMap.get(pr.place_id);
+      return {
+        profile_id: pr.id,
+        place_id: pr.place_id,
+        current_name: cur?.name || pr.place_id,
+        current_address: cur?.address || '',
+        pending: pr.pending,
+        requested_by: pr.pending?.requested_by || pr.updated_by || null,
+        requested_at: pr.pending?.requested_at || pr.updated_at || pr.created_at || null
+      };
+    })
+    .sort((a, b) => String(b.requested_at || '').localeCompare(String(a.requested_at || '')));
+  return ok({ total: items.length, items });
+}
+
+async function decideAdminMerchantProfileChange(repo, actor, placeId, decision, body = {}) {
+  const ms = moduleStore(repo);
+  const prof = (await ms.list('M6', 'profile')).find(p => p.place_id === placeId);
+  if (!prof || !prof.pending) throw new PolicyError(404, 'Không có yêu cầu đổi thông tin nào đang chờ duyệt cho quán này');
+  const place = await repo.getPlace(placeId);
+  if (!place) throw new PolicyError(404, 'Không tìm thấy quán ăn');
+  const reason = cleanText(body.reason || (decision === 'approve' ? 'Duyệt thay đổi hồ sơ quán từ chủ quán' : 'Từ chối yêu cầu thay đổi hồ sơ quán'), 300);
+  const before = { name: place.name, address: place.address, pending: prof.pending };
+  if (decision === 'approve') {
+    const nextPlace = { ...place };
+    if (prof.pending.name) nextPlace.name = prof.pending.name;
+    if (prof.pending.address) nextPlace.address = prof.pending.address;
+    if (prof.pending.opening_hours?.weekly) {
+      nextPlace.opening_hours = { ...(place.opening_hours || {}), weekly: prof.pending.opening_hours.weekly };
+      nextPlace.verified_at = new Date().toISOString();
+    }
+    await repo.savePlace(nextPlace);
+  }
+  await ms.update(prof.id, { pending: null, last_reviewed_by: actor.id, last_reviewed_at: new Date().toISOString(), last_decision: decision, last_reason: reason });
+  return changed(
+    { place_id: placeId, decision, applied: decision === 'approve' },
+    decision === 'approve' ? 'APPROVE_MERCHANT_PROFILE' : 'REJECT_MERCHANT_PROFILE',
+    placeId,
+    before,
+    { decision, reason },
+    reason
+  );
+}
+
 async function listAdminMerchantPhotos(repo, q) {
   const ms = moduleStore(repo);
   const [photos, places] = await Promise.all([ms.list('M6', 'photo'), repo.listPlaces()]);
@@ -875,8 +1047,8 @@ async function decideAdminMerchantPhoto(repo, actor, id, decision, body = {}) {
   let mediaUrl = before.media_url || null;
   if (decision === 'approve' && body.set_cover !== false && before.data_url && before.place_id) {
     try {
-      const uploaded = await saveUploadedMedia(repo, { data_url: before.data_url, filename: `${before.place_id}.jpg`, uploaded_by: actor.id });
-      mediaUrl = uploaded?.url || mediaUrl;
+      const uploaded = await uploadAdminMedia(repo, actor, { data_url: before.data_url, filename: `${before.place_id}.jpg`, entity_type: 'place', entity_id: before.place_id });
+      mediaUrl = uploaded?.data?.url || uploaded?.url || mediaUrl;
     } catch {
       // keep existing mediaUrl if upload conversion is skipped
     }
@@ -906,33 +1078,70 @@ async function listAdminAdsPayments(repo) {
   const [invoices, campaigns] = await Promise.all([ms.list('M7', 'invoice'), repo.listCampaigns()]);
   const campMap = new Map(campaigns.map(c => [c.id, c.name || c.title || c.id]));
   const items = invoices
-    .map(inv => ({
-      id: inv.id,
-      campaign_id: inv.campaign_id || null,
-      campaign_name: inv.campaign_id ? (campMap.get(inv.campaign_id) || inv.campaign_id) : 'Nạp ví quảng cáo',
-      amount_vnd: Number(inv.amount_vnd) || 0,
-      status: inv.status || 'pending',
-      sandbox: Boolean(inv.sandbox),
-      channel: inv.channel || 'vietqr',
-      created_at: inv.created_at || null,
-      confirmed_at: inv.confirmed_at || null,
-      owner_id: inv.owner_id || null
-    }))
+    .map(inv => {
+      const st = String(inv.status || 'PENDING_PAYMENT').toUpperCase();
+      const isPaid = ['PAID', 'CONFIRMED', 'DEMO_PAID', 'SANDBOX_PAID'].includes(st);
+      const isSandbox = Boolean(inv.sandbox || st === 'DEMO_PAID' || st === 'SANDBOX_PAID' || inv.is_demo);
+      return {
+        id: inv.id,
+        campaign_id: inv.campaign_id || null,
+        campaign_name: inv.campaign_id ? (campMap.get(inv.campaign_id) || inv.campaign_id) : 'Nạp ví quảng cáo',
+        amount_vnd: Number(inv.amount_vnd) || 0,
+        status: st,
+        is_paid: isPaid,
+        sandbox: isSandbox,
+        channel: inv.channel || 'vietqr',
+        created_at: inv.issued_at || inv.created_at || null,
+        confirmed_at: inv.paid_at || inv.confirmed_at || null,
+        owner_id: inv.owner_id || null
+      };
+    })
     .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
-  return ok({ total: items.length, paid_total_vnd: items.filter(x => x.status === 'paid' || x.status === 'confirmed').reduce((s, x) => s + x.amount_vnd, 0), items });
+  const paidRealVnd = items.filter(x => x.is_paid && !x.sandbox).reduce((s, x) => s + x.amount_vnd, 0);
+  const paidSandboxVnd = items.filter(x => x.is_paid && x.sandbox).reduce((s, x) => s + x.amount_vnd, 0);
+  return ok({
+    total: items.length,
+    paid_total_vnd: paidRealVnd + paidSandboxVnd,
+    paid_real_vnd: paidRealVnd,
+    paid_sandbox_vnd: paidSandboxVnd,
+    items
+  });
 }
 
-async function listAdminAdsFraudLogs(repo) {
-  const clicks = typeof repo.listAdClicks === 'function' ? await repo.listAdClicks() : [];
-  const blocked = clicks.filter(c => c.blocked || c.is_fraud || c.reason);
-  const items = blocked.slice(-100).reverse();
-  return ok({ total: items.length, all_clicks: clicks.length, items });
+async function listAdminAdsFraudLogs(repo, store) {
+  let rows = [];
+  if (typeof repo.listFraudLogs === 'function') {
+    rows = await repo.listFraudLogs(100);
+  } else if (Array.isArray(store?.fraudLog)) {
+    rows = [...store.fraudLog].reverse().slice(0, 100);
+  }
+  const items = rows.map((r, idx) => ({
+    id: r.id || `FRD-${idx + 1}`,
+    campaign_id: r.campaign_id || null,
+    reason: r.reason || 'Chặn click bất thường',
+    ip: r.ip || r.ip_hash || null,
+    timestamp: r.timestamp || r.created_at || null
+  }));
+  return ok({ total: items.length, items });
 }
 
 async function listAdminVouchers(repo) {
-  const rows = await moduleStore(repo).list('M13', 'voucher');
-  rows.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
-  return ok({ total: rows.length, items: rows, vouchers: rows });
+  const ms = moduleStore(repo);
+  const [rows, wallets] = await Promise.all([ms.list('M13', 'voucher'), ms.list('M13', 'wallet')]);
+  const statByV = new Map();
+  for (const w of wallets) {
+    const cur = statByV.get(w.voucher_id) || { saved_count: 0, redeemed_count: 0, total_discount_vnd: 0 };
+    cur.saved_count += 1;
+    if (w.status === 'used') {
+      cur.redeemed_count += 1;
+      cur.total_discount_vnd += Number(w.discount_vnd) || 0;
+    }
+    statByV.set(w.voucher_id, cur);
+  }
+  const enriched = rows
+    .map(v => ({ ...v, ...(statByV.get(v.id) || { saved_count: 0, redeemed_count: 0, total_discount_vnd: 0 }) }))
+    .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+  return ok({ total: enriched.length, items: enriched, vouchers: enriched });
 }
 
 async function createAdminVoucher(repo, actor, body = {}) {
@@ -984,7 +1193,11 @@ async function updateAdminVoucher(repo, id, body = {}) {
   }
   if (body.description !== undefined) patch.description = cleanText(body.description, 300);
   if (body.discount_vnd !== undefined && Number.isFinite(Number(body.discount_vnd))) patch.discount_vnd = Math.max(0, Math.round(Number(body.discount_vnd)));
+  if (body.percent !== undefined && Number.isFinite(Number(body.percent))) patch.percent = Math.min(80, Math.max(1, Math.round(Number(body.percent))));
+  if (body.max_discount_vnd !== undefined && Number.isFinite(Number(body.max_discount_vnd))) patch.max_discount_vnd = Math.max(0, Math.round(Number(body.max_discount_vnd)));
   if (body.min_bill_vnd !== undefined && Number.isFinite(Number(body.min_bill_vnd))) patch.min_bill_vnd = Math.max(0, Math.round(Number(body.min_bill_vnd)));
+  if (body.expires_at && Number.isFinite(Date.parse(body.expires_at))) patch.expires_at = body.expires_at;
+  if (Array.isArray(body.place_ids)) patch.place_ids = body.place_ids.map(x => cleanText(x, 40)).filter(Boolean).slice(0, 20);
   if (typeof body.active === 'boolean') patch.active = body.active;
   const after = await ms.update(id, patch);
   return changed(after, 'UPDATE_VOUCHER', id, before, after, cleanText(body.reason || `Cập nhật voucher ${after.code || id}`, 300));
@@ -1096,6 +1309,35 @@ async function createAdminTrail(repo, actor, body = {}) {
   return changed(created, 'CREATE_TRAIL', id, null, created, cleanText(body.reason || `Tạo hành trình Food Trail "${title}"`, 300), 201);
 }
 
+async function updateAdminTrail(repo, id, body = {}) {
+  const ms = moduleStore(repo);
+  const before = await ms.get(id);
+  if (!before || before.module !== 'M15' || before.kind !== 'trail') throw new PolicyError(404, 'Không tìm thấy hành trình Food Trail');
+  const patch = {};
+  if (body.title !== undefined) {
+    const t = cleanText(body.title, 160);
+    if (t.length < 4) throw new PolicyError(400, 'Tên hành trình tối thiểu 4 ký tự');
+    patch.title = t;
+  }
+  if (body.subtitle !== undefined) patch.subtitle = cleanText(body.subtitle, 240);
+  if (body.city !== undefined) patch.city = cleanText(body.city, 80);
+  if (body.badge !== undefined) patch.badge = cleanText(body.badge, 80);
+  if (body.img_key !== undefined) patch.img_key = cleanText(body.img_key, 512) || before.img_key;
+  if (Array.isArray(body.stops) && body.stops.length > 0) {
+    patch.stops = body.stops.slice(0, 8).map((s, idx) => ({
+      id: cleanText(s.id || '', 40) || `STOP-${crypto.randomBytes(3).toString('hex').toUpperCase()}-${idx + 1}`,
+      slot: ['sang', 'trua', 'xe', 'toi'].includes(s.slot) ? s.slot : ['sang', 'trua', 'xe', 'toi'][idx % 4],
+      time: cleanText(s.time || '', 10) || ['07:30', '12:00', '15:30', '18:30'][idx % 4],
+      place_id: cleanText(s.place_id || '', 40),
+      dish_id: cleanText(s.dish_id || '', 40),
+      qr_token: cleanText(s.qr_token || '', 32) || `QR-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
+      note: cleanText(s.note || '', 260)
+    })).filter(s => s.place_id && s.dish_id);
+  }
+  const after = await ms.update(id, patch);
+  return changed(after, 'UPDATE_TRAIL', id, before, after, cleanText(body.reason || `Cập nhật hành trình "${after.title}"`, 300));
+}
+
 async function deleteAdminTrail(repo, id, body = {}) {
   const ms = moduleStore(repo);
   const before = await ms.get(id);
@@ -1192,10 +1434,11 @@ export async function handleAdminConsole(repo, actor, method, path, q, body, sto
   if (p === '/ai-proposals' && method === 'GET') return ok(await listAiProposals(repo, q));
   if (p === '/ai-proposals' && method === 'POST') {
     const out = await submitAgentProposal(repo, actor, body);
+    const first = out.items?.[0] || out.proposal || null;
     return {
       status: 201,
       data: out,
-      audit: { action: 'CREATE_AI_PROPOSAL', target: out.proposal?.id || 'ai_proposal', after: { entity_type: out.proposal?.entity_type, source: out.proposal?.source }, reason: 'Đề xuất AI mới từ Agent' }
+      audit: { action: 'CREATE_AI_PROPOSAL', target: first?.id || 'ai_proposal', after: { submitted: out.submitted ?? 1, entity_type: first?.entity_type || body.entity_type, source: first?.source || 'external_agent' }, reason: 'Đề xuất AI mới từ Agent' }
     };
   }
   if (p === '/ai-proposals/generate' && method === 'POST') {
@@ -1225,6 +1468,11 @@ export async function handleAdminConsole(repo, actor, method, path, q, body, sto
   if (p === '/reviews' && method === 'GET') return listAdminReviews(repo, q);
   m = p.match(/^\/reviews\/([^/]+)$/);
   if (m && method === 'DELETE') return deleteAdminReview(repo, decodeURIComponent(m[1]), body, q);
+  if (p === '/dish-ratings' && method === 'GET') return listAdminDishRatings(repo, q);
+  m = p.match(/^\/dish-ratings\/([^/]+)$/);
+  if (m && method === 'DELETE') return deleteAdminDishRating(repo, decodeURIComponent(m[1]), body, q);
+  m = p.match(/^\/places\/([^/]+)\/pause$/);
+  if (m && method === 'POST') return pauseAdminPlace(repo, decodeURIComponent(m[1]), body);
   if (p === '/bookings' && method === 'GET') return listAdminBookings(repo, q);
   if (p === '/bookings/configs' && method === 'GET') return listAdminBookingConfigs(repo);
   m = p.match(/^\/bookings\/configs\/([^/]+)$/);
@@ -1233,13 +1481,17 @@ export async function handleAdminConsole(repo, actor, method, path, q, body, sto
   m = p.match(/^\/bookings\/([^/]+)\/cancel$/);
   if (m && method === 'POST') return cancelAdminBooking(repo, actor, decodeURIComponent(m[1]), body);
   if (p === '/merchants/memberships' && method === 'GET') return listAdminMerchantMemberships(repo);
+  if (p === '/merchants/memberships' && method === 'POST') return createAdminMerchantMembership(repo, actor, body);
   m = p.match(/^\/merchants\/memberships\/([^/]+)$/);
   if (m && method === 'DELETE') return deleteAdminMerchantMembership(repo, decodeURIComponent(m[1]), body, q);
   if (p === '/merchant-photos' && method === 'GET') return listAdminMerchantPhotos(repo, q);
   m = p.match(/^\/merchant-photos\/([^/]+)\/(approve|reject)$/);
   if (m && method === 'POST') return decideAdminMerchantPhoto(repo, actor, decodeURIComponent(m[1]), m[2], body);
+  if (p === '/merchant-profile-changes' && method === 'GET') return listAdminMerchantProfileChanges(repo);
+  m = p.match(/^\/merchant-profile-changes\/([^/]+)\/(approve|reject)$/);
+  if (m && method === 'POST') return decideAdminMerchantProfileChange(repo, actor, decodeURIComponent(m[1]), m[2], body);
   if (p === '/ads/payments' && method === 'GET') return listAdminAdsPayments(repo);
-  if (p === '/ads/fraud-logs' && method === 'GET') return listAdminAdsFraudLogs(repo);
+  if (p === '/ads/fraud-logs' && method === 'GET') return listAdminAdsFraudLogs(repo, store);
   if (p === '/vouchers' && method === 'GET') return listAdminVouchers(repo);
   if (p === '/vouchers' && method === 'POST') return createAdminVoucher(repo, actor, body);
   m = p.match(/^\/vouchers\/([^/]+)$/);
@@ -1253,6 +1505,7 @@ export async function handleAdminConsole(repo, actor, method, path, q, body, sto
   if (p === '/trails' && method === 'GET') return listAdminTrails(repo);
   if (p === '/trails' && method === 'POST') return createAdminTrail(repo, actor, body);
   m = p.match(/^\/trails\/([^/]+)$/);
+  if (m && method === 'PATCH') return updateAdminTrail(repo, decodeURIComponent(m[1]), body);
   if (m && method === 'DELETE') return deleteAdminTrail(repo, decodeURIComponent(m[1]), body);
   if (p === '/notifications/broadcast' && method === 'POST') return broadcastSystemNotification(repo, actor, body);
   return null;

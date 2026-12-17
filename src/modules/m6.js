@@ -410,8 +410,8 @@ async function placeOut(ctx, place, role) {
     hours_weekly: place.opening_hours?.weekly || null, hours_source: place.cms?.hours?.source || (place.opening_hours?.weekly ? 'admin' : null),
     hours_updated_at: place.cms?.hours?.at || null,
     amenities: { has_ac: !!place.has_ac, has_kids_seat: !!place.has_kids_seat, has_parking: !!prof?.has_parking },
-    links: { grabfood: place.links?.grabfood || '', shopeefood: place.links?.shopeefood || '', xanhsm: place.links?.xanhsm || '' },
-    link_hosts: { grabfood: LINK_HOSTS.grabfood, shopeefood: LINK_HOSTS.shopeefood, xanhsm: LINK_HOSTS.xanhsm },
+    links: { grabfood: place.links?.grabfood || '', shopeefood: place.links?.shopeefood || '', xanhsm: place.links?.xanhsm || '', befood: place.links?.befood || '' },
+    link_hosts: { grabfood: LINK_HOSTS.grabfood, shopeefood: LINK_HOSTS.shopeefood, xanhsm: LINK_HOSTS.xanhsm, befood: LINK_HOSTS.befood },
     paused_by_merchant: !!prof?.paused_by_merchant, pending_change: prof?.pending || null,
     menu_count: menu.length, menu_available: menu.filter(i => i.available !== false && i.status !== 'pending_review').length,
     role, role_label: ROLE_LABEL[role]
@@ -539,16 +539,18 @@ async function claimableList(ctx, acc, q, limit) {
 // ── photos, bookings, reviews ─────────────────────────────────────────────
 const MAX_PHOTOS = 6, MAX_PHOTO_CHARS = 700000;
 const PHOTO_NOTE = 'Ảnh chờ đội vận hành duyệt quyền sử dụng trước khi hiện cho khách; hiện chỉ chủ quán thấy.';
-const photoOut = x => ({ id: x.id, place_id: x.place_id, data_url: x.data_url, caption: x.caption || '', status: x.status,
-  status_label: x.status === 'approved' ? 'Đã duyệt' : 'Chờ duyệt', created_at: x.created_at, is_demo: x.is_demo });
-const BK_LABEL = { pending: 'Chờ quán xác nhận', confirmed: 'Đã xác nhận', rejected: 'Đã từ chối' };
+const photoOut = x => ({ id: x.id, place_id: x.place_id, data_url: x.data_url, media_url: x.media_url || null, caption: x.caption || '', status: x.status,
+  status_label: x.status === 'approved' ? 'Đã duyệt' : x.status === 'rejected' ? 'Bị từ chối' : 'Chờ duyệt',
+  reject_reason: x.reject_reason || null, created_at: x.created_at, is_demo: x.is_demo });
+const BK_LABEL = { pending: 'Chờ quán xác nhận', confirmed: 'Đã xác nhận', rejected: 'Đã từ chối', checked_in: 'Khách đã đến', completed: 'Đã hoàn tất', no_show: 'Khách không đến' };
 function bookingOut(b, now = Date.now()) {
   const at = Date.parse(`${b.date}T${b.time}:00+07:00`);
   const placeStatus = b.place_status || (b.status === 'confirmed_instant' ? 'pending' : null);
   return { id: b.id, code: b.code || b.id, place_id: b.place_id, date: b.date, time: b.time, party_size: b.party_size,
     has_baby_chair: !!b.has_baby_chair, ac_room: !!b.ac_room, note: b.note || '', status: b.status,
-    status_label: b.status === 'cancelled' ? 'Khách đã huỷ' : b.status === 'rejected_by_place' ? 'Quán đã từ chối' : BK_LABEL[placeStatus] || b.status,
-    place_status: placeStatus, place_reason: b.place_reason || null, is_upcoming: b.status === 'confirmed_instant' && at > now,
+    status_label: b.status === 'cancelled' ? 'Khách đã huỷ' : b.status === 'rejected_by_place' ? 'Quán đã từ chối' : b.status === 'checked_in' ? 'Khách đã đến' : b.status === 'completed' ? 'Đã hoàn tất' : b.status === 'no_show' ? 'Khách không đến' : BK_LABEL[placeStatus] || b.status,
+    place_status: placeStatus, place_reason: b.place_reason || null, is_upcoming: ['confirmed_instant', 'checked_in'].includes(b.status) && at > now - 3 * 3600000,
+    checked_in_at: b.checked_in_at || null, completed_at: b.completed_at || null,
     created_at: b.created_at, owner_id: b.owner_id, is_demo: b.is_demo };
 }
 /** Who booked: display name only, phone masked (never the full number). */
@@ -780,16 +782,18 @@ async function route(ctx) {
     const bool = v => (v === undefined ? undefined : v === true || v === 'true');
     const am = body.amenities || {};
     const hasAc = bool(am.has_ac), hasKids = bool(am.has_kids_seat), hasParking = bool(am.has_parking), paused = bool(body.paused);
+    const phoneIn = body.phone !== undefined ? util.cleanText(body.phone, 24) : undefined;
     if (paused === false && p.is_open_override === false && !prof?.paused_by_merchant)
       return fail(409, 'Quán đang tạm ẩn do báo cáo/kiểm duyệt (M9), chủ quán không tự mở lại được', { code: 'PAUSED_BY_MODERATION' });
     const applyHours = hoursChanged && p.is_verified === true;
-    const coreChange = Object.keys(links).length || hasAc !== undefined || hasKids !== undefined || paused !== undefined || applyHours;
+    const coreChange = Object.keys(links).length || hasAc !== undefined || hasKids !== undefined || paused !== undefined || applyHours || phoneIn !== undefined;
     let synced = false;
     if (coreChange) {
       const out = await syncCore(ctx, placeId, q => {
         let changed = false;
         const set = (k, v) => { if (v !== undefined && q[k] !== v) { q[k] = v; changed = true; } };
         set('has_ac', hasAc); set('has_kids_seat', hasKids);
+        if (phoneIn !== undefined) set('phone', phoneIn);
         if (applyHours) {
           const at = new Date().toISOString();
           q.opening_hours = { ...(q.opening_hours?.overrides ? { overrides: q.opening_hours.overrides } : {}), weekly: hours.weekly };
@@ -1113,22 +1117,49 @@ async function route(ctx) {
       .sort((a, b) => (when === 'upcoming' ? 1 : -1) * (a.date + a.time).localeCompare(b.date + b.time)).slice(0, 100);
     pick.forEach(b => { delete b.owner_id; });
     const up = all.filter(b => b.is_upcoming);
+    const cfg = await ms.get(`M13-CFG-${t.placeId}`);
     return { status: 200, data: { place_id: t.placeId, place_name: t.place.name, role: t.role, when, items: pick, total: pick.length,
-      counts: { upcoming: up.length, waiting: up.filter(b => b.place_status === 'pending').length, confirmed: up.filter(b => b.place_status === 'confirmed').length,
-        rejected: all.filter(b => b.status === 'rejected_by_place').length },
-      bookable: !!(await ms.get(`M13-CFG-${t.placeId}`)), notify_note: 'Khách thấy trạng thái trong mục Đặt bàn của ứng dụng; chưa gửi Zalo/SMS (sandbox).' } };
+      counts: {
+        upcoming: up.length,
+        waiting: up.filter(b => b.place_status === 'pending').length,
+        confirmed: up.filter(b => b.place_status === 'confirmed' && b.status === 'confirmed_instant').length,
+        checked_in: all.filter(b => b.status === 'checked_in').length,
+        completed: all.filter(b => b.status === 'completed').length,
+        no_show: all.filter(b => b.status === 'no_show').length,
+        rejected: all.filter(b => b.status === 'rejected_by_place').length
+      },
+      bookable: !!cfg,
+      booking_config: cfg ? { enabled: true, tables_per_slot: cfg.tables_per_slot ?? 5, max_party: cfg.max_party ?? 10, lead_minutes: cfg.lead_minutes ?? 30 } : { enabled: false, tables_per_slot: 5, max_party: 10, lead_minutes: 30 },
+      notify_note: 'Khách thấy trạng thái trong mục Đặt bàn của ứng dụng; chưa gửi Zalo/SMS (sandbox).' } };
   }
-  const bkM = sub.match(/^\/bookings\/([^/]+)\/(confirm|reject)$/);
+  const bkM = sub.match(/^\/bookings\/([^/]+)\/(confirm|reject|check_in|complete|no_show)$/);
   if (bkM && method === 'POST') {
     const bk = await ms.get(decodeURIComponent(bkM[1]));
     if (!bk || bk.module !== 'M13' || bk.kind !== 'booking') return util.notFound('Không tìm thấy lượt đặt bàn');
     const role = acc.places.get(bk.place_id);
     if (!role) return fail(403, 'Bạn không quản lý quán này');
     if (!PERMS[role].includes('booking')) return fail(403, `Vai trò ${ROLE_LABEL[role]} không xử lý đặt bàn`);
+    const act = bkM[2];
+    const at = new Date().toISOString();
+    if (act === 'check_in') {
+      if (bk.status !== 'confirmed_instant') return fail(409, 'Chỉ nhận khách cho lượt đặt đang giữ chỗ');
+      const next = await ms.update(bk.id, cur => ({ ...cur, status: 'checked_in', place_status: 'checked_in', checked_in_at: at, checked_in_by: ctx.userId }));
+      return { status: 200, data: bookingOut(next) };
+    }
+    if (act === 'complete') {
+      if (!['confirmed_instant', 'checked_in'].includes(bk.status)) return fail(409, 'Không thể hoàn tất lượt đặt này');
+      const next = await ms.update(bk.id, cur => ({ ...cur, status: 'completed', place_status: 'completed', completed_at: at, completed_by: ctx.userId }));
+      return { status: 200, data: bookingOut(next) };
+    }
+    if (act === 'no_show') {
+      if (bk.status !== 'confirmed_instant') return fail(409, 'Chỉ đánh dấu khách không đến cho lượt đặt đang giữ chỗ');
+      const next = await ms.update(bk.id, cur => ({ ...cur, status: 'no_show', place_status: 'no_show', place_reason: util.cleanText(body.reason || 'Khách không đến đúng giờ', 200), place_answered_at: at, place_answered_by: ctx.userId }));
+      await releaseBookingSlot(ms, bk);
+      return { status: 200, data: { ...bookingOut(next), table_released: true } };
+    }
     if (bk.status !== 'confirmed_instant') return fail(409, bk.status === 'rejected_by_place' ? 'Lượt đặt đã bị từ chối' : 'Khách đã huỷ lượt đặt này');
     if (!bookingOut(bk).is_upcoming) return fail(409, 'Giờ hẹn đã qua');
-    const at = new Date().toISOString();
-    if (bkM[2] === 'confirm') {
+    if (act === 'confirm') {
       if (bk.place_status === 'confirmed') return fail(409, 'Lượt đặt đã được xác nhận');
       const next = await ms.update(bk.id, cur => (cur.status !== 'confirmed_instant' ? null : { ...cur, place_status: 'confirmed', place_answered_at: at, place_answered_by: ctx.userId }));
       if (next.status !== 'confirmed_instant') return fail(409, 'Khách đã huỷ lượt đặt này');
@@ -1142,6 +1173,88 @@ async function route(ctx) {
     if (!won) return fail(409, 'Khách đã huỷ lượt đặt này');
     await releaseBookingSlot(ms, bk);
     return { status: 200, data: { ...bookingOut(next), table_released: true } };
+  }
+
+  // Self-serve Booking Config per place (owner/manager)
+  if (sub === '/booking-config' && method === 'GET') {
+    const t = await placeFor(ctx, acc, 'read'); if (t.error) return t.error;
+    const cfg = await ms.get(`M13-CFG-${t.placeId}`);
+    return { status: 200, data: { place_id: t.placeId, place_name: t.place.name, can_edit: PERMS[t.role].includes('profile'), enabled: !!cfg,
+      tables_per_slot: cfg?.tables_per_slot ?? 5, max_party: cfg?.max_party ?? 10, lead_minutes: cfg?.lead_minutes ?? 30 } };
+  }
+  if (sub === '/booking-config' && (method === 'PUT' || method === 'POST')) {
+    const t = await placeFor(ctx, acc, 'profile'); if (t.error) return t.error;
+    const cfgId = `M13-CFG-${t.placeId}`;
+    const existing = await ms.get(cfgId);
+    if (body.enabled === false) {
+      if (existing) await ms.remove(cfgId);
+      return { status: 200, data: { place_id: t.placeId, enabled: false, tables_per_slot: 5, max_party: 10, lead_minutes: 30 } };
+    }
+    const tablesPerSlot = Math.min(50, Math.max(1, Math.round(Number(body.tables_per_slot) || 5)));
+    const maxParty = Math.min(50, Math.max(1, Math.round(Number(body.max_party) || 10)));
+    const leadMinutes = Math.min(240, Math.max(0, Math.round(Number(body.lead_minutes) || 30)));
+    const data = { place_id: t.placeId, tables_per_slot: tablesPerSlot, max_party: maxParty, lead_minutes: leadMinutes, updated_by: ctx.userId };
+    if (existing) await ms.update(cfgId, data);
+    else await ms.insert({ module: 'M13', kind: 'config', id: cfgId, ownerId: ctx.userId, isDemo: false, data });
+    return { status: 200, data: { place_id: t.placeId, enabled: true, tables_per_slot: tablesPerSlot, max_party: maxParty, lead_minutes: leadMinutes } };
+  }
+
+  // Self-serve Merchant M13 O2O Vouchers (owner/manager can publish real QR vouchers for their place)
+  if (sub === '/vouchers' && method === 'GET') {
+    const t = await placeFor(ctx, acc, 'read'); if (t.error) return t.error;
+    const [allV, wallets] = await Promise.all([ms.list('M13', 'voucher'), ms.list('M13', 'wallet')]);
+    const mine = allV.filter(v => (v.place_ids || []).includes(t.placeId));
+    const stat = new Map();
+    for (const w of wallets) {
+      const c = stat.get(w.voucher_id) || { saved_count: 0, redeemed_count: 0, total_discount_vnd: 0 };
+      c.saved_count += 1;
+      if (w.status === 'used') { c.redeemed_count += 1; c.total_discount_vnd += Number(w.discount_vnd) || 0; }
+      stat.set(w.voucher_id, c);
+    }
+    const items = mine.map(v => ({ ...v, ...(stat.get(v.id) || { saved_count: 0, redeemed_count: 0, total_discount_vnd: 0 }) }))
+      .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+    return { status: 200, data: { place_id: t.placeId, place_name: t.place.name, can_manage: PERMS[t.role].includes('promo'), total: items.length, items } };
+  }
+  if (sub === '/vouchers' && method === 'POST') {
+    const t = await placeFor(ctx, acc, 'promo'); if (t.error) return t.error;
+    const code = util.cleanText(body.code || '', 32).toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    if (code.length < 3) return util.bad('Mã voucher tối thiểu 3 ký tự (chữ hoa/số)');
+    const title = util.cleanText(body.title || '', 140);
+    if (title.length < 4) return util.bad('Tiêu đề ưu đãi tối thiểu 4 ký tự');
+    const allV = await ms.list('M13', 'voucher');
+    if (allV.some(v => String(v.code || '').toUpperCase() === code)) return fail(409, `Mã "${code}" đã tồn tại trên hệ thống`);
+    const discountType = ['amount', 'percent', 'gift'].includes(body.discount_type) ? body.discount_type : 'amount';
+    const discountVnd = discountType === 'amount' ? Math.max(0, Math.round(Number(body.discount_vnd) || 15000)) : 0;
+    const percent = discountType === 'percent' ? Math.min(80, Math.max(1, Math.round(Number(body.percent) || 10))) : undefined;
+    const maxDiscount = discountType === 'percent' ? Math.max(0, Math.round(Number(body.max_discount_vnd) || 40000)) : undefined;
+    const minBill = Math.max(0, Math.round(Number(body.min_bill_vnd) || 80000));
+    const daysValid = Math.min(365, Math.max(1, Math.round(Number(body.days_valid) || 30)));
+    const expiresAt = body.expires_at && Number.isFinite(Date.parse(body.expires_at)) ? body.expires_at : new Date(Date.now() + daysValid * 86400000).toISOString();
+    const id = `VC-M-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+    const created = await ms.insert({
+      module: 'M13', kind: 'voucher', id, ownerId: ctx.userId, isDemo: false,
+      data: {
+        code, title, description: util.cleanText(body.description || `Ưu đãi riêng tại ${t.place.name}`, 300),
+        place_ids: [t.placeId], discount_type: discountType, discount_vnd: discountVnd,
+        ...(percent != null ? { percent } : {}), ...(maxDiscount != null ? { max_discount_vnd: maxDiscount } : {}),
+        ...(discountType === 'gift' ? { gift: util.cleanText(body.gift || 'Quà tặng kèm', 80) } : {}),
+        min_bill_vnd: minBill, expires_at: expiresAt, active: true, created_by_merchant: true
+      }
+    });
+    return { status: 201, data: { ...created, saved_count: 0, redeemed_count: 0, total_discount_vnd: 0 } };
+  }
+  const vcOne = sub.match(/^\/vouchers\/([^/]+)$/);
+  if (vcOne && ['PATCH', 'DELETE'].includes(method)) {
+    const v = await ms.get(decodeURIComponent(vcOne[1]));
+    if (!v || v.module !== 'M13' || v.kind !== 'voucher') return util.notFound('Không tìm thấy voucher');
+    const shared = (v.place_ids || []).filter(p => PERMS[acc.places.get(p)]?.includes('promo'));
+    if (!shared.length || (v.place_ids || []).length > 1) return fail(403, 'Chỉ chỉnh sửa được voucher riêng của quán bạn');
+    if (method === 'DELETE') { await ms.remove(v.id); return { status: 200, data: { deleted: true, id: v.id } }; }
+    const patch = {};
+    if (typeof body.active === 'boolean') patch.active = body.active;
+    if (body.title !== undefined) patch.title = util.cleanText(body.title, 140) || v.title;
+    const next = await ms.update(v.id, patch);
+    return { status: 200, data: next };
   }
 
   // M6-S02 overview — reviews of the place (M12 GPS-verified reviews): read, reply, remove the reply.

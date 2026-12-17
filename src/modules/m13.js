@@ -315,15 +315,57 @@ async function voucherRoutes(ctx) {
   // Counter staff check a scanned QR payload (merchant or admin).
   if (pathname === '/api/v1/vouchers/verify' && method === 'POST') {
     if (!userId) return util.unauthorized();
-    if (!['merchant', 'merchant_owner', 'merchant_staff', 'super_admin'].includes(authUser?.role)) return util.forbidden('Chỉ quán hoặc quản trị viên được quét voucher');
-    const m = String(body.qr_payload || '').match(/^TOV1:VC:([A-Z0-9-]{4,40}):([A-Z0-9]{3,32}):([A-F0-9]{12})$/);
+    if (!['merchant', 'merchant_owner', 'merchant_staff', 'super_admin', 'admin', 'ops_admin'].includes(authUser?.role)) return util.forbidden('Chỉ quán hoặc quản trị viên được quét voucher');
+    const m = String(body.qr_payload || '').match(/^TOV1:VC:([A-Z0-9-]{4,40}):([A-Z0-9_-]{3,32}):([A-F0-9]{12})$/);
     if (!m) return { status: 400, data: { valid: false, error: 'Mã QR không đúng định dạng' } };
     const w = await ms.get(m[1]);
     const v = w && vouchers.find(x => x.id === w.voucher_id);
     const ok = !!(w && v && v.code === m[2] && sign(w.id, v.code, w.owner_id) === m[3]);
     if (!ok) return { status: 200, data: { valid: false, reason: 'Chữ ký không khớp' } };
-    return { status: 200, data: { valid: w.status === 'saved' && !expired(v), status: expired(v) ? 'expired' : w.status, code: v.code, title: v.title,
-      min_bill_vnd: v.min_bill_vnd || 0, place_ids: v.place_ids } };
+    const reqPlaceId = util.cleanText(body.place_id || '', 40);
+    const applicable = !reqPlaceId || !(v.place_ids || []).length || (v.place_ids || []).includes(reqPlaceId);
+    const isActive = v.active !== false && !expired(v);
+    return { status: 200, data: {
+      valid: w.status === 'saved' && isActive && applicable,
+      wallet_id: w.id,
+      status: expired(v) ? 'expired' : v.active === false ? 'paused' : !applicable ? 'wrong_place' : w.status,
+      reason: !applicable ? 'Voucher này không áp dụng tại quán đang chọn' : v.active === false ? 'Voucher đang tạm dừng' : undefined,
+      code: v.code, title: v.title,
+      discount_type: v.discount_type || 'amount', discount_vnd: v.discount_vnd || 0,
+      percent: v.percent || null, max_discount_vnd: v.max_discount_vnd || null, gift: v.gift || null,
+      min_bill_vnd: v.min_bill_vnd || 0, place_ids: v.place_ids || [], applicable_at_place: applicable
+    } };
+  }
+
+  // Counter staff redeem a scanned customer QR voucher directly at POS
+  if (pathname === '/api/v1/vouchers/counter-redeem' && method === 'POST') {
+    if (!userId) return util.unauthorized();
+    if (!['merchant', 'merchant_owner', 'merchant_staff', 'super_admin', 'admin', 'ops_admin'].includes(authUser?.role)) return util.forbidden('Chỉ quán hoặc quản trị viên được gạch sổ voucher');
+    const m = String(body.qr_payload || '').match(/^TOV1:VC:([A-Z0-9-]{4,40}):([A-Z0-9_-]{3,32}):([A-F0-9]{12})$/);
+    if (!m) return util.bad('Mã QR không đúng định dạng TOV1:VC:...');
+    const w = await ms.get(m[1]);
+    const v = w && vouchers.find(x => x.id === w.voucher_id);
+    if (!w || !v || v.code !== m[2] || sign(w.id, v.code, w.owner_id) !== m[3]) return util.bad('Mã QR không hợp lệ hoặc chữ ký không khớp');
+    if (w.status !== 'saved') return { status: 409, data: { error: 'Voucher này đã được sử dụng trước đó' } };
+    if (expired(v) || v.active === false) return { status: 409, data: { error: 'Voucher đã hết hạn hoặc đang tạm dừng' } };
+    const placeId = util.cleanText(body.place_id || '', 40) || (v.place_ids || [])[0] || '';
+    if ((v.place_ids || []).length > 0 && !v.place_ids.includes(placeId)) return util.bad('Voucher này không áp dụng tại quán đang chọn');
+    const bill = Math.round(Number(body.bill_vnd) || 0);
+    if (!Number.isInteger(bill) || bill <= 0 || bill > 50000000) return util.bad('Vui lòng nhập tổng hóa đơn (bill_vnd > 0)');
+    if (bill < (v.min_bill_vnd || 0)) return util.bad(`Hóa đơn tối thiểu ${money(v.min_bill_vnd)}`);
+    const discount = discountOf(v, bill), payable = Math.max(0, bill - discount);
+    let used = false;
+    const next = await ms.update(w.id, cur => {
+      if (cur.status !== 'saved') return null;
+      used = true;
+      return { ...cur, status: 'used', used_at: new Date().toISOString(), place_id: placeId, bill_vnd: bill, discount_vnd: discount, redeemed_by_staff: userId };
+    });
+    if (!used) return { status: 409, data: { error: 'Voucher đã được sử dụng' } };
+    return { status: 200, data: {
+      redeemed: true, wallet_id: w.id, voucher_id: v.id, code: v.code, title: v.title,
+      place_id: placeId, bill_vnd: bill, discount_vnd: discount, payable_vnd: payable,
+      gift: v.gift || null, used_at: next.used_at
+    } };
   }
   return null;
 }

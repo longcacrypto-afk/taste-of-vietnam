@@ -27,12 +27,28 @@ export function AdminExtendedPanels({
   const { toast } = useAppUi();
   const [busy, setBusy] = useState(false);
 
-  // Community Moderation (M20 Recipes + M12 Reviews)
-  const [subComm, setSubComm] = useState<'recipes' | 'reviews'>('recipes');
+  // Community Moderation (M20 Recipes + M12 GPS Reviews + M12 Dish Ratings)
+  const [subComm, setSubComm] = useState<'recipes' | 'reviews' | 'dish_ratings'>('recipes');
   const [recipes, setRecipes] = useState<any[]>([]);
   const [reviews, setReviews] = useState<any[]>([]);
+  const [dishRatings, setDishRatings] = useState<any[]>([]);
+  const [dishStarFilter, setDishStarFilter] = useState<string>('');
   const [commQuery, setCommQuery] = useState('');
   const [modReason, setModReason] = useState('');
+
+  // Inline Voucher Editor
+  const [editVoucherId, setEditVoucherId] = useState<string | null>(null);
+  const [evTitle, setEvTitle] = useState('');
+  const [evDiscount, setEvDiscount] = useState('');
+  const [evPercent, setEvPercent] = useState('');
+  const [evMinBill, setEvMinBill] = useState('');
+
+  // Inline Trail Editor
+  const [editTrailId, setEditTrailId] = useState<string | null>(null);
+  const [etTitle, setEtTitle] = useState('');
+  const [etSubtitle, setEtSubtitle] = useState('');
+  const [etCity, setEtCity] = useState('');
+  const [etBadge, setEtBadge] = useState('');
 
   // Bookings & Vouchers (M13)
   const [subM13, setSubM13] = useState<'vouchers' | 'bookings' | 'configs'>('vouchers');
@@ -82,12 +98,16 @@ export function AdminExtendedPanels({
   const loadCurrent = useCallback(async () => {
     try {
       if (mode === 'community') {
-        const [rRes, revRes] = await Promise.all([
+        const [rRes, revRes, drRes] = await Promise.all([
           apiGet<{ recipes?: any[] }>(`/admin/community/recipes?q=${encodeURIComponent(commQuery)}&limit=80`).catch(() => ({ recipes: [] })),
           apiGet<{ reviews?: any[] }>(`/admin/reviews?q=${encodeURIComponent(commQuery)}&limit=80`).catch(() => ({ reviews: [] })),
+          apiGet<{ ratings?: any[] }>(
+            `/admin/dish-ratings?q=${encodeURIComponent(commQuery)}${dishStarFilter ? `&rating=${encodeURIComponent(dishStarFilter)}` : ''}&limit=80`
+          ).catch(() => ({ ratings: [] })),
         ]);
         setRecipes(rRes.recipes || []);
         setReviews(revRes.reviews || []);
+        setDishRatings(drRes.ratings || []);
       } else if (mode === 'vouchers') {
         const [vRes, bRes, cRes] = await Promise.all([
           apiGet<{ vouchers?: any[]; items?: any[] }>('/admin/vouchers').catch(() => ({ vouchers: [] as any[], items: [] as any[] })),
@@ -110,7 +130,7 @@ export function AdminExtendedPanels({
     } catch {
       // keep existing state
     }
-  }, [mode, commQuery, bookingStatus, bookingQuery]);
+  }, [mode, commQuery, dishStarFilter, bookingStatus, bookingQuery]);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -154,16 +174,33 @@ export function AdminExtendedPanels({
                     : 'bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'
                 }`}
               >
-                Đánh giá GPS M12 ({reviews.length})
+                Đánh giá Quán GPS ({reviews.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSubComm('dish_ratings')}
+                className={`px-4 py-2 rounded-full text-[12.5px] font-semibold cursor-pointer ${
+                  subComm === 'dish_ratings'
+                    ? 'bg-[var(--tov-espresso)] text-white'
+                    : 'bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'
+                }`}
+              >
+                ⭐ Đánh giá Món ăn ({dishRatings.length})
               </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
             <input
               value={commQuery}
               onChange={(e) => setCommQuery(e.target.value)}
-              placeholder={subComm === 'recipes' ? 'Tìm tên công thức, tác giả, nhãn Zero-Waste...' : 'Tìm nội dung đánh giá, tên quán, người gửi...'}
+              placeholder={
+                subComm === 'recipes'
+                  ? 'Tìm tên công thức, tác giả, nhãn Zero-Waste...'
+                  : subComm === 'dish_ratings'
+                    ? 'Tìm tên món, nhận xét, nhãn cảm nhận, tác giả...'
+                    : 'Tìm nội dung đánh giá, tên quán, người gửi...'
+              }
               className="px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
             />
             <input
@@ -172,6 +209,20 @@ export function AdminExtendedPanels({
               placeholder="Lý do gỡ nội dung (ghi vào Audit Log nếu xóa)..."
               className="px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
             />
+            {subComm === 'dish_ratings' && (
+              <select
+                value={dishStarFilter}
+                onChange={(e) => setDishStarFilter(e.target.value)}
+                className="px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+              >
+                <option value="">Tất cả số sao</option>
+                <option value="5">5 sao ★</option>
+                <option value="4">4 sao ★</option>
+                <option value="3">3 sao ★</option>
+                <option value="2">2 sao ★</option>
+                <option value="1">1 sao ★</option>
+              </select>
+            )}
           </div>
 
           {subComm === 'recipes' ? (
@@ -243,29 +294,80 @@ export function AdminExtendedPanels({
                 ))}
               </div>
             )
-          ) : reviews.length === 0 ? (
-            <p className="text-[13.5px] text-[var(--tov-text-muted)]">Không có đánh giá GPS nào khớp bộ lọc.</p>
+          ) : subComm === 'reviews' ? (
+            reviews.length === 0 ? (
+              <p className="text-[13.5px] text-[var(--tov-text-muted)]">Không có đánh giá GPS nào khớp bộ lọc.</p>
+            ) : (
+              <div className="divide-y divide-[var(--tov-border-hairline)]">
+                {reviews.map((rv) => (
+                  <div key={rv.id} className="py-3.5 flex flex-wrap items-start justify-between gap-3 text-[13px]">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="font-semibold flex flex-wrap items-center gap-2">
+                        <span>{rv.place_name || rv.place_id}</span>
+                        <span className="px-2 py-0.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11px] font-bold">
+                          ★ {rv.rating}/5
+                        </span>
+                        {typeof rv.distance_m === 'number' && (
+                          <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10.5px] font-semibold">
+                            GPS {rv.distance_m}m
+                          </span>
+                        )}
+                        {rv.is_demo && <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10px]">Dữ liệu demo</span>}
+                      </div>
+                      <p className="text-[13px] text-[var(--tov-text-primary)]">{rv.text}</p>
+                      <div className="text-[11.5px] text-[var(--tov-text-muted)]">
+                        Người viết: <strong>{rv.author_name || 'Người dùng'}</strong>
+                        {rv.visited_at ? ` · ${new Date(rv.visited_at).toLocaleString('vi-VN')}` : ''}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={async () => {
+                        setBusy(true);
+                        try {
+                          await apiDelete(`/admin/reviews/${encodeURIComponent(rv.id)}`, {
+                            reason: modReason.trim() || 'Gỡ đánh giá vi phạm tiêu chuẩn cộng đồng từ Admin CMS',
+                          });
+                          toast('Đã gỡ đánh giá quán và ghi Audit Log', 'espresso');
+                          await loadCurrent();
+                          onMutated?.();
+                        } catch (err) {
+                          toast((err as Error).message || 'Không thể gỡ đánh giá', 'danger');
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                      className="px-3.5 py-1.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer shrink-0"
+                    >
+                      Gỡ đánh giá
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )
+          ) : dishRatings.length === 0 ? (
+            <p className="text-[13.5px] text-[var(--tov-text-muted)]">Chưa có đánh giá món ăn nào khớp bộ lọc.</p>
           ) : (
             <div className="divide-y divide-[var(--tov-border-hairline)]">
-              {reviews.map((rv) => (
-                <div key={rv.id} className="py-3.5 flex flex-wrap items-start justify-between gap-3 text-[13px]">
+              {dishRatings.map((dr) => (
+                <div key={dr.id} className="py-3.5 flex flex-wrap items-start justify-between gap-3 text-[13px]">
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="font-semibold flex flex-wrap items-center gap-2">
-                      <span>{rv.place_name || rv.place_id}</span>
+                      <span>{dr.dish_name || dr.dish_id}</span>
                       <span className="px-2 py-0.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11px] font-bold">
-                        ★ {rv.rating}/5
+                        ★ {dr.rating}/5
                       </span>
-                      {typeof rv.distance_m === 'number' && (
-                        <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10.5px] font-semibold">
-                          GPS {rv.distance_m}m
+                      {(dr.tags || []).map((tg: string) => (
+                        <span key={tg} className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10.5px] font-medium">
+                          {tg}
                         </span>
-                      )}
-                      {rv.is_demo && <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10px]">Dữ liệu demo</span>}
+                      ))}
                     </div>
-                    <p className="text-[13px] text-[var(--tov-text-primary)]">{rv.text}</p>
+                    {dr.comment && <p className="text-[13px] text-[var(--tov-text-primary)]">{dr.comment}</p>}
                     <div className="text-[11.5px] text-[var(--tov-text-muted)]">
-                      Người viết: <strong>{rv.author_name || 'Người dùng'}</strong>
-                      {rv.visited_at ? ` · ${new Date(rv.visited_at).toLocaleString('vi-VN')}` : ''}
+                      Thực khách: <strong>{dr.author_name || 'Thực khách'}</strong>
+                      {dr.updated_at ? ` · ${new Date(dr.updated_at).toLocaleString('vi-VN')}` : ''}
                     </div>
                   </div>
                   <button
@@ -274,14 +376,14 @@ export function AdminExtendedPanels({
                     onClick={async () => {
                       setBusy(true);
                       try {
-                        await apiDelete(`/admin/reviews/${encodeURIComponent(rv.id)}`, {
-                          reason: modReason.trim() || 'Gỡ đánh giá vi phạm tiêu chuẩn cộng đồng từ Admin CMS',
+                        await apiDelete(`/admin/dish-ratings/${encodeURIComponent(dr.id)}`, {
+                          reason: modReason.trim() || 'Gỡ đánh giá món ăn vi phạm tiêu chuẩn từ Admin CMS',
                         });
-                        toast('Đã gỡ đánh giá quán và ghi Audit Log', 'espresso');
+                        toast('Đã gỡ đánh giá món ăn và ghi Audit Log', 'espresso');
                         await loadCurrent();
                         onMutated?.();
                       } catch (err) {
-                        toast((err as Error).message || 'Không thể gỡ đánh giá', 'danger');
+                        toast((err as Error).message || 'Không thể gỡ đánh giá món', 'danger');
                       } finally {
                         setBusy(false);
                       }
@@ -492,62 +594,155 @@ export function AdminExtendedPanels({
                 <div className="divide-y divide-[var(--tov-border-hairline)]">
                   {vouchers.map((v) => {
                     const isActive = v.active !== false;
+                    const isEditing = editVoucherId === v.id;
                     return (
-                      <div key={v.id} className="py-3 flex flex-wrap items-center justify-between gap-3 text-[13px]">
-                        <div className="space-y-0.5">
-                          <div className="font-semibold flex flex-wrap items-center gap-2">
-                            <span className="font-mono text-[var(--tov-brand-primary)]">{v.code}</span>
-                            <span>{v.title}</span>
-                            <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold ${isActive ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]'}`}>
-                              {isActive ? 'Đang chạy' : 'Tạm dừng'}
-                            </span>
-                            {v.is_demo && <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10px]">Dữ liệu demo</span>}
+                      <div key={v.id} className="py-3 space-y-2 text-[13px]">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="space-y-0.5">
+                            <div className="font-semibold flex flex-wrap items-center gap-2">
+                              <span className="font-mono text-[var(--tov-brand-primary)]">{v.code}</span>
+                              <span>{v.title}</span>
+                              <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold ${isActive ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]'}`}>
+                                {isActive ? 'Đang chạy' : 'Tạm dừng'}
+                              </span>
+                              {v.is_demo && <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10px]">Dữ liệu demo</span>}
+                            </div>
+                            <div className="text-[12px] text-[var(--tov-text-muted)] flex flex-wrap gap-x-2 gap-y-0.5">
+                              <span>Đơn tối thiểu {formatVnd(v.min_bill_vnd || 0)}</span>
+                              <span>· HSD: {v.expires_at ? new Date(v.expires_at).toLocaleDateString('vi-VN') : 'Không giới hạn'}</span>
+                              <span className="text-[var(--tov-herb)] font-medium">
+                                · Đã lưu: {v.saved_count ?? 0} · Đã dùng: {v.redeemed_count ?? 0}
+                                {(v.total_discount_vnd || 0) > 0 ? ` (Tổng giảm ${formatVnd(v.total_discount_vnd)})` : ''}
+                              </span>
+                            </div>
                           </div>
-                          <div className="text-[12px] text-[var(--tov-text-muted)]">
-                            Đơn tối thiểu {formatVnd(v.min_bill_vnd || 0)} · HSD: {v.expires_at ? new Date(v.expires_at).toLocaleDateString('vi-VN') : 'Không giới hạn'}
+                          <div className="flex flex-wrap gap-1.5">
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => {
+                                if (isEditing) {
+                                  setEditVoucherId(null);
+                                } else {
+                                  setEditVoucherId(v.id);
+                                  setEvTitle(v.title || '');
+                                  setEvDiscount(String(v.discount_vnd || 0));
+                                  setEvPercent(String(v.percent || 10));
+                                  setEvMinBill(String(v.min_bill_vnd || 0));
+                                }
+                              }}
+                              className="px-3 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold cursor-pointer"
+                            >
+                              {isEditing ? 'Đóng' : 'Sửa'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={async () => {
+                                setBusy(true);
+                                try {
+                                  await apiPatch(`/admin/vouchers/${encodeURIComponent(v.id)}`, { active: !isActive });
+                                  toast(isActive ? `Đã tạm dừng mã ${v.code}` : `Đã kích hoạt lại mã ${v.code}`, 'herb');
+                                  await loadCurrent();
+                                } catch (err) {
+                                  toast((err as Error).message, 'danger');
+                                } finally {
+                                  setBusy(false);
+                                }
+                              }}
+                              className="px-3 py-1 rounded-full border border-[var(--tov-border-hairline)] text-[12px] font-semibold cursor-pointer"
+                            >
+                              {isActive ? 'Tạm dừng' : 'Kích hoạt'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={async () => {
+                                setBusy(true);
+                                try {
+                                  await apiDelete(`/admin/vouchers/${encodeURIComponent(v.id)}`, { reason: `Xóa voucher ${v.code}` });
+                                  toast(`Đã xóa voucher ${v.code}`, 'espresso');
+                                  await loadCurrent();
+                                  onMutated?.();
+                                } catch (err) {
+                                  toast((err as Error).message, 'danger');
+                                } finally {
+                                  setBusy(false);
+                                }
+                              }}
+                              className="px-3 py-1 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer"
+                            >
+                              Xóa
+                            </button>
                           </div>
                         </div>
-                        <div className="flex gap-2">
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={async () => {
-                              setBusy(true);
-                              try {
-                                await apiPatch(`/admin/vouchers/${encodeURIComponent(v.id)}`, { active: !isActive });
-                                toast(isActive ? `Đã tạm dừng mã ${v.code}` : `Đã kích hoạt lại mã ${v.code}`, 'herb');
-                                await loadCurrent();
-                              } catch (err) {
-                                toast((err as Error).message, 'danger');
-                              } finally {
-                                setBusy(false);
-                              }
-                            }}
-                            className="px-3 py-1 rounded-full border border-[var(--tov-border-hairline)] text-[12px] font-semibold cursor-pointer"
-                          >
-                            {isActive ? 'Tạm dừng' : 'Kích hoạt'}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={async () => {
-                              setBusy(true);
-                              try {
-                                await apiDelete(`/admin/vouchers/${encodeURIComponent(v.id)}`, { reason: `Xóa voucher ${v.code}` });
-                                toast(`Đã xóa voucher ${v.code}`, 'espresso');
-                                await loadCurrent();
-                                onMutated?.();
-                              } catch (err) {
-                                toast((err as Error).message, 'danger');
-                              } finally {
-                                setBusy(false);
-                              }
-                            }}
-                            className="px-3 py-1 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer"
-                          >
-                            Xóa
-                          </button>
-                        </div>
+                        {isEditing && (
+                          <div className="p-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-brand-primary)]/35 grid grid-cols-1 sm:grid-cols-4 gap-2">
+                            <input
+                              value={evTitle}
+                              onChange={(e) => setEvTitle(e.target.value)}
+                              placeholder="Tiêu đề ưu đãi"
+                              className="sm:col-span-2 px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                            />
+                            {v.discount_type === 'percent' ? (
+                              <input
+                                type="number"
+                                min={1}
+                                max={80}
+                                value={evPercent}
+                                onChange={(e) => setEvPercent(e.target.value)}
+                                placeholder="% giảm"
+                                className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                              />
+                            ) : (
+                              <input
+                                type="number"
+                                min={0}
+                                value={evDiscount}
+                                onChange={(e) => setEvDiscount(e.target.value)}
+                                placeholder="Giảm (đ)"
+                                className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                              />
+                            )}
+                            <div className="flex gap-1.5">
+                              <input
+                                type="number"
+                                min={0}
+                                value={evMinBill}
+                                onChange={(e) => setEvMinBill(e.target.value)}
+                                placeholder="Đơn tối thiểu"
+                                className="w-full px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                              />
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={async () => {
+                                  setBusy(true);
+                                  try {
+                                    await apiPatch(`/admin/vouchers/${encodeURIComponent(v.id)}`, {
+                                      title: evTitle.trim(),
+                                      ...(v.discount_type === 'percent'
+                                        ? { percent: Number(evPercent) || 10 }
+                                        : { discount_vnd: Number(evDiscount) || 0 }),
+                                      min_bill_vnd: Number(evMinBill) || 0,
+                                      reason: `Chỉnh sửa thông số voucher ${v.code}`,
+                                    });
+                                    toast(`Đã lưu cập nhật mã ${v.code}`, 'herb');
+                                    setEditVoucherId(null);
+                                    await loadCurrent();
+                                  } catch (err) {
+                                    toast((err as Error).message || 'Không cập nhật được voucher', 'danger');
+                                  } finally {
+                                    setBusy(false);
+                                  }
+                                }}
+                                className="px-3.5 py-1.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12px] font-semibold shrink-0 cursor-pointer"
+                              >
+                                Lưu
+                              </button>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -563,10 +758,17 @@ export function AdminExtendedPanels({
                 <input
                   value={bookingQuery}
                   onChange={(e) => setBookingQuery(e.target.value)}
-                  placeholder="Tìm mã đặt bàn, tên quán..."
-                  className="px-3.5 py-1.5 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                  placeholder="Tìm mã đặt bàn, tên quán, tên khách..."
+                  className="px-3.5 py-1.5 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px] w-full sm:w-[220px]"
                 />
-                {(['all', 'confirmed', 'cancelled'] as const).map((st) => (
+                {([
+                  ['all', 'Tất cả'],
+                  ['active', 'Đang giữ'],
+                  ['checked_in', 'Đã đến'],
+                  ['completed', 'Hoàn tất'],
+                  ['no_show', 'Không đến'],
+                  ['cancelled', 'Đã hủy'],
+                ] as const).map(([st, lbl]) => (
                   <button
                     key={st}
                     type="button"
@@ -577,7 +779,7 @@ export function AdminExtendedPanels({
                         : 'bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'
                     }`}
                   >
-                    {st === 'all' ? 'Tất cả' : st === 'confirmed' ? 'Đang giữ' : 'Đã hủy'}
+                    {lbl}
                   </button>
                 ))}
               </div>
@@ -586,46 +788,64 @@ export function AdminExtendedPanels({
               <p className="text-[13px] text-[var(--tov-text-muted)]">Chưa có lượt đặt bàn nào khớp bộ lọc.</p>
             ) : (
               <div className="divide-y divide-[var(--tov-border-hairline)] text-[13px]">
-                {bookings.map((b) => (
-                  <div key={b.id} className="py-3 flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <div className="font-semibold flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-[var(--tov-brand-primary)]">{b.code || b.id}</span>
-                        <span>{b.place_name || b.place_id}</span>
-                        <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px]">
-                          {b.status === 'cancelled' ? 'Đã hủy' : b.place_status === 'confirmed' ? '✓ Quán đã duyệt' : 'Đang giữ chỗ'}
-                        </span>
+                {bookings.map((b) => {
+                  const statusBadge =
+                    b.status === 'cancelled'
+                      ? { label: 'Đã hủy', cls: 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]' }
+                      : b.status === 'no_show'
+                        ? { label: '⚠ Không đến', cls: 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]' }
+                        : b.status === 'rejected_by_place'
+                          ? { label: 'Quán từ chối', cls: 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]' }
+                          : b.status === 'completed'
+                            ? { label: '✔ Hoàn tất', cls: 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' }
+                            : b.status === 'checked_in'
+                              ? { label: '🪑 Đã check-in', cls: 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]' }
+                              : b.place_status === 'confirmed'
+                                ? { label: '✓ Quán đã duyệt', cls: 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' }
+                                : { label: '⏳ Chờ quán duyệt', cls: 'bg-[#FEF3C7] text-[#92400E]' };
+                  const canAdminCancel = !['cancelled', 'completed', 'no_show', 'rejected_by_place'].includes(b.status || '');
+                  return (
+                    <div key={b.id} className="py-3 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="font-semibold flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-[var(--tov-brand-primary)]">{b.code || b.id}</span>
+                          <span>{b.place_name || b.place_id}</span>
+                          <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold ${statusBadge.cls}`}>
+                            {statusBadge.label}
+                          </span>
+                        </div>
+                        <div className="text-[12px] text-[var(--tov-text-muted)]">
+                          {b.customer_name ? `Khách: ${b.customer_name}${b.customer_phone_masked ? ` (${b.customer_phone_masked})` : ''} · ` : ''}
+                          {b.party_size || 2} khách · {b.time} ngày {b.date} {b.note ? `· Ghi chú: ${b.note}` : ''}
+                        </div>
                       </div>
-                      <div className="text-[12px] text-[var(--tov-text-muted)]">
-                        {b.party_size || 2} khách · {b.time} ngày {b.date} {b.note ? `· Ghi chú: ${b.note}` : ''}
-                      </div>
+                      {canAdminCancel && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={async () => {
+                            setBusy(true);
+                            try {
+                              await apiPost(`/admin/bookings/${encodeURIComponent(b.id)}/cancel`, {
+                                reason: 'Quản trị viên hủy bàn & giải phóng khung giờ',
+                              });
+                              toast(`Đã hủy mã đặt bàn ${b.code || b.id} và trả lại slot bàn`, 'espresso');
+                              await loadCurrent();
+                              onMutated?.();
+                            } catch (err) {
+                              toast((err as Error).message || 'Không hủy được đặt bàn', 'danger');
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                          className="px-3.5 py-1.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer shrink-0"
+                        >
+                          Hủy bàn
+                        </button>
+                      )}
                     </div>
-                    {b.status !== 'cancelled' && (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={async () => {
-                          setBusy(true);
-                          try {
-                            await apiPost(`/admin/bookings/${encodeURIComponent(b.id)}/cancel`, {
-                              reason: 'Quản trị viên hủy bàn & giải phóng khung giờ',
-                            });
-                            toast(`Đã hủy mã đặt bàn ${b.code || b.id} và trả lại slot bàn`, 'espresso');
-                            await loadCurrent();
-                            onMutated?.();
-                          } catch (err) {
-                            toast((err as Error).message || 'Không hủy được đặt bàn', 'danger');
-                          } finally {
-                            setBusy(false);
-                          }
-                        }}
-                        className="px-3.5 py-1.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer shrink-0"
-                      >
-                        Hủy bàn
-                      </button>
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -1108,7 +1328,9 @@ export function AdminExtendedPanels({
           <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
             <h3 className="font-editorial font-semibold text-[20px]">Danh sách Hành trình Food Trail ({trails.length})</h3>
             <div className="divide-y divide-[var(--tov-border-hairline)] text-[13px]">
-              {trails.map((tr) => (
+              {trails.map((tr) => {
+                const isEditingTr = editTrailId === tr.id;
+                return (
                 <div key={tr.id} className="py-3.5 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="font-semibold flex flex-wrap items-center gap-2">
@@ -1118,27 +1340,101 @@ export function AdminExtendedPanels({
                       </span>
                       {tr.is_demo && <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10px]">Dữ liệu demo</span>}
                     </div>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={async () => {
-                        setBusy(true);
-                        try {
-                          await apiDelete(`/admin/trails/${encodeURIComponent(tr.id)}`, { reason: `Xóa Food Trail ${tr.title}` });
-                          toast('Đã xóa hành trình Food Trail', 'espresso');
-                          await loadCurrent();
-                          onMutated?.();
-                        } catch (err) {
-                          toast((err as Error).message, 'danger');
-                        } finally {
-                          setBusy(false);
-                        }
-                      }}
-                      className="px-3 py-1 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer"
-                    >
-                      Xóa
-                    </button>
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          if (isEditingTr) {
+                            setEditTrailId(null);
+                          } else {
+                            setEditTrailId(tr.id);
+                            setEtTitle(tr.title || '');
+                            setEtSubtitle(tr.subtitle || '');
+                            setEtCity(tr.city || '');
+                            setEtBadge(tr.badge || '');
+                          }
+                        }}
+                        className="px-3 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold cursor-pointer"
+                      >
+                        {isEditingTr ? 'Đóng' : 'Sửa'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          setBusy(true);
+                          try {
+                            await apiDelete(`/admin/trails/${encodeURIComponent(tr.id)}`, { reason: `Xóa Food Trail ${tr.title}` });
+                            toast('Đã xóa hành trình Food Trail', 'espresso');
+                            await loadCurrent();
+                            onMutated?.();
+                          } catch (err) {
+                            toast((err as Error).message, 'danger');
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                        className="px-3 py-1 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer"
+                      >
+                        Xóa
+                      </button>
+                    </div>
                   </div>
+                  {isEditingTr && (
+                    <div className="p-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-brand-primary)]/35 grid grid-cols-1 sm:grid-cols-4 gap-2">
+                      <input
+                        value={etTitle}
+                        onChange={(e) => setEtTitle(e.target.value)}
+                        placeholder="Tên hành trình"
+                        className="sm:col-span-2 px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                      />
+                      <input
+                        value={etCity}
+                        onChange={(e) => setEtCity(e.target.value)}
+                        placeholder="Khu vực"
+                        className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                      />
+                      <input
+                        value={etBadge}
+                        onChange={(e) => setEtBadge(e.target.value)}
+                        placeholder="Tên huy hiệu"
+                        className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                      />
+                      <input
+                        value={etSubtitle}
+                        onChange={(e) => setEtSubtitle(e.target.value)}
+                        placeholder="Mô tả ngắn hành trình..."
+                        className="sm:col-span-3 px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                      />
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          setBusy(true);
+                          try {
+                            await apiPatch(`/admin/trails/${encodeURIComponent(tr.id)}`, {
+                              title: etTitle.trim(),
+                              subtitle: etSubtitle.trim(),
+                              city: etCity.trim(),
+                              badge: etBadge.trim(),
+                              reason: `Cập nhật thông tin Food Trail ${etTitle.trim()}`,
+                            });
+                            toast('Đã cập nhật hành trình Food Trail!', 'herb');
+                            setEditTrailId(null);
+                            await loadCurrent();
+                          } catch (err) {
+                            toast((err as Error).message || 'Không cập nhật được Food Trail', 'danger');
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                        className="px-3.5 py-1.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12px] font-semibold cursor-pointer"
+                      >
+                        Lưu thay đổi
+                      </button>
+                    </div>
+                  )}
                   <div className="flex flex-wrap gap-1.5 text-[11.5px]">
                     {(tr.stops || []).map((st: any, i: number) => (
                       <span key={st.id || i} className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
@@ -1147,7 +1443,8 @@ export function AdminExtendedPanels({
                     ))}
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </>

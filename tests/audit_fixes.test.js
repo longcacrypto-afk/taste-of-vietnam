@@ -789,3 +789,196 @@ test('Dish Ratings Summary: GET/POST/DELETE /api/v1/dishes/:id/ratings aggregate
   assert.equal(delA.data.total_ratings, 1);
   assert.equal(delA.data.avg_rating, 4);
 });
+
+test('Pass 11 Merchant Panel: self-serve booking-config, POS check-in/complete/no-show, self-serve O2O voucher & counter-redeem', async () => {
+  const store = createInitialStore();
+  const merchantAuth = await login(store, '0900000002');
+  const guestAuth = await login(store, '0900000031');
+  const adminAuth = await loginAdmin(store);
+
+  const meRes = await handleApiRequest(store, 'GET', '/api/v1/merchant/me', q(), {}, merchantAuth.headers);
+  const placeId = meRes.data.places?.[0]?.id;
+  assert.ok(placeId);
+
+  // 1. Self-serve booking config
+  const putCfg = await handleApiRequest(store, 'PUT', '/api/v1/merchant/booking-config', q(), {
+    place_id: placeId,
+    enabled: true,
+    tables_per_slot: 6,
+    max_party: 12,
+    lead_minutes: 15,
+  }, merchantAuth.headers);
+  assert.equal(putCfg.status, 200);
+  assert.equal(putCfg.data.tables_per_slot, 6);
+  assert.equal(putCfg.data.max_party, 12);
+
+  // 2. Customer creates 2 bookings -> Merchant confirms & checks in & completes #1, marks #2 no_show
+  const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  const bk1 = await handleApiRequest(store, 'POST', '/api/v1/bookings', q(), {
+    place_id: placeId,
+    date: tomorrow,
+    time: '12:00',
+    party_size: 4,
+    note: 'Bàn gần cửa sổ',
+  }, guestAuth.headers);
+  assert.equal(bk1.status, 200);
+  const bk2 = await handleApiRequest(store, 'POST', '/api/v1/bookings', q(), {
+    place_id: placeId,
+    date: tomorrow,
+    time: '18:30',
+    party_size: 2,
+  }, guestAuth.headers);
+  assert.equal(bk2.status, 200);
+
+  const cf1 = await handleApiRequest(store, 'POST', `/api/v1/merchant/bookings/${encodeURIComponent(bk1.data.id)}/confirm`, q(), {}, merchantAuth.headers);
+  assert.equal(cf1.status, 200);
+  assert.equal(cf1.data.place_status, 'confirmed');
+
+  const ci1 = await handleApiRequest(store, 'POST', `/api/v1/merchant/bookings/${encodeURIComponent(bk1.data.id)}/check_in`, q(), {}, merchantAuth.headers);
+  assert.equal(ci1.status, 200);
+  assert.equal(ci1.data.status, 'checked_in');
+
+  const done1 = await handleApiRequest(store, 'POST', `/api/v1/merchant/bookings/${encodeURIComponent(bk1.data.id)}/complete`, q(), {}, merchantAuth.headers);
+  assert.equal(done1.status, 200);
+  assert.equal(done1.data.status, 'completed');
+
+  const ns2 = await handleApiRequest(store, 'POST', `/api/v1/merchant/bookings/${encodeURIComponent(bk2.data.id)}/no_show`, q(), {}, merchantAuth.headers);
+  assert.equal(ns2.status, 200);
+  assert.equal(ns2.data.status, 'no_show');
+
+  // Admin bookings filter matches exact statuses & includes customer info
+  const admCompleted = await handleApiRequest(store, 'GET', '/api/v1/admin/bookings', q('status=completed'), {}, adminAuth.headers);
+  assert.equal(admCompleted.status, 200);
+  assert.ok(admCompleted.data.bookings.some(b => b.id === bk1.data.id && b.customer_name));
+
+  // 3. Merchant creates self-serve O2O voucher, customer saves it, counter staff verifies & redeems atomically
+  const vRes = await handleApiRequest(store, 'POST', '/api/v1/merchant/vouchers', q(), {
+    place_id: placeId,
+    code: 'QUAN20K',
+    title: 'Giảm 20k bàn trưa tại quán',
+    discount_type: 'amount',
+    discount_vnd: 20000,
+    min_bill_vnd: 80000,
+    days_valid: 14,
+  }, merchantAuth.headers);
+  assert.equal(vRes.status, 201);
+  const voucherId = vRes.data.id;
+
+  const saveW = await handleApiRequest(store, 'POST', `/api/v1/vouchers/${encodeURIComponent(voucherId)}/save`, q(), {}, guestAuth.headers);
+  assert.equal(saveW.status, 201);
+  const qrPayload = saveW.data.qr_payload;
+  assert.ok(qrPayload);
+
+  // Wrong place must be rejected by counter-redeem
+  const wrongPlace = await handleApiRequest(store, 'POST', '/api/v1/vouchers/counter-redeem', q(), {
+    qr_payload: qrPayload,
+    place_id: 'PLC-WRONG-999',
+    bill_vnd: 120000,
+  }, merchantAuth.headers);
+  assert.equal(wrongPlace.status, 400);
+
+  // Valid place + valid bill succeeds and marks wallet used
+  const redeemOk = await handleApiRequest(store, 'POST', '/api/v1/vouchers/counter-redeem', q(), {
+    qr_payload: qrPayload,
+    place_id: placeId,
+    bill_vnd: 120000,
+  }, merchantAuth.headers);
+  assert.equal(redeemOk.status, 200);
+  assert.equal(redeemOk.data.redeemed, true);
+  assert.equal(redeemOk.data.discount_vnd, 20000);
+  assert.equal(redeemOk.data.payable_vnd, 100000);
+
+  // Admin vouchers list reflects real saved_count=1 & redeemed_count=1
+  const admV = await handleApiRequest(store, 'GET', '/api/v1/admin/vouchers', q(), {}, adminAuth.headers);
+  const foundV = admV.data.vouchers.find(x => x.id === voucherId);
+  assert.equal(foundV?.saved_count, 1);
+  assert.equal(foundV?.redeemed_count, 1);
+  assert.equal(foundV?.total_discount_vnd, 20000);
+});
+
+test('Pass 11 Admin & Merchant Bridge: profile change queue, befood link, photo cover upload, dish-ratings mod, memberships, pause, fraud & payments', async () => {
+  const store = createInitialStore();
+  const adminAuth = await loginAdmin(store);
+  const merchantAuth = await login(store, '0900000002');
+  const dinerAuth = await login(store, '0900000032');
+
+  const meRes = await handleApiRequest(store, 'GET', '/api/v1/merchant/me', q(), {}, merchantAuth.headers);
+  const placeId = meRes.data.places?.[0]?.id;
+  assert.ok(placeId);
+
+  // 1. Merchant updates phone, befood link & requests pending name/address change -> Admin approves
+  const mUp = await handleApiRequest(store, 'PUT', `/api/v1/merchant/places/${encodeURIComponent(placeId)}`, q(), {
+    phone: '0909555666',
+    links: { befood: 'https://be.com.vn/food/quan-test' },
+    name: 'Quán Đặc Sản Biên Hòa Mới',
+    address: '123 Võ Thị Sáu, Biên Hòa',
+  }, merchantAuth.headers);
+  assert.equal(mUp.status, 200);
+  assert.equal(mUp.data.links.befood, 'https://be.com.vn/food/quan-test');
+  assert.equal(mUp.data.phone, '0909555666');
+
+  const pcList = await handleApiRequest(store, 'GET', '/api/v1/admin/merchant-profile-changes', q(), {}, adminAuth.headers);
+  assert.equal(pcList.status, 200);
+  assert.ok(pcList.data.items.some(x => x.place_id === placeId && x.pending?.name === 'Quán Đặc Sản Biên Hòa Mới'));
+
+  const pcAppr = await handleApiRequest(store, 'POST', `/api/v1/admin/merchant-profile-changes/${encodeURIComponent(placeId)}/approve`, q(), {
+    reason: 'Đã đối chiếu GPKD mới',
+  }, adminAuth.headers);
+  assert.equal(pcAppr.status, 200);
+  assert.equal(pcAppr.data.applied, true);
+  assert.equal(store.places.find(p => p.id === placeId)?.name, 'Quán Đặc Sản Biên Hòa Mới');
+
+  // 2. Regression: Admin approving merchant photo MUST persist media_url & update place.img_key
+  const tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const upPh = await handleApiRequest(store, 'POST', `/api/v1/merchant/places/${encodeURIComponent(placeId)}/photos`, q(), {
+    data_url: tinyPng,
+    caption: 'Ảnh bìa mới',
+    rights_confirmed: true,
+  }, merchantAuth.headers);
+  const apprPh = await handleApiRequest(store, 'POST', `/api/v1/admin/merchant-photos/${encodeURIComponent(upPh.data.id)}/approve`, q(), {
+    set_cover: true,
+    reason: 'Ảnh chuẩn',
+  }, adminAuth.headers);
+  assert.equal(apprPh.status, 200);
+  assert.match(apprPh.data.media_url || '', /^\/api\/v1\/media\//);
+  assert.equal(store.places.find(p => p.id === placeId)?.img_key, apprPh.data.media_url);
+
+  // 3. Admin dish ratings moderation (list + delete)
+  const dishId = store.dishes[0].id;
+  await handleApiRequest(store, 'POST', `/api/v1/dishes/${encodeURIComponent(dishId)}/ratings`, q(), {
+    rating: 2,
+    comment: 'Spam quảng cáo không liên quan',
+  }, dinerAuth.headers);
+  const drList = await handleApiRequest(store, 'GET', '/api/v1/admin/dish-ratings', q('rating=2'), {}, adminAuth.headers);
+  assert.equal(drList.status, 200);
+  assert.ok(drList.data.ratings.length >= 1);
+  const drDel = await handleApiRequest(store, 'DELETE', `/api/v1/admin/dish-ratings/${encodeURIComponent(drList.data.ratings[0].id)}`, q(), {
+    reason: 'Xóa spam',
+  }, adminAuth.headers);
+  assert.equal(drDel.status, 200);
+
+  // 4. Admin grant merchant membership + pause place + ads fraud logs + system health
+  const grantMem = await handleApiRequest(store, 'POST', '/api/v1/admin/merchants/memberships', q(), {
+    place_id: placeId,
+    phone: '0911222333',
+    name: 'Nhân viên Quầy 1',
+    role: 'staff',
+  }, adminAuth.headers);
+  assert.equal(grantMem.status, 201);
+
+  const pauseRes = await handleApiRequest(store, 'POST', `/api/v1/admin/places/${encodeURIComponent(placeId)}/pause`, q(), {
+    reason: 'Tạm dừng kiểm tra ATTP',
+  }, adminAuth.headers);
+  assert.equal(pauseRes.status, 200);
+  assert.equal(store.places.find(p => p.id === placeId)?.is_open_override, false);
+
+  (store.fraudLog ||= []).push({ id: 'FRD-TEST-1', campaign_id: 'AD-1', reason: 'duplicate_ip_30s', ip: '127.0.0.1', timestamp: new Date().toISOString() });
+  const frRes = await handleApiRequest(store, 'GET', '/api/v1/admin/ads/fraud-logs', q(), {}, adminAuth.headers);
+  assert.equal(frRes.status, 200);
+  assert.ok(frRes.data.items.some(x => x.id === 'FRD-TEST-1'));
+
+  const healthRes = await handleApiRequest(store, 'GET', '/api/v1/admin/system/health', q(), {}, adminAuth.headers);
+  assert.equal(healthRes.status, 200);
+  assert.equal(typeof healthRes.data.security.payments_sandbox, 'boolean');
+  assert.equal(typeof healthRes.data.runtime.memory_rss_mb, 'number');
+});

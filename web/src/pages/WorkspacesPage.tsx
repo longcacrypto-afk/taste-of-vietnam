@@ -29,22 +29,27 @@ export function WorkspacesPage() {
   const [placeCount, setPlaceCount] = useState(0);
 
   useEffect(() => {
+    const hasExplicitTab = Boolean(new URLSearchParams(window.location.search).get('tab'));
     const syncRole = () => {
       apiGet<{ role?: string; guest?: boolean; email?: string | null; storage?: string; postgres_connected?: boolean }>('/auth/me')
-        .then((me) =>
+        .then((me) => {
+          const r = me.guest ? 'guest' : me.role || 'user';
           setAuthInfo({
-            role: me.guest ? 'guest' : me.role || 'user',
+            role: r,
             email: me.email,
             storage: me.storage,
             postgres: me.postgres_connected,
-          })
-        )
+          });
+          if (!hasExplicitTab && ['merchant', 'owner', 'merchant_owner', 'merchant_staff'].includes(r)) {
+            setSpace('merchant');
+          }
+        })
         .catch(() => setAuthInfo({ role: 'guest' }));
     };
     syncRole();
     window.addEventListener('tov-auth-changed', syncRole);
     return () => window.removeEventListener('tov-auth-changed', syncRole);
-  }, [space]);
+  }, []);
 
   useEffect(() => {
     apiGet<{ total?: number; items?: unknown[] }>('/dishes?limit=5')
@@ -69,10 +74,10 @@ export function WorkspacesPage() {
       : 'Khách / Chưa đăng nhập';
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 pt-5 pb-12 lg:px-10 xl:px-12 lg:py-8">
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-6 border-b border-[var(--tov-border-hairline)]">
+    <div className="max-w-[1440px] mx-auto px-4 pt-3 pb-12 lg:px-10 xl:px-12 lg:py-8">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 lg:gap-4 pb-4 lg:pb-6 border-b border-[var(--tov-border-hairline)]">
         <div>
-          <div className="inline-flex flex-wrap items-center gap-2 text-[11.5px] font-bold uppercase tracking-[0.06em] text-[var(--tov-brand-primary)]">
+          <div className="inline-flex flex-wrap items-center gap-2 text-[11px] lg:text-[11.5px] font-bold uppercase tracking-[0.06em] text-[var(--tov-brand-primary)]">
             <span>Workspace</span>
             <span className="text-[var(--tov-text-muted)]">·</span>
             <span className="text-[var(--tov-text-muted)]">
@@ -84,16 +89,16 @@ export function WorkspacesPage() {
               </span>
             )}
           </div>
-          <h1 className="font-editorial text-[26px] lg:text-[32px] leading-tight text-[var(--tov-text-primary)] mt-1">
+          <h1 className="hidden lg:block font-editorial text-[32px] leading-tight text-[var(--tov-text-primary)] mt-1">
             Quản trị & Đối tác
           </h1>
-          <p className="text-[13.5px] text-[var(--tov-text-muted)] mt-1">
+          <p className="hidden lg:block text-[13.5px] text-[var(--tov-text-muted)] mt-1">
             Nhập món ăn, quản lý quán xác minh, kiểm duyệt chiến dịch quảng cáo và theo dõi dữ liệu thời gian thực trực tiếp trên CSDL.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex flex-wrap p-1 rounded-[12px] bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)] gap-1">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 lg:pb-0">
+          <div className="inline-flex shrink-0 p-1 rounded-[12px] bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)] gap-1">
             {(
               [
                 ['admin', 'Admin CMS'],
@@ -106,7 +111,7 @@ export function WorkspacesPage() {
                 key={id}
                 type="button"
                 onClick={() => selectSpace(id)}
-                className={`px-3.5 py-1.5 rounded-[9px] text-[13px] cursor-pointer transition-all ${
+                className={`px-3.5 py-1.5 rounded-[9px] text-[12.5px] lg:text-[13px] whitespace-nowrap cursor-pointer transition-all ${
                   space === id
                     ? 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-primary)] font-semibold shadow-xs'
                     : 'text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)] font-medium'

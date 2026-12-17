@@ -527,14 +527,14 @@ export function AdminRecipeEditorModal({
               </div>
               <div className="space-y-1.5">
                 {ingredients.map((row, idx) => (
-                  <div key={idx} className="grid grid-cols-[1fr_90px_90px_32px] gap-1.5 items-center">
+                  <div key={idx} className="grid grid-cols-[1fr_72px_72px_32px] sm:grid-cols-[1fr_90px_90px_32px] gap-1.5 items-center">
                     <input
                       value={row.name}
                       onChange={(e) =>
                         setIngredients((list) => list.map((x, i) => (i === idx ? { ...x, name: e.target.value } : x)))
                       }
                       placeholder="Tên nguyên liệu (vd: Thịt ba rọi)"
-                      className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                      className="min-w-0 px-2.5 sm:px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
                     />
                     <input
                       type="number"
@@ -544,8 +544,8 @@ export function AdminRecipeEditorModal({
                       onChange={(e) =>
                         setIngredients((list) => list.map((x, i) => (i === idx ? { ...x, amount: e.target.value } : x)))
                       }
-                      placeholder="SL (0 = vừa đủ)"
-                      className="px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                      placeholder="SL"
+                      className="min-w-0 px-2 sm:px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
                     />
                     <input
                       value={row.unit}
@@ -553,7 +553,7 @@ export function AdminRecipeEditorModal({
                         setIngredients((list) => list.map((x, i) => (i === idx ? { ...x, unit: e.target.value } : x)))
                       }
                       placeholder="Đơn vị"
-                      className="px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                      className="min-w-0 px-2 sm:px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
                     />
                     <button
                       type="button"
@@ -582,7 +582,7 @@ export function AdminRecipeEditorModal({
               <div className="space-y-2">
                 {steps.map((st, idx) => (
                   <div key={idx} className="p-2.5 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-1.5">
-                    <div className="grid grid-cols-[26px_1fr_95px_32px] gap-1.5 items-center">
+                    <div className="grid grid-cols-[22px_1fr_68px_32px] sm:grid-cols-[26px_1fr_95px_32px] gap-1.5 items-center">
                       <span className="text-[12px] font-bold text-center text-[var(--tov-brand-primary)]">{idx + 1}</span>
                       <input
                         value={st.title}
@@ -590,7 +590,7 @@ export function AdminRecipeEditorModal({
                           setSteps((list) => list.map((x, i) => (i === idx ? { ...x, title: e.target.value } : x)))
                         }
                         placeholder="Tiêu đề bước ngắn gọn..."
-                        className="px-3 py-1.5 rounded-[8px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px] font-medium"
+                        className="min-w-0 px-2.5 sm:px-3 py-1.5 rounded-[8px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px] font-medium"
                       />
                       <input
                         type="number"
@@ -600,7 +600,7 @@ export function AdminRecipeEditorModal({
                           setSteps((list) => list.map((x, i) => (i === idx ? { ...x, duration_min: e.target.value } : x)))
                         }
                         placeholder="Phút"
-                        className="px-2.5 py-1.5 rounded-[8px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12px]"
+                        className="min-w-0 px-2 sm:px-2.5 py-1.5 rounded-[8px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12px]"
                       />
                       <button
                         type="button"
