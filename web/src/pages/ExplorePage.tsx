@@ -727,7 +727,7 @@ export function ExplorePage({
 
       {/* Floating Comparison Bar (when >= 1 dish selected) */}
       {compareDishes.length > 0 && (
-        <div className="fixed bottom-[calc(74px+env(safe-area-inset-bottom))] lg:bottom-6 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-[680px] p-3 rounded-[18px] bg-[var(--tov-espresso)] text-white shadow-2xl flex items-center justify-between gap-3">
+        <div className="fixed bottom-[calc(64px+env(safe-area-inset-bottom,0px))] lg:bottom-6 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-[680px] p-3 rounded-[18px] bg-[var(--tov-espresso)] text-white shadow-2xl flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0 overflow-x-auto no-scrollbar">
             <span className="text-[12px] font-bold shrink-0 px-2 py-0.5 rounded-full bg-white/15">
               So sánh ({compareDishes.length}/3)

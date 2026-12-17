@@ -379,22 +379,13 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
                 )}
               </div>
             ) : (
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => onOpenAuth?.('login')}
-                  className="px-3.5 h-9 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[var(--tov-text-primary)] text-[12.5px] font-semibold cursor-pointer transition-colors"
-                >
-                  {lang === 'en' ? 'Sign in' : 'Đăng nhập'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenAuth?.('register')}
-                  className="px-3.5 h-9 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12.5px] font-semibold hover:opacity-90 cursor-pointer transition-opacity"
-                >
-                  {lang === 'en' ? 'Sign up' : 'Đăng ký'}
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => onOpenAuth?.('login')}
+                className="px-4 h-9 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12.5px] font-semibold hover:opacity-90 cursor-pointer transition-opacity whitespace-nowrap"
+              >
+                {lang === 'en' ? 'Sign in' : 'Đăng nhập'}
+              </button>
             )}
           </div>
         </div>
@@ -402,7 +393,10 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
 
       {/* Sticky Mobile Top Brand & Quick Auth Bar on Root Tabs */}
       {!mobileSubTitle && (
-        <header className="lg:hidden sticky top-0 z-30 pt-[env(safe-area-inset-top)] min-h-[calc(54px+env(safe-area-inset-top))] px-4 bg-[var(--tov-glass-nav)] backdrop-blur-xl border-b border-[var(--tov-border-hairline)] flex items-center justify-between gap-2">
+        <header
+          className="lg:hidden sticky top-0 z-30 pt-[env(safe-area-inset-top)] px-3.5 bg-[var(--tov-glass-nav)] backdrop-blur-xl border-b border-[var(--tov-border-hairline)] flex items-center justify-between gap-2"
+          style={{ height: 'var(--tov-mob-header-h)' }}
+        >
           <button
             type="button"
             onClick={() => onNavigate('home')}
@@ -411,7 +405,7 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
             <span className="w-7 h-7 rounded-[9px] bg-[var(--tov-brand-primary)] text-white flex items-center justify-center">
               <VnIcon name="home" className="w-[15px] h-[15px]" />
             </span>
-            <span className="font-editorial font-extrabold text-[15.5px] tracking-[-0.03em] text-[var(--tov-text-primary)]">
+            <span className="font-editorial font-extrabold text-[15px] tracking-[-0.03em] text-[var(--tov-text-primary)]">
               Taste of VN
             </span>
           </button>
@@ -421,15 +415,24 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-label="Tìm kiếm nhanh"
-              className="w-9 h-9 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+              className="w-8 h-8 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
             >
               <VnIcon name="search" className="w-4 h-4" />
             </button>
             <button
               type="button"
+              onClick={onToggleTheme}
+              aria-label="Đổi chế độ sáng tối"
+              title={dark ? 'Chế độ sáng' : 'Chế độ tối'}
+              className="w-8 h-8 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+            >
+              <VnIcon name={dark ? 'sun' : 'moon'} className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Mở tất cả tiện ích"
-              className="w-9 h-9 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+              className="w-8 h-8 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
             >
               <VnIcon name="sliders" className="w-4 h-4" />
             </button>
@@ -437,18 +440,18 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
               <button
                 type="button"
                 onClick={() => onNavigate('profile')}
-                className="h-9 pl-1 pr-2.5 rounded-full bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="h-8 pl-1 pr-2.5 rounded-full bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <span className="w-7 h-7 rounded-full bg-[var(--tov-brand-primary)] text-white text-[10.5px] font-bold flex items-center justify-center">
+                <span className="w-6 h-6 rounded-full bg-[var(--tov-brand-primary)] text-white text-[10px] font-bold flex items-center justify-center">
                   {initials}
                 </span>
-                <span className="max-w-[78px] truncate">{authMe?.name || userName}</span>
+                <span className="max-w-[70px] truncate">{authMe?.name || userName}</span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => onOpenAuth?.('login')}
-                className="px-3.5 h-9 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12.5px] font-semibold cursor-pointer active:scale-95 transition-transform whitespace-nowrap"
+                className="px-3 h-8 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12px] font-semibold cursor-pointer active:scale-95 transition-transform whitespace-nowrap"
               >
                 {lang === 'en' ? 'Sign in' : 'Đăng nhập'}
               </button>
@@ -459,35 +462,46 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
 
       {/* Sticky iOS-Style Mobile Top Back Bar on ALL 12 Sub-Screens (Zero Dead-Ends) */}
       {mobileSubTitle && (
-        <header className="lg:hidden sticky top-0 z-30 pt-[env(safe-area-inset-top)] min-h-[calc(54px+env(safe-area-inset-top))] px-3 bg-[var(--tov-glass-nav)] backdrop-blur-xl border-b border-[var(--tov-border-hairline)] flex items-center justify-between gap-2">
+        <header
+          className="lg:hidden sticky top-0 z-30 pt-[env(safe-area-inset-top)] px-2.5 bg-[var(--tov-glass-nav)] backdrop-blur-xl border-b border-[var(--tov-border-hairline)] flex items-center justify-between gap-1.5"
+          style={{ height: 'var(--tov-mob-header-h)' }}
+        >
           <button
             type="button"
             onClick={onBack}
             aria-label="Quay lại trang trước"
-            className="inline-flex items-center gap-1 h-10 pl-2 pr-3 rounded-full text-[13.5px] font-semibold text-[var(--tov-text-primary)] active:bg-[var(--tov-bg-elevated)] cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1 h-9 pl-1.5 pr-2.5 rounded-full text-[13px] font-semibold text-[var(--tov-text-primary)] active:bg-[var(--tov-bg-elevated)] cursor-pointer shrink-0"
           >
-            <VnIcon name="arrowLeft" className="w-[18px] h-[18px]" />
+            <VnIcon name="arrowLeft" className="w-[17px] h-[17px]" />
             <span>{lang === 'en' ? 'Back' : 'Quay lại'}</span>
           </button>
 
-          <div className="font-editorial text-[15px] text-[var(--tov-text-primary)] truncate text-center flex-1">
+          <div className="font-editorial text-[14.5px] text-[var(--tov-text-primary)] truncate text-center flex-1">
             {mobileSubTitle}
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-label="Tìm kiếm nhanh"
-              className="w-9 h-9 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+              className="w-8 h-8 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
             >
               <VnIcon name="search" className="w-4 h-4" />
             </button>
             <button
               type="button"
+              onClick={onToggleTheme}
+              aria-label="Đổi chế độ sáng tối"
+              className="w-8 h-8 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+            >
+              <VnIcon name={dark ? 'sun' : 'moon'} className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Mở tất cả tiện ích"
-              className="w-9 h-9 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+              className="w-8 h-8 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
             >
               <VnIcon name="sliders" className="w-4 h-4" />
             </button>
@@ -503,12 +517,13 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
       )}
 
       {/* Main Page Content */}
-      <main className={`flex-1 w-full ${route === 'mam' ? '' : 'pb-[calc(80px+env(safe-area-inset-bottom))]'} lg:pb-0`}>{children}</main>
+      <main className={`flex-1 w-full ${route === 'mam' ? '' : 'pb-[calc(64px+env(safe-area-inset-bottom,0px))]'} lg:pb-0`}>{children}</main>
 
-      {/* Crisp iOS-Style 5-Tab Bottom Bar — Strictly highlights root tabs only */}
+      {/* Crisp iOS-Style 5-Tab Bottom Bar — Flush to bottom edge with zero dead space */}
       <nav
         aria-label="Điều hướng di động"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[var(--tov-glass-nav)] backdrop-blur-xl border-t border-[var(--tov-border-hairline)] px-2 pt-2 pb-[max(10px,env(safe-area-inset-bottom))] grid grid-cols-5 items-center"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[var(--tov-glass-nav)] backdrop-blur-xl border-t border-[var(--tov-border-hairline)] px-1.5 pt-1 pb-[env(safe-area-inset-bottom,0px)] grid grid-cols-5 items-center"
+        style={{ height: 'var(--tov-mob-nav-h)', transform: 'translateZ(0)' }}
       >
         {mobileTabs.map((item) => {
           const active = route === item.id;
@@ -517,18 +532,18 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
               key={item.id}
               type="button"
               onClick={() => { setMobileMenuOpen(false); onNavigate(item.id); }}
-              className={`flex flex-col items-center gap-1 py-0.5 cursor-pointer transition-colors ${
+              className={`flex flex-col items-center justify-center gap-0.5 h-[48px] cursor-pointer transition-colors ${
                 active ? 'text-[var(--tov-brand-primary)] font-semibold' : 'text-[var(--tov-text-muted)] font-medium'
               }`}
             >
               <span
-                className={`w-11 h-7 rounded-full flex items-center justify-center transition-colors ${
+                className={`w-10 h-6 rounded-full flex items-center justify-center transition-colors ${
                   active ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]' : ''
                 }`}
               >
-                <VnIcon name={item.icon} className="w-[19px] h-[19px]" />
+                <VnIcon name={item.icon} className="w-[18px] h-[18px]" />
               </span>
-              <span className="text-[10.5px] leading-none tracking-[-0.01em]">{item.label}</span>
+              <span className="text-[10px] leading-none tracking-[-0.01em]">{item.label}</span>
             </button>
           );
         })}

@@ -338,10 +338,11 @@ export function HomePage({
           <button
             type="button"
             onClick={() => onNavigate('profile')}
-            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11.5px] sm:text-[12px] font-semibold cursor-pointer shrink-0"
           >
-            <VnIcon name="shield" className="w-3.5 h-3.5" />
-            <span>{t('home.laGuard')}</span>
+            <VnIcon name="shield" className="w-3.5 h-3.5 shrink-0" />
+            <span className="sm:hidden">Lá Guard</span>
+            <span className="hidden sm:inline">{t('home.laGuard')}</span>
           </button>
         </div>
 
@@ -371,16 +372,6 @@ export function HomePage({
               {t('home.cookHome')}
             </button>
           </div>
-
-          {/* Mobile compact theme button (Profile button is already in sticky Shell header) */}
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            aria-label="Đổi chế độ sáng tối"
-            className="lg:hidden w-9 h-9 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] flex items-center justify-center"
-          >
-            <VnIcon name={dark ? 'sun' : 'moon'} className="w-4 h-4" />
-          </button>
         </div>
       </div>
 

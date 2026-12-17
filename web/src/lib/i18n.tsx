@@ -134,7 +134,7 @@ export function AppUiProvider({ children }: { children: React.ReactNode }) {
       {/* Global System Toasts (STATE-04) */}
       <div
         aria-live="polite"
-        className="fixed bottom-[calc(84px+env(safe-area-inset-bottom))] inset-x-4 sm:left-auto sm:right-6 lg:bottom-6 z-50 flex flex-col gap-2 pointer-events-none sm:max-w-[360px]"
+        className="fixed bottom-[calc(66px+env(safe-area-inset-bottom,0px))] inset-x-4 sm:left-auto sm:right-6 lg:bottom-6 z-50 flex flex-col gap-2 pointer-events-none sm:max-w-[360px]"
       >
         {toasts.map((item) => (
           <div

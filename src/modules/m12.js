@@ -306,14 +306,151 @@ async function submitReview(ctx, placeId) {
     place_avg_rating: stats.avg_rating, place_review_count: stats.total } };
 }
 
+// ---------------------------------------------------------------------------
+// Dish Ratings & Aggregated Summary (GET/POST/DELETE /api/v1/dishes/:id/ratings)
+// ---------------------------------------------------------------------------
+const pubDishRating = (r, userId) => ({
+  id: r.id,
+  dish_id: r.dish_id,
+  author_name: r.author_name || 'Thực khách',
+  rating: Number(r.rating) || 5,
+  tags: Array.isArray(r.tags) ? r.tags : [],
+  comment: r.comment || '',
+  is_mine: !!userId && r.owner_id === userId,
+  source: 'dish_rating',
+  place_name: null,
+  verified_gps: false,
+  is_demo: !!r.is_demo,
+  created_at: r.created_at,
+  updated_at: r.updated_at || r.created_at
+});
+
+async function dishRatingStats(ms, dishId, userId) {
+  const [rawDishRatings, rawPlaceReviews] = await Promise.all([
+    ms.list(M, 'dish_rating'),
+    ms.list(M, 'review')
+  ]);
+  const direct = rawDishRatings
+    .filter(r => r.dish_id === dishId)
+    .map(r => pubDishRating(r, userId));
+  const fromPlaceReviews = rawPlaceReviews
+    .filter(r => r.dish_id === dishId)
+    .map(r => ({
+      id: r.id,
+      dish_id: dishId,
+      author_name: r.author_name || 'Thực khách',
+      rating: Number(r.rating) || 5,
+      tags: [],
+      comment: r.text || '',
+      is_mine: !!userId && r.owner_id === userId,
+      source: 'place_review',
+      place_name: r.place_name || null,
+      verified_gps: !!r.verified,
+      is_demo: !!r.is_demo,
+      created_at: r.visited_at || r.created_at,
+      updated_at: r.updated_at || r.created_at
+    }));
+
+  const combined = [...direct, ...fromPlaceReviews].sort((a, b) =>
+    String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || ''))
+  );
+  const breakdown = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+  const tagMap = new Map();
+  let sum = 0;
+  for (const item of combined) {
+    const s = Math.max(1, Math.min(5, Math.round(Number(item.rating) || 5)));
+    breakdown[s] = (breakdown[s] || 0) + 1;
+    sum += s;
+    for (const t of item.tags || []) {
+      tagMap.set(t, (tagMap.get(t) || 0) + 1);
+    }
+  }
+  const total = combined.length;
+  const avg = total ? Number((sum / total).toFixed(1)) : null;
+  const topTags = Array.from(tagMap.entries())
+    .map(([tag, count]) => ({ tag, count }))
+    .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag, 'vi'))
+    .slice(0, 8);
+  const myRating = userId ? direct.find(r => r.is_mine) || null : null;
+  return {
+    total_ratings: total,
+    avg_rating: avg,
+    breakdown,
+    top_tags: topTags,
+    my_rating: myRating,
+    items: combined.slice(0, 30)
+  };
+}
+
 export default {
   id: M,
-  personalKinds: ['poll', 'review', 'badge'],
+  personalKinds: ['poll', 'review', 'badge', 'dish_rating'],
   seed,
   async route(ctx) {
     const { method, pathname, util, userId, ms, body } = ctx;
     const polls = await pollRoutes(ctx);
     if (polls) return polls;
+
+    // Dish Ratings & Aggregated Summary
+    const drMatch = pathname.match(/^\/api\/v1\/dishes\/([^/]+)\/ratings(\/mine)?$/);
+    if (drMatch) {
+      const targetDishId = decodeURIComponent(drMatch[1]);
+      const isMinePath = Boolean(drMatch[2]);
+      const dish = await ctx.repo.getDish(targetDishId);
+      if (!dish) return util.notFound('Không tìm thấy món ăn');
+
+      if (!isMinePath && method === 'GET') {
+        const stats = await dishRatingStats(ms, dish.id, userId);
+        return { status: 200, data: { dish_id: dish.id, dish_name: dish.name, ...stats } };
+      }
+      if (!isMinePath && method === 'POST') {
+        if (!userId) return util.unauthorized();
+        const rating = Number(body.rating);
+        if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+          return util.bad('rating phải là số nguyên từ 1 đến 5');
+        }
+        const rawTags = Array.isArray(body.tags) ? body.tags : [];
+        const tags = [...new Set(rawTags.map(t => util.cleanText(t, 40)).filter(Boolean))].slice(0, 6);
+        const comment = util.cleanText(body.comment ?? body.text ?? '', 400);
+        const authorName = memberName(ctx.authUser, 1);
+        const existing = (await ms.list(M, 'dish_rating', { ownerId: userId })).find(r => r.dish_id === dish.id);
+        let rec;
+        if (existing) {
+          rec = await ms.update(existing.id, cur => ({
+            ...cur,
+            rating,
+            tags,
+            comment,
+            author_name: authorName,
+            updated_at: new Date().toISOString()
+          }));
+        } else {
+          rec = await ms.insert({
+            module: M,
+            kind: 'dish_rating',
+            ownerId: userId,
+            data: {
+              dish_id: dish.id,
+              dish_name: dish.name,
+              author_name: authorName,
+              rating,
+              tags,
+              comment
+            }
+          });
+        }
+        const stats = await dishRatingStats(ms, dish.id, userId);
+        return { status: 200, data: { dish_id: dish.id, dish_name: dish.name, rating: pubDishRating(rec, userId), ...stats } };
+      }
+      if (isMinePath && method === 'DELETE') {
+        if (!userId) return util.unauthorized();
+        const existing = (await ms.list(M, 'dish_rating', { ownerId: userId })).find(r => r.dish_id === dish.id);
+        if (!existing) return util.notFound('Bạn chưa có đánh giá nào cho món này');
+        await ms.remove(existing.id);
+        const stats = await dishRatingStats(ms, dish.id, userId);
+        return { status: 200, data: { deleted: true, dish_id: dish.id, ...stats } };
+      }
+    }
 
     if (pathname === '/api/v1/me/gamification' && method === 'GET') {
       if (!userId) return util.unauthorized();

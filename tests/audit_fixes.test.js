@@ -735,3 +735,57 @@ test('Pass 9 Admin M6 Photo Moderation: merchant uploads pending photo -> admin 
   assert.equal(appr.status, 200);
   assert.equal(appr.data.status, 'approved');
 });
+
+test('Dish Ratings Summary: GET/POST/DELETE /api/v1/dishes/:id/ratings aggregates real avg, breakdown, top_tags & comments', async () => {
+  const store = createInitialStore();
+  const userA = await login(store, '0900000011');
+  const userB = await login(store, '0900000012');
+  const dishId = store.dishes[0].id;
+
+  // Public GET starts with 0 fabricated ratings
+  const emptyRes = await handleApiRequest(store, 'GET', `/api/v1/dishes/${encodeURIComponent(dishId)}/ratings`, q(), {}, {});
+  assert.equal(emptyRes.status, 200);
+  assert.equal(emptyRes.data.total_ratings, 0);
+  assert.equal(emptyRes.data.avg_rating, null);
+
+  // User A submits 5-star rating with tags & comment
+  const postA = await handleApiRequest(store, 'POST', `/api/v1/dishes/${encodeURIComponent(dishId)}/ratings`, q(), {
+    rating: 5,
+    tags: ['Chuẩn vị', 'Dễ nấu'],
+    comment: 'Nước dùng rất thanh và dễ làm tại nhà!',
+  }, userA.headers);
+  assert.equal(postA.status, 200);
+  assert.equal(postA.data.total_ratings, 1);
+  assert.equal(postA.data.avg_rating, 5);
+  assert.equal(postA.data.breakdown['5'], 1);
+
+  // User B submits 4-star rating with overlapping tag
+  const postB = await handleApiRequest(store, 'POST', `/api/v1/dishes/${encodeURIComponent(dishId)}/ratings`, q(), {
+    rating: 4,
+    tags: ['Chuẩn vị', 'Vừa túi tiền'],
+    comment: 'Ổn áp, nên giảm chút đường.',
+  }, userB.headers);
+  assert.equal(postB.status, 200);
+  assert.equal(postB.data.total_ratings, 2);
+  assert.equal(postB.data.avg_rating, 4.5);
+  assert.equal(postB.data.breakdown['5'], 1);
+  assert.equal(postB.data.breakdown['4'], 1);
+  assert.equal(postB.data.top_tags[0].tag, 'Chuẩn vị');
+  assert.equal(postB.data.top_tags[0].count, 2);
+
+  // User A updates their own rating (upsert — no duplicate!)
+  const updateA = await handleApiRequest(store, 'POST', `/api/v1/dishes/${encodeURIComponent(dishId)}/ratings`, q(), {
+    rating: 3,
+    tags: ['Cần chỉnh định lượng'],
+    comment: 'Cập nhật lại khẩu vị',
+  }, userA.headers);
+  assert.equal(updateA.status, 200);
+  assert.equal(updateA.data.total_ratings, 2);
+  assert.equal(updateA.data.avg_rating, 3.5);
+
+  // User A deletes their own rating
+  const delA = await handleApiRequest(store, 'DELETE', `/api/v1/dishes/${encodeURIComponent(dishId)}/ratings/mine`, q(), {}, userA.headers);
+  assert.equal(delA.status, 200);
+  assert.equal(delA.data.total_ratings, 1);
+  assert.equal(delA.data.avg_rating, 4);
+});

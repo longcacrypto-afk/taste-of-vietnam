@@ -426,22 +426,13 @@ export function ProfilePage({
               </button>
             </>
           ) : (
-            <>
-              <button
-                type="button"
-                onClick={() => onOpenAuth?.('login')}
-                className="px-4 py-2.5 rounded-full bg-[var(--tov-espresso)] text-[#FFFFFF] text-[13px] font-semibold cursor-pointer"
-              >
-                Đăng nhập
-              </button>
-              <button
-                type="button"
-                onClick={() => onOpenAuth?.('register')}
-                className="px-4 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13px] font-semibold cursor-pointer"
-              >
-                Đăng ký tài khoản thật
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={() => onOpenAuth?.('login')}
+              className="px-4 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13px] font-semibold cursor-pointer"
+            >
+              Đăng nhập / Đăng ký
+            </button>
           )}
           <button
             type="button"

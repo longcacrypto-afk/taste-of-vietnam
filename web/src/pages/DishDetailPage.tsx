@@ -5,6 +5,30 @@ import { MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
 
+interface DishRatingItem {
+  id: string;
+  author_name: string;
+  rating: number;
+  tags?: string[];
+  comment?: string;
+  is_mine?: boolean;
+  source?: 'dish_rating' | 'place_review';
+  place_name?: string | null;
+  verified_gps?: boolean;
+  is_demo?: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+interface DishRatingSummary {
+  total_ratings: number;
+  avg_rating: number | null;
+  breakdown: Record<string, number>;
+  top_tags: Array<{ tag: string; count: number }>;
+  my_rating: DishRatingItem | null;
+  items: DishRatingItem[];
+}
+
 export function DishDetailPage({
   dishId,
   onNavigate,
@@ -21,21 +45,81 @@ export function DishDetailPage({
   const [loggedMeal, setLoggedMeal] = useState(false);
   const [dishRating, setDishRating] = useState<number>(5);
   const [dishFeedbackTags, setDishFeedbackTags] = useState<string[]>(['Chuẩn vị']);
+  const [dishComment, setDishComment] = useState('');
   const [dishRated, setDishRated] = useState(false);
+  const [ratingBusy, setRatingBusy] = useState(false);
+  const [ratingSummary, setRatingSummary] = useState<DishRatingSummary>({
+    total_ratings: 0,
+    avg_rating: null,
+    breakdown: { '5': 0, '4': 0, '3': 0, '2': 0, '1': 0 },
+    top_tags: [],
+    my_rating: null,
+    items: [],
+  });
+  const ratingsSectionRef = useRef<HTMLDivElement | null>(null);
+
+  const applyRatingSummary = useCallback((res: Partial<DishRatingSummary>) => {
+    setRatingSummary({
+      total_ratings: Number(res.total_ratings) || 0,
+      avg_rating: typeof res.avg_rating === 'number' ? res.avg_rating : null,
+      breakdown: res.breakdown || { '5': 0, '4': 0, '3': 0, '2': 0, '1': 0 },
+      top_tags: Array.isArray(res.top_tags) ? res.top_tags : [],
+      my_rating: res.my_rating || null,
+      items: Array.isArray(res.items) ? res.items : [],
+    });
+    if (res.my_rating) {
+      setDishRating(res.my_rating.rating || 5);
+      setDishFeedbackTags(res.my_rating.tags?.length ? res.my_rating.tags : []);
+      setDishComment(res.my_rating.comment || '');
+      setDishRated(true);
+    } else {
+      setDishRated(false);
+    }
+  }, []);
 
   async function submitDishRating() {
-    setDishRated(true);
+    if (ratingBusy) return;
+    setRatingBusy(true);
+    const id = dish?.id || dishId;
     try {
+      const res = await apiPost<DishRatingSummary>(`/dishes/${encodeURIComponent(id)}/ratings`, {
+        rating: dishRating,
+        tags: dishFeedbackTags,
+        comment: dishComment.trim(),
+      });
+      applyRatingSummary(res);
+      setDishRated(true);
+      // Also inform personalization signal asynchronously
       const action = dishRating >= 4 ? 'liked' : 'skipped';
-      await apiPost('/suggestions/feedback', {
-        dish_id: dish?.id || dishId,
+      apiPost('/suggestions/feedback', {
+        dish_id: id,
         action,
         ...(action === 'skipped' ? { skip_reason: dishFeedbackTags.join(', ') || `Đánh giá ${dishRating} sao` } : {}),
-      });
+      }).catch(() => {});
       toast(`Đã lưu đánh giá ${dishRating} ★ cho ${dish?.name || 'món ăn này'}!`, 'herb');
     } catch (e) {
-      setDishRated(false);
       toast((e as Error).message || 'Không thể gửi đánh giá lúc này', 'danger');
+    } finally {
+      setRatingBusy(false);
+    }
+  }
+
+  async function deleteMyDishRating() {
+    if (ratingBusy) return;
+    setRatingBusy(true);
+    const id = dish?.id || dishId;
+    try {
+      const res = await apiDelete<DishRatingSummary>(`/dishes/${encodeURIComponent(id)}/ratings/mine`);
+      applyRatingSummary(res);
+      setDishComment('');
+      setDishFeedbackTags(['Chuẩn vị']);
+      setDishRating(5);
+      setDishRated(false);
+      toast('Đã xóa đánh giá của bạn cho món này', 'espresso');
+    } catch (e) {
+      toast((e as Error).message || 'Không thể xóa đánh giá lúc này', 'danger');
+    } finally {
+      setRatingBusy(false);
     }
   }
 
@@ -273,7 +357,10 @@ export function DishDetailPage({
         setSaved(allIds.has(id));
       })
       .catch(() => undefined);
-  }, [dishId]);
+    apiGet<DishRatingSummary>(`/dishes/${encodeURIComponent(id)}/ratings`)
+      .then((res) => applyRatingSummary(res))
+      .catch(() => undefined);
+  }, [dishId, applyRatingSummary]);
 
   useEffect(() => {
     const id = dishId || 'DISH-101';
@@ -1082,6 +1169,34 @@ export function DishDetailPage({
             <p className="text-[14px] leading-[22px] text-[var(--tov-text-secondary)]">
               {dish?.description || (dish ? 'Công thức đã qua kiểm lọc dị ứng Lá Guard.' : 'Đang tải mô tả món ăn...')}
             </p>
+            {/* Aggregated Dish Rating Jump Pill */}
+            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+              <button
+                type="button"
+                onClick={() => ratingsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--tov-bg-elevated)] hover:border-[var(--tov-brand-primary)] border border-[var(--tov-border-hairline)] text-[12px] font-semibold text-[var(--tov-text-primary)] cursor-pointer transition-colors"
+              >
+                <span className="text-[var(--tov-brand-primary)]">★</span>
+                {ratingSummary.avg_rating != null ? (
+                  <>
+                    <span className="tabular-nums font-bold">{ratingSummary.avg_rating.toFixed(1)}</span>
+                    <span className="text-[var(--tov-text-muted)] font-normal">
+                      ({ratingSummary.total_ratings} đánh giá)
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-[var(--tov-text-secondary)]">Chưa có đánh giá · Đánh giá đầu tiên</span>
+                )}
+              </button>
+              {ratingSummary.top_tags.slice(0, 2).map((t) => (
+                <span
+                  key={t.tag}
+                  className="px-2.5 py-1 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11px] font-semibold"
+                >
+                  {t.tag} ({t.count})
+                </span>
+              ))}
+            </div>
             {/* Real Lá Guard Personal Allergy Conflict Banner (Rule 4) + Allergen Safety Pill */}
             {(() => {
               const dExt = dish as (Dish & { allergen_tags?: string[]; allergy_conflict?: string[]; allergy_unknown?: boolean }) | null;
@@ -1763,89 +1878,239 @@ export function DishDetailPage({
             )}
           </div>
 
-          {/* Đánh giá món ăn & Đóng góp biến tấu công thức */}
-          <div className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
+          {/* Tổng hợp đánh giá món ăn & Đóng góp cộng đồng (Dữ liệu thật từ DB) */}
+          <div
+            ref={ratingsSectionRef}
+            className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4 scroll-mt-20"
+          >
             <div className="flex items-start justify-between gap-2">
               <div>
                 <div className="text-[10.5px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
-                  ĐÁNH GIÁ MÓN & ĐÓNG GÓP CỘNG ĐỒNG
+                  TỔNG HỢP ĐÁNH GIÁ MÓN ĂN
                 </div>
-                <div className="text-[14px] font-semibold text-[var(--tov-text-primary)] mt-0.5">
-                  Bạn thấy công thức này thế nào?
+                <div className="font-editorial text-[19px] text-[var(--tov-text-primary)] mt-0.5">
+                  Đánh giá từ cộng đồng thực khách
                 </div>
               </div>
               {dishRated && (
-                <span className="px-2.5 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11px] font-bold">
-                  ✓ Đã gửi {dishRating} ★
+                <span className="px-2.5 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11px] font-bold shrink-0">
+                  ✓ Bạn đã đánh giá {dishRating} ★
                 </span>
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              {[1, 2, 3, 4, 5].map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => { setDishRating(s); setDishRated(false); }}
-                  className={`px-3 py-1.5 rounded-full text-[12.5px] font-semibold border cursor-pointer transition-colors ${
-                    dishRating >= s
-                      ? 'bg-[var(--tov-brand-soft)] border-[var(--tov-brand-primary)] text-[var(--tov-brand-primary)]'
-                      : 'bg-[var(--tov-bg-canvas)] border-[var(--tov-border-hairline)] text-[var(--tov-text-muted)]'
-                  }`}
-                >
-                  {s} ★
-                </button>
-              ))}
+            {/* Rating Overview Card: Big Score + 5->1 Star Distribution Bars */}
+            <div className="p-4 rounded-[18px] bg-[var(--tov-bg-subtle)] border border-[var(--tov-border-hairline)] grid grid-cols-1 sm:grid-cols-[132px_1fr] gap-4 items-center">
+              <div className="text-center sm:border-r sm:border-[var(--tov-border-hairline)] sm:pr-4">
+                <div className="font-editorial font-extrabold text-[36px] leading-none text-[var(--tov-text-primary)] tabular-nums">
+                  {ratingSummary.avg_rating != null ? ratingSummary.avg_rating.toFixed(1) : '—'}
+                </div>
+                <div className="flex items-center justify-center gap-0.5 text-[14px] text-[var(--tov-brand-primary)] mt-1.5">
+                  {[1, 2, 3, 4, 5].map((s) => (
+                    <span
+                      key={s}
+                      className={
+                        ratingSummary.avg_rating != null && s <= Math.round(ratingSummary.avg_rating)
+                          ? 'opacity-100'
+                          : 'opacity-25'
+                      }
+                    >
+                      ★
+                    </span>
+                  ))}
+                </div>
+                <div className="text-[11.5px] text-[var(--tov-text-muted)] mt-1 tabular-nums">
+                  {ratingSummary.total_ratings > 0
+                    ? `${ratingSummary.total_ratings} lượt đánh giá`
+                    : 'Chưa có lượt đánh giá'}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                {[5, 4, 3, 2, 1].map((star) => {
+                  const cnt = Number(ratingSummary.breakdown?.[String(star)] || 0);
+                  const pctBar =
+                    ratingSummary.total_ratings > 0
+                      ? Math.round((cnt / ratingSummary.total_ratings) * 100)
+                      : 0;
+                  return (
+                    <div key={star} className="flex items-center gap-2 text-[11.5px]">
+                      <span className="w-7 text-right font-semibold text-[var(--tov-text-secondary)] tabular-nums">
+                        {star} ★
+                      </span>
+                      <div className="flex-1 h-2 rounded-full bg-[var(--tov-bg-elevated)] overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-[var(--tov-brand-primary)] transition-all duration-300"
+                          style={{ width: `${pctBar}%` }}
+                        />
+                      </div>
+                      <span className="w-7 text-right text-[var(--tov-text-muted)] tabular-nums">{cnt}</span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
 
-            <div className="flex flex-wrap gap-1.5">
-              {['Chuẩn vị', 'Dễ nấu', 'Vừa túi tiền', 'Cần chỉnh định lượng'].map((tag) => {
-                const active = dishFeedbackTags.includes(tag);
-                return (
+            {/* Aggregated Popular Tags */}
+            {ratingSummary.top_tags.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-[var(--tov-text-muted)] mr-1">Cảm nhận nổi bật:</span>
+                {ratingSummary.top_tags.map((t) => (
+                  <span
+                    key={t.tag}
+                    className="px-2.5 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11.5px] font-semibold tabular-nums"
+                  >
+                    {t.tag} · {t.count}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {/* User Rating Form */}
+            <div className="pt-3 border-t border-[var(--tov-border-hairline)] space-y-3">
+              <div className="text-[13px] font-semibold text-[var(--tov-text-primary)]">
+                {ratingSummary.my_rating ? 'Chỉnh sửa đánh giá của bạn' : 'Bạn thấy món này thế nào?'}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[1, 2, 3, 4, 5].map((s) => (
                   <button
-                    key={tag}
+                    key={s}
                     type="button"
-                    onClick={() => {
-                      setDishRated(false);
-                      setDishFeedbackTags((prev) =>
-                        prev.includes(tag) ? prev.filter((x) => x !== tag) : [...prev, tag]
-                      );
-                    }}
-                    className={`px-3 py-1 rounded-full text-[12px] border cursor-pointer transition-colors ${
-                      active
-                        ? 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold'
-                        : 'bg-[var(--tov-bg-canvas)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)]'
+                    onClick={() => { setDishRating(s); setDishRated(false); }}
+                    className={`px-3 py-1.5 rounded-full text-[12.5px] font-semibold border cursor-pointer transition-colors ${
+                      dishRating >= s
+                        ? 'bg-[var(--tov-brand-soft)] border-[var(--tov-brand-primary)] text-[var(--tov-brand-primary)]'
+                        : 'bg-[var(--tov-bg-canvas)] border-[var(--tov-border-hairline)] text-[var(--tov-text-muted)]'
                     }`}
                   >
-                    {tag}
+                    {s} ★
                   </button>
-                );
-              })}
+                ))}
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {['Chuẩn vị', 'Dễ nấu', 'Vừa túi tiền', 'Hợp gia đình', 'Cần chỉnh định lượng'].map((tag) => {
+                  const active = dishFeedbackTags.includes(tag);
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => {
+                        setDishRated(false);
+                        setDishFeedbackTags((prev) =>
+                          prev.includes(tag) ? prev.filter((x) => x !== tag) : [...prev, tag]
+                        );
+                      }}
+                      className={`px-3 py-1 rounded-full text-[12px] border cursor-pointer transition-colors ${
+                        active
+                          ? 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold'
+                          : 'bg-[var(--tov-bg-canvas)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)]'
+                      }`}
+                    >
+                      {tag}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <textarea
+                rows={2}
+                maxLength={400}
+                value={dishComment}
+                onChange={(e) => { setDishComment(e.target.value); setDishRated(false); }}
+                placeholder="Chia sẻ ngắn cảm nhận, mẹo nêm nếm hoặc trải nghiệm khi ăn món này (tùy chọn)..."
+                className="w-full px-3.5 py-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] focus:outline-none focus:border-[var(--tov-brand-primary)]"
+              />
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={ratingBusy}
+                  onClick={submitDishRating}
+                  className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] hover:bg-[var(--tov-brand-hover)] text-white text-[12.5px] font-semibold cursor-pointer transition-colors disabled:opacity-50"
+                >
+                  {ratingBusy ? 'Đang lưu...' : ratingSummary.my_rating ? 'Cập nhật đánh giá' : 'Gửi đánh giá món'}
+                </button>
+                {ratingSummary.my_rating && (
+                  <button
+                    type="button"
+                    disabled={ratingBusy}
+                    onClick={deleteMyDishRating}
+                    className="px-3.5 py-2 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer"
+                  >
+                    Xóa đánh giá
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onNavigate('community', { tab: 'kitchen' })}
+                  className="px-3.5 py-2 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold hover:opacity-90 cursor-pointer transition-opacity"
+                >
+                  + Đóng góp biến tấu
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('community', { tab: 'reviews' })}
+                  className="px-3.5 py-2 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] text-[12px] font-semibold cursor-pointer"
+                >
+                  Đánh giá quán →
+                </button>
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <button
-                type="button"
-                onClick={submitDishRating}
-                className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] hover:bg-[var(--tov-brand-hover)] text-white text-[12.5px] font-semibold cursor-pointer transition-colors"
-              >
-                {dishRated ? 'Cập nhật đánh giá' : 'Gửi đánh giá món'}
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('community', { tab: 'kitchen' })}
-                className="px-4 py-2 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12.5px] font-semibold hover:opacity-90 cursor-pointer transition-opacity"
-              >
-                + Đóng góp biến tấu món này
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('community', { tab: 'reviews' })}
-                className="px-3.5 py-2 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] text-[12px] font-semibold cursor-pointer"
-              >
-                Đánh giá quán →
-              </button>
-            </div>
+            {/* Real Community Dish Reviews Feed */}
+            {ratingSummary.items.length > 0 && (
+              <div className="pt-3 border-t border-[var(--tov-border-hairline)] space-y-2.5">
+                <div className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-[var(--tov-text-muted)]">
+                  Nhận xét gần đây ({ratingSummary.items.length})
+                </div>
+                <div className="space-y-2.5">
+                  {ratingSummary.items.slice(0, 6).map((item) => (
+                    <div
+                      key={item.id}
+                      className="p-3.5 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-semibold text-[13px] text-[var(--tov-text-primary)] truncate">
+                            {item.author_name}
+                          </span>
+                          {item.is_mine && (
+                            <span className="px-2 py-0.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[10px] font-bold shrink-0">
+                              Của bạn
+                            </span>
+                          )}
+                          {item.verified_gps && (
+                            <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10px] font-semibold shrink-0">
+                              ✔ Tại {item.place_name || 'quán (GPS)'}
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[12px] font-bold text-[var(--tov-brand-primary)] tabular-nums shrink-0">
+                          {'★'.repeat(Math.max(1, Math.min(5, item.rating)))}
+                        </span>
+                      </div>
+                      {item.tags && item.tags.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {item.tags.map((tg) => (
+                            <span
+                              key={tg}
+                              className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px] font-medium text-[var(--tov-text-secondary)]"
+                            >
+                              {tg}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      {item.comment && (
+                        <p className="text-[13px] leading-relaxed text-[var(--tov-text-secondary)]">{item.comment}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* On Mobile (<1024px): Similar Safe Dishes sit neatly at the very bottom */}
@@ -1853,9 +2118,12 @@ export function DishDetailPage({
         </div>
       </div>
 
-      {/* Mobile Sticky Bottom Action Bar (1-Thumb Cook / Nearby / Eaten — hidden on Desktop) */}
+      {/* Mobile Sticky Bottom Action Bar (1-Thumb Cook / Nearby / Eaten — sits flush on top of bottom nav) */}
       {cookingStep === null && dish && (
-        <div className="lg:hidden fixed bottom-[calc(64px+env(safe-area-inset-bottom))] inset-x-0 z-30 px-4 py-2.5 bg-[var(--tov-glass-nav)] backdrop-blur-xl border-t border-[var(--tov-border-hairline)] flex items-center gap-2">
+        <div
+          className="lg:hidden fixed inset-x-0 z-30 px-3.5 py-2 bg-[var(--tov-glass-nav)] backdrop-blur-xl border-t border-[var(--tov-border-hairline)] flex items-center gap-2"
+          style={{ bottom: 'var(--tov-mob-nav-h)' }}
+        >
           <button
             type="button"
             disabled={steps.length === 0}

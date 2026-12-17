@@ -24,6 +24,8 @@
   --tov-glass-nav: rgba(255, 255, 255, 0.92);
   --tov-shadow-card: 0 1px 2px rgba(15, 15, 18, 0.04), 0 4px 12px rgba(15, 15, 18, 0.04);
   --tov-shadow-float: 0 8px 30px rgba(15, 15, 18, 0.10);
+  --tov-mob-header-h: calc(52px + env(safe-area-inset-top, 0px));
+  --tov-mob-nav-h: calc(56px + env(safe-area-inset-bottom, 0px));
 }
 
 html.dark {
