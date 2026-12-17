@@ -11,12 +11,14 @@ import { AdminUserDetailDrawer } from './admin/AdminUserDetailDrawer';
 import { AdminOpsConsole } from './admin/AdminOpsConsole';
 import { AdminGrowthTicketsPanel } from './admin/AdminGrowthTicketsPanel';
 import { AdminToolsPanel } from './admin/AdminToolsPanel';
+import { AdminLlmProvidersPanel } from './admin/AdminLlmProvidersPanel';
 
 type AdminView =
   | 'overview'
   | 'ai_copilot'
   | 'mam_ops'
   | 'simulator'
+  | 'llm_providers'
   | 'dishes'
   | 'scaler'
   | 'collections'
@@ -86,6 +88,7 @@ const ADMIN_HUBS: AdminHubDef[] = [
     tabs: [
       { id: 'ai_copilot', label: 'Agent AI Đề xuất', perm: 'dashboard' },
       { id: 'mam_ops', label: 'Vận hành Măm AI', perm: 'dashboard' },
+      { id: 'llm_providers', label: 'Nhà cung cấp & Model AI', perm: 'audit' },
       { id: 'simulator', label: 'Giả lập Gợi ý', perm: 'dashboard' },
       { id: 'community', label: 'Cộng đồng & Đánh giá', perm: 'reports' },
       { id: 'heritage', label: 'Di sản & Thông báo', perm: 'dishes' },
@@ -1973,6 +1976,10 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
 
         {(view === 'areas' || view === 'allergen_rules' || view === 'simulator') && (
           <AdminToolsPanel mode={view} onMutated={loadAdminData} />
+        )}
+
+        {view === 'llm_providers' && (
+          <AdminLlmProvidersPanel onMutated={loadAdminData} />
         )}
 
         {view === 'ai_copilot' && (
@@ -5592,6 +5599,13 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                     Kiểm tra kết nối trực tiếp tới nhà cung cấp LLM hoặc mở khóa Circuit Breaker khi vừa nạp quota mới.
                   </div>
                   <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setView('llm_providers')}
+                      className="px-3.5 py-1.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12px] font-semibold cursor-pointer"
+                    >
+                      🤖 Cấu hình Provider & Model AI
+                    </button>
                     <button
                       type="button"
                       disabled={busy}

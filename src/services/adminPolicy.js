@@ -181,7 +181,15 @@ export const ADMIN_ROUTES = [
   ['POST', /^\/api\/v1\/admin\/system\/test-llm$/, 'audit'],
   ['POST', /^\/api\/v1\/admin\/system\/llm-reset$/, 'rbac'],
   ['POST', /^\/api\/v1\/admin\/users\/bulk$/, 'rbac'],
-  ['GET', /^\/api\/v1\/admin\/reports\/executive-summary$/, 'dashboard']
+  ['GET', /^\/api\/v1\/admin\/reports\/executive-summary$/, 'dashboard'],
+  // AI Providers & Models CMS (Đợt 15: ChatGPT Subscription, OpenAI, Gemini, Claude, OpenRouter, DeepSeek, Groq, Ollama, Custom)
+  ['GET', /^\/api\/v1\/admin\/llm-providers$/, 'audit'],
+  ['POST', /^\/api\/v1\/admin\/llm-providers$/, 'rbac'],
+  ['POST', /^\/api\/v1\/admin\/llm-providers\/use-env$/, 'rbac'],
+  ['PATCH', /^\/api\/v1\/admin\/llm-providers\/[^/]+$/, 'rbac'],
+  ['DELETE', /^\/api\/v1\/admin\/llm-providers\/[^/]+$/, 'rbac'],
+  ['POST', /^\/api\/v1\/admin\/llm-providers\/[^/]+\/activate$/, 'rbac'],
+  ['POST', /^\/api\/v1\/admin\/llm-providers\/[^/]+\/test$/, 'audit']
 ];
 export function adminAllowed(method, path, role) {
   const rule = ADMIN_ROUTES.find(([m, re]) => m === method && re.test(path));

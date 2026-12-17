@@ -1372,3 +1372,105 @@ test('Pass 14 Admin Tools: Areas CMS (+ /areas merge), Custom Lá Guard Rules, R
   assert.equal(typeof execRes.data.catalog.recipe_coverage_pct, 'number');
   assert.equal(typeof execRes.data.commerce.ads_real_revenue_vnd, 'number');
 });
+
+test('Pass 15 Admin AI Providers & Models CMS: ChatGPT Subscription, Gemini, Anthropic Claude, AES-GCM encryption, zero secret leak & live runtime switch', async () => {
+  const { llmHealth, setRuntimeLlmOverride, testProviderConfig } = await import('../src/services/llmClient.js');
+  const store = createInitialStore();
+  const adminAuth = await loginAdmin(store);
+
+  try {
+    // 1. List returns all 10 presets (including chatgpt_subscription, openai, gemini, anthropic, openrouter, ollama, custom)
+    const list0 = await handleApiRequest(store, 'GET', '/api/v1/admin/llm-providers', q(), {}, adminAuth.headers);
+    assert.equal(list0.status, 200);
+    const presetIds = list0.data.presets.map(p => p.id);
+    assert.ok(presetIds.includes('chatgpt_subscription'));
+    assert.ok(presetIds.includes('openai'));
+    assert.ok(presetIds.includes('gemini'));
+    assert.ok(presetIds.includes('anthropic'));
+    assert.ok(presetIds.includes('custom'));
+
+    // 2. Create Gemini provider (active) & verify API key is encrypted & never leaked in responses, audit logs, or backup
+    const secretKey = 'AIzaSyTEST_SECRET_DO_NOT_LEAK_9876';
+    const crGem = await handleApiRequest(store, 'POST', '/api/v1/admin/llm-providers', q(), {
+      name: 'Gemini 2.5 Flash Chính',
+      provider_type: 'gemini',
+      model: 'gemini-2.5-flash',
+      vision_model: 'gemini-2.5-flash',
+      api_key: secretKey,
+      activate: true,
+    }, adminAuth.headers);
+    assert.equal(crGem.status, 201);
+    assert.equal(crGem.data.provider.is_active, true);
+    assert.equal(crGem.data.provider.has_api_key, true);
+    assert.equal(crGem.data.provider.api_key_enc, undefined);
+    assert.equal(crGem.data.provider.api_key, undefined);
+    assert.ok(!JSON.stringify(crGem.data).includes(secretKey));
+
+    // Live runtime immediately reflects active Gemini provider
+    const h1 = llmHealth();
+    assert.equal(h1.source, 'admin_db');
+    assert.equal(h1.model, 'gemini-2.5-flash');
+    assert.equal(h1.vision_model, 'gemini-2.5-flash');
+    assert.equal(h1.configured, true);
+
+    // 3. Create ChatGPT Subscription Bridge profile (localhost bridge URL permitted!) & switch live to it
+    const crSub = await handleApiRequest(store, 'POST', '/api/v1/admin/llm-providers', q(), {
+      name: 'ChatGPT Plus Subscription Bridge',
+      provider_type: 'chatgpt_subscription',
+      base_url: 'http://127.0.0.1:8317/v1',
+      model: 'gpt-5-mini',
+      vision_model: 'gpt-4o',
+      api_key: 'sub-session-token-123456',
+      activate: false,
+    }, adminAuth.headers);
+    assert.equal(crSub.status, 201);
+    const actSub = await handleApiRequest(store, 'POST', `/api/v1/admin/llm-providers/${encodeURIComponent(crSub.data.provider.id)}/activate`, q(), {}, adminAuth.headers);
+    assert.equal(actSub.status, 200);
+    assert.equal(llmHealth().provider, 'chatgpt_subscription');
+    assert.equal(llmHealth().model, 'gpt-5-mini');
+
+    // 4. Verify Anthropic Messages API protocol works cleanly via mocked fetch
+    let seenHeaders = null;
+    let seenUrl = '';
+    const anthRes = await testProviderConfig({
+      provider_type: 'anthropic',
+      api_format: 'anthropic',
+      base_url: 'https://api.anthropic.com/v1',
+      model: 'claude-sonnet-4-20250514',
+      api_key: 'sk-ant-test-1234',
+    }, {
+      fetchImpl: async (url, init) => {
+        seenUrl = url;
+        seenHeaders = init.headers;
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({
+            model: 'claude-sonnet-4-20250514',
+            content: [{ type: 'text', text: 'OK' }],
+            usage: { input_tokens: 10, output_tokens: 2 },
+            stop_reason: 'end_turn'
+          })
+        };
+      }
+    });
+    assert.equal(anthRes.ok, true);
+    assert.equal(anthRes.content, 'OK');
+    assert.equal(seenUrl, 'https://api.anthropic.com/v1/messages');
+    assert.equal(seenHeaders['x-api-key'], 'sk-ant-test-1234');
+    assert.equal(seenHeaders['anthropic-version'], '2023-06-01');
+
+    // 5. Audit logs & System Backup MUST NOT leak raw secret
+    const aud = await handleApiRequest(store, 'GET', '/api/v1/admin/audit-logs', q(), {}, adminAuth.headers);
+    assert.ok(!JSON.stringify(aud.data).includes(secretKey));
+    const bak = await handleApiRequest(store, 'GET', '/api/v1/admin/system/backup', q(), {}, adminAuth.headers);
+    assert.ok(!JSON.stringify(bak.data).includes(secretKey));
+
+    // 6. Revert back to server env vars cleanly
+    const envRes = await handleApiRequest(store, 'POST', '/api/v1/admin/llm-providers/use-env', q(), {}, adminAuth.headers);
+    assert.equal(envRes.status, 200);
+    assert.equal(llmHealth().source, 'env');
+  } finally {
+    setRuntimeLlmOverride(null);
+  }
+});

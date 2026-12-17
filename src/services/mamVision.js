@@ -21,7 +21,7 @@ export const VISION_TYPES = ['ingredients', 'fridge', 'dish', 'menu', 'receipt',
 export const VISION_UNITS = ['quả', 'miếng', 'g', 'kg', 'ml', 'lít', 'hộp', 'chai', 'lon', 'gói', 'lốc', 'bó', 'phần', 'túi', 'con', 'khay', 'cây', 'củ', 'trái', 'nhánh', 'lát'];
 export const ALLERGY_VI = { shrimp: 'tôm', shellfish: 'hải sản có vỏ', shrimp_paste: 'mắm tôm', fish: 'cá', egg: 'trứng', soy: 'đậu nành', peanut: 'đậu phộng', gluten: 'gluten', dairy: 'sữa' };
 export const imageDailyLimit = () => Math.max(0, Math.round(Number(process.env.MAM_IMAGE_DAILY_LIMIT ?? 10)));
-export const visionModel = () => process.env.LLM_VISION_MODEL || DEFAULT_MODEL;
+export const visionModel = () => llmConfig().visionModel || process.env.LLM_VISION_MODEL || DEFAULT_MODEL;
 const visionTimeout = () => Math.min(60000, Math.max(2000, Number(process.env.LLM_VISION_TIMEOUT_MS) || 20000));
 
 const norm = s => removeVietnameseTones(String(s || '')).trim();

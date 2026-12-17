@@ -17,6 +17,7 @@ import { initRepository, getRepository } from './src/db/repository.js';
 import { startDeletionJob } from './src/services/accountSessions.js';
 import { getJwtSecret } from './src/services/authService.js';
 import { llmHealth } from './src/services/llmClient.js';
+import { hydrateRuntimeLlmFromRepo } from './src/api/adminOpsConsole.js';
 import { readMediaBinary } from './src/services/mediaStore.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -217,6 +218,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   try {
     // PostgreSQL when DATABASE_URL is set (refuses to start if migrations are pending), else memory
     await initRepository(store);
+    // Hydrate active Admin-configured LLM provider (if any) from DB into live runtime
+    await hydrateRuntimeLlmFromRepo(getRepository(store));
   } catch (err) {
     console.error(`❌ Storage init failed: ${err.message}`);
     process.exit(1);

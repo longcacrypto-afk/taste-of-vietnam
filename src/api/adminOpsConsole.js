@@ -13,7 +13,17 @@ import { ALLERGEN_RULES, allergensForIngredient, effectiveAllergens, inferredDis
 import { areasFromPlaces } from '../services/areas.js';
 import { buildCandidates } from '../services/candidatePipeline.js';
 import { getTodaySuggestions } from '../services/recommender.js';
-import { chatCompletion, llmHealth, resetLlmStatus } from '../services/llmClient.js';
+import {
+  chatCompletion,
+  decryptSecret,
+  encryptSecret,
+  LLM_PROVIDER_PRESETS,
+  llmHealth,
+  maskSecret,
+  resetLlmStatus,
+  setRuntimeLlmOverride,
+  testProviderConfig
+} from '../services/llmClient.js';
 import { parseMenuOcrText } from '../services/ocrEngine.js';
 import { vnDay } from '../services/mamVision.js';
 import { removeVietnameseTones } from '../services/textUtils.js';
@@ -1631,6 +1641,210 @@ export async function getExecutiveSummary(repo, store = null) {
   });
 }
 
+// ── 23. Đợt 15: AI Providers & Models CMS (SYS/llm_provider) ─────────────────
+const PROVIDER_TYPE_SET = new Set(LLM_PROVIDER_PRESETS.map(p => p.id));
+
+function validProviderUrl(raw) {
+  const s = String(raw || '').trim().replace(/\/+$/, '');
+  if (!s || s.length > 300) return null;
+  try {
+    const u = new URL(s);
+    if (u.protocol === 'https:') return s;
+    if (u.protocol === 'http:' && ['localhost', '127.0.0.1', '::1', 'host.docker.internal'].includes(u.hostname)) return s;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function publicLlmProvider(row) {
+  if (!row) return null;
+  const { api_key_enc, api_key, ...rest } = row;
+  return {
+    ...rest,
+    has_api_key: Boolean(api_key_enc || row.has_api_key),
+    api_key_masked: row.api_key_masked || ''
+  };
+}
+
+export async function hydrateRuntimeLlmFromRepo(repo) {
+  try {
+    const ms = moduleStore(repo);
+    const rows = await ms.list('SYS', 'llm_provider');
+    const active = rows.find(r => r.is_active && r.enabled !== false);
+    if (active) setRuntimeLlmOverride(active);
+    return Boolean(active);
+  } catch {
+    return false;
+  }
+}
+
+export async function listAdminLlmProviders(repo) {
+  const ms = moduleStore(repo);
+  const rows = await ms.list('SYS', 'llm_provider');
+  rows.sort((a, b) => Number(Boolean(b.is_active)) - Number(Boolean(a.is_active)) || String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')));
+  const health = llmHealth();
+  return ok({
+    presets: LLM_PROVIDER_PRESETS,
+    active_source: health.source || 'env',
+    live_health: health,
+    total: rows.length,
+    items: rows.map(publicLlmProvider)
+  });
+}
+
+export async function createAdminLlmProvider(repo, actor, body = {}) {
+  const providerType = PROVIDER_TYPE_SET.has(body.provider_type) ? body.provider_type : 'custom';
+  const preset = LLM_PROVIDER_PRESETS.find(p => p.id === providerType) || LLM_PROVIDER_PRESETS.at(-1);
+  const name = cleanText(body.name || preset.label, 120);
+  if (name.length < 2) throw new PolicyError(400, 'Tên cấu hình nhà cung cấp AI tối thiểu 2 ký tự');
+  const apiFormat = body.api_format === 'anthropic' ? 'anthropic' : (body.api_format === 'openai' ? 'openai' : preset.api_format);
+  const baseUrl = validProviderUrl(body.base_url || preset.base_url);
+  if (!baseUrl) throw new PolicyError(400, 'Base URL phải là https:// (hoặc http://127.0.0.1 / localhost cho Ollama & ChatGPT Bridge)');
+  const model = cleanText(body.model || preset.default_model || '', 120);
+  if (model.length < 2) throw new PolicyError(400, 'Cần nhập tên Model AI (vd: gpt-5-mini, gemini-2.5-flash, claude-sonnet-4-20250514)');
+  const visionModel = cleanText(body.vision_model ?? preset.default_vision_model ?? '', 120);
+  const rawKey = typeof body.api_key === 'string' ? body.api_key.trim() : '';
+  if (!rawKey && !preset.key_optional) {
+    throw new PolicyError(400, `Nhà cung cấp "${preset.label}" cần nhập API Key / Token`);
+  }
+  const timeoutMs = Math.max(1000, Math.min(60000, Math.round(Number(body.timeout_ms) || 12000)));
+  const maxTokens = Math.max(64, Math.min(8192, Math.round(Number(body.max_tokens) || 1024)));
+  const reasoningEffort = ['none', 'minimal', 'low', 'medium', 'high'].includes(body.reasoning_effort) ? body.reasoning_effort : null;
+  const note = cleanText(body.note || '', 260);
+  const activate = body.activate === true;
+
+  const ms = moduleStore(repo);
+  if (activate) {
+    const existing = await ms.list('SYS', 'llm_provider');
+    for (const r of existing) {
+      if (r.is_active) await ms.update(r.id, { is_active: false });
+    }
+  }
+  const id = `LLM-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  const nowIso = new Date().toISOString();
+  const saved = await ms.insert({
+    module: 'SYS', kind: 'llm_provider', id, ownerId: actor.id, isDemo: false,
+    data: {
+      name,
+      provider_type: providerType,
+      api_format: apiFormat,
+      base_url: baseUrl,
+      model,
+      vision_model: visionModel,
+      api_key_enc: encryptSecret(rawKey),
+      api_key_masked: maskSecret(rawKey),
+      key_optional: Boolean(preset.key_optional),
+      timeout_ms: timeoutMs,
+      max_tokens: maxTokens,
+      reasoning_effort: reasoningEffort,
+      note,
+      enabled: body.enabled !== false,
+      is_active: activate,
+      last_test_ok: null,
+      last_test_at: null,
+      last_latency_ms: null,
+      last_error_code: null,
+      created_by: actor.email || actor.id,
+      created_at: nowIso,
+      updated_at: nowIso
+    }
+  });
+  if (activate && saved.enabled !== false) setRuntimeLlmOverride(saved);
+  const pub = publicLlmProvider(saved);
+  return changed({ provider: pub, live_health: llmHealth() }, 'CREATE_LLM_PROVIDER', id, null, pub, reasonOf(body, `Thêm cấu hình AI Provider "${name}" (${model})`), 201);
+}
+
+export async function updateOrDeleteLlmProvider(repo, id, method, body = {}) {
+  const ms = moduleStore(repo);
+  const before = await ms.get(id);
+  if (!before || before.module !== 'SYS' || before.kind !== 'llm_provider') throw new PolicyError(404, 'Không tìm thấy cấu hình nhà cung cấp AI');
+  const beforePub = publicLlmProvider(before);
+  if (method === 'DELETE') {
+    await ms.remove(id);
+    if (before.is_active) setRuntimeLlmOverride(null);
+    return changed({ deleted: true, id, live_health: llmHealth() }, 'DELETE_LLM_PROVIDER', id, beforePub, null, reasonOf(body, `Xóa cấu hình AI Provider "${before.name}"`));
+  }
+  const patch = { updated_at: new Date().toISOString() };
+  if (body.name !== undefined) { const n = cleanText(body.name, 120); if (n.length >= 2) patch.name = n; }
+  if (body.provider_type !== undefined && PROVIDER_TYPE_SET.has(body.provider_type)) patch.provider_type = body.provider_type;
+  if (body.api_format === 'openai' || body.api_format === 'anthropic') patch.api_format = body.api_format;
+  if (body.base_url !== undefined) {
+    const u = validProviderUrl(body.base_url);
+    if (!u) throw new PolicyError(400, 'Base URL không hợp lệ (cần https:// hoặc http://localhost)');
+    patch.base_url = u;
+  }
+  if (body.model !== undefined) { const m = cleanText(body.model, 120); if (m.length >= 2) patch.model = m; }
+  if (body.vision_model !== undefined) patch.vision_model = cleanText(body.vision_model, 120);
+  if (body.timeout_ms !== undefined && Number.isFinite(Number(body.timeout_ms))) patch.timeout_ms = Math.max(1000, Math.min(60000, Math.round(Number(body.timeout_ms))));
+  if (body.max_tokens !== undefined && Number.isFinite(Number(body.max_tokens))) patch.max_tokens = Math.max(64, Math.min(8192, Math.round(Number(body.max_tokens))));
+  if (body.reasoning_effort !== undefined) patch.reasoning_effort = ['none', 'minimal', 'low', 'medium', 'high'].includes(body.reasoning_effort) ? body.reasoning_effort : null;
+  if (body.note !== undefined) patch.note = cleanText(body.note, 260);
+  if (typeof body.enabled === 'boolean') patch.enabled = body.enabled;
+  // Rotate API key only when explicitly provided non-empty (or clear_api_key=true)
+  if (body.clear_api_key === true) {
+    patch.api_key_enc = '';
+    patch.api_key_masked = '';
+  } else if (typeof body.api_key === 'string' && body.api_key.trim()) {
+    patch.api_key_enc = encryptSecret(body.api_key.trim());
+    patch.api_key_masked = maskSecret(body.api_key.trim());
+  }
+  const after = await ms.update(id, patch);
+  if (after.is_active) {
+    setRuntimeLlmOverride(after.enabled !== false ? after : null);
+  }
+  const afterPub = publicLlmProvider(after);
+  return changed({ provider: afterPub, live_health: llmHealth() }, 'UPDATE_LLM_PROVIDER', id, beforePub, afterPub, reasonOf(body, `Cập nhật cấu hình AI Provider "${after.name}"`));
+}
+
+export async function activateAdminLlmProvider(repo, id, body = {}) {
+  const ms = moduleStore(repo);
+  const target = await ms.get(id);
+  if (!target || target.module !== 'SYS' || target.kind !== 'llm_provider') throw new PolicyError(404, 'Không tìm thấy cấu hình nhà cung cấp AI');
+  if (target.enabled === false) throw new PolicyError(400, 'Nhà cung cấp này đang tạm tắt — hãy bật lại trước khi kích hoạt');
+  const all = await ms.list('SYS', 'llm_provider');
+  for (const r of all) {
+    if (r.id !== id && r.is_active) await ms.update(r.id, { is_active: false });
+  }
+  const after = await ms.update(id, { is_active: true, updated_at: new Date().toISOString() });
+  setRuntimeLlmOverride(after);
+  const pub = publicLlmProvider(after);
+  return changed({ provider: pub, live_health: llmHealth() }, 'ACTIVATE_LLM_PROVIDER', id, { is_active: false }, { is_active: true, model: after.model }, reasonOf(body, `Kích hoạt AI Provider "${after.name}" (${after.model})`));
+}
+
+export async function useEnvLlmProvider(repo, body = {}) {
+  const ms = moduleStore(repo);
+  const all = await ms.list('SYS', 'llm_provider');
+  for (const r of all) {
+    if (r.is_active) await ms.update(r.id, { is_active: false });
+  }
+  setRuntimeLlmOverride(null);
+  return changed({ active_source: 'env', live_health: llmHealth() }, 'USE_ENV_LLM_PROVIDER', 'LLM_ENV', null, { active_source: 'env' }, reasonOf(body, 'Chuyển LLM về cấu hình biến môi trường server'));
+}
+
+export async function testAdminLlmProviderById(repo, id) {
+  const ms = moduleStore(repo);
+  const target = await ms.get(id);
+  if (!target || target.module !== 'SYS' || target.kind !== 'llm_provider') throw new PolicyError(404, 'Không tìm thấy cấu hình nhà cung cấp AI');
+  const res = await testProviderConfig(target);
+  const nowIso = new Date().toISOString();
+  const updated = await ms.update(id, {
+    last_test_ok: Boolean(res.ok),
+    last_test_at: nowIso,
+    last_latency_ms: res.latency_ms ?? null,
+    last_error_code: res.ok ? null : (res.error_code || 'unknown_error')
+  });
+  return ok({
+    ok: Boolean(res.ok),
+    latency_ms: res.latency_ms ?? null,
+    model: res.model || target.model,
+    reply_preview: res.ok ? cleanText(res.content || '', 80) : null,
+    error_code: res.ok ? null : (res.error_code || 'unknown_error'),
+    http_status: res.status ?? null,
+    provider: publicLlmProvider(updated)
+  });
+}
+
 // ── Dispatcher for handleAdminConsole() ──────────────────────────────────────
 export async function handleAdminOpsConsole(repo, actor, method, p, q, body, store) {
   if (p === '/action-inbox' && method === 'GET') return getActionInbox(repo);
@@ -1728,5 +1942,15 @@ export async function handleAdminOpsConsole(repo, actor, method, p, q, body, sto
   if (p === '/system/llm-reset' && method === 'POST') return resetAdminLlmBreaker(body);
   if (p === '/users/bulk' && method === 'POST') return bulkUsersAction(repo, actor, body);
   if (p === '/reports/executive-summary' && method === 'GET') return getExecutiveSummary(repo, store);
+  // Đợt 15 AI Providers & Models CMS
+  if (p === '/llm-providers' && method === 'GET') return listAdminLlmProviders(repo);
+  if (p === '/llm-providers' && method === 'POST') return createAdminLlmProvider(repo, actor, body);
+  if (p === '/llm-providers/use-env' && method === 'POST') return useEnvLlmProvider(repo, body);
+  m = p.match(/^\/llm-providers\/([^/]+)\/activate$/);
+  if (m && method === 'POST') return activateAdminLlmProvider(repo, decodeURIComponent(m[1]), body);
+  m = p.match(/^\/llm-providers\/([^/]+)\/test$/);
+  if (m && method === 'POST') return testAdminLlmProviderById(repo, decodeURIComponent(m[1]));
+  m = p.match(/^\/llm-providers\/([^/]+)$/);
+  if (m && (method === 'PATCH' || method === 'DELETE')) return updateOrDeleteLlmProvider(repo, decodeURIComponent(m[1]), method, body);
   return null;
 }
