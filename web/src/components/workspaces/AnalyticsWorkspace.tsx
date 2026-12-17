@@ -23,7 +23,7 @@ const NAV: Array<{ id: AnalyticsView; label: string }> = [
   { id: 'partners', label: 'Chuyển đổi Đối tác' },
   { id: 'slotcap', label: 'Giám sát Trần 1/3 Tài trợ' },
   { id: 'events', label: 'Luồng Sự kiện Trực tiếp' },
-  { id: 'b2g', label: 'B2G Bản đồ nhiệt Du lịch' },
+  { id: 'b2g', label: 'Bản đồ nhiệt Du lịch' },
   { id: 'fmcg', label: 'Tài trợ Công thức FMCG' },
 ];
 
@@ -122,7 +122,7 @@ export function AnalyticsWorkspace() {
       const v = await apiPost<{ access_token?: string }>('/auth/otp/verify', { phone: '0900000001', code: r.dev_code });
       if (v.access_token) setAuthToken(v.access_token);
       await loadAll(days, eventFilter);
-      toast('Đã đăng nhập Super Admin Sandbox (0900000001) mở khóa M10 & M17!', 'herb');
+      toast('Đã đăng nhập Super Admin Sandbox (0900000001) mở khóa Phân tích & Du lịch!', 'herb');
     } catch (e) {
       toast((e as Error).message, 'danger');
     } finally {
@@ -147,7 +147,7 @@ export function AnalyticsWorkspace() {
   if (authLoading) {
     return (
       <div className="p-8 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-center text-[14px] text-[var(--tov-text-muted)]">
-        Đang tải dữ liệu Analytics (M10) & B2G (M17)...
+        Đang tải dữ liệu Phân tích & Du lịch...
       </div>
     );
   }
@@ -158,8 +158,8 @@ export function AnalyticsWorkspace() {
         <AuthPanel
           defaultTab={authConfig && !authConfig.has_super_admin ? 'register' : 'login'}
           defaultAccountType="admin"
-          title="Đăng nhập Super Admin để xem Analytics & B2G"
-          subtitle={`Các API /api/v1/analytics/* và /api/v1/enterprise/* chỉ mở cho quyền super_admin (phiên hiện tại: ${authMe?.role || 'guest'}).`}
+          title="Đăng nhập Quản trị cấp cao để xem Phân tích"
+          subtitle={`Khu vực Phân tích & Du lịch chỉ mở cho tài khoản Quản trị cấp cao (phiên hiện tại: ${authMe?.role && authMe.role !== 'guest' ? authMe.role : 'khách chưa đăng nhập'}).`}
           onSuccess={() => loadAll(days, eventFilter)}
         />
         {authConfig?.otp_sandbox && (
@@ -535,12 +535,12 @@ export function AnalyticsWorkspace() {
           <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="font-editorial font-semibold text-[24px]">B2G Du lịch & Bản đồ nhiệt Biên Hòa ({tourism?.period_days ?? 28} ngày)</h2>
+                <h2 className="font-editorial font-semibold text-[24px]">Du lịch & Bản đồ nhiệt Biên Hòa ({tourism?.period_days ?? 28} ngày)</h2>
                 <p className="text-[12.5px] text-[var(--tov-herb)] font-medium mt-0.5">
-                  ✓ Bảo mật k-anonymity (K = {tourism?.k_anonymity?.k ?? 50}): {tourism?.k_anonymity?.suppressed_cells ?? 0}/{tourism?.k_anonymity?.cells ?? 0} ô dưới ngưỡng đã bị ẩn.
+                  ✓ Bảo mật ẩn danh nhóm (K = {tourism?.k_anonymity?.k ?? 50}): {tourism?.k_anonymity?.suppressed_cells ?? 0}/{tourism?.k_anonymity?.cells ?? 0} ô dưới ngưỡng đã bị ẩn.
                 </p>
               </div>
-              {tourism?.is_demo && <span className="px-2.5 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[11px] font-semibold text-[var(--tov-text-muted)]">Gồm ô nền demo</span>}
+              {tourism?.is_demo && <span className="px-2.5 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[11px] font-semibold text-[var(--tov-text-muted)]">Dữ liệu demo</span>}
             </div>
             {tourism?.kpis && (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[12.5px]">

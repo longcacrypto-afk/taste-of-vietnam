@@ -275,7 +275,7 @@ export function AdsWorkspace({
           defaultTab="login"
           defaultAccountType="merchant"
           title="Đăng nhập Chủ quán / Quản trị để quản lý Quảng cáo"
-          subtitle={`Phiên hiện tại là ${authMe?.role || 'guest'}. Chỉ tài khoản Chủ quán hoặc Quản trị viên mới được tạo chiến dịch và xem báo cáo ROAS.`}
+          subtitle={`Phiên hiện tại là ${authMe?.role && authMe.role !== 'guest' ? authMe.role : 'khách chưa đăng nhập'}. Chỉ tài khoản Chủ quán hoặc Quản trị viên mới được tạo chiến dịch và xem báo cáo ROAS.`}
           onSuccess={() => loadAll()}
         />
         {authConfig?.otp_sandbox && (

@@ -554,8 +554,18 @@ export function ProfilePage({
                 {isRealAccount ? 'TÀI KHOẢN ĐÃ XÁC THỰC' : 'ĐANG DÙNG CHẾ ĐỘ KHÁCH'}
               </span>
               {authMe?.role && (
-                <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px] font-bold uppercase text-[var(--tov-text-secondary)]">
-                  {authMe.role}
+                <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px] font-bold text-[var(--tov-text-secondary)]">
+                  {authMe.role === 'super_admin'
+                    ? 'Quản trị cấp cao'
+                    : authMe.role === 'admin' || authMe.role === 'ops_admin' || authMe.role === 'content_moderator'
+                      ? 'Quản trị viên'
+                      : authMe.role === 'merchant' || authMe.role === 'owner' || authMe.role === 'merchant_owner'
+                        ? 'Chủ quán'
+                        : authMe.role === 'merchant_staff'
+                          ? 'Nhân viên quán'
+                          : authMe.role === 'guest'
+                            ? 'Chế độ khách'
+                            : 'Thành viên'}
                 </span>
               )}
               {authMe?.storage && (

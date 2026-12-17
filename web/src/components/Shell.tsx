@@ -65,7 +65,7 @@ const UTILITIES: Array<{ id: RouteId; tab?: string; label: string; labelEn: stri
   { id: 'health', label: 'Dinh dưỡng & Low-GI', labelEn: 'Nutrition & Low-GI', icon: 'heart', desc: 'Macro Ring & Lịch sử bữa ăn', descEn: 'BMR/TDEE & meal tracker' },
   { id: 'alerts', label: 'Thông báo & Lịch nhắc', labelEn: 'Alerts & Reminders', icon: 'bell', desc: 'Nhắc trưa/tối thông minh', descEn: 'Smart meal notifications' },
   { id: 'onboarding', label: 'Đăng nhập & Khẩu vị', labelEn: 'Login & Taste Setup', icon: 'sliders', desc: 'OTP & Onboarding 5 bước', descEn: 'OTP & 5-step onboarding' },
-  { id: 'workspaces', label: 'Admin CMS & Đối tác', labelEn: 'Admin & Partners', icon: 'store', desc: 'Nhập món/quán, Ads & Analytics', descEn: 'CMS, Merchant, Ads & B2G' },
+  { id: 'workspaces', label: 'Quản trị & Đối tác', labelEn: 'Admin & Partners', icon: 'store', desc: 'Nhập món/quán, Quảng cáo & Phân tích', descEn: 'CMS, Merchant, Ads & Analytics' },
 ];
 
 export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName, authMe, onOpenAuth, onLogout, children }: ShellProps) {

@@ -105,7 +105,7 @@ export function AdminToolsPanel({
         <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
           <div>
             <div className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[var(--tov-herb)]">
-              QUẢN LÝ ĐỊA BÀN PHỦ SÓNG · /API/V1/AREAS
+              QUẢN LÝ ĐỊA BÀN PHỦ SÓNG
             </div>
             <h2 className="font-editorial font-semibold text-[22px] mt-0.5">
               + Mở rộng Khu vực / Phường / Thành phố mới

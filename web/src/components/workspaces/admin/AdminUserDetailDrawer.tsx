@@ -222,7 +222,7 @@ export function AdminUserDetailDrawer({
               {Array.isArray(data.memberships) && data.memberships.length > 0 && (
                 <div className="p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-1.5">
                   <div className="text-[11.5px] font-bold uppercase tracking-[0.09em] text-[var(--tov-herb)]">
-                    Quyền Chủ quán / Nhân sự M6
+                    Quyền Chủ quán / Nhân sự
                   </div>
                   {data.memberships.map((m: any) => (
                     <div key={m.id} className="text-[12px]">

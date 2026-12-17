@@ -168,7 +168,7 @@ export function AdminExtendedPanels({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="text-[11px] font-bold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
-                KIỂM DUYỆT NỘI DUNG NGƯỜI DÙNG (M20 & M12)
+                KIỂM DUYỆT NỘI DUNG CỘNG ĐỒNG
               </div>
               <h2 className="font-editorial font-semibold text-[24px] mt-0.5">
                 Công thức Cộng đồng & Đánh giá Quán GPS
@@ -184,7 +184,7 @@ export function AdminExtendedPanels({
                     : 'bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'
                 }`}
               >
-                Công thức M20 ({recipes.length})
+                Công thức cộng đồng ({recipes.length})
               </button>
               <button
                 type="button"
@@ -510,7 +510,7 @@ export function AdminExtendedPanels({
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-[12.5px]">
                 <div className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
-                  <div className="text-[11px] text-[var(--tov-text-muted)]">TỔNG LƯỢT TIP M20</div>
+                  <div className="text-[11px] text-[var(--tov-text-muted)]">TỔNG LƯỢT ỦNG HỘ TÁC GIẢ</div>
                   <div className="font-editorial font-semibold text-[22px] mt-0.5">{tipsData.total_tips}</div>
                 </div>
                 <div className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
@@ -624,7 +624,7 @@ export function AdminExtendedPanels({
             >
               <div>
                 <div className="text-[11px] font-bold uppercase tracking-[0.11em] text-[var(--tov-herb)]">
-                  TẠO MÃ ƯU ĐÃI THẬT (POST /api/v1/admin/vouchers)
+                  TẠO MÃ ƯU ĐÃI MỚI
                 </div>
                 <h2 className="font-editorial font-semibold text-[22px] mt-0.5">Phát hành Voucher mới cho người dùng</h2>
               </div>
@@ -1113,7 +1113,7 @@ export function AdminExtendedPanels({
           <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
             <div>
               <div className="text-[11px] font-bold uppercase tracking-[0.11em] text-[var(--tov-herb)]">
-                CẤU HÌNH ĐẶT BÀN M13 THEO QUÁN (PUT /api/v1/admin/bookings/configs/:placeId)
+                CẤU HÌNH ĐẶT BÀN THEO QUÁN
               </div>
               <h2 className="font-editorial font-semibold text-[22px] mt-0.5">
                 Bật / Tắt & Giới hạn Số bàn theo Khung giờ
@@ -1253,10 +1253,10 @@ export function AdminExtendedPanels({
       <div className="flex flex-wrap gap-2">
         {(
           [
-            ['stories', `📜 Câu chuyện Di sản M14 (${stories.length})`],
-            ['trails', `🗺 Food Trail & QR M15 (${trails.length})`],
-            ['broadcast', '📣 Gửi Thông báo Hệ thống M8'],
-            ['templates', `🔔 Mẫu Nhắc bữa M8 (${notifTemplates.length})`],
+            ['stories', `📜 Câu chuyện Di sản (${stories.length})`],
+            ['trails', `🗺 Hành trình Food Trail & QR (${trails.length})`],
+            ['broadcast', '📣 Gửi Thông báo Hệ thống'],
+            ['templates', `🔔 Mẫu Nhắc bữa (${notifTemplates.length})`],
           ] as const
         ).map(([id, lbl]) => (
           <button
@@ -1313,7 +1313,7 @@ export function AdminExtendedPanels({
           >
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-editorial font-semibold text-[22px]">
-                {editStoryId ? 'Chỉnh sửa bài viết Di sản' : '+ Soạn Câu chuyện Di sản Ẩm thực (M14)'}
+                {editStoryId ? 'Chỉnh sửa bài viết Di sản' : '+ Soạn Câu chuyện Di sản Ẩm thực'}
               </h2>
               {editStoryId && (
                 <button
@@ -1471,7 +1471,7 @@ export function AdminExtendedPanels({
             }}
             className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3.5"
           >
-            <h2 className="font-editorial font-semibold text-[22px]">+ Tạo Hành trình Food Trail & Mã QR (M15)</h2>
+            <h2 className="font-editorial font-semibold text-[22px]">+ Tạo Hành trình Food Trail & Mã QR</h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <input
                 required
@@ -1738,10 +1738,10 @@ export function AdminExtendedPanels({
         >
           <div>
             <div className="text-[11px] font-bold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
-              THÔNG BÁO HỆ THỐNG (POST /api/v1/admin/notifications/broadcast)
+              THÔNG BÁO HỆ THỐNG
             </div>
             <h2 className="font-editorial font-semibold text-[22px] mt-0.5">
-              Gửi thông báo tới hộp thư người dùng (M8)
+              Gửi thông báo tới hộp thư người dùng
             </h2>
             <p className="text-[12.5px] text-[var(--tov-text-muted)] mt-0.5">
               Gửi trực tiếp vào Trung tâm Thông báo trong ứng dụng và ghi Audit Log (kênh đẩy Push thiết bị chạy chế độ Sandbox).
@@ -1824,7 +1824,7 @@ export function AdminExtendedPanels({
                   title: tplTitle.trim(),
                   body: tplBody.trim(),
                 });
-                toast('Đã thêm mẫu thông báo tự động M8!', 'herb');
+                toast('Đã thêm mẫu thông báo tự động!', 'herb');
                 setTplTitle('');
                 setTplBody('');
                 await loadCurrent();
@@ -1836,7 +1836,7 @@ export function AdminExtendedPanels({
             }}
             className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3"
           >
-            <h2 className="font-editorial font-semibold text-[21px]">+ Thêm Mẫu Nhắc bữa & Thời tiết tự động (M8 Template)</h2>
+            <h2 className="font-editorial font-semibold text-[21px]">+ Thêm Mẫu Nhắc bữa & Thời tiết tự động</h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <select value={tplSlot} onChange={(e) => setTplSlot(e.target.value)} className="px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]">
                 <option value="breakfast">🌅 Nhắc bữa sáng</option>

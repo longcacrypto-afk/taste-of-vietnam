@@ -45,19 +45,19 @@ const seed = () => [
   cell('M17-AGG-AREA-TH', 'area_activity', 'area', 'Tân Hiệp', w([1460, 3520], [1390, 3340], [1300, 3110], [1210, 2900])),
   cell('M17-AGG-AREA-TP', 'area_activity', 'area', 'Tân Phong', w([690, 1520], [650, 1430], [610, 1350], [560, 1240])),
   cell('M17-AGG-AREA-HB', 'area_activity', 'area', 'Hóa An', w([12, 22], [9, 17], [8, 14], [6, 11])), // suppressed (35 contributors)
-  // FMCG brand sponsorship campaigns (M17-S02).
+  // FMCG brand sponsorship campaigns.
   { kind: 'campaign', id: 'BRAND-901', data: { brand: 'Nước Mắm Truyền Thống Phú Quốc', title: 'Nước mắm truyền thống Phú Quốc cho Món Kho & Canh Chua',
-    status: 'active', placement_screens: ['M2-S06', 'M11-S02'], placement_label: 'Công thức món kho & canh miền Nam (M2-S06) · Giỏ đi chợ (M11-S02)',
+    status: 'active', placement_screens: ['M2-S06', 'M11-S02'], placement_label: 'Công thức món kho & canh miền Nam · Giỏ đi chợ',
     dish_ids: ['DISH-105', 'DISH-110', 'DISH-102'], ingredient: 'Nước mắm', start: '2026-10-15', end: '2027-01-15',
     weeks: [{ impressions: 128400, clicks: 10850, add_to_cart: 4120 }, { impressions: 121900, clicks: 10210, add_to_cart: 3890 },
       { impressions: 117300, clicks: 9740, add_to_cart: 3610 }, { impressions: 109800, clicks: 9080, add_to_cart: 3350 }] } },
   { kind: 'campaign', id: 'BRAND-902', data: { brand: 'Gạo ST25 Sóc Trăng', title: 'Gạo ST25 Sóc Trăng cho Cơm Tấm & Cơm gia đình',
-    status: 'active', placement_screens: ['M2-S06', 'M11-S02'], placement_label: 'Nguyên liệu gạo trong công thức cơm (M2-S06) · Giỏ đi chợ (M11-S02)',
+    status: 'active', placement_screens: ['M2-S06', 'M11-S02'], placement_label: 'Nguyên liệu gạo trong công thức cơm · Giỏ đi chợ',
     dish_ids: ['DISH-102'], ingredient: 'Gạo tấm thơm', start: '2026-11-01', end: '2027-02-01',
     weeks: [{ impressions: 64200, clicks: 3980, add_to_cart: 1540 }, { impressions: 61800, clicks: 3760, add_to_cart: 1460 },
       { impressions: 58900, clicks: 3520, add_to_cart: 1350 }, { impressions: 0, clicks: 0, add_to_cart: 0 }] } },
   { kind: 'campaign', id: 'BRAND-903', data: { brand: 'Sa Tế Sả Ớt Cố Đô Huế', title: 'Sa tế sả ớt Huế cho Bún Bò Huế',
-    status: 'paused', placement_screens: ['M2-S06'], placement_label: 'Gia vị trong công thức bún bò Huế (M2-S06)',
+    status: 'paused', placement_screens: ['M2-S06'], placement_label: 'Gia vị trong công thức bún bò Huế',
     dish_ids: ['DISH-103'], ingredient: 'Sả cây & Hành tây', start: '2026-09-20', end: '2026-12-20',
     weeks: [{ impressions: 0, clicks: 0, add_to_cart: 0 }, { impressions: 22400, clicks: 1180, add_to_cart: 410 },
       { impressions: 24100, clicks: 1290, add_to_cart: 450 }, { impressions: 23800, clicks: 1250, add_to_cart: 430 }] } }

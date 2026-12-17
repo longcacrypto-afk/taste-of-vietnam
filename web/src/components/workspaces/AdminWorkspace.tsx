@@ -1494,7 +1494,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
           subtitle={
             authConfig && !authConfig.has_super_admin
               ? 'Hệ thống chưa có Quản trị viên cấp cao. Hãy tạo tài khoản Admin thật bằng Email & Mật khẩu để quản lý kho món, quán ăn, Agent AI và phân quyền.'
-              : `Phiên hiện tại đang là ${authMe?.role || 'guest'}. Vui lòng đăng nhập bằng Email hoặc Số điện thoại Quản trị viên đã được cấp quyền.`
+              : `Phiên hiện tại là ${authMe?.role && authMe.role !== 'guest' ? authMe.role : 'khách chưa đăng nhập'}. Vui lòng đăng nhập bằng Email hoặc Số điện thoại Quản trị viên đã được cấp quyền.`
           }
           onSuccess={() => loadMe()}
         />
@@ -1751,10 +1751,10 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
                   ['Kho món ăn', `${stats?.dishes?.total ?? dishCount}`, `${stats?.dishes?.with_recipe ?? 0} có công thức · ${stats?.dishes?.demo ?? 0} demo`, 'dishes'],
                   ['Quán xác minh', `${stats?.places?.verified ?? 0}/${stats?.places?.total ?? placeCount}`, `${stats?.places?.pending_verification ?? 0} chờ duyệt · ${stats?.places?.paused ?? 0} tạm dừng`, 'places'],
                   ['Người dùng thật', `${stats?.users?.total ?? 0}`, `+${stats?.users?.new_7d ?? 0} (7 ngày) · ${stats?.users?.locked ?? 0} bị khóa`, 'rbac'],
-                  ['Hàng đợi cần duyệt', `${actionInbox?.total_pending ?? ((stats?.claims?.pending_review ?? 0) + (stats?.reports?.pending ?? 0) + (stats?.ai_proposals?.pending_review ?? aiCounts.pending_review) + (stats?.ocr?.pending_review ?? 0) + (stats?.ads?.pending_review ?? 0))}`, `${stats?.ai_proposals?.pending_review ?? aiCounts.pending_review} AI · ${stats?.reports?.pending ?? 0} báo cáo · ${merchantMenuQueue.length + merchantProfileChanges.length} M6`, 'ai_copilot'],
+                  ['Hàng đợi cần duyệt', `${actionInbox?.total_pending ?? ((stats?.claims?.pending_review ?? 0) + (stats?.reports?.pending ?? 0) + (stats?.ai_proposals?.pending_review ?? aiCounts.pending_review) + (stats?.ocr?.pending_review ?? 0) + (stats?.ads?.pending_review ?? 0))}`, `${stats?.ai_proposals?.pending_review ?? aiCounts.pending_review} AI · ${stats?.reports?.pending ?? 0} báo cáo · ${merchantMenuQueue.length + merchantProfileChanges.length} quán`, 'ai_copilot'],
                   ['Măm AI & Vision', `${stats?.mam_chat?.conversations ?? 0} hội thoại`, `${stats?.mam_chat?.user_messages ?? 0} tin nhắn · ${stats?.ai_images?.today ?? 0} ảnh hôm nay`, 'mam_ops'],
                   ['Đặt bàn & Chuyển quán', `${stats?.bookings?.total ?? 0} đặt bàn`, `${stats?.order_redirects?.total ?? 0} lượt bấm Grab/Maps/Gọi`, 'redirects'],
-                  ['Cộng đồng M20 & M12', `${stats?.community?.recipes ?? 0} công thức`, `${stats?.community?.reviews ?? 0} GPS · ${stats?.community?.open_polls ?? 0} phòng ăn nhóm`, 'community'],
+                  ['Cộng đồng & Đánh giá', `${stats?.community?.recipes ?? 0} công thức`, `${stats?.community?.reviews ?? 0} GPS · ${stats?.community?.open_polls ?? 0} phòng ăn nhóm`, 'community'],
                   ['Voucher & Di sản', `${stats?.vouchers?.active ?? 0} voucher`, `${stats?.heritage?.stories ?? 0} bài di sản · ${stats?.heritage?.trails ?? 0} Food Trail`, 'heritage'],
                 ] as Array<[string, string, string, AdminView]>
               ).map(([k, v, sub, target]) => (
@@ -2426,7 +2426,7 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
             <form onSubmit={handleCreateDish} className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-editorial font-semibold text-[24px]">+ Nhập món ăn mới vào hệ thống</h2>
-                <span className="text-[11.5px] font-semibold text-[var(--tov-herb)]">POST /api/v1/admin/dishes</span>
+                <span className="text-[11.5px] font-semibold text-[var(--tov-herb)]">Lưu trực tiếp vào CSDL</span>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <input required value={dName} onChange={(e) => setDName(e.target.value)} placeholder="Tên món ăn (vd: Bún Đậu Mắm Tôm)" className="px-4 py-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]" />
@@ -3057,7 +3057,7 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                   <h3 className="font-editorial font-semibold text-[22px]">Bộ sưu tập biên tập công khai ({collections.length})</h3>
                   <p className="text-[12.5px] text-[var(--tov-text-muted)]">Hiển thị nổi bật trên trang Khám phá (/v2/explore) và tự động lọc cứng dị ứng Lá Guard theo từng người dùng.</p>
                 </div>
-                <span className="text-[11.5px] font-semibold text-[var(--tov-herb)]">GET/POST/PATCH/DELETE /api/v1/admin/collections</span>
+                <span className="text-[11.5px] font-semibold text-[var(--tov-herb)]">Quản lý bộ sưu tập biên tập</span>
               </div>
               <form
                 onSubmit={async (e) => {
@@ -3310,7 +3310,7 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
           <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2 p-4 rounded-[20px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
               <div className="text-[13px] font-semibold">
-                Quản lý Quán ăn, Thực đơn & Đối tác M6 ({places.length} quán)
+                Quản lý Quán ăn, Thực đơn & Đối tác ({places.length} quán)
               </div>
               <div className="flex flex-wrap gap-2">
                 <button
@@ -3334,7 +3334,7 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
             <form onSubmit={handleCreatePlace} className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-editorial font-semibold text-[24px]">+ Thêm quán ăn xác minh mới</h2>
-                <span className="text-[11.5px] font-semibold text-[var(--tov-herb)]">POST /api/v1/admin/places</span>
+                <span className="text-[11.5px] font-semibold text-[var(--tov-herb)]">Lưu trực tiếp vào CSDL</span>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <input required value={pName} onChange={(e) => setPName(e.target.value)} placeholder="Tên quán (vd: Phở Bò Gia Truyền 99)" className="px-4 py-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]" />
@@ -3711,7 +3711,7 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                     {versionsPlaceId === p.id && (
                       <div className="w-full mt-2 p-3.5 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-2 text-[12px]">
                         <div className="font-semibold text-[var(--tov-text-primary)]">
-                          Lịch sử phiên bản quán ({placeVersions.length} · GET /admin/places/{p.id}/versions)
+                          Lịch sử phiên bản quán ({placeVersions.length})
                         </div>
                         {placeVersions.length === 0 ? (
                           <div className="text-[var(--tov-text-muted)]">Chưa có bản lưu phiên bản nào (chỉnh sửa thông tin/thực đơn/giờ mở cửa để tạo bản lưu).</div>
@@ -3734,7 +3734,7 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                         <div className="space-y-2">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="font-semibold text-[var(--tov-herb)]">
-                              🍽 Thực đơn quán ({editMenuItems.length} món · PATCH /admin/places/{p.id}/menu)
+                              🍽 Thực đơn quán ({editMenuItems.length} món)
                             </span>
                             <button
                               type="button"
@@ -3843,7 +3843,7 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                         <div className="space-y-2 pt-3 border-t border-[var(--tov-border-hairline)]">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="font-semibold text-[var(--tov-brand-primary)]">
-                              🕒 Giờ mở cửa 7 ngày (PATCH /admin/places/{p.id}/hours)
+                              🕒 Giờ mở cửa 7 ngày
                             </span>
                             <button
                               type="button"
@@ -3986,9 +3986,9 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
               <div className="pt-4 border-t border-[var(--tov-border-hairline)] space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-[11.5px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
-                    📷 DUYỆT ẢNH QUÁN CHỦ QUÁN TẢI LÊN M6 ({merchantPhotos.filter((x) => x.status === 'pending_review').length} chờ duyệt / {merchantPhotos.length})
+                    📷 DUYỆT ẢNH QUÁN CHỦ QUÁN TẢI LÊN ({merchantPhotos.filter((x) => x.status === 'pending_review').length} chờ duyệt / {merchantPhotos.length})
                   </div>
-                  <span className="text-[11px] text-[var(--tov-text-muted)]">GET / POST /api/v1/admin/merchant-photos</span>
+                  <span className="text-[11px] text-[var(--tov-text-muted)]">Kiểm duyệt ảnh quán</span>
                 </div>
                 {merchantPhotos.length === 0 ? (
                   <p className="text-[12.5px] text-[var(--tov-text-muted)]">Chưa có ảnh quán nào do chủ quán tải lên.</p>
@@ -4060,7 +4060,7 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
               <div className="pt-4 border-t border-[var(--tov-border-hairline)] space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-[11.5px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
-                    🍽 MÓN MỚI CHỦ QUÁN ĐỀ XUẤT M6 CHỜ DUYỆT ({merchantMenuQueue.length}) · 🎉 KHUYẾN MÃI QUÁN ({merchantPromos.length})
+                    🍽 MÓN MỚI CHỦ QUÁN ĐỀ XUẤT CHỜ DUYỆT ({merchantMenuQueue.length}) · 🎉 KHUYẾN MÃI QUÁN ({merchantPromos.length})
                   </div>
                 </div>
                 {merchantMenuQueue.length === 0 ? (
@@ -4155,9 +4155,9 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
               <div className="pt-4 border-t border-[var(--tov-border-hairline)] space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-[11.5px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
-                    📝 YÊU CẦU ĐỔI THÔNG TIN QUÁN TỪ CHỦ QUÁN M6 → M9 ({merchantProfileChanges.length} chờ duyệt)
+                    📝 YÊU CẦU ĐỔI THÔNG TIN QUÁN TỪ CHỦ QUÁN ({merchantProfileChanges.length} chờ duyệt)
                   </div>
-                  <span className="text-[11px] text-[var(--tov-text-muted)]">GET / POST /api/v1/admin/merchant-profile-changes</span>
+                  <span className="text-[11px] text-[var(--tov-text-muted)]">Duyệt thay đổi hồ sơ quán</span>
                 </div>
                 {merchantProfileChanges.length === 0 ? (
                   <p className="text-[12.5px] text-[var(--tov-text-muted)]">Không có yêu cầu đổi tên, địa chỉ hoặc giờ mở cửa nào đang chờ duyệt.</p>
@@ -4242,9 +4242,9 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
               <div className="pt-4 border-t border-[var(--tov-border-hairline)] space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-[11.5px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-herb)]">
-                    👥 QUYỀN CHỦ QUÁN & NHÂN SỰ M6 ĐANG GẮN QUÁN ({merchantMemberships.length})
+                    👥 QUYỀN CHỦ QUÁN & NHÂN SỰ ĐANG GẮN QUÁN ({merchantMemberships.length})
                   </div>
-                  <span className="text-[11px] text-[var(--tov-text-muted)]">GET / POST / DELETE /api/v1/admin/merchants/memberships</span>
+                  <span className="text-[11px] text-[var(--tov-text-muted)]">Phân quyền quản lý quán</span>
                 </div>
                 {/* Grant M6 Membership Inline Form */}
                 <div className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-2">
@@ -4971,7 +4971,7 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                       Tổng đối soát: <strong>{formatVnd(adsPayments.paid_total_vnd)}</strong>.
                     </p>
                   </div>
-                  <span className="text-[11px] text-[var(--tov-text-muted)]">GET /api/v1/admin/ads/payments</span>
+                  <span className="text-[11px] text-[var(--tov-text-muted)]">Lịch sử nạp tiền & đối soát</span>
                 </div>
                 {adsPayments.items.length === 0 ? (
                   <p className="text-[13px] text-[var(--tov-text-muted)]">Chưa có hóa đơn thanh toán quảng cáo nào.</p>
@@ -5035,7 +5035,7 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                 <div>
                   <h2 className="font-editorial font-semibold text-[22px]">Số dư Ví Quảng cáo Chủ quán ({adsWallets.total})</h2>
                   <p className="text-[12.5px] text-[var(--tov-text-muted)]">
-                    Tổng số dư hiện có trong các ví M7: <strong className="text-[var(--tov-herb)]">{formatVnd(adsWallets.total_balance_vnd)}</strong>.
+                    Tổng số dư hiện có trong các ví Quảng cáo: <strong className="text-[var(--tov-herb)]">{formatVnd(adsWallets.total_balance_vnd)}</strong>.
                   </p>
                 </div>
                 {adsWallets.items.length === 0 ? (
@@ -5068,7 +5068,7 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                       Tổng lượt chặn trùng lặp / click bất thường ghi nhận: <strong className="text-[var(--tov-danger)]">{adsFraudLogs.total}</strong>.
                     </p>
                   </div>
-                  <span className="text-[11px] text-[var(--tov-text-muted)]">GET /api/v1/admin/ads/fraud-logs</span>
+                  <span className="text-[11px] text-[var(--tov-text-muted)]">Nhật ký chặn gian lận</span>
                 </div>
                 {adsFraudLogs.items.length === 0 ? (
                   <p className="text-[13px] text-[var(--tov-text-muted)]">Chưa phát hiện lượt click quảng cáo bất thường nào.</p>
@@ -5133,7 +5133,7 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-editorial font-semibold text-[22px]">+ Cấp tài khoản mới (Chủ quán / Biên tập viên / Admin)</h2>
-                <span className="text-[11.5px] font-semibold text-[var(--tov-herb)]">POST /api/v1/admin/users</span>
+                <span className="text-[11.5px] font-semibold text-[var(--tov-herb)]">Cấp tài khoản mới</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
                 <input
@@ -5483,7 +5483,7 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                 XÓA DỮ LIỆU DEMO THẬT (XÁC NHẬN 2 BƯỚC · CÒN {demoInfo?.total ?? 0} BẢN GHI DEMO)
               </div>
               <p className="text-[12.5px] text-[var(--tov-text-secondary)]">
-                Món demo: {demoInfo?.counts?.dishes ?? 0} · Thực đơn quán demo: {demoInfo?.counts?.place_dishes ?? 0} · Module demo: {demoInfo?.counts?.module_records ?? 0}.
+                Món demo: {demoInfo?.counts?.dishes ?? 0} · Thực đơn quán demo: {demoInfo?.counts?.place_dishes ?? 0} · Bản ghi demo: {demoInfo?.counts?.module_records ?? 0}.
               </p>
               <div className="flex flex-wrap gap-2">
                 <input
@@ -5749,7 +5749,7 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="text-[11px] font-bold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
-                      CẤU HÌNH VẬN HÀNH BỀN VỮNG (SYS/SETTING)
+                      CẤU HÌNH VẬN HÀNH HỆ THỐNG
                     </div>
                     <h3 className="font-editorial font-semibold text-[21px] mt-0.5">Cài đặt Toàn hệ thống</h3>
                   </div>
@@ -5815,7 +5815,7 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
             <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-4">
               <div>
                 <div className="text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-herb)]">
-                  BỘ ĐỆM GỢI Ý HỆ THỐNG (GET/DELETE /api/v1/system/cache)
+                  BỘ ĐỆM GỢI Ý HỆ THỐNG
                 </div>
                 <h3 className="font-editorial font-semibold text-[20px] mt-0.5">
                   {cacheStats ? `${cacheStats.size ?? cacheStats.entries ?? 0} mục đang lưu · Hit: ${cacheStats.hits ?? 0} · Miss: ${cacheStats.misses ?? 0}` : 'Sẵn sàng kiểm tra bộ đệm'}

@@ -103,7 +103,7 @@ export function AdminGrowthTicketsPanel({
         >
           <div>
             <div className="text-[11px] font-bold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
-              PHIẾU HỖ TRỢ & SỰ CỐ VẬN HÀNH NỘI BỘ (SYS/TICKET)
+              PHIẾU HỖ TRỢ & SỰ CỐ VẬN HÀNH NỘI BỘ
             </div>
             <h2 className="font-editorial font-semibold text-[22px] mt-0.5">+ Ghi nhận Yêu cầu Hỗ trợ Quán / Thực khách</h2>
           </div>
@@ -266,9 +266,9 @@ export function AdminGrowthTicketsPanel({
     <div className="space-y-5">
       <div className="flex flex-wrap gap-2">
         {([
-          ['experiments', `🧪 Thử nghiệm A/B M10 (${experiments.length})`],
-          ['nlu', `🧠 Bộ câu test NLU tiếng Việt (${nluCases.length})`],
-          ['fmcg', `🏭 Tài trợ Nguyên liệu FMCG M17 (${fmcgList.length})`],
+          ['experiments', `🧪 Thử nghiệm A/B (${experiments.length})`],
+          ['nlu', `🧠 Bộ câu kiểm thử NLU tiếng Việt (${nluCases.length})`],
+          ['fmcg', `🏭 Tài trợ Nguyên liệu FMCG (${fmcgList.length})`],
         ] as const).map(([id, lbl]) => (
           <button
             key={id}
@@ -311,7 +311,7 @@ export function AdminGrowthTicketsPanel({
             }}
             className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3"
           >
-            <h2 className="font-editorial font-semibold text-[21px]">+ Tạo Thử nghiệm A/B (M10 Experiment)</h2>
+            <h2 className="font-editorial font-semibold text-[21px]">+ Tạo Thử nghiệm A/B</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
               <input required value={expName} onChange={(e) => setExpName(e.target.value)} placeholder="Tên thử nghiệm (vd: Nút Đặt bàn màu xanh vs cam)" className="sm:col-span-2 px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]" />
               <select value={expMetric} onChange={(e) => setExpMetric(e.target.value)} className="px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]">
@@ -413,7 +413,7 @@ export function AdminGrowthTicketsPanel({
             }}
             className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3"
           >
-            <h2 className="font-editorial font-semibold text-[21px]">+ Thêm Câu Kiểm thử NLU Tiếng Việt (M10 Benchmark)</h2>
+            <h2 className="font-editorial font-semibold text-[21px]">+ Thêm Câu Kiểm thử Hiểu Ngôn Ngữ Tiếng Việt</h2>
             <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5">
               <input required value={nluText} onChange={(e) => setNluText(e.target.value)} placeholder="Câu chat mẫu (vd: Trưa nay 4 người ăn bún bò 200k)" className="sm:col-span-2 px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]" />
               <input type="number" min={1} max={30} value={nluParty} onChange={(e) => setNluParty(e.target.value)} placeholder="Số người" className="px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]" />
@@ -491,7 +491,7 @@ export function AdminGrowthTicketsPanel({
             }}
             className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3"
           >
-            <h2 className="font-editorial font-semibold text-[21px]">+ Tạo Chiến dịch Nhãn hàng Nguyên liệu FMCG (M17)</h2>
+            <h2 className="font-editorial font-semibold text-[21px]">+ Tạo Chiến dịch Nhãn hàng Nguyên liệu FMCG</h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <input required value={fBrand} onChange={(e) => setFBrand(e.target.value)} placeholder="Tên nhãn hàng (vd: Nước Mắm Phú Quốc)" className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]" />
               <input required value={fTitle} onChange={(e) => setFTitle(e.target.value)} placeholder="Tiêu đề chiến dịch tài trợ *" className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]" />

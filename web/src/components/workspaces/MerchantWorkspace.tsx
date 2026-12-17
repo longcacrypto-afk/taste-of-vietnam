@@ -1034,7 +1034,7 @@ export function MerchantWorkspace({ onSwitchToAds }: { onSwitchToAds?: (prefill?
             </span>
             {overview?.is_demo && (
               <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10px] font-semibold text-[var(--tov-text-muted)]">
-                Có số demo
+                Dữ liệu demo
               </span>
             )}
           </div>

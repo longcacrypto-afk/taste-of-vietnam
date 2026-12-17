@@ -745,7 +745,7 @@ export function ExplorePage({
                     />
                     {d.is_demo && (
                       <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-[7px] bg-black/60 backdrop-blur-md text-white text-[10px] font-semibold">
-                        Demo
+                        Dữ liệu demo
                       </span>
                     )}
                     <button

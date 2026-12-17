@@ -262,8 +262,8 @@ export function AdminRecipeEditorModal({
       <div className="w-full max-w-[920px] max-h-[92dvh] overflow-y-auto rounded-[24px] sm:rounded-[28px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] shadow-2xl p-4 pb-[max(20px,env(safe-area-inset-bottom))] sm:p-7 space-y-5">
         <div className="flex items-start justify-between gap-2.5 sm:gap-3">
           <div className="min-w-0 flex-1">
-            <div className="text-[10.5px] sm:text-[11px] font-bold uppercase tracking-[0.09em] text-[var(--tov-brand-primary)] break-all">
-              BIÊN TẬP CÔNG THỨC & ĐỊNH LƯỢNG (PUT /api/v1/admin/recipes/{dishId})
+            <div className="text-[10.5px] sm:text-[11px] font-bold uppercase tracking-[0.09em] text-[var(--tov-brand-primary)]">
+              BIÊN TẬP CÔNG THỨC & ĐỊNH LƯỢNG
             </div>
             <h2 className="font-editorial font-semibold text-[20px] sm:text-[24px] leading-snug mt-0.5">
               {name || dishName}{' '}

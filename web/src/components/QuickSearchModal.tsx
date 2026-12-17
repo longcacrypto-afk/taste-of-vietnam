@@ -30,7 +30,7 @@ const FEATURES: Array<{ id: RouteId; tab?: string; label: string; keywords: stri
   { id: 'alerts', label: 'Thông báo & Lịch nhắc · Alerts', keywords: 'thong bao lich nhac alerts' },
   { id: 'onboarding', label: 'Đăng nhập OTP & Khẩu vị 5 bước · Onboarding', keywords: 'dang nhap otp khau vi login onboarding' },
   { id: 'profile', label: 'Hồ sơ, Hộ ăn & Lá Guard · Profile', keywords: 'ho so la guard di ung ho an profile pdpd' },
-  { id: 'workspaces', label: 'Admin CMS & Đối tác · Partner', keywords: 'chu quan merchant ads admin cms analytics b2g partner' },
+  { id: 'workspaces', label: 'Quản trị & Đối tác · Partner', keywords: 'chu quan merchant ads admin cms analytics du lich partner' },
 ];
 
 type ResultEntry =

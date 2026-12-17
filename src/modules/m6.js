@@ -180,7 +180,7 @@ async function placeFor(ctx, acc, perm) {
     const ids = [...acc.places.keys()];
     id = acc.admin && acc.places.has('PLACE-401') ? 'PLACE-401' : ids.find(p => PERMS[acc.places.get(p)].includes(perm)) || ids[0];
   }
-  if (!id) return { error: fail(403, 'Tài khoản chưa được gán quán nào. Gửi yêu cầu nhận quán ở màn đăng nhập (M6-S01).', { code: 'NO_MEMBERSHIP' }) };
+  if (!id) return { error: fail(403, 'Tài khoản chưa được gán quán nào. Vui lòng gửi yêu cầu nhận quán trong Cổng Chủ quán.', { code: 'NO_MEMBERSHIP' }) };
   const role = acc.places.get(id);
   if (!role) return { error: asked && acc.admin ? fail(404, 'Không tìm thấy quán') : fail(403, 'Bạn không quản lý quán này') };
   if (!PERMS[role].includes(perm)) return { error: fail(403, `Vai trò ${ROLE_LABEL[role]} không được thực hiện thao tác này`) };
@@ -426,7 +426,7 @@ async function parseScan(ctx, place, lines) {
 }
 const scanOut = s => ({ ...s, total_extracted: s.items.length, auto_approved_count: s.items.filter(i => i.status === 'ready').length,
   queued_for_admin_count: s.items.filter(i => i.status === 'pending_review').length,
-  review_queue: 'module', note: 'Món độ tin cậy thấp ở trạng thái chờ duyệt trong Cổng Quán; chưa đưa vào hàng chờ M9-S05.' });
+  review_queue: 'module', note: 'Món độ tin cậy thấp đang chờ chủ quán xác nhận trước khi đưa vào hàng chờ duyệt Admin.' });
 
 // ── profile ─────────────────────────────────────────────────────────────────
 const LINK_HOSTS = { grabfood: ['food.grab.com', 'r.grab.com'], shopeefood: ['shopeefood.vn', 'www.shopeefood.vn'],

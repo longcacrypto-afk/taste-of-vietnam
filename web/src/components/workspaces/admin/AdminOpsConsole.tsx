@@ -106,7 +106,7 @@ export function AdminOpsConsole({
             ['Tổng hội thoại Măm', sum.total_conversations ?? 0, `${sum.total_messages ?? 0} tin nhắn đã lưu`],
             ['Ảnh Măm Vision hôm nay', sum.images_today ?? 0, `Giới hạn ${mamData?.daily_limit ?? 20} ảnh/người/ngày`],
             ['Tổng Token LLM', (sum.tokens_total ?? 0).toLocaleString('vi-VN'), 'Cộng dồn phiên chat thật'],
-            ['Trí nhớ người dùng', sum.memory_facts ?? 0, 'M3/memory (khẩu vị & thói quen)'],
+            ['Trí nhớ người dùng', sum.memory_facts ?? 0, 'Khẩu vị & thói quen đã nhớ'],
           ].map(([k, v, sub]) => (
             <div key={String(k)} className="p-4 rounded-[20px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
               <div className="text-[10.5px] font-bold uppercase tracking-[0.1em] text-[var(--tov-text-muted)]">{k}</div>
@@ -292,7 +292,7 @@ export function AdminOpsConsole({
       <div className="space-y-5">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
           <div className="p-4 rounded-[20px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
-            <div className="text-[10.5px] font-bold uppercase tracking-[0.1em] text-[var(--tov-text-muted)]">TỔNG LƯỢT CHUYỂN QUÁN (M5)</div>
+            <div className="text-[10.5px] font-bold uppercase tracking-[0.1em] text-[var(--tov-text-muted)]">TỔNG LƯỢT CHUYỂN QUÁN</div>
             <div className="font-editorial font-semibold text-[28px] mt-1 tabular-nums">{totalRedirects}</div>
             <div className="text-[11.5px] text-[var(--tov-text-muted)]">GrabFood / Shopee / Xanh SM / Maps / Gọi</div>
           </div>
@@ -399,11 +399,11 @@ export function AdminOpsConsole({
     <div className="space-y-5">
       <div className="flex flex-wrap gap-2">
         {([
-          ['completeness', `📋 Thiếu Giá & Công thức M11 (${completeness?.summary?.missing_market_cost ?? 0})`],
-          ['barcodes', `🏷 Mã vạch Siêu thị M18 (${barcodes.length})`],
-          ['fx', '💱 Tỷ giá Dịch Menu M16'],
-          ['glossary', `🌐 Từ điển 4 Ngôn ngữ M16 (${glossaryRows.filter((x) => x.configured).length})`],
-          ['gi', `🩺 Chỉ số GI Dinh dưỡng M19 (${giRows.filter((x) => x.gi_level).length}/${giRows.length})`],
+          ['completeness', `📋 Thiếu Giá & Công thức (${completeness?.summary?.missing_market_cost ?? 0})`],
+          ['barcodes', `🏷 Mã vạch Siêu thị (${barcodes.length})`],
+          ['fx', '💱 Tỷ giá Dịch Menu'],
+          ['glossary', `🌐 Từ điển 4 Ngôn ngữ (${glossaryRows.filter((x) => x.configured).length})`],
+          ['gi', `🩺 Chỉ số GI Dinh dưỡng (${giRows.filter((x) => x.gi_level).length}/${giRows.length})`],
         ] as const).map(([id, label]) => (
           <button
             key={id}
@@ -424,13 +424,13 @@ export function AdminOpsConsole({
         <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
           <div>
             <div className="text-[11px] font-bold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
-              KIỂM TOÁN CHẤT LƯỢNG KHO MÓN M11 & M2 ({completeness.total_food_dishes} MÓN ĂN)
+              KIỂM TOÁN CHẤT LƯỢNG KHO MÓN ({completeness.total_food_dishes} MÓN ĂN)
             </div>
             <h2 className="font-editorial font-semibold text-[22px] mt-0.5">Món cần bổ sung Giá đi chợ / Công thức / Ảnh</h2>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[12.5px]">
             {[
-              ['Thiếu giá đi chợ M11', completeness.summary?.missing_market_cost ?? 0],
+              ['Thiếu giá đi chợ', completeness.summary?.missing_market_cost ?? 0],
               ['Thiếu bước nấu/NL', completeness.summary?.missing_recipe ?? 0],
               ['Thiếu ảnh bìa', completeness.summary?.missing_image ?? 0],
               ['Thiếu dinh dưỡng Macro', completeness.summary?.missing_macros ?? 0],
@@ -442,7 +442,7 @@ export function AdminOpsConsole({
             ))}
           </div>
           {(completeness.missing_market_cost || []).length === 0 ? (
-            <p className="text-[13px] text-[var(--tov-herb)] font-medium">✓ Toàn bộ kho món ăn đã có đủ giá đi chợ cơ bản cho Thực đơn tuần M11!</p>
+            <p className="text-[13px] text-[var(--tov-herb)] font-medium">✓ Toàn bộ kho món ăn đã có đủ giá đi chợ cơ bản cho Thực đơn tuần!</p>
           ) : (
             <div className="divide-y divide-[var(--tov-border-hairline)] text-[13px]">
               {(completeness.missing_market_cost || []).slice(0, 25).map((d: any) => (
@@ -496,7 +496,7 @@ export function AdminOpsConsole({
             }}
             className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3"
           >
-            <h2 className="font-editorial font-semibold text-[20px]">+ Thêm Mã vạch Siêu thị EAN-13 (Tủ lạnh M18)</h2>
+            <h2 className="font-editorial font-semibold text-[20px]">+ Thêm Mã vạch Siêu thị EAN-13 (Tủ lạnh AI)</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
               <input required value={bcCode} onChange={(e) => setBcCode(e.target.value)} placeholder="Mã 13 số (vd: 8934673100119)" className="px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px] font-mono" />
               <input required value={bcName} onChange={(e) => setBcName(e.target.value)} placeholder="Tên sản phẩm *" className="px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]" />
@@ -569,9 +569,9 @@ export function AdminOpsConsole({
                   JPY: Number(fxRates.JPY),
                   CNY: Number(fxRates.CNY),
                 },
-                reason: 'Cập nhật tỷ giá quy đổi ngoại tệ M16',
+                reason: 'Cập nhật tỷ giá quy đổi ngoại tệ Dịch Menu',
               });
-              toast('Đã cập nhật tỷ giá quy đổi Dịch Menu M16!', 'herb');
+              toast('Đã cập nhật tỷ giá quy đổi Dịch Menu!', 'herb');
               await load();
             } catch (err) {
               toast((err as Error).message, 'danger');
@@ -582,7 +582,7 @@ export function AdminOpsConsole({
           className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4"
         >
           <div>
-            <h2 className="font-editorial font-semibold text-[22px]">Tỷ giá Quy đổi Giá Món ăn (Dịch Menu M16)</h2>
+            <h2 className="font-editorial font-semibold text-[22px]">Tỷ giá Quy đổi Giá Món ăn (Dịch Menu)</h2>
             <p className="text-[12.5px] text-[var(--tov-text-muted)]">
               Quy đổi VND sang ngoại tệ cho du khách nước ngoài. Cập nhật gần nhất: <strong>{fxAsOf || 'Chưa đặt'}</strong>.
             </p>
@@ -612,7 +612,7 @@ export function AdminOpsConsole({
         <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="font-editorial font-semibold text-[22px]">Từ điển Dịch Menu Đa Ngôn Ngữ (M16 Glossary)</h2>
+              <h2 className="font-editorial font-semibold text-[22px]">Từ điển Dịch Menu Đa Ngôn Ngữ</h2>
               <p className="text-[12.5px] text-[var(--tov-text-muted)]">
                 Bổ sung bản dịch chuẩn tiếng Anh (EN), Hàn (KO), Nhật (JA), Trung (ZH) cho mọi món ăn mới để phục vụ du khách.
               </p>
@@ -672,7 +672,7 @@ export function AdminOpsConsole({
         <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="font-editorial font-semibold text-[22px]">Bảng Chỉ số Đường huyết GI (Dinh dưỡng M19)</h2>
+              <h2 className="font-editorial font-semibold text-[22px]">Bảng Chỉ số Đường huyết GI (Dinh dưỡng)</h2>
               <p className="text-[12.5px] text-[var(--tov-text-muted)]">
                 Cấu hình mức GI (`low`/`medium`/`high`) và mẹo ăn lành mạnh để cảnh báo tinh bột nhanh chính xác.
               </p>
