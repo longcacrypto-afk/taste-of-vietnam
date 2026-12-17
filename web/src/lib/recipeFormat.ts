@@ -305,22 +305,35 @@ const SUB_RECIPE_ALIASES: Record<string, string[]> = {
  * Matches an ingredient name against available base sub-recipes (e.g. MCP-B001..B024)
  * so users can tap "Cách pha ↗" without leaving the dish they are cooking.
  */
+export function matchAllBaseSubRecipes(
+  text: string,
+  baseDishes: BaseSubRecipeRef[],
+  currentDishId?: string
+): BaseSubRecipeRef[] {
+  const ing = normVi(text);
+  if (!ing || ing.length < 4 || !baseDishes.length) return [];
+  const matches: BaseSubRecipeRef[] = [];
+  for (const base of baseDishes) {
+    if (!base.id || base.id === currentDishId) continue;
+    const bn = normVi(base.name);
+    if (!bn || bn.length < 4) continue;
+    if (ing.includes(bn)) {
+      matches.push(base);
+      continue;
+    }
+    const aliases = SUB_RECIPE_ALIASES[bn];
+    if (aliases && aliases.some((al) => ing.includes(al))) {
+      matches.push(base);
+    }
+  }
+  return matches;
+}
+
 export function matchBaseSubRecipe(
   ingredientName: string,
   baseDishes: BaseSubRecipeRef[],
   currentDishId?: string
 ): BaseSubRecipeRef | null {
-  const ing = normVi(ingredientName);
-  if (!ing || ing.length < 4 || !baseDishes.length) return null;
-
-  for (const base of baseDishes) {
-    if (!base.id || base.id === currentDishId) continue;
-    const bn = normVi(base.name);
-    if (!bn || bn.length < 4) continue;
-    if (ing.includes(bn)) return base;
-    const aliases = SUB_RECIPE_ALIASES[bn];
-    if (aliases && aliases.some((al) => ing.includes(al))) return base;
-  }
-  return null;
+  return matchAllBaseSubRecipes(ingredientName, baseDishes, currentDishId)[0] || null;
 }
 

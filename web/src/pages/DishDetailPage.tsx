@@ -6,7 +6,7 @@ import { MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
 import { MobileSheet } from '../components/MobileSheet';
-import { BaseSubRecipeRef, buildCleanStepTitle, formatIngredientQty, groupIngredients, matchBaseSubRecipe, pickCoreSummaryIngredients } from '../lib/recipeFormat';
+import { BaseSubRecipeRef, buildCleanStepTitle, formatIngredientQty, groupIngredients, matchAllBaseSubRecipes, matchBaseSubRecipe, pickCoreSummaryIngredients } from '../lib/recipeFormat';
 
 let cachedBaseSubRecipes: BaseSubRecipeRef[] | null = null;
 
@@ -469,7 +469,7 @@ export function DishDetailPage({
       })
       .catch(() => undefined);
     if (!cachedBaseSubRecipes) {
-      apiGet<{ items?: Dish[]; dishes?: Dish[] }>('/dishes?limit=100')
+      apiGet<{ items?: Dish[]; dishes?: Dish[] }>('/dishes?q=nguyen%20lieu%20co%20ban&limit=50')
         .then((res) => {
           const all = res.items || res.dishes || [];
           const bases: BaseSubRecipeRef[] = all
@@ -481,7 +481,7 @@ export function DishDetailPage({
             })
             .map((d) => ({ id: String(d.id || d.dish_id || ''), name: String(d.name || d.dish_name || '') }))
             .filter((x) => x.id && x.name);
-          cachedBaseSubRecipes = bases;
+          if (bases.length > 0) cachedBaseSubRecipes = bases;
           setBaseSubRecipes(bases);
         })
         .catch(() => undefined);
@@ -582,8 +582,9 @@ export function DishDetailPage({
       ...steps.map((s) => s.text || ''),
     ];
     for (const txt of candidates) {
-      const m = matchBaseSubRecipe(txt, baseSubRecipes, curId);
-      if (m && !found.has(m.id)) found.set(m.id, m);
+      for (const m of matchAllBaseSubRecipes(txt, baseSubRecipes, curId)) {
+        if (!found.has(m.id)) found.set(m.id, m);
+      }
     }
     return [...found.values()].slice(0, 6);
   }, [dish, dishId, ingredients, steps, baseSubRecipes]);
