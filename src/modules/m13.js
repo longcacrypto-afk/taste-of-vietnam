@@ -84,9 +84,19 @@ async function release(ms, placeId, date, time, bookingId) {
   });
 }
 
-/** Merchant portal (M6): give back the table a booking held (owner rejected the booking). */
+/** Merchant portal (M6): reserve or give back a table slot atomically. */
+export async function reserveBookingSlot(ms, placeId, date, time, cap, bookingId, ownerId) {
+  return reserve(ms, placeId, date, time, cap, bookingId, ownerId);
+}
 export async function releaseBookingSlot(ms, bk) { await release(ms, bk.place_id, bk.date, bk.time, bk.id); }
-export const PLACE_STATUS_LABEL = { pending: 'Chờ quán xác nhận', confirmed: 'Quán đã xác nhận', rejected: 'Quán đã từ chối' };
+export const PLACE_STATUS_LABEL = {
+  pending: 'Chờ quán xác nhận',
+  confirmed: 'Quán đã xác nhận',
+  checked_in: 'Khách đã nhận bàn',
+  completed: 'Đã hoàn tất',
+  no_show: 'Khách không đến',
+  rejected: 'Quán đã từ chối'
+};
 
 const pubBooking = b => ({ id: b.id, booking_id: b.id, code: b.code, place_id: b.place_id, place_name: b.place_name, place_address: b.place_address,
   place_phone: b.place_phone || null, img_key: b.img_key || null, date: b.date, time: b.time, time_slot: slotLabel(b.date, b.time),
@@ -164,9 +174,8 @@ async function bookingRoutes(ctx) {
   if (pathname === '/api/v1/bookings' && method === 'GET') {
     const rows = (await ms.list(M, 'booking', { ownerId: userId })).map(pubBooking)
       .sort((a, b) => Number(b.is_upcoming) - Number(a.is_upcoming) || (a.is_upcoming ? (a.date + a.time).localeCompare(b.date + b.time) : (b.date + b.time).localeCompare(a.date + a.time)));
-    // active = what the customer should still see for a future time: held/confirmed bookings and the
-    // ones the place rejected (with its reason), so a rejection never disappears silently.
-    const active = rows.filter(b => b.is_future && (b.is_upcoming || b.status === 'rejected_by_place'));
+    // active = what the customer should still see for a future/current time: held/confirmed/checked_in bookings and rejected ones.
+    const active = rows.filter(b => b.status === 'checked_in' || (b.is_future && (b.is_upcoming || b.status === 'rejected_by_place')));
     return { status: 200, data: { total: rows.length, bookings: rows, items: rows, upcoming: rows.filter(b => b.is_upcoming), active } };
   }
 
@@ -197,6 +206,9 @@ async function bookingRoutes(ctx) {
     if (bk.owner_id !== userId) return util.forbidden('Đây không phải lượt đặt bàn của bạn');
     if (method === 'GET') return { status: 200, data: pubBooking(bk) };
     if (bk.status === 'rejected_by_place') return { status: 409, data: { error: 'Quán đã từ chối lượt đặt này' + (bk.place_reason ? `: ${bk.place_reason}` : '') } };
+    if (bk.status === 'checked_in') return { status: 409, data: { error: 'Bạn đã check-in nhận bàn tại quán' } };
+    if (bk.status === 'completed') return { status: 409, data: { error: 'Lượt đặt bàn đã hoàn tất' } };
+    if (bk.status === 'no_show') return { status: 409, data: { error: 'Lượt đặt bàn đã được đánh dấu không đến' } };
     if (bk.status !== 'confirmed_instant') return { status: 409, data: { error: 'Lượt đặt đã huỷ' } };
     if (vnInstant(bk.date, bk.time) <= Date.now()) return { status: 409, data: { error: 'Giờ hẹn đã qua, không sửa/huỷ được' } };
     if (method === 'DELETE') {
@@ -260,7 +272,10 @@ async function voucherRoutes(ctx) {
     const wallet = userId ? await ms.list(M, 'wallet', { ownerId: userId }) : [];
     const byV = new Map(wallet.map(w => [w.voucher_id, w]));
     const items = [];
-    for (const v of vouchers) { const w = byV.get(v.id); if (!expired(v) || w) items.push(await presentVoucher(v, w, repo)); }
+    for (const v of vouchers) {
+      const w = byV.get(v.id);
+      if ((v.active !== false && !expired(v)) || w) items.push(await presentVoucher(v, w, repo));
+    }
     const mine = items.filter(i => i.saved);
     return { status: 200, data: { total: items.length, vouchers: items, items, wallet: mine, wallet_count: mine.filter(i => i.wallet_status === 'saved').length,
       signed_in: !!userId, payment_note: 'MoMo/ZaloPay đang ở chế độ thử nghiệm (sandbox): không có tiền thật được trừ.' } };
@@ -271,7 +286,12 @@ async function voucherRoutes(ctx) {
     if (!userId) return util.unauthorized();
     const v = vouchers.find(x => x.id === save[1]);
     if (!v) return util.notFound('Không tìm thấy voucher');
+    if (v.active === false) return { status: 409, data: { error: 'Voucher đang tạm dừng phát hành' } };
     if (expired(v)) return { status: 409, data: { error: 'Voucher đã hết hạn' } };
+    if (Number(v.max_redemptions) > 0) {
+      const usedCount = (await ms.list(M, 'wallet', { where: w => w.voucher_id === v.id && w.status === 'used' })).length;
+      if (usedCount >= Number(v.max_redemptions)) return { status: 409, data: { error: 'Voucher đã hết lượt sử dụng' } };
+    }
     const existing = (await ms.list(M, 'wallet', { ownerId: userId })).find(w => w.voucher_id === v.id);
     if (existing) return { status: 200, data: { already_saved: true, ...(await presentVoucher(v, existing, repo)) } };
     const w = await ms.insert({ module: M, kind: 'wallet', ownerId: userId, id: `VW-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
@@ -286,6 +306,7 @@ async function voucherRoutes(ctx) {
     if (w.owner_id !== userId) return util.forbidden('Voucher không thuộc ví của bạn');
     const v = vouchers.find(x => x.id === w.voucher_id);
     if (!v) return util.notFound('Voucher không còn hiệu lực');
+    if (v.active === false) return { status: 409, data: { error: 'Voucher đang tạm dừng áp dụng' } };
     if (w.status !== 'saved') return { status: 409, data: { error: 'Voucher đã được dùng' } };
     if (expired(v)) return { status: 409, data: { error: 'Voucher đã hết hạn' } };
     const placeId = util.cleanText(body.place_id, 32) || (v.place_ids || [])[0];

@@ -121,8 +121,10 @@ export function processSuccessfulPayment(store, { orderId, campaignId, amountVnd
   const campaign = campaignsList.find(c => c.id === campaignId);
   if (campaign) {
     campaign.balance_vnd = (campaign.balance_vnd !== undefined ? campaign.balance_vnd : (campaign.budget_monthly_vnd || 0)) + Number(amountVnd);
-    campaign.is_active = true;
-    campaign.status = 'active';
+    if (!['pending_review', 'rejected'].includes(campaign.status)) {
+      campaign.is_active = true;
+      campaign.status = 'active';
+    }
     updatedCampaign = campaign;
   }
 

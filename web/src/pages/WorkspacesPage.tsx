@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { apiGet } from '../lib/api';
 import { MerchantWorkspace } from '../components/workspaces/MerchantWorkspace';
 import { AdsWorkspace } from '../components/workspaces/AdsWorkspace';
@@ -7,11 +7,14 @@ import { AnalyticsWorkspace } from '../components/workspaces/AnalyticsWorkspace'
 
 type SpaceId = 'merchant' | 'ads' | 'admin' | 'analytics';
 
+const ADMIN_ROLES = new Set(['super_admin', 'admin', 'ops_admin', 'content_moderator']);
+const MERCHANT_ROLES = new Set(['merchant', 'owner', 'merchant_owner', 'merchant_staff']);
+
 export function WorkspacesPage() {
   const initialTab = (() => {
     const q = new URLSearchParams(window.location.search).get('tab');
     if (q === 'admin' || q === 'ads' || q === 'analytics' || q === 'merchant') return q;
-    return 'admin';
+    return 'merchant';
   })();
   const [space, setSpace] = useState<SpaceId>(initialTab);
   const selectSpace = (next: SpaceId) => {
@@ -40,8 +43,9 @@ export function WorkspacesPage() {
             storage: me.storage,
             postgres: me.postgres_connected,
           });
-          if (!hasExplicitTab && ['merchant', 'owner', 'merchant_owner', 'merchant_staff'].includes(r)) {
-            setSpace('merchant');
+          if (!hasExplicitTab) {
+            if (ADMIN_ROLES.has(r)) setSpace('admin');
+            else if (MERCHANT_ROLES.has(r)) setSpace('merchant');
           }
         })
         .catch(() => setAuthInfo({ role: 'guest' }));
@@ -60,25 +64,62 @@ export function WorkspacesPage() {
       .catch(() => {});
   }, []);
 
+  const visibleSpaces = useMemo<Array<[SpaceId, string]>>(() => {
+    if (authInfo.role === 'super_admin') {
+      return [
+        ['admin', 'Admin CMS'],
+        ['merchant', 'Chủ quán'],
+        ['ads', 'Quảng cáo'],
+        ['analytics', 'Analytics'],
+      ];
+    }
+    if (ADMIN_ROLES.has(authInfo.role)) {
+      return [
+        ['admin', 'Admin CMS'],
+        ['merchant', 'Chủ quán'],
+        ['ads', 'Quảng cáo'],
+      ];
+    }
+    if (MERCHANT_ROLES.has(authInfo.role)) {
+      return [
+        ['merchant', 'Cổng Chủ quán'],
+        ['ads', 'Quảng cáo Quán'],
+      ];
+    }
+    // Guest or consumer: show Partner + Admin login entry points cleanly
+    return [
+      ['merchant', 'Chủ quán'],
+      ['ads', 'Quảng cáo'],
+      ['admin', 'Admin CMS'],
+    ];
+  }, [authInfo.role]);
+
+  // If user is a merchant/staff and somehow landed on admin/analytics without admin role, gently redirect to merchant
+  useEffect(() => {
+    if (MERCHANT_ROLES.has(authInfo.role) && (space === 'admin' || space === 'analytics')) {
+      selectSpace('merchant');
+    }
+  }, [authInfo.role, space]);
+
   const roleLabel =
     authInfo.role === 'super_admin'
       ? 'Super Admin'
       : authInfo.role === 'admin' || authInfo.role === 'ops_admin' || authInfo.role === 'content_moderator'
-      ? authInfo.role
-      : authInfo.role === 'merchant' || authInfo.role === 'owner' || authInfo.role === 'merchant_owner'
-      ? 'Chủ quán'
-      : authInfo.role === 'merchant_staff'
-      ? 'Nhân viên quán'
-      : authInfo.role === 'user' || authInfo.role === 'consumer'
-      ? 'Thành viên'
-      : 'Khách / Chưa đăng nhập';
+        ? authInfo.role
+        : authInfo.role === 'merchant' || authInfo.role === 'owner' || authInfo.role === 'merchant_owner'
+          ? 'Chủ quán'
+          : authInfo.role === 'merchant_staff'
+            ? 'Nhân viên quán'
+            : authInfo.role === 'user' || authInfo.role === 'consumer'
+              ? 'Thành viên'
+              : 'Khách / Chưa đăng nhập';
 
   return (
     <div className="max-w-[1440px] mx-auto px-4 pt-3 pb-12 lg:px-8 xl:px-10 lg:py-5">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 lg:gap-4 pb-3.5 border-b border-[var(--tov-border-hairline)]">
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           <h1 className="hidden lg:block font-editorial text-[24px] leading-tight text-[var(--tov-text-primary)] shrink-0">
-            Quản trị & Đối tác
+            {MERCHANT_ROLES.has(authInfo.role) ? 'Cổng Đối tác Quán ăn' : 'Quản trị & Đối tác'}
           </h1>
           <span className="hidden lg:inline text-[var(--tov-border-hairline)]">|</span>
           <div className="inline-flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-[var(--tov-text-muted)]">
@@ -95,14 +136,7 @@ export function WorkspacesPage() {
 
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 lg:pb-0">
           <div className="inline-flex shrink-0 p-1 rounded-[12px] bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)] gap-1">
-            {(
-              [
-                ['admin', 'Admin CMS'],
-                ['merchant', 'Chủ quán'],
-                ['ads', 'Quảng cáo'],
-                ['analytics', 'Analytics'],
-              ] as const
-            ).map(([id, lbl]) => (
+            {visibleSpaces.map(([id, lbl]) => (
               <button
                 key={id}
                 type="button"
@@ -121,7 +155,7 @@ export function WorkspacesPage() {
       </div>
 
       <div className="mt-4 lg:mt-5">
-        {space === 'merchant' && <MerchantWorkspace />}
+        {space === 'merchant' && <MerchantWorkspace onSwitchToAds={() => selectSpace('ads')} />}
         {space === 'ads' && <AdsWorkspace />}
         {space === 'admin' && <AdminWorkspace dishCount={dishCount} placeCount={placeCount} />}
         {space === 'analytics' && <AnalyticsWorkspace />}

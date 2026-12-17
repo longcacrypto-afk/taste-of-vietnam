@@ -158,14 +158,14 @@ async function realRedirects(repo, events) {
 }
 async function allRedirects(repo) {
   try {
-    if (repo.kind === 'memory') return [...(repo.store?.orderRedirects || [])];
+    if (repo.kind !== 'postgres' || !repo.pool) return [...(repo.store?.orderRedirects || [])];
     const r = await repo.q('SELECT id, user_id, place_id, dish_id, partner, action_type, created_at, clicked_at FROM order_redirects ORDER BY created_at');
     return r.rows;
   } catch { return []; }
 }
 async function completedPayments(repo) {
   try {
-    if (repo.kind === 'memory') return Object.values(repo.store?.paymentOrders || {}).filter(o => /COMPLETED|PAID/i.test(o.status || ''));
+    if (repo.kind !== 'postgres' || !repo.pool) return Object.values(repo.store?.paymentOrders || {}).filter(o => /COMPLETED|PAID/i.test(o.status || ''));
     return (await repo.q("SELECT amount_vnd, status, paid_at, created_at FROM payment_orders WHERE status IN ('COMPLETED','PAID')")).rows;
   } catch { return []; }
 }

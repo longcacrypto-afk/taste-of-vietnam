@@ -848,7 +848,10 @@ export class PostgresRepository {
         return { success: true, already_processed: true, order: paymentFromRow(ord) };
       }
       const cmp = (await c.query(
-        `UPDATE ad_campaigns SET balance_vnd = COALESCE(balance_vnd, budget_monthly_vnd, 0) + $2, is_active = TRUE, status = 'active'
+        `UPDATE ad_campaigns
+         SET balance_vnd = COALESCE(balance_vnd, budget_monthly_vnd, 0) + $2,
+             is_active = CASE WHEN status IN ('pending_review', 'rejected') THEN is_active ELSE TRUE END,
+             status = CASE WHEN status IN ('pending_review', 'rejected') THEN status ELSE 'active' END
          WHERE id = $1 RETURNING *`, [campaignId, Number(amountVnd)])).rows[0];
       const paidAt = new Date().toISOString();
       const balanceAfter = cmp ? cmp.balance_vnd : null;

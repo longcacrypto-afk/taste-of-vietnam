@@ -561,28 +561,38 @@ export default {
       const L = await load(ctx);
       const allowedIds = new Set(L.campaigns.map(c => c.id));
       const allReal = typeof ctx.repo.listFraudLogs === 'function'
-        ? await ctx.repo.listFraudLogs(100)
+        ? await ctx.repo.listFraudLogs(500)
         : {
-            logs: (ctx.store.fraudLog || []).slice(0, 100),
+            logs: (ctx.store.fraudLog || []).slice(0, 500),
             total_clicks_screened: L.campaigns.reduce((s, c) => s + Number(c.clicks || 0), 0) + (ctx.store.fraudLog || []).length,
             total_fraud_blocked: (ctx.store.fraudLog || []).length,
           };
-      const scopedLogs = isAdmin(ctx.authUser)
-        ? allReal.logs.slice(0, 50)
-        : allReal.logs.filter(l => allowedIds.has(l.campaign_id)).slice(0, 50);
+      const normLogs = (Array.isArray(allReal?.logs) ? allReal.logs : []).map((l, idx) => ({
+        ...l,
+        id: l.id || `FRD-${idx + 1}`,
+        fingerprint: l.fingerprint || l.device_id || l.ip || l.ip_hash || '—',
+        device_id: l.device_id || l.fingerprint || l.ip || l.ip_hash || '—',
+        blocked_at: l.blocked_at || l.timestamp || l.created_at || null,
+        timestamp: l.timestamp || l.blocked_at || l.created_at || null
+      }));
+      const scopedAll = isAdmin(ctx.authUser)
+        ? normLogs
+        : normLogs.filter(l => allowedIds.has(l.campaign_id));
+      const scopedLogs = scopedAll.slice(0, 50);
+      const totalBlocked = isAdmin(ctx.authUser) ? Number(allReal?.total_fraud_blocked ?? scopedAll.length) : scopedAll.length;
       const totalScreened = isAdmin(ctx.authUser)
-        ? allReal.total_clicks_screened
-        : L.campaigns.reduce((s, c) => s + Number(c.clicks || 0), 0) + scopedLogs.length;
+        ? Number(allReal?.total_clicks_screened ?? 0)
+        : L.campaigns.reduce((s, c) => s + Number(c.clicks || 0), 0) + totalBlocked;
       return {
         status: 200,
         data: {
-          total_fraud_blocked: scopedLogs.length,
+          total_fraud_blocked: totalBlocked,
           cooldown_window_seconds: 60,
           logs: scopedLogs,
           summary: {
             guard_uptime: '100%',
             total_clicks_screened: totalScreened,
-            fraud_rate_pct: totalScreened > 0 ? Number(((scopedLogs.length / totalScreened) * 100).toFixed(1)) : 0,
+            fraud_rate_pct: totalScreened > 0 ? Number(((totalBlocked / totalScreened) * 100).toFixed(1)) : 0,
           }
         }
       };

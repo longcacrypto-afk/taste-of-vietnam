@@ -5,13 +5,24 @@ import { AuthConfig, AuthPanel } from '../AuthModal';
 
 type AnalyticsView = 'overview' | 'funnel' | 'ai' | 'partners' | 'slotcap' | 'events' | 'b2g' | 'fmcg';
 
+const TOURISM_KPI_LABELS: Record<string, string> = {
+  local_specialty_queries: 'Lượt tìm đặc sản địa phương',
+  international_visitors: 'Du khách quốc tế',
+  menu_translations: 'Lượt dịch thực đơn',
+  trail_checkins: 'Lượt check-in cung đường ẩm thực',
+  total_interactions: 'Tổng tương tác du lịch',
+  unique_visitors: 'Khách tham quan duy nhất',
+  places_visited: 'Quán được ghé thăm',
+  avg_spend_vnd: 'Chi tiêu TB / lượt',
+};
+
 const NAV: Array<{ id: AnalyticsView; label: string }> = [
   { id: 'overview', label: 'Tổng quan Analytics' },
   { id: 'funnel', label: 'Phễu & A/B Testing' },
   { id: 'ai', label: 'Độ chính xác Măm AI' },
   { id: 'partners', label: 'Chuyển đổi Đối tác' },
   { id: 'slotcap', label: 'Giám sát Trần 1/3 Tài trợ' },
-  { id: 'events', label: 'Live 14 Standard Events' },
+  { id: 'events', label: 'Luồng Sự kiện Trực tiếp' },
   { id: 'b2g', label: 'B2G Bản đồ nhiệt Du lịch' },
   { id: 'fmcg', label: 'Tài trợ Công thức FMCG' },
 ];
@@ -88,8 +99,17 @@ export function AnalyticsWorkspace() {
   }, []);
 
   useEffect(() => {
-    loadAll(days, eventFilter, !authMe);
-  }, [days, eventFilter, loadAll]);
+    loadAll(days, '', !authMe);
+  }, [days, loadAll]);
+
+  // Isolated event filter fetch so switching event pills does NOT re-fetch all 9 heavy analytics endpoints
+  useEffect(() => {
+    if (!isSuperAdmin) return;
+    const evQs = `days=${days}&limit=20${eventFilter ? `&name=${encodeURIComponent(eventFilter)}` : ''}`;
+    apiGet<any>(`/analytics/events?${evQs}`)
+      .then((ev) => { if (ev) setEventsData(ev); })
+      .catch(() => {});
+  }, [isSuperAdmin, days, eventFilter]);
 
   const handleQuickAdminLogin = async () => {
     setBusy(true);
@@ -163,21 +183,32 @@ export function AnalyticsWorkspace() {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[248px_1fr] gap-6 items-start">
       <aside className="p-3 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex lg:flex-col gap-1 overflow-x-auto no-scrollbar">
-        <div className="hidden lg:flex items-center justify-between px-3 py-2">
+        <div className="hidden lg:flex items-center justify-between px-3 py-2 gap-1.5">
           <span className="text-[10.5px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
-            ANALYTICS & B2G · LIVE
+            ANALYTICS & B2G
           </span>
-          <div className="inline-flex rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] p-0.5 text-[10.5px]">
-            {([7, 30] as const).map((d) => (
-              <button
-                key={d}
-                type="button"
-                onClick={() => setDays(d)}
-                className={`px-2 py-0.5 rounded-full font-semibold cursor-pointer ${days === d ? 'bg-[var(--tov-espresso)] text-white' : ''}`}
-              >
-                {d}d
-              </button>
-            ))}
+          <div className="flex items-center gap-1">
+            <div className="inline-flex rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] p-0.5 text-[10.5px]">
+              {([7, 30] as const).map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => setDays(d)}
+                  className={`px-2 py-0.5 rounded-full font-semibold cursor-pointer ${days === d ? 'bg-[var(--tov-espresso)] text-white' : ''}`}
+                >
+                  {d}d
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              disabled={refreshing}
+              onClick={() => loadAll(days, eventFilter)}
+              title="Làm mới dữ liệu"
+              className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[11px] font-semibold cursor-pointer disabled:opacity-45"
+            >
+              {refreshing ? '…' : '↻'}
+            </button>
           </div>
         </div>
         {NAV.map((n) => (
@@ -515,9 +546,11 @@ export function AnalyticsWorkspace() {
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[12.5px]">
                 {Object.entries(tourism.kpis).slice(0, 4).map(([k, v]: [string, any]) => (
                   <div key={k} className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
-                    <div className="text-[11px] font-semibold uppercase text-[var(--tov-text-muted)]">{v?.label || k}</div>
+                    <div className="text-[11px] font-semibold uppercase text-[var(--tov-text-muted)]">
+                      {v?.label || TOURISM_KPI_LABELS[k] || k.replace(/_/g, ' ')}
+                    </div>
                     <div className="font-editorial font-bold text-[22px] mt-0.5 tabular-nums">
-                      {typeof v === 'object' ? (v?.value ?? 0).toLocaleString('vi-VN') : String(v)}
+                      {typeof v === 'object' ? (v?.value ?? 0).toLocaleString('vi-VN') : Number.isFinite(Number(v)) ? Number(v).toLocaleString('vi-VN') : String(v)}
                     </div>
                   </div>
                 ))}
@@ -553,7 +586,7 @@ export function AnalyticsWorkspace() {
                 ))}
               </div>
               <div className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-2">
-                <div className="text-[11px] font-bold uppercase text-[var(--tov-text-muted)]">Ngôn ngữ khách quốc tế (Dịch thực đơn M16)</div>
+                <div className="text-[11px] font-bold uppercase text-[var(--tov-text-muted)]">Ngôn ngữ khách quốc tế (Dịch thực đơn)</div>
                 {(tourism?.languages || []).map((l: any) => (
                   <div key={l.key} className="flex justify-between">
                     <span className="font-medium">{l.label}</span>

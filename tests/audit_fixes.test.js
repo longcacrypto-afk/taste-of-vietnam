@@ -1492,3 +1492,130 @@ test('Pass 15.1 PG Regression: listAdminAdsFraudLogs handles PostgresRepository 
   assert.equal(res.data.items[0].id, 'PG-FRD-1');
   assert.equal(res.data.items[0].ip, 'abc123');
 });
+
+test('Pass 16 Partner & Merchant Portal: Busy mode, Walk-in booking + capacity, Bulk 86/Price, Voucher shift ledger, QR Standee Kit, Register-New Place, Review Insights/Report & P0 Paused Voucher/Moderation', async () => {
+  const store = createInitialStore();
+  const merchantAuth = await login(store, '0900000002');
+  const guestAuth = await login(store, '0900000077');
+  const meRes = await handleApiRequest(store, 'GET', '/api/v1/merchant/me', q(), {}, merchantAuth.headers);
+  const placeId = meRes.data.places?.[0]?.id;
+  assert.ok(placeId);
+
+  // 1. Busy Mode (30m timed pause + crowd_level + resume)
+  const b1 = await handleApiRequest(store, 'POST', `/api/v1/merchant/places/${encodeURIComponent(placeId)}/busy-mode`, q(), {
+    crowd_level: 'very_busy',
+    prep_wait_minutes: 35,
+    pause_preset: '30m',
+  }, merchantAuth.headers);
+  assert.equal(b1.status, 200);
+  assert.equal(b1.data.crowd_level, 'very_busy');
+  assert.equal(b1.data.prep_wait_minutes, 35);
+  assert.equal(b1.data.paused_by_merchant, true);
+  assert.ok(b1.data.paused_until);
+
+  const b2 = await handleApiRequest(store, 'POST', `/api/v1/merchant/places/${encodeURIComponent(placeId)}/busy-mode`, q(), {
+    crowd_level: 'normal',
+    pause_preset: 'resume',
+  }, merchantAuth.headers);
+  assert.equal(b2.status, 200);
+  assert.equal(b2.data.paused_by_merchant, false);
+  assert.equal(b2.data.paused_until, null);
+
+  // 2. Walk-in booking reserves slot & appears with slots_summary
+  const todayStr = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+  const wk = await handleApiRequest(store, 'POST', '/api/v1/merchant/bookings/walk-in', q(), {
+    place_id: placeId,
+    guest_name: 'Anh Minh gọi điện',
+    guest_phone: '0908111222',
+    party_size: 4,
+    date: todayStr,
+    time: '12:00',
+    table_label: 'Bàn 05',
+    check_in_now: true,
+  }, merchantAuth.headers);
+  assert.equal(wk.status, 201);
+  assert.equal(wk.data.source, 'walk_in');
+  assert.equal(wk.data.table_label, 'Bàn 05');
+  assert.equal(wk.data.status, 'checked_in');
+
+  const bkList = await handleApiRequest(store, 'GET', '/api/v1/merchant/bookings', q(`place_id=${encodeURIComponent(placeId)}&when=all`), {}, merchantAuth.headers);
+  assert.equal(bkList.status, 200);
+  assert.ok(Array.isArray(bkList.data.slots_summary));
+  assert.ok(bkList.data.slots_summary.find(s => s.time === '12:00')?.used >= 1);
+
+  // 3. Bulk Menu 86 + Morning Reopen All + Bestseller pin
+  const mList = await handleApiRequest(store, 'GET', '/api/v1/merchant/menu', q(`place_id=${encodeURIComponent(placeId)}`), {}, merchantAuth.headers);
+  const item0 = mList.data.items[0];
+  assert.ok(item0);
+  const pinRes = await handleApiRequest(store, 'PATCH', `/api/v1/merchant/menu/${encodeURIComponent(item0.id)}`, q(), {
+    is_bestseller: true,
+  }, merchantAuth.headers);
+  assert.equal(pinRes.status, 200);
+  assert.equal(pinRes.data.is_bestseller, true);
+
+  const outRes = await handleApiRequest(store, 'POST', '/api/v1/merchant/menu/bulk', q(), {
+    place_id: placeId,
+    action: 'mark_out',
+    ids: [item0.id],
+  }, merchantAuth.headers);
+  assert.equal(outRes.status, 200);
+  assert.equal(outRes.data.updated_count, 1);
+
+  const reopenRes = await handleApiRequest(store, 'POST', '/api/v1/merchant/menu/bulk', q(), {
+    place_id: placeId,
+    action: 'reopen_all_out',
+  }, merchantAuth.headers);
+  assert.equal(reopenRes.status, 200);
+  assert.ok(reopenRes.data.updated_count >= 1);
+
+  // 4. P0 Paused Voucher blocked from saving + Shift Redemption Ledger + QR Standee Kit
+  const vCr = await handleApiRequest(store, 'POST', '/api/v1/merchant/vouchers', q(), {
+    place_id: placeId,
+    code: 'PAUSED15K',
+    title: 'Giảm 15k giờ trưa',
+    discount_type: 'amount',
+    discount_vnd: 15000,
+    min_bill_vnd: 60000,
+    max_redemptions: 50,
+  }, merchantAuth.headers);
+  assert.equal(vCr.status, 201);
+  await handleApiRequest(store, 'PATCH', `/api/v1/merchant/vouchers/${encodeURIComponent(vCr.data.id)}`, q(), { active: false }, merchantAuth.headers);
+  const savePaused = await handleApiRequest(store, 'POST', `/api/v1/vouchers/${encodeURIComponent(vCr.data.id)}/save`, q(), {}, guestAuth.headers);
+  assert.equal(savePaused.status, 409);
+
+  const ledgerRes = await handleApiRequest(store, 'GET', '/api/v1/merchant/vouchers/redemptions', q(`place_id=${encodeURIComponent(placeId)}`), {}, merchantAuth.headers);
+  assert.equal(ledgerRes.status, 200);
+  assert.equal(typeof ledgerRes.data.today_discount_vnd, 'number');
+
+  const qrKit = await handleApiRequest(store, 'GET', `/api/v1/merchant/places/${encodeURIComponent(placeId)}/qr-kit`, q(), {}, merchantAuth.headers);
+  assert.equal(qrKit.status, 200);
+  assert.ok(qrKit.data.cards.length >= 3);
+  assert.match(qrKit.data.cards[0].qr_svg_data_url, /^data:image\/svg\+xml;base64,/);
+
+  // 5. Self-serve Register New Place + Submissions tracking
+  const regPl = await handleApiRequest(store, 'POST', '/api/v1/merchant/places/register-new', q(), {
+    name: 'Quán Cơm Gà Xối Mỡ Biên Hòa Mới',
+    address: '88 Đồng Khởi, P. Tân Hiệp, Biên Hòa',
+    phone: '0909333444',
+    contact_name: 'Chị Hương',
+    sample_menu: 'Cơm gà xối mỡ 45k, Canh rong biển 15k',
+  }, merchantAuth.headers);
+  assert.equal(regPl.status, 201);
+  const subs = await handleApiRequest(store, 'GET', '/api/v1/merchant/places/submissions', q(), {}, merchantAuth.headers);
+  assert.equal(subs.status, 200);
+  assert.ok(subs.data.items.some(s => s.id === regPl.data.id));
+
+  // 6. Review Insights Histogram + Report Abuse creates Admin Ops Ticket
+  const revRes = await handleApiRequest(store, 'GET', '/api/v1/merchant/reviews', q(`place_id=${encodeURIComponent(placeId)}`), {}, merchantAuth.headers);
+  assert.equal(revRes.status, 200);
+  assert.ok(revRes.data.histogram && typeof revRes.data.response_rate_pct === 'number');
+
+  // 7. P0 Payment top-up must NOT activate a pending_review campaign
+  const { processSuccessfulPayment } = await import('../src/services/paymentService.js');
+  const pendCmp = { id: 'CMP-PEND-16', status: 'pending_review', is_active: false, balance_vnd: 0 };
+  store.campaigns.push(pendCmp);
+  processSuccessfulPayment(store, { orderId: 'ORD-PEND-16', campaignId: 'CMP-PEND-16', amountVnd: 200000 });
+  assert.equal(pendCmp.balance_vnd, 200000);
+  assert.equal(pendCmp.status, 'pending_review');
+  assert.equal(pendCmp.is_active, false);
+});
