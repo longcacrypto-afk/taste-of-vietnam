@@ -20,6 +20,14 @@ const BUDGETS = [
   { id: 'high', label: 'Trên 60k', min: 60000, max: Infinity },
 ];
 
+const MEAL_SLOTS = [
+  { id: '', label: 'Mọi bữa' },
+  { id: 'breakfast', label: '🌅 Sáng' },
+  { id: 'lunch', label: '☀️ Trưa' },
+  { id: 'dinner', label: '🌙 Tối' },
+  { id: 'snack', label: '🍡 Ăn vặt' },
+];
+
 type SortMode = 'default' | 'price_asc' | 'price_desc' | 'fast' | 'kcal_asc';
 
 export function ExplorePage({
@@ -40,6 +48,7 @@ export function ExplorePage({
     }
   }, [initialRegion]);
   const [budget, setBudget] = useState('all');
+  const [mealSlot, setMealSlot] = useState('');
   const [fastOnly, setFastOnly] = useState(false);
   const [savedOnly, setSavedOnly] = useState(false);
   const [savedIds, setSavedIds] = useState<Record<string, boolean>>({});
@@ -92,6 +101,15 @@ export function ExplorePage({
 
   const savedCount = useMemo(() => Object.values(savedIds).filter(Boolean).length, [savedIds]);
 
+  const mealSlotCounts = useMemo(() => {
+    const counts: Record<string, number> = { '': dishes.length };
+    for (const d of dishes) {
+      const slots = Array.isArray(d.meal_slots) ? d.meal_slots : [];
+      for (const s of slots) counts[s] = (counts[s] || 0) + 1;
+    }
+    return counts;
+  }, [dishes]);
+
   const filtered = useMemo(() => {
     const b = BUDGETS.find((x) => x.id === budget) || BUDGETS[0];
     const norm = (s: string) =>
@@ -104,6 +122,7 @@ export function ExplorePage({
       const id = d.dish_id || d.id;
       if (activeColDishSet && !activeColDishSet.has(id)) return false;
       if (region && d.region !== region) return false;
+      if (mealSlot && !(Array.isArray(d.meal_slots) && d.meal_slots.includes(mealSlot))) return false;
       const p = d.ref_price ?? d.price_vnd ?? 45000;
       if (p < b.min || p > b.max) return false;
       const prep = d.recipe_time_min || d.prep_minutes || 25;
@@ -126,7 +145,7 @@ export function ExplorePage({
       return [...list].sort((a, b2) => (a.calories || 450) - (b2.calories || 450));
     }
     return list;
-  }, [dishes, region, budget, fastOnly, savedOnly, savedIds, query, sortBy, activePubColId, publicCols]);
+  }, [dishes, region, mealSlot, budget, fastOnly, savedOnly, savedIds, query, sortBy, activePubColId, publicCols]);
 
   const compareDishes = useMemo(
     () => compareIds.map((id) => dishes.find((d) => (d.dish_id || d.id) === id)).filter(Boolean) as Dish[],
@@ -298,6 +317,30 @@ export function ExplorePage({
               </button>
             </div>
           </div>
+        </div>
+
+        {/* Meal-Slot Row: Sáng / Trưa / Tối / Ăn vặt (filters on real DB dish.meal_slots) */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          {MEAL_SLOTS.map((ms) => {
+            const on = mealSlot === ms.id;
+            return (
+              <button
+                key={ms.id || 'all-slots'}
+                type="button"
+                onClick={() => {
+                  setMealSlot(ms.id);
+                  setVisibleCount(20);
+                }}
+                className={`shrink-0 px-3.5 h-[32px] rounded-full text-[12px] border transition-colors cursor-pointer ${
+                  on
+                    ? 'bg-[var(--tov-brand-primary)] text-white border-transparent font-semibold'
+                    : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] font-medium'
+                }`}
+              >
+                {ms.label} <span className="opacity-75 ml-0.5 tabular-nums">({mealSlotCounts[ms.id] || 0})</span>
+              </button>
+            );
+          })}
         </div>
 
         {/* Bottom Row: Region Pills + Quick Filters + Budget Pills */}

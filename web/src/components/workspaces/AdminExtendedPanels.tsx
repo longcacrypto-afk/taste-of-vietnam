@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ALLERGY_LABEL, apiDelete, apiGet, apiPatch, apiPost, formatVnd } from '../../lib/api';
+import { ALLERGY_LABEL, apiDelete, apiGet, apiPatch, apiPost, apiPut, formatVnd } from '../../lib/api';
 import { dishImageUrl } from '../../lib/imageMap';
 import { useAppUi } from '../../lib/i18n';
 
@@ -35,9 +35,11 @@ export function AdminExtendedPanels({
   const [modReason, setModReason] = useState('');
 
   // Bookings & Vouchers (M13)
-  const [subM13, setSubM13] = useState<'vouchers' | 'bookings'>('vouchers');
+  const [subM13, setSubM13] = useState<'vouchers' | 'bookings' | 'configs'>('vouchers');
   const [vouchers, setVouchers] = useState<any[]>([]);
   const [bookings, setBookings] = useState<any[]>([]);
+  const [bookingConfigs, setBookingConfigs] = useState<any[]>([]);
+  const [cfgEdits, setCfgEdits] = useState<Record<string, { tables_per_slot: string; max_party: string; lead_minutes: string }>>({});
   const [bookingStatus, setBookingStatus] = useState('all');
   const [bookingQuery, setBookingQuery] = useState('');
   const [vCode, setVCode] = useState('');
@@ -87,14 +89,16 @@ export function AdminExtendedPanels({
         setRecipes(rRes.recipes || []);
         setReviews(revRes.reviews || []);
       } else if (mode === 'vouchers') {
-        const [vRes, bRes] = await Promise.all([
+        const [vRes, bRes, cRes] = await Promise.all([
           apiGet<{ vouchers?: any[]; items?: any[] }>('/admin/vouchers').catch(() => ({ vouchers: [] as any[], items: [] as any[] })),
           apiGet<{ bookings?: any[] }>(
             `/admin/bookings?status=${encodeURIComponent(bookingStatus)}&q=${encodeURIComponent(bookingQuery)}&limit=80`
           ).catch(() => ({ bookings: [] as any[] })),
+          apiGet<{ items?: any[] }>('/admin/bookings/configs').catch(() => ({ items: [] as any[] })),
         ]);
         setVouchers(vRes.vouchers || vRes.items || []);
         setBookings(bRes.bookings || []);
+        setBookingConfigs(cRes.items || []);
       } else if (mode === 'heritage') {
         const [sRes, tRes] = await Promise.all([
           apiGet<{ stories?: any[]; items?: any[] }>('/admin/stories').catch(() => ({ stories: [] as any[], items: [] as any[] })),
@@ -322,6 +326,17 @@ export function AdminExtendedPanels({
           >
             📅 Lịch Đặt bàn toàn hệ thống ({bookings.length})
           </button>
+          <button
+            type="button"
+            onClick={() => setSubM13('configs')}
+            className={`px-4 py-2 rounded-full text-[13px] font-semibold cursor-pointer ${
+              subM13 === 'configs'
+                ? 'bg-[var(--tov-espresso)] text-white'
+                : 'bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'
+            }`}
+          >
+            ⚙ Cấu hình Quán đặt bàn ({bookingConfigs.filter((c) => c.enabled).length}/{bookingConfigs.length})
+          </button>
         </div>
 
         {subM13 === 'vouchers' ? (
@@ -540,7 +555,7 @@ export function AdminExtendedPanels({
               )}
             </div>
           </>
-        ) : (
+        ) : subM13 === 'bookings' ? (
           <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-editorial font-semibold text-[22px]">Giám sát Đặt bàn toàn hệ thống ({bookings.length})</h2>
@@ -585,8 +600,165 @@ export function AdminExtendedPanels({
                         {b.party_size || 2} khách · {b.time} ngày {b.date} {b.note ? `· Ghi chú: ${b.note}` : ''}
                       </div>
                     </div>
+                    {b.status !== 'cancelled' && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          setBusy(true);
+                          try {
+                            await apiPost(`/admin/bookings/${encodeURIComponent(b.id)}/cancel`, {
+                              reason: 'Quản trị viên hủy bàn & giải phóng khung giờ',
+                            });
+                            toast(`Đã hủy mã đặt bàn ${b.code || b.id} và trả lại slot bàn`, 'espresso');
+                            await loadCurrent();
+                            onMutated?.();
+                          } catch (err) {
+                            toast((err as Error).message || 'Không hủy được đặt bàn', 'danger');
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                        className="px-3.5 py-1.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer shrink-0"
+                      >
+                        Hủy bàn
+                      </button>
+                    )}
                   </div>
                 ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
+            <div>
+              <div className="text-[11px] font-bold uppercase tracking-[0.11em] text-[var(--tov-herb)]">
+                CẤU HÌNH ĐẶT BÀN M13 THEO QUÁN (PUT /api/v1/admin/bookings/configs/:placeId)
+              </div>
+              <h2 className="font-editorial font-semibold text-[22px] mt-0.5">
+                Bật / Tắt & Giới hạn Số bàn theo Khung giờ
+              </h2>
+            </div>
+            {bookingConfigs.length === 0 ? (
+              <p className="text-[13px] text-[var(--tov-text-muted)]">Chưa có quán nào trong hệ thống.</p>
+            ) : (
+              <div className="divide-y divide-[var(--tov-border-hairline)] text-[13px]">
+                {bookingConfigs.map((c) => {
+                  const draft = cfgEdits[c.place_id] || {
+                    tables_per_slot: String(c.tables_per_slot ?? 5),
+                    max_party: String(c.max_party ?? 10),
+                    lead_minutes: String(c.lead_minutes ?? 30),
+                  };
+                  return (
+                    <div key={c.place_id} className="py-3.5 flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="font-semibold flex flex-wrap items-center gap-2">
+                          <span>{c.place_name}</span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold ${
+                              c.enabled
+                                ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]'
+                                : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]'
+                            }`}
+                          >
+                            {c.enabled ? '✓ Đang mở đặt bàn' : 'Chưa bật đặt bàn'}
+                          </span>
+                        </div>
+                        <div className="text-[11.5px] text-[var(--tov-text-muted)] truncate">{c.address || c.place_id}</div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="text-[11px] text-[var(--tov-text-muted)] flex items-center gap-1">
+                          <span>Bàn/khung:</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={50}
+                            value={draft.tables_per_slot}
+                            onChange={(e) =>
+                              setCfgEdits((m) => ({ ...m, [c.place_id]: { ...draft, tables_per_slot: e.target.value } }))
+                            }
+                            className="w-[56px] px-2 py-1 rounded-[8px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12px] text-[var(--tov-text-primary)]"
+                          />
+                        </label>
+                        <label className="text-[11px] text-[var(--tov-text-muted)] flex items-center gap-1">
+                          <span>Khách tối đa:</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={50}
+                            value={draft.max_party}
+                            onChange={(e) =>
+                              setCfgEdits((m) => ({ ...m, [c.place_id]: { ...draft, max_party: e.target.value } }))
+                            }
+                            className="w-[56px] px-2 py-1 rounded-[8px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12px] text-[var(--tov-text-primary)]"
+                          />
+                        </label>
+                        <label className="text-[11px] text-[var(--tov-text-muted)] flex items-center gap-1">
+                          <span>Đặt trước (p):</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={240}
+                            value={draft.lead_minutes}
+                            onChange={(e) =>
+                              setCfgEdits((m) => ({ ...m, [c.place_id]: { ...draft, lead_minutes: e.target.value } }))
+                            }
+                            className="w-[58px] px-2 py-1 rounded-[8px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12px] text-[var(--tov-text-primary)]"
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={async () => {
+                            setBusy(true);
+                            try {
+                              await apiPut(`/admin/bookings/configs/${encodeURIComponent(c.place_id)}`, {
+                                tables_per_slot: Number(draft.tables_per_slot) || 5,
+                                max_party: Number(draft.max_party) || 10,
+                                lead_minutes: Number(draft.lead_minutes) || 30,
+                                reason: `Cập nhật cấu hình đặt bàn cho ${c.place_name}`,
+                              });
+                              toast(`Đã lưu cấu hình đặt bàn cho "${c.place_name}"`, 'herb');
+                              await loadCurrent();
+                              onMutated?.();
+                            } catch (err) {
+                              toast((err as Error).message || 'Không lưu được cấu hình', 'danger');
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                          className="px-3.5 py-1.5 rounded-full bg-[var(--tov-herb)] text-white text-[11.5px] font-semibold cursor-pointer"
+                        >
+                          {c.enabled ? 'Lưu' : 'Bật đặt bàn'}
+                        </button>
+                        {c.enabled && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={async () => {
+                              setBusy(true);
+                              try {
+                                await apiDelete(`/admin/bookings/configs/${encodeURIComponent(c.place_id)}`, {
+                                  reason: `Tắt đặt bàn cho ${c.place_name}`,
+                                });
+                                toast(`Đã tắt đặt bàn cho "${c.place_name}"`, 'espresso');
+                                await loadCurrent();
+                                onMutated?.();
+                              } catch (err) {
+                                toast((err as Error).message || 'Không tắt được đặt bàn', 'danger');
+                              } finally {
+                                setBusy(false);
+                              }
+                            }}
+                            className="px-3 py-1.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[11.5px] font-semibold cursor-pointer"
+                          >
+                            Tắt
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

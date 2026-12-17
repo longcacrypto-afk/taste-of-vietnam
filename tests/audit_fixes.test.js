@@ -540,3 +540,123 @@ test('Pass 7 Extended Admin CMS: M20 Recipes, M12 Reviews, M13 Vouchers/Bookings
   assert.equal(bc.status, 201);
   assert.ok(bc.data.sent >= 1);
 });
+
+test('Pass 8 Admin M13: Booking Configs CRUD per place & Admin Cancel Booking releases slot', async () => {
+  const store = createInitialStore();
+  const adminAuth = await loginAdmin(store);
+  const userAuth = await login(store, '0900000088');
+  const place = store.places[0];
+
+  // Enable booking config with 1 table per slot
+  const putCfg = await handleApiRequest(store, 'PUT', `/api/v1/admin/bookings/configs/${encodeURIComponent(place.id)}`, q(), {
+    tables_per_slot: 1,
+    max_party: 8,
+    lead_minutes: 0,
+    reason: 'Bật đặt bàn 1 bàn/khung giờ để kiểm thử',
+  }, adminAuth.headers);
+  assert.equal(putCfg.status, 200);
+  assert.equal(putCfg.data.tables_per_slot, 1);
+
+  const cfgList = await handleApiRequest(store, 'GET', '/api/v1/admin/bookings/configs', q(), {}, adminAuth.headers);
+  assert.equal(cfgList.status, 200);
+  assert.ok(cfgList.data.items.some(c => c.place_id === place.id && c.enabled === true && c.tables_per_slot === 1));
+
+  // User books the only slot tomorrow at 19:00
+  const tomorrow = new Date(Date.now() + 86400000 * 2).toISOString().slice(0, 10);
+  const bk1 = await handleApiRequest(store, 'POST', '/api/v1/bookings', q(), {
+    place_id: place.id, date: tomorrow, time: '19:00', party_size: 2,
+  }, userAuth.headers);
+  assert.equal(bk1.status, 200);
+  const bookingId = bk1.data.booking?.id || bk1.data.id;
+  assert.ok(bookingId, 'Booking ID should exist');
+
+  // Admin cancels booking -> must mark cancelled & release slot
+  const cancelRes = await handleApiRequest(store, 'POST', `/api/v1/admin/bookings/${encodeURIComponent(bookingId)}/cancel`, q(), {
+    reason: 'Quán bảo trì đột xuất',
+  }, adminAuth.headers);
+  assert.equal(cancelRes.status, 200);
+  assert.equal(cancelRes.data.status, 'cancelled');
+
+  // Re-booking the same slot must now succeed because slot was released
+  const bk2 = await handleApiRequest(store, 'POST', '/api/v1/bookings', q(), {
+    place_id: place.id, date: tomorrow, time: '19:00', party_size: 2,
+  }, userAuth.headers);
+  assert.equal(bk2.status, 200);
+
+  // Disable booking config
+  const delCfg = await handleApiRequest(store, 'DELETE', `/api/v1/admin/bookings/configs/${encodeURIComponent(place.id)}`, q(), {
+    reason: 'Tạm tắt đặt bàn',
+  }, adminAuth.headers);
+  assert.equal(delCfg.status, 200);
+});
+
+test('Pass 8 Admin M6/M7/Backup: Merchant Memberships oversight, Ads Payments/Fraud & Full 13-entity Backup', async () => {
+  const store = createInitialStore();
+  const adminAuth = await loginAdmin(store);
+  const merchantAuth = await login(store, '0900000002');
+  const meRes = await handleApiRequest(store, 'GET', '/api/v1/merchant/me', q(), {}, merchantAuth.headers);
+  const ownedPlaceId = meRes.data.places?.[0]?.id;
+
+  // Invite a staff member then inspect & revoke via Admin M6 oversight
+  const inv = await handleApiRequest(store, 'POST', '/api/v1/merchant/staff', q(), {
+    place_id: ownedPlaceId, name: 'Nhân sự Kiểm Thử', phone: '0909777665', role: 'staff', title: 'Thu ngân',
+  }, merchantAuth.headers);
+  assert.equal(inv.status, 201);
+  const memId = inv.data.id || inv.data.member?.id || inv.data.staff?.id;
+
+  const memList = await handleApiRequest(store, 'GET', '/api/v1/admin/merchants/memberships', q(), {}, adminAuth.headers);
+  assert.equal(memList.status, 200);
+  assert.ok(memList.data.items.some(m => m.id === memId));
+
+  const memDel = await handleApiRequest(store, 'DELETE', `/api/v1/admin/merchants/memberships/${encodeURIComponent(memId)}`, q(), {
+    reason: 'Thu hồi quyền nhân sự thử nghiệm',
+  }, adminAuth.headers);
+  assert.equal(memDel.status, 200);
+
+  // M7 Ads payments & fraud-logs endpoints
+  const payRes = await handleApiRequest(store, 'GET', '/api/v1/admin/ads/payments', q(), {}, adminAuth.headers);
+  assert.equal(payRes.status, 200);
+  assert.ok(Array.isArray(payRes.data.items));
+  const frRes = await handleApiRequest(store, 'GET', '/api/v1/admin/ads/fraud-logs', q(), {}, adminAuth.headers);
+  assert.equal(frRes.status, 200);
+  assert.ok(Array.isArray(frRes.data.items));
+
+  // Expanded System Backup includes all module collections
+  const bk = await handleApiRequest(store, 'GET', '/api/v1/admin/system/backup', q(), {}, adminAuth.headers);
+  assert.equal(bk.status, 200);
+  for (const key of ['dishes', 'places', 'collections', 'stories', 'trails', 'vouchers', 'reviews', 'bookings', 'booking_configs', 'merchant_memberships']) {
+    assert.ok(Array.isArray(bk.data.data[key]), `Backup must include array "${key}"`);
+  }
+});
+
+test('Pass 8 Admin Recipe Editor: PUT /api/v1/admin/recipes/:id updates ingredients, steps, meal_slots & macros', async () => {
+  const store = createInitialStore();
+  const adminAuth = await loginAdmin(store);
+  const dish = store.dishes[0];
+
+  const getRec = await handleApiRequest(store, 'GET', `/api/v1/admin/recipes/${encodeURIComponent(dish.id)}`, q(), {}, adminAuth.headers);
+  assert.equal(getRec.status, 200);
+
+  const putRec = await handleApiRequest(store, 'PUT', `/api/v1/admin/recipes/${encodeURIComponent(dish.id)}`, q(), {
+    version: getRec.data.cms?.version,
+    base_servings: 2,
+    market_cost_base: 62000,
+    meal_slots: ['breakfast', 'lunch'],
+    macros: { carbs: 55, protein: 34, fat: 15 },
+    ingredients: [
+      { name: 'Bánh phở tươi', amount: 360, unit: 'g' },
+      { name: 'Thịt bò thăn', amount: 260, unit: 'g' },
+    ],
+    steps: [
+      { title: 'Nấu nước dùng', text: 'Ninh xương bò thơm thảo quả', duration_min: 10 },
+      { title: 'Trụng bánh và chan', text: 'Chần bánh phở và chan nước dùng nóng', duration_min: 4 },
+    ],
+    reason: 'Cập nhật định lượng chuẩn 2 người từ Admin Recipe Editor',
+  }, adminAuth.headers);
+  assert.equal(putRec.status, 200);
+  assert.equal(putRec.data.market_cost_base, 62000);
+  assert.deepEqual(putRec.data.meal_slots, ['breakfast', 'lunch']);
+  assert.equal(putRec.data.macros.protein, 34);
+  assert.equal(putRec.data.ingredients.length, 2);
+  assert.equal(putRec.data.steps.length, 2);
+});

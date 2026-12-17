@@ -73,6 +73,7 @@ export function DishDetailPage({
   const [weeklyDate, setWeeklyDate] = useState('');
   const [weeklySlot, setWeeklySlot] = useState<'breakfast' | 'lunch' | 'dinner'>('lunch');
   const [weeklyBusy, setWeeklyBusy] = useState(false);
+  const [addingGroceries, setAddingGroceries] = useState(false);
   const [recipeTimeline, setRecipeTimeline] = useState<
     Array<{ step?: number; start_min?: number; end_min?: number; type?: string; duration_min?: number }>
   >([]);
@@ -1114,6 +1115,50 @@ export function DishDetailPage({
             </div>
           </div>
 
+          {/* Real Nutrition Macro Breakdown Bar (strictly rendered ONLY when real DB dish.macros exists) */}
+          {(() => {
+            const m = dish?.macros;
+            if (!m) return null;
+            const carbs = Number(m.carbs ?? m.carbs_g ?? 0);
+            const protein = Number(m.protein ?? m.protein_g ?? 0);
+            const fat = Number(m.fat ?? m.fat_g ?? 0);
+            const total = carbs + protein + fat;
+            if (total <= 0) return null;
+            const pCarbs = Math.round((carbs / total) * 100);
+            const pProtein = Math.round((protein / total) * 100);
+            const pFat = Math.max(0, 100 - pCarbs - pProtein);
+            return (
+              <div className="p-3.5 rounded-[16px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-2">
+                <div className="flex items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--tov-text-muted)]">
+                  <span>Phân tích dinh dưỡng / 1 phần</span>
+                  <span className="tabular-nums text-[var(--tov-text-secondary)]">{total}g dưỡng chất</span>
+                </div>
+                <div className="h-2.5 rounded-full overflow-hidden flex bg-[var(--tov-bg-elevated)]">
+                  {pCarbs > 0 && <div style={{ width: `${pCarbs}%` }} className="bg-[#F59E0B]" title={`Tinh bột: ${carbs}g`} />}
+                  {pProtein > 0 && <div style={{ width: `${pProtein}%` }} className="bg-[var(--tov-herb)]" title={`Chất đạm: ${protein}g`} />}
+                  {pFat > 0 && <div style={{ width: `${pFat}%` }} className="bg-[var(--tov-brand-primary)]" title={`Chất béo: ${fat}g`} />}
+                </div>
+                <div className="grid grid-cols-3 gap-2 text-[12px]">
+                  <div className="flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#F59E0B] shrink-0" />
+                    <span className="text-[var(--tov-text-muted)]">Tinh bột</span>
+                    <strong className="tabular-nums text-[var(--tov-text-primary)]">{carbs}g</strong>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[var(--tov-herb)] shrink-0" />
+                    <span className="text-[var(--tov-text-muted)]">Đạm</span>
+                    <strong className="tabular-nums text-[var(--tov-text-primary)]">{protein}g</strong>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[var(--tov-brand-primary)] shrink-0" />
+                    <span className="text-[var(--tov-text-muted)]">Béo</span>
+                    <strong className="tabular-nums text-[var(--tov-text-primary)]">{fat}g</strong>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
           {/* Ultra-Compact 1-Glance TL;DR Summary + Voice Card (Zero duplication with detailed guide) */}
           <div className="p-4 rounded-[20px] bg-[var(--tov-bg-subtle)] border border-[var(--tov-border-hairline)] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -1353,7 +1398,39 @@ export function DishDetailPage({
                 <h2 className="font-editorial font-medium text-[22px] text-[var(--tov-text-primary)]">
                   Nguyên liệu
                 </h2>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {ingredients.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={addingGroceries}
+                      onClick={async () => {
+                        setAddingGroceries(true);
+                        let added = 0;
+                        for (const ing of ingredients.slice(0, 15)) {
+                          const rawAmt = (ing as { amount?: number }).amount ?? ing.quantity ?? 1;
+                          try {
+                            await apiPost('/groceries/items', {
+                              name: ing.name,
+                              amount: Number(rawAmt) > 0 ? Number(rawAmt) : 1,
+                              unit: (ing.unit || 'g').trim() || 'g',
+                            });
+                            added += 1;
+                          } catch {
+                            // continue
+                          }
+                        }
+                        setAddingGroceries(false);
+                        if (added > 0) {
+                          toast(`Đã thêm ${added} nguyên liệu (${servings} người) vào Giỏ đi chợ tuần!`, 'herb');
+                        } else {
+                          toast('Không thể thêm vào Giỏ đi chợ lúc này', 'danger');
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] hover:opacity-90 text-[12px] font-semibold cursor-pointer transition-opacity disabled:opacity-50"
+                    >
+                      {addingGroceries ? 'Đang thêm...' : '🛒 + Giỏ đi chợ'}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={async () => {

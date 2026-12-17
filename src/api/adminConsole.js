@@ -27,6 +27,7 @@ import { demoCatalogDishes } from '../data/demoCatalog.js';
 import { dishInput, verifyDish } from '../services/dataEntry.js';
 import { cleanText } from './router.js';
 import { moduleStore } from '../modules/moduleStore.js';
+import { releaseBookingSlot } from '../modules/m13.js';
 import { DEMO_PURGED_ID } from '../modules/index.js';
 import { allergensForIngredient, effectiveAllergens } from '../services/allergenLexicon.js';
 import { vnDay } from '../services/mamVision.js';
@@ -498,12 +499,20 @@ async function systemHealth(repo) {
 
 async function systemBackup(repo) {
   const ms = moduleStore(repo);
-  const [dishes, places, campaigns, recipes, aiProposals] = await Promise.all([
+  const [dishes, places, campaigns, recipes, aiProposals, collections, stories, trails, vouchers, reviews, bookings, bookingConfigs, memberships] = await Promise.all([
     repo.listDishes(),
     repo.listPlaces(),
     repo.listCampaigns(),
     repo.listRecipes(),
-    ms.list('M9', 'ai_proposal')
+    ms.list('M9', 'ai_proposal'),
+    ms.list('W', 'collection'),
+    ms.list('M14', 'story'),
+    ms.list('M15', 'trail'),
+    ms.list('M13', 'voucher'),
+    ms.list('M12', 'review'),
+    ms.list('M13', 'booking'),
+    ms.list('M13', 'config'),
+    ms.list('M6', 'membership')
   ]);
   return ok({
     exported_at: new Date().toISOString(),
@@ -514,9 +523,31 @@ async function systemBackup(repo) {
       places: places.length,
       campaigns: campaigns.length,
       community_recipes: recipes.length,
-      ai_proposals: aiProposals.length
+      ai_proposals: aiProposals.length,
+      collections: collections.length,
+      stories: stories.length,
+      trails: trails.length,
+      vouchers: vouchers.length,
+      reviews: reviews.length,
+      bookings: bookings.length,
+      booking_configs: bookingConfigs.length,
+      merchant_memberships: memberships.length
     },
-    data: { dishes, places, campaigns, community_recipes: recipes, ai_proposals: aiProposals }
+    data: {
+      dishes,
+      places,
+      campaigns,
+      community_recipes: recipes,
+      ai_proposals: aiProposals,
+      collections,
+      stories,
+      trails,
+      vouchers,
+      reviews,
+      bookings,
+      booking_configs: bookingConfigs,
+      merchant_memberships: memberships
+    }
   });
 }
 
@@ -723,6 +754,120 @@ async function listAdminBookings(repo, q) {
   rows.sort((a, b) => String(b.created_at || b.date || '').localeCompare(String(a.created_at || a.date || '')));
   const p = pageOf(rows, q, 50);
   return ok({ ...p, bookings: p.items });
+}
+
+async function listAdminBookingConfigs(repo) {
+  const ms = moduleStore(repo);
+  const [places, cfgs] = await Promise.all([repo.listPlaces(), ms.list('M13', 'config')]);
+  const byPlace = new Map(cfgs.map(c => [c.place_id, c]));
+  const items = places.map(p => {
+    const c = byPlace.get(p.id);
+    return {
+      place_id: p.id,
+      place_name: p.name,
+      address: p.address || '',
+      is_verified: p.is_verified === true,
+      enabled: Boolean(c),
+      config_id: c?.id || null,
+      tables_per_slot: c?.tables_per_slot ?? 5,
+      max_party: c?.max_party ?? 10,
+      lead_minutes: c?.lead_minutes ?? 30,
+      is_demo: Boolean(c?.is_demo)
+    };
+  });
+  return ok({ total: items.length, enabled_count: items.filter(x => x.enabled).length, items });
+}
+
+async function upsertAdminBookingConfig(repo, actor, placeId, body = {}) {
+  const place = await repo.getPlace(placeId);
+  if (!place) throw new PolicyError(404, 'Không tìm thấy quán ăn');
+  const tablesPerSlot = Math.min(50, Math.max(1, Math.round(Number(body.tables_per_slot) || 5)));
+  const maxParty = Math.min(50, Math.max(1, Math.round(Number(body.max_party) || 10)));
+  const leadMinutes = Math.min(240, Math.max(0, Math.round(Number(body.lead_minutes) || 30)));
+  const ms = moduleStore(repo);
+  const existing = (await ms.list('M13', 'config')).find(c => c.place_id === placeId);
+  const data = { place_id: placeId, tables_per_slot: tablesPerSlot, max_party: maxParty, lead_minutes: leadMinutes };
+  let saved;
+  if (existing) {
+    saved = await ms.update(existing.id, data);
+  } else {
+    saved = await ms.insert({ module: 'M13', kind: 'config', id: `M13-CFG-${placeId}`, ownerId: actor.id, isDemo: false, data });
+  }
+  return changed(saved, 'UPDATE_BOOKING_CONFIG', placeId, existing || null, saved, cleanText(body.reason || `Cấu hình đặt bàn cho quán ${place.name}`, 300));
+}
+
+async function deleteAdminBookingConfig(repo, placeId, body = {}) {
+  const ms = moduleStore(repo);
+  const existing = (await ms.list('M13', 'config')).find(c => c.place_id === placeId);
+  if (!existing) throw new PolicyError(404, 'Quán hiện chưa bật cấu hình đặt bàn');
+  await ms.remove(existing.id);
+  return changed({ deleted: true, place_id: placeId }, 'DISABLE_BOOKING_CONFIG', placeId, existing, null, cleanText(body.reason || `Tắt đặt bàn cho quán ${placeId}`, 300));
+}
+
+async function cancelAdminBooking(repo, actor, id, body = {}) {
+  const ms = moduleStore(repo);
+  const before = await ms.get(id);
+  if (!before || before.module !== 'M13' || before.kind !== 'booking') throw new PolicyError(404, 'Không tìm thấy lượt đặt bàn');
+  if (before.status === 'cancelled') throw new PolicyError(409, 'Lượt đặt bàn này đã bị hủy trước đó');
+  const reason = cleanText(body.reason || 'Quản trị viên hủy lượt đặt bàn', 300);
+  const after = await ms.update(id, cur => ({ ...cur, status: 'cancelled', cancelled_at: new Date().toISOString(), cancelled_by_admin: actor.id, admin_cancel_reason: reason }));
+  await releaseBookingSlot(ms, before);
+  return changed(after, 'CANCEL_BOOKING_ADMIN', id, before, after, reason);
+}
+
+async function listAdminMerchantMemberships(repo) {
+  const ms = moduleStore(repo);
+  const [mems, places] = await Promise.all([ms.list('M6', 'membership'), repo.listPlaces()]);
+  const placeMap = new Map(places.map(p => [p.id, p.name]));
+  const items = mems.map(m => ({
+    id: m.id,
+    name: m.name || 'Chủ quán',
+    title: m.title || m.role || 'owner',
+    role: m.role || 'owner',
+    phone_masked: maskPhone(m.phone),
+    user_id: m.user_id || null,
+    place_ids: m.place_ids || [],
+    place_names: (m.place_ids || []).map(pid => placeMap.get(pid) || pid),
+    is_demo: Boolean(m.is_demo)
+  }));
+  return ok({ total: items.length, items });
+}
+
+async function deleteAdminMerchantMembership(repo, id, body = {}, q = null) {
+  const ms = moduleStore(repo);
+  const before = await ms.get(id);
+  if (!before || before.module !== 'M6' || before.kind !== 'membership') throw new PolicyError(404, 'Không tìm thấy liên kết chủ quán/nhân sự');
+  const reason = cleanText(body.reason || q?.get('reason') || `Thu hồi quyền quản lý quán của ${before.name || id}`, 300);
+  await ms.remove(id);
+  return changed({ deleted: true, id }, 'REVOKE_MERCHANT_MEMBERSHIP', id, before, null, reason);
+}
+
+async function listAdminAdsPayments(repo) {
+  const ms = moduleStore(repo);
+  const [invoices, campaigns] = await Promise.all([ms.list('M7', 'invoice'), repo.listCampaigns()]);
+  const campMap = new Map(campaigns.map(c => [c.id, c.name || c.title || c.id]));
+  const items = invoices
+    .map(inv => ({
+      id: inv.id,
+      campaign_id: inv.campaign_id || null,
+      campaign_name: inv.campaign_id ? (campMap.get(inv.campaign_id) || inv.campaign_id) : 'Nạp ví quảng cáo',
+      amount_vnd: Number(inv.amount_vnd) || 0,
+      status: inv.status || 'pending',
+      sandbox: Boolean(inv.sandbox),
+      channel: inv.channel || 'vietqr',
+      created_at: inv.created_at || null,
+      confirmed_at: inv.confirmed_at || null,
+      owner_id: inv.owner_id || null
+    }))
+    .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+  return ok({ total: items.length, paid_total_vnd: items.filter(x => x.status === 'paid' || x.status === 'confirmed').reduce((s, x) => s + x.amount_vnd, 0), items });
+}
+
+async function listAdminAdsFraudLogs(repo) {
+  const clicks = typeof repo.listAdClicks === 'function' ? await repo.listAdClicks() : [];
+  const blocked = clicks.filter(c => c.blocked || c.is_fraud || c.reason);
+  const items = blocked.slice(-100).reverse();
+  return ok({ total: items.length, all_clicks: clicks.length, items });
 }
 
 async function listAdminVouchers(repo) {
@@ -1022,6 +1167,17 @@ export async function handleAdminConsole(repo, actor, method, path, q, body, sto
   m = p.match(/^\/reviews\/([^/]+)$/);
   if (m && method === 'DELETE') return deleteAdminReview(repo, decodeURIComponent(m[1]), body, q);
   if (p === '/bookings' && method === 'GET') return listAdminBookings(repo, q);
+  if (p === '/bookings/configs' && method === 'GET') return listAdminBookingConfigs(repo);
+  m = p.match(/^\/bookings\/configs\/([^/]+)$/);
+  if (m && method === 'PUT') return upsertAdminBookingConfig(repo, actor, decodeURIComponent(m[1]), body);
+  if (m && method === 'DELETE') return deleteAdminBookingConfig(repo, decodeURIComponent(m[1]), body);
+  m = p.match(/^\/bookings\/([^/]+)\/cancel$/);
+  if (m && method === 'POST') return cancelAdminBooking(repo, actor, decodeURIComponent(m[1]), body);
+  if (p === '/merchants/memberships' && method === 'GET') return listAdminMerchantMemberships(repo);
+  m = p.match(/^\/merchants\/memberships\/([^/]+)$/);
+  if (m && method === 'DELETE') return deleteAdminMerchantMembership(repo, decodeURIComponent(m[1]), body, q);
+  if (p === '/ads/payments' && method === 'GET') return listAdminAdsPayments(repo);
+  if (p === '/ads/fraud-logs' && method === 'GET') return listAdminAdsFraudLogs(repo);
   if (p === '/vouchers' && method === 'GET') return listAdminVouchers(repo);
   if (p === '/vouchers' && method === 'POST') return createAdminVoucher(repo, actor, body);
   m = p.match(/^\/vouchers\/([^/]+)$/);

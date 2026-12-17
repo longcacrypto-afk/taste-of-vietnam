@@ -5,6 +5,7 @@ import { compressImageToDataUrl } from '../../lib/imageUpload';
 import { useAppUi } from '../../lib/i18n';
 import { AuthConfig, AuthPanel } from '../AuthModal';
 import { AdminExtendedPanels } from './AdminExtendedPanels';
+import { AdminRecipeEditorModal } from './AdminRecipeEditorModal';
 
 type AdminView =
   | 'overview'
@@ -153,6 +154,13 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
   const [ads, setAds] = useState<any[]>([]);
   const [adsStatusFilter, setAdsStatusFilter] = useState('all');
   const [adsModReason, setAdsModReason] = useState('');
+  const [adsSubTab, setAdsSubTab] = useState<'campaigns' | 'payments' | 'fraud'>('campaigns');
+  const [adsPayments, setAdsPayments] = useState<{ total: number; paid_total_vnd: number; items: any[] }>({ total: 0, paid_total_vnd: 0, items: [] });
+  const [adsFraudLogs, setAdsFraudLogs] = useState<{ total: number; all_clicks: number; items: any[] }>({ total: 0, all_clicks: 0, items: [] });
+  const [merchantMemberships, setMerchantMemberships] = useState<any[]>([]);
+  const [recipeEditorDish, setRecipeEditorDish] = useState<{ id: string; name: string } | null>(null);
+  const [versionsPlaceId, setVersionsPlaceId] = useState<string | null>(null);
+  const [placeVersions, setPlaceVersions] = useState<Array<{ version: number; created_at?: string; snapshot?: { name?: string; address?: string } }>>([]);
   const [users, setUsers] = useState<any[]>([]);
   const [userSearch, setUserSearch] = useState('');
   const [userRoleFilter, setUserRoleFilter] = useState('');
@@ -354,7 +362,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
 
       const auditQs = `limit=${auditLimit}${auditActionFilter ? `&action=${encodeURIComponent(auditActionFilter)}` : ''}`;
       const reportQs = `limit=50${reportFilter !== 'all' ? `&status=${encodeURIComponent(reportFilter)}` : ''}`;
-      const [st, dl, pl, cl, rp, ad, us, au, dm, oc, ca, aip, sh, mg, cols, rl] = await Promise.all([
+      const [st, dl, pl, cl, rp, ad, us, au, dm, oc, ca, aip, sh, mg, cols, rl, memRes, payRes, frRes] = await Promise.all([
         apiGet<any>('/admin/stats').catch(() => null),
         apiGet<{ items?: AdminDish[] }>(`/admin/catalog/dishes?${dishQs.toString()}`).catch(() => ({ items: [] })),
         apiGet<{ items?: AdminPlace[] }>(`/admin/catalog/places?${placeQs.toString()}`).catch(() => ({ items: [] })),
@@ -371,6 +379,9 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
         apiGet<{ items?: any[] }>('/admin/media').catch(() => ({ items: [] })),
         apiGet<{ items?: any[] }>('/admin/collections').catch(() => ({ items: [] })),
         apiGet<{ roles?: Array<{ id: string; name: string; permissions: string[] }> }>('/admin/rbac/roles').catch(() => ({ roles: [] })),
+        apiGet<{ items?: any[] }>('/admin/merchants/memberships').catch(() => ({ items: [] as any[] })),
+        apiGet<{ total?: number; paid_total_vnd?: number; items?: any[] }>('/admin/ads/payments').catch(() => ({ total: 0, paid_total_vnd: 0, items: [] as any[] })),
+        apiGet<{ total?: number; all_clicks?: number; items?: any[] }>('/admin/ads/fraud-logs').catch(() => ({ total: 0, all_clicks: 0, items: [] as any[] })),
       ]);
       if (st) setStats(st);
       setDishes(dl.items || []);
@@ -388,6 +399,9 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
       setMediaGallery(mg?.items || []);
       setCollections(cols?.items || []);
       if (rl?.roles?.length) setRbacRoles(rl.roles);
+      setMerchantMemberships(memRes?.items || []);
+      setAdsPayments({ total: payRes?.total || 0, paid_total_vnd: payRes?.paid_total_vnd || 0, items: payRes?.items || [] });
+      setAdsFraudLogs({ total: frRes?.total || 0, all_clicks: frRes?.all_clicks || 0, items: frRes?.items || [] });
       if (aip) {
         setAiProposals(aip.items || []);
         if (aip.counts) setAiCounts(aip.counts);
@@ -1005,6 +1019,18 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
       `/admin/dishes/${encodeURIComponent(id)}/versions`
     ).catch(() => ({ items: [] }));
     setDishVersions(res.items || []);
+  };
+
+  const openPlaceVersions = async (id: string) => {
+    if (versionsPlaceId === id) {
+      setVersionsPlaceId(null);
+      return;
+    }
+    setVersionsPlaceId(id);
+    const res = await apiGet<{ items?: Array<{ version: number; created_at?: string; snapshot?: { name?: string; address?: string } }> }>(
+      `/admin/places/${encodeURIComponent(id)}/versions`
+    ).catch(() => ({ items: [] }));
+    setPlaceVersions(res.items || []);
   };
 
   const handleRestoreDishVersion = async (dishId: string, restoreVersion: number) => {
@@ -2255,6 +2281,14 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                       <button
                         type="button"
                         disabled={busy}
+                        onClick={() => setRecipeEditorDish({ id: d.id, name: d.name })}
+                        className="px-2.5 py-1 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11.5px] font-semibold cursor-pointer"
+                      >
+                        📝 Công thức
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
                         onClick={() => openDishVersions(d.id)}
                         className="px-2.5 py-1 rounded-full border border-[var(--tov-border-hairline)] text-[11.5px] font-semibold cursor-pointer"
                       >
@@ -2576,7 +2610,10 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                         Trạng thái CMS: {d.cms_status || d.cms?.status || 'published'} · An toàn: {d.safety_status || 'pending'}
                       </div>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" disabled={busy} onClick={() => setRecipeEditorDish({ id: d.id, name: d.name })} className="px-3.5 py-2 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] text-[12px] font-semibold cursor-pointer">
+                        📝 Sửa công thức
+                      </button>
                       <button type="button" disabled={busy || d.safety_status === 'approved'} onClick={() => handleVerifyDish(d)} className="px-4 py-2 rounded-full bg-[var(--tov-herb)] text-white text-[12px] font-semibold disabled:opacity-40 cursor-pointer">
                         {d.safety_status === 'approved' ? '✓ Đã xác minh' : 'Bước 1 · Xác minh dị ứng'}
                       </button>
@@ -2788,6 +2825,14 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                       <button
                         type="button"
                         disabled={busy}
+                        onClick={() => openPlaceVersions(p.id)}
+                        className="px-2.5 py-1 rounded-full border border-[var(--tov-border-hairline)] text-[11.5px] font-semibold cursor-pointer"
+                      >
+                        {versionsPlaceId === p.id ? 'Ẩn lịch sử' : 'Lịch sử'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
                         onClick={async () => {
                           setBusy(true);
                           try {
@@ -2835,6 +2880,26 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                             Lưu
                           </button>
                         </div>
+                      </div>
+                    )}
+                    {versionsPlaceId === p.id && (
+                      <div className="w-full mt-2 p-3.5 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-2 text-[12px]">
+                        <div className="font-semibold text-[var(--tov-text-primary)]">
+                          Lịch sử phiên bản quán ({placeVersions.length} · GET /admin/places/{p.id}/versions)
+                        </div>
+                        {placeVersions.length === 0 ? (
+                          <div className="text-[var(--tov-text-muted)]">Chưa có bản lưu phiên bản nào (chỉnh sửa thông tin/thực đơn/giờ mở cửa để tạo bản lưu).</div>
+                        ) : (
+                          placeVersions.map((v) => (
+                            <div key={v.version} className="flex flex-wrap items-center justify-between gap-2 py-1.5 border-t border-[var(--tov-border-hairline)]">
+                              <div>
+                                <strong>v{v.version}</strong> · {v.snapshot?.name || p.name}
+                                {v.snapshot?.address ? ` · ${v.snapshot.address}` : ''}
+                                {v.created_at && <span className="text-[var(--tov-text-muted)]"> · {new Date(v.created_at).toLocaleString('vi-VN')}</span>}
+                              </div>
+                            </div>
+                          ))
+                        )}
                       </div>
                     )}
                     {menuHoursPlaceId === p.id && (
@@ -3084,6 +3149,58 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                   ))}
                 </div>
               )}
+
+              {/* M6 Merchant Memberships Oversight */}
+              <div className="pt-4 border-t border-[var(--tov-border-hairline)] space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[11.5px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-herb)]">
+                    👥 QUYỀN CHỦ QUÁN & NHÂN SỰ M6 ĐANG GẮN QUÁN ({merchantMemberships.length})
+                  </div>
+                  <span className="text-[11px] text-[var(--tov-text-muted)]">GET / DELETE /api/v1/admin/merchants/memberships</span>
+                </div>
+                {merchantMemberships.length === 0 ? (
+                  <p className="text-[12.5px] text-[var(--tov-text-muted)]">Chưa có liên kết chủ quán/nhân sự nào đang hoạt động.</p>
+                ) : (
+                  <div className="divide-y divide-[var(--tov-border-hairline)] text-[13px]">
+                    {merchantMemberships.map((m) => (
+                      <div key={m.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="font-semibold flex flex-wrap items-center gap-2">
+                            <span>{m.name}</span>
+                            <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px] font-semibold">{m.role}</span>
+                            {m.phone_masked && <span className="text-[11.5px] font-normal text-[var(--tov-text-muted)]">{m.phone_masked}</span>}
+                          </div>
+                          <div className="text-[11.5px] text-[var(--tov-text-muted)]">
+                            Quán quản lý: {(m.place_names || []).join(', ') || 'Chưa gán quán'}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={async () => {
+                            if (!window.confirm(`Thu hồi quyền quản lý quán của "${m.name}"?`)) return;
+                            setBusy(true);
+                            try {
+                              await apiDelete(`/admin/merchants/memberships/${encodeURIComponent(m.id)}`, {
+                                reason: `Thu hồi quyền quản lý quán của ${m.name}`,
+                              });
+                              toast(`Đã thu hồi quyền quản lý của ${m.name} & ghi Audit Log`, 'espresso');
+                              await loadAdminData();
+                            } catch (err) {
+                              toast((err as Error).message || 'Không thu hồi được quyền', 'danger');
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                          className="px-3 py-1 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[11.5px] font-semibold cursor-pointer"
+                        >
+                          Thu hồi quyền
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -3329,127 +3446,224 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
         )}
 
         {view === 'ads' && (
-          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-editorial font-semibold text-[24px]">Kiểm duyệt Chiến dịch Quảng cáo ({ads.length})</h2>
-              <div className="flex flex-wrap gap-1.5">
-                {(['all', 'pending_review', 'active', 'paused', 'rejected'] as const).map((st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => setAdsStatusFilter(st)}
-                    className={`px-3 py-1 rounded-full text-[11.5px] font-semibold cursor-pointer ${
-                      adsStatusFilter === st
-                        ? 'bg-[var(--tov-espresso)] text-white'
-                        : 'bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'
-                    }`}
-                  >
-                    {st === 'all' ? 'Tất cả' : st === 'pending_review' ? 'Chờ duyệt' : st === 'active' ? 'Đang chạy' : st === 'paused' ? 'Tạm dừng' : 'Từ chối'}
-                  </button>
+          <div className="space-y-4">
+            <div className="flex flex-wrap gap-2">
+              {(
+                [
+                  ['campaigns', `📢 Chiến dịch Quảng cáo (${ads.length})`],
+                  ['payments', `💳 Thanh toán VietQR (${adsPayments.total})`],
+                  ['fraud', `🛡 Chặn Click Gian lận (${adsFraudLogs.total})`],
+                ] as const
+              ).map(([tabId, lbl]) => (
+                <button
+                  key={tabId}
+                  type="button"
+                  onClick={() => setAdsSubTab(tabId)}
+                  className={`px-4 py-2 rounded-full text-[13px] font-semibold cursor-pointer ${
+                    adsSubTab === tabId
+                      ? 'bg-[var(--tov-espresso)] text-white'
+                      : 'bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+
+            {adsSubTab === 'campaigns' && (
+              <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-editorial font-semibold text-[24px]">Kiểm duyệt Chiến dịch Quảng cáo ({ads.length})</h2>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(['all', 'pending_review', 'active', 'paused', 'rejected'] as const).map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => setAdsStatusFilter(st)}
+                        className={`px-3 py-1 rounded-full text-[11.5px] font-semibold cursor-pointer ${
+                          adsStatusFilter === st
+                            ? 'bg-[var(--tov-espresso)] text-white'
+                            : 'bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'
+                        }`}
+                      >
+                        {st === 'all' ? 'Tất cả' : st === 'pending_review' ? 'Chờ duyệt' : st === 'active' ? 'Đang chạy' : st === 'paused' ? 'Tạm dừng' : 'Từ chối'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <p className="text-[13px] text-[var(--tov-text-secondary)]">Kiểm tra tự động nhãn "Tài trợ", trần 1/3 slot và lọc cứng Lá Guard trước khi kích hoạt.</p>
+                <input
+                  value={adsModReason}
+                  onChange={(e) => setAdsModReason(e.target.value)}
+                  placeholder="Ghi chú lý do kiểm duyệt Ads (tùy chọn, lưu vào Audit Log)..."
+                  className="w-full px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                />
+                {ads.filter((c) => adsStatusFilter === 'all' || c.status === adsStatusFilter).map((c) => (
+                  <div key={c.id} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-3 text-[13px]">
+                    <div className="space-y-1">
+                      <div className="font-semibold flex flex-wrap items-center gap-2">
+                        <span>{c.name || c.title || c.id}</span>
+                        <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px]">{c.status}</span>
+                        {c.plan && <span className="px-2 py-0.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[10.5px] font-semibold">{c.plan}</span>}
+                      </div>
+                      <div className="text-[12px] text-[var(--tov-text-muted)]">
+                        {c.place_name ? `Quán: ${c.place_name} · ` : ''}
+                        {c.dish_name ? `Món: ${c.dish_name} · ` : ''}
+                        {c.radius_m ? `Bán kính: ${(c.radius_m / 1000).toFixed(1)}km · ` : ''}
+                        Chi phí gói: {formatVnd(c.price_vnd || c.budget_vnd || c.daily_budget || 0)}
+                      </div>
+                      {Array.isArray(c.checks) && c.checks.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 text-[10.5px] font-semibold">
+                          {c.checks.map((ch: { key: string; ok: boolean; label?: string }) => (
+                            <span
+                              key={ch.key}
+                              className={`px-2 py-0.5 rounded-full ${ch.ok ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]'}`}
+                            >
+                              {ch.ok ? '✓' : '✕'} {ch.label || ch.key}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {c.status !== 'active' && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={async () => {
+                            setBusy(true);
+                            try {
+                              await apiPost(`/admin/ads/${encodeURIComponent(c.id)}/moderate`, { decision: 'active', reason: adsModReason.trim() || 'Đạt chuẩn nhãn Tài trợ & Lá Guard' });
+                              toast('Đã kích hoạt chiến dịch quảng cáo', 'herb');
+                              await loadAdminData();
+                            } catch (err) {
+                              toast((err as Error).message || 'Không duyệt được chiến dịch', 'danger');
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                          className="px-3.5 py-1.5 rounded-full bg-[var(--tov-herb)] text-white text-[12px] font-semibold cursor-pointer"
+                        >
+                          Duyệt hiển thị
+                        </button>
+                      )}
+                      {c.status === 'active' && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={async () => {
+                            setBusy(true);
+                            try {
+                              await apiPost(`/admin/ads/${encodeURIComponent(c.id)}/moderate`, { decision: 'paused', reason: adsModReason.trim() || 'Tạm dừng rà soát chất lượng' });
+                              toast('Đã tạm dừng chiến dịch', 'espresso');
+                              await loadAdminData();
+                            } catch (err) {
+                              toast((err as Error).message || 'Không tạm dừng được chiến dịch', 'danger');
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                          className="px-3.5 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] text-[12px] font-semibold cursor-pointer"
+                        >
+                          Tạm dừng
+                        </button>
+                      )}
+                      {c.status === 'pending_review' && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={async () => {
+                            setBusy(true);
+                            try {
+                              await apiPost(`/admin/ads/${encodeURIComponent(c.id)}/moderate`, { decision: 'rejected', reason: adsModReason.trim() || 'Chưa đạt quy định hiển thị' });
+                              toast('Đã từ chối chiến dịch quảng cáo', 'espresso');
+                              await loadAdminData();
+                            } catch (err) {
+                              toast((err as Error).message || 'Không từ chối được chiến dịch', 'danger');
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                          className="px-3.5 py-1.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer"
+                        >
+                          Từ chối
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 ))}
               </div>
-            </div>
-            <p className="text-[13px] text-[var(--tov-text-secondary)]">Kiểm tra tự động nhãn "Tài trợ", trần 1/3 slot và lọc cứng Lá Guard trước khi kích hoạt.</p>
-            <input
-              value={adsModReason}
-              onChange={(e) => setAdsModReason(e.target.value)}
-              placeholder="Ghi chú lý do kiểm duyệt Ads (tùy chọn, lưu vào Audit Log)..."
-              className="w-full px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px]"
-            />
-            {ads.filter((c) => adsStatusFilter === 'all' || c.status === adsStatusFilter).map((c) => (
-              <div key={c.id} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-3 text-[13px]">
-                <div className="space-y-1">
-                  <div className="font-semibold flex flex-wrap items-center gap-2">
-                    <span>{c.name || c.title || c.id}</span>
-                    <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px]">{c.status}</span>
-                    {c.plan && <span className="px-2 py-0.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[10.5px] font-semibold">{c.plan}</span>}
+            )}
+
+            {adsSubTab === 'payments' && (
+              <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-editorial font-semibold text-[22px]">Hóa đơn & Thanh toán Quảng cáo VietQR ({adsPayments.total})</h2>
+                    <p className="text-[12.5px] text-[var(--tov-text-muted)]">
+                      Tổng đã đối soát: <strong className="text-[var(--tov-herb)]">{formatVnd(adsPayments.paid_total_vnd)}</strong> (mọi giao dịch sandbox được gắn nhãn rõ ràng).
+                    </p>
                   </div>
-                  <div className="text-[12px] text-[var(--tov-text-muted)]">
-                    {c.place_name ? `Quán: ${c.place_name} · ` : ''}
-                    {c.dish_name ? `Món: ${c.dish_name} · ` : ''}
-                    {c.radius_m ? `Bán kính: ${(c.radius_m / 1000).toFixed(1)}km · ` : ''}
-                    Chi phí gói: {formatVnd(c.price_vnd || c.budget_vnd || c.daily_budget || 0)}
+                  <span className="text-[11px] text-[var(--tov-text-muted)]">GET /api/v1/admin/ads/payments</span>
+                </div>
+                {adsPayments.items.length === 0 ? (
+                  <p className="text-[13px] text-[var(--tov-text-muted)]">Chưa có hóa đơn thanh toán quảng cáo nào.</p>
+                ) : (
+                  <div className="divide-y divide-[var(--tov-border-hairline)] text-[13px]">
+                    {adsPayments.items.map((inv) => (
+                      <div key={inv.id} className="py-3 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="font-semibold flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-[var(--tov-brand-primary)]">{inv.id}</span>
+                            <span>{inv.campaign_name}</span>
+                            <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold ${inv.status === 'paid' || inv.status === 'confirmed' ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]'}`}>
+                              {inv.status}
+                            </span>
+                            {inv.sandbox && <span className="px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] text-[10px] font-semibold">Sandbox · Mô phỏng</span>}
+                          </div>
+                          <div className="text-[12px] text-[var(--tov-text-muted)]">
+                            Kênh: {inv.channel || 'vietqr'} {inv.created_at ? `· ${new Date(inv.created_at).toLocaleString('vi-VN')}` : ''}
+                          </div>
+                        </div>
+                        <div className="font-bold text-[15px] tabular-nums">{formatVnd(inv.amount_vnd)}</div>
+                      </div>
+                    ))}
                   </div>
-                  {Array.isArray(c.checks) && c.checks.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 text-[10.5px] font-semibold">
-                      {c.checks.map((ch: { key: string; ok: boolean; label?: string }) => (
-                        <span
-                          key={ch.key}
-                          className={`px-2 py-0.5 rounded-full ${ch.ok ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]'}`}
-                        >
-                          {ch.ok ? '✓' : '✕'} {ch.label || ch.key}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {c.status !== 'active' && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={async () => {
-                        setBusy(true);
-                        try {
-                          await apiPost(`/admin/ads/${encodeURIComponent(c.id)}/moderate`, { decision: 'active', reason: adsModReason.trim() || 'Đạt chuẩn nhãn Tài trợ & Lá Guard' });
-                          toast('Đã kích hoạt chiến dịch quảng cáo', 'herb');
-                          await loadAdminData();
-                        } catch (err) {
-                          toast((err as Error).message || 'Không duyệt được chiến dịch', 'danger');
-                        } finally {
-                          setBusy(false);
-                        }
-                      }}
-                      className="px-3.5 py-1.5 rounded-full bg-[var(--tov-herb)] text-white text-[12px] font-semibold cursor-pointer"
-                    >
-                      Duyệt hiển thị
-                    </button>
-                  )}
-                  {c.status === 'active' && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={async () => {
-                        setBusy(true);
-                        try {
-                          await apiPost(`/admin/ads/${encodeURIComponent(c.id)}/moderate`, { decision: 'paused', reason: adsModReason.trim() || 'Tạm dừng rà soát chất lượng' });
-                          toast('Đã tạm dừng chiến dịch', 'espresso');
-                          await loadAdminData();
-                        } catch (err) {
-                          toast((err as Error).message || 'Không tạm dừng được chiến dịch', 'danger');
-                        } finally {
-                          setBusy(false);
-                        }
-                      }}
-                      className="px-3.5 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] text-[12px] font-semibold cursor-pointer"
-                    >
-                      Tạm dừng
-                    </button>
-                  )}
-                  {c.status === 'pending_review' && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={async () => {
-                        setBusy(true);
-                        try {
-                          await apiPost(`/admin/ads/${encodeURIComponent(c.id)}/moderate`, { decision: 'rejected', reason: adsModReason.trim() || 'Chưa đạt quy định hiển thị' });
-                          toast('Đã từ chối chiến dịch quảng cáo', 'espresso');
-                          await loadAdminData();
-                        } catch (err) {
-                          toast((err as Error).message || 'Không từ chối được chiến dịch', 'danger');
-                        } finally {
-                          setBusy(false);
-                        }
-                      }}
-                      className="px-3.5 py-1.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer"
-                    >
-                      Từ chối
-                    </button>
-                  )}
-                </div>
+                )}
               </div>
-            ))}
+            )}
+
+            {adsSubTab === 'fraud' && (
+              <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-editorial font-semibold text-[22px]">Nhật ký Chống Gian lận Click Quảng cáo ({adsFraudLogs.total})</h2>
+                    <p className="text-[12.5px] text-[var(--tov-text-muted)]">
+                      Tổng lượt ghi nhận: <strong>{adsFraudLogs.all_clicks}</strong> · Chặn trùng lặp / bất thường: <strong className="text-[var(--tov-danger)]">{adsFraudLogs.total}</strong>.
+                    </p>
+                  </div>
+                  <span className="text-[11px] text-[var(--tov-text-muted)]">GET /api/v1/admin/ads/fraud-logs</span>
+                </div>
+                {adsFraudLogs.items.length === 0 ? (
+                  <p className="text-[13px] text-[var(--tov-text-muted)]">Chưa phát hiện lượt click quảng cáo bất thường nào.</p>
+                ) : (
+                  <div className="divide-y divide-[var(--tov-border-hairline)] text-[12.5px]">
+                    {adsFraudLogs.items.map((log, idx) => (
+                      <div key={log.id || idx} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="font-semibold">
+                            Chiến dịch: <span className="font-mono">{log.campaign_id || '—'}</span> · Lý do: <span className="text-[var(--tov-danger)]">{log.reason || 'Click trùng lặp'}</span>
+                          </div>
+                          <div className="text-[11.5px] text-[var(--tov-text-muted)]">
+                            {log.created_at ? new Date(log.created_at).toLocaleString('vi-VN') : ''}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 
@@ -4014,6 +4228,16 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
           </div>
         )}
       </div>
+      {recipeEditorDish && (
+        <AdminRecipeEditorModal
+          dishId={recipeEditorDish.id}
+          dishName={recipeEditorDish.name}
+          onClose={() => setRecipeEditorDish(null)}
+          onSaved={() => {
+            loadAdminData();
+          }}
+        />
+      )}
     </div>
   );
 }

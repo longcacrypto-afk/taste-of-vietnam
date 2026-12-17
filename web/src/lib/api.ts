@@ -17,6 +17,16 @@ export interface Dish {
   reason?: string;
   meal_slots?: string[];
   tags?: string[];
+  macros?: {
+    carbs?: number;
+    protein?: number;
+    fat?: number;
+    fiber?: number;
+    carbs_g?: number;
+    protein_g?: number;
+    fat_g?: number;
+    fiber_g?: number;
+  };
   scaled_ingredients?: Array<{ name: string; quantity?: number; unit?: string; note?: string }>;
   steps?: Array<{ step_no?: number; title: string; text: string; duration_min?: number }>;
 }

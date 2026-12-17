@@ -70,6 +70,8 @@ interface WeeklyPlanRes {
   end_date?: string;
   servings?: number;
   meals_per_day?: number;
+  weekly_budget_vnd?: number | null;
+  over_budget?: boolean;
   total_cost_vnd?: number;
   total_calories?: number;
   distinct_dishes?: number;
@@ -108,6 +110,8 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
   const [dayIdx, setDayIdx] = useState(0);
   const [servings, setServings] = useState<number>(2);
   const [mealsPerDay, setMealsPerDay] = useState<2 | 3>(2);
+  const [weeklyBudget, setWeeklyBudget] = useState<number | null>(null);
+  const [syncingFridge, setSyncingFridge] = useState(false);
   const [showAllGroceries, setShowAllGroceries] = useState(false);
   const [groupByAisle, setGroupByAisle] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -259,6 +263,7 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
       setPlan(p);
       if (p.servings) setServings(p.servings);
       if (p.meals_per_day === 2 || p.meals_per_day === 3) setMealsPerDay(p.meals_per_day);
+      setWeeklyBudget(typeof p.weekly_budget_vnd === 'number' && p.weekly_budget_vnd > 0 ? p.weekly_budget_vnd : null);
       setGroceries(g.items || []);
     } catch {
       // keep previous state
@@ -271,16 +276,19 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
     loadData();
   }, []);
 
-  const handleRegenerate = async (nextServings?: number, nextMealsPerDay?: 2 | 3) => {
+  const handleRegenerate = async (nextServings?: number, nextMealsPerDay?: 2 | 3, nextBudget?: number | null) => {
     const targetServings = nextServings ?? servings;
     const targetMpd = nextMealsPerDay ?? mealsPerDay;
+    const targetBudget = nextBudget !== undefined ? nextBudget : weeklyBudget;
     setServings(targetServings);
     setMealsPerDay(targetMpd);
+    setWeeklyBudget(targetBudget);
     setRegenerating(true);
     try {
       const updated = await apiPost<WeeklyPlanRes>('/meal-plans/weekly', {
         servings: targetServings,
         meals_per_day: targetMpd,
+        weekly_budget_vnd: targetBudget,
       });
       setSwappedDishes({});
       if (updated && updated.days) {
@@ -291,9 +299,11 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
         await loadData();
       }
       toast(
-        targetMpd === 3
-          ? `Đã bật thực đơn 3 bữa/ngày (Sáng · Trưa · Tối · ${targetServings} người)!`
-          : `Đã cập nhật thực đơn 2 bữa/ngày (Trưa · Tối · ${targetServings} người)`,
+        targetBudget
+          ? `Đã tối ưu thực đơn ${targetMpd} bữa/ngày theo ngân sách ${formatVnd(targetBudget)}!`
+          : targetMpd === 3
+            ? `Đã bật thực đơn 3 bữa/ngày (Sáng · Trưa · Tối · ${targetServings} người)!`
+            : `Đã cập nhật thực đơn 2 bữa/ngày (Trưa · Tối · ${targetServings} người)`,
         'herb'
       );
     } catch {
@@ -309,6 +319,46 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
       }
     } finally {
       setRegenerating(false);
+    }
+  };
+
+  const inferFridgePlacement = (item: GroceryItem): { compartment: 'vegetable' | 'chill' | 'door'; expires_in_days: number } => {
+    const text = `${item.aisle || ''} ${item.name || ''}`.toLowerCase();
+    if (/rau|củ|quả|hành|tỏi|ngò|chanh|ớt|cà chua|dưa|giá|xà lách|nấm|bông cải/.test(text)) {
+      return { compartment: 'vegetable', expires_in_days: 4 };
+    }
+    if (/thịt|bò|heo|gà|vịt|cá|tôm|mực|trứng|đậu hũ|chả|xương|sườn|giò/.test(text)) {
+      return { compartment: 'chill', expires_in_days: 3 };
+    }
+    return { compartment: 'door', expires_in_days: 14 };
+  };
+
+  const syncBoughtToFridge = async () => {
+    const bought = groceries.filter((g) => g.checked || g.bought);
+    if (!bought.length || syncingFridge) return;
+    setSyncingFridge(true);
+    let added = 0;
+    for (const item of bought.slice(0, 20)) {
+      const { compartment, expires_in_days } = inferFridgePlacement(item);
+      try {
+        await apiPost('/fridge/inventory', {
+          name: item.name,
+          quantity: Number(item.to_buy_amount ?? item.amount ?? 1) || 1,
+          unit: String(item.to_buy_unit ?? item.unit ?? 'g').trim() || 'g',
+          compartment,
+          expires_in_days,
+        });
+        added += 1;
+      } catch {
+        // continue syncing remaining items
+      }
+    }
+    setSyncingFridge(false);
+    if (added > 0) {
+      toast(`Đã cất ${added}/${bought.length} nguyên liệu đã mua vào Tủ lạnh AI!`, 'herb');
+      await loadData();
+    } else {
+      toast('Không thể đồng bộ vào Tủ lạnh AI lúc này', 'danger');
     }
   };
 
@@ -499,31 +549,92 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
       <div className="mt-6 grid grid-cols-1 lg:grid-cols-[1fr_420px] gap-6 lg:gap-[32px] items-start">
         {/* Left: Active Day Meals */}
         <div className="space-y-5">
-          {/* Herb-Mint Budget & Nutrition Strip */}
-          <div className="p-4 sm:p-5 rounded-[20px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/20 grid grid-cols-3 gap-2.5 sm:gap-4">
-            <div className="min-w-0">
-              <div className="text-[10px] sm:text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-herb)]">
-                Dự toán cả tuần
+          {/* Herb-Mint Budget & Nutrition Strip + Weekly Budget Target */}
+          <div className="p-4 sm:p-5 rounded-[20px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/20 space-y-3.5">
+            <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
+              <div className="min-w-0">
+                <div className="text-[10px] sm:text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-herb)]">
+                  Dự toán cả tuần
+                </div>
+                <div className="font-editorial font-semibold text-[16px] sm:text-[22px] text-[var(--tov-text-primary)] mt-0.5 tabular-nums truncate">
+                  {plan?.total_cost_vnd ? formatVnd(plan.total_cost_vnd) : 'Chưa tính'}
+                </div>
               </div>
-              <div className="font-editorial font-semibold text-[16px] sm:text-[22px] text-[var(--tov-text-primary)] mt-0.5 tabular-nums truncate">
-                {plan?.total_cost_vnd ? formatVnd(plan.total_cost_vnd) : 'Chưa tính'}
+              <div className="min-w-0">
+                <div className="text-[10px] sm:text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-herb)]">
+                  Năng lượng tuần
+                </div>
+                <div className="font-editorial font-semibold text-[16px] sm:text-[22px] text-[var(--tov-text-primary)] mt-0.5 tabular-nums truncate">
+                  {(plan?.total_calories ?? 0).toLocaleString('vi-VN')} kcal
+                </div>
+              </div>
+              <div className="min-w-0">
+                <div className="text-[10px] sm:text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-herb)]">
+                  Đang sẵn tủ lạnh
+                </div>
+                <div className="font-editorial font-semibold text-[16px] sm:text-[22px] text-[var(--tov-text-primary)] mt-0.5 tabular-nums truncate">
+                  {inFridgeCount} món
+                </div>
               </div>
             </div>
-            <div className="min-w-0">
-              <div className="text-[10px] sm:text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-herb)]">
-                Năng lượng tuần
+
+            {/* Weekly Budget Target Presets & Progress Bar */}
+            <div className="pt-3 border-t border-[var(--tov-herb)]/15 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--tov-herb)]">
+                  💰 Ngân sách đi chợ tuần
+                </span>
+                <div className="flex flex-wrap items-center gap-1">
+                  {(
+                    [
+                      [null, 'Tự do'],
+                      [500000, '500k'],
+                      [1000000, '1 triệu'],
+                      [1500000, '1,5 triệu'],
+                      [2000000, '2 triệu'],
+                    ] as Array<[number | null, string]>
+                  ).map(([val, lbl]) => {
+                    const on = weeklyBudget === val;
+                    return (
+                      <button
+                        key={String(val)}
+                        type="button"
+                        disabled={regenerating}
+                        onClick={() => handleRegenerate(servings, mealsPerDay, val)}
+                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold cursor-pointer transition-colors ${
+                          on
+                            ? 'bg-[var(--tov-herb)] text-white'
+                            : 'bg-[var(--tov-bg-surface)]/80 text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)]'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-              <div className="font-editorial font-semibold text-[16px] sm:text-[22px] text-[var(--tov-text-primary)] mt-0.5 tabular-nums truncate">
-                {(plan?.total_calories ?? 0).toLocaleString('vi-VN')} kcal
-              </div>
-            </div>
-            <div className="min-w-0">
-              <div className="text-[10px] sm:text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-herb)]">
-                Đang sẵn tủ lạnh
-              </div>
-              <div className="font-editorial font-semibold text-[16px] sm:text-[22px] text-[var(--tov-text-primary)] mt-0.5 tabular-nums truncate">
-                {inFridgeCount} món
-              </div>
+              {weeklyBudget && plan?.total_cost_vnd ? (
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11.5px] font-semibold">
+                    <span className={plan.over_budget || plan.total_cost_vnd > weeklyBudget ? 'text-[#C2410C] dark:text-[#FDBA74]' : 'text-[var(--tov-herb)]'}>
+                      {plan.over_budget || plan.total_cost_vnd > weeklyBudget
+                        ? `⚠ Vượt ngân sách ${formatVnd(plan.total_cost_vnd - weeklyBudget)} — bấm đổi món rẻ hơn`
+                        : `✓ Tiết kiệm ${formatVnd(weeklyBudget - plan.total_cost_vnd)} so với ngân sách`}
+                    </span>
+                    <span className="tabular-nums text-[var(--tov-text-secondary)]">
+                      {Math.min(100, Math.round((plan.total_cost_vnd / weeklyBudget) * 100))}%
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-[var(--tov-bg-surface)] overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all ${
+                        plan.over_budget || plan.total_cost_vnd > weeklyBudget ? 'bg-[#EA580C]' : 'bg-[var(--tov-herb)]'
+                      }`}
+                      style={{ width: `${Math.min(100, Math.round((plan.total_cost_vnd / weeklyBudget) * 100))}%` }}
+                    />
+                  </div>
+                </div>
+              ) : null}
             </div>
           </div>
 
@@ -1091,6 +1202,23 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
             >
               {showAllGroceries ? 'Thu gọn danh sách' : `Xem tất cả ${groceries.length} nguyên liệu`}
             </button>
+          )}
+          {boughtCount > 0 && (
+            <div className="mt-3 pt-3 border-t border-[var(--tov-border-hairline)] space-y-2">
+              <button
+                type="button"
+                disabled={syncingFridge}
+                onClick={syncBoughtToFridge}
+                className="w-full py-2.5 px-4 rounded-full bg-[var(--tov-herb)] hover:opacity-95 text-white text-[12.5px] font-semibold cursor-pointer disabled:opacity-50 transition-opacity"
+              >
+                {syncingFridge
+                  ? 'Đang cất vào Tủ lạnh AI...'
+                  : `🧊 Cất ${boughtCount} món đã mua vào Tủ lạnh AI`}
+              </button>
+              <p className="text-[11px] text-[var(--tov-text-muted)] text-center">
+                Tự phân ngăn mát / ngăn rau củ / cánh tủ & theo dõi hạn dùng chống lãng phí.
+              </p>
+            </div>
           )}
         </aside>
       </div>
