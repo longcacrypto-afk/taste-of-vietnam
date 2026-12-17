@@ -197,21 +197,32 @@ export function cleanTruncateWords(raw: string, maxLen: number): string {
 }
 
 /**
- * Produces a concise, non-redundant step title for both the 30s summary and the detailed step list.
- * When MCP/imported recipes auto-filled `st.title` by slicing the first 72 chars of `st.text`,
- * this extracts a crisp 4-7 word action heading without mid-word truncation.
+ * Returns true ONLY when `step.title` is a genuine distinct heading (e.g. editorial recipes like
+ * "Nướng gia vị & Đun nước dùng") rather than a prefix copy of `step.text` (common in imported recipes).
+ */
+export function hasDistinctStepTitle(step: RawStep): boolean {
+  const rawTitle = (step.title || '').replace(/\s+/g, ' ').trim();
+  const rawText = (step.text || '').replace(/\s+/g, ' ').trim();
+  if (!rawTitle) return false;
+  if (!rawText) return true;
+  const nt = rawTitle.replace(/[….。,;:\s]+$/, '').toLowerCase();
+  const nx = rawText.replace(/[….。,;:\s]+$/, '').toLowerCase();
+  if (!nt) return false;
+  const probeLen = Math.min(18, nt.length);
+  if (nx.startsWith(nt.slice(0, probeLen))) return false;
+  if (nt.startsWith(nx.slice(0, Math.min(18, nx.length)))) return false;
+  return true;
+}
+
+/**
+ * Produces a concise, non-redundant step title for compact 30s summary cards and step lists.
+ * Never chops mid-word like "dầu hào, ch".
  */
 export function buildCleanStepTitle(step: RawStep, idx: number, maxLen = 46): string {
   const rawTitle = (step.title || '').replace(/\s+/g, ' ').trim();
   const rawText = (step.text || '').replace(/\s+/g, ' ').trim();
 
-  // If title is already a genuine concise heading (distinct from body text), keep it cleanly
-  const isCopyOfText =
-    rawText.length > 0 &&
-    rawTitle.length > 0 &&
-    rawText.toLowerCase().startsWith(rawTitle.slice(0, Math.min(24, rawTitle.length)).toLowerCase());
-
-  if (rawTitle && !isCopyOfText && rawTitle.length <= maxLen) {
+  if (rawTitle && hasDistinctStepTitle(step) && rawTitle.length <= maxLen) {
     return rawTitle;
   }
 

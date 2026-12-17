@@ -6,7 +6,7 @@ import { MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
 import { MobileSheet } from '../components/MobileSheet';
-import { BaseSubRecipeRef, buildCleanStepTitle, formatIngredientQty, groupIngredients, matchAllBaseSubRecipes, matchBaseSubRecipe, pickCoreSummaryIngredients } from '../lib/recipeFormat';
+import { BaseSubRecipeRef, buildCleanStepTitle, formatIngredientQty, groupIngredients, hasDistinctStepTitle, matchAllBaseSubRecipes, matchBaseSubRecipe, pickCoreSummaryIngredients } from '../lib/recipeFormat';
 
 let cachedBaseSubRecipes: BaseSubRecipeRef[] | null = null;
 
@@ -740,11 +740,16 @@ export function DishDetailPage({
         text: `Hướng dẫn chi tiết món ${dishName} cho ${servings} người. Nguyên liệu gồm: ${detailedIngs}.`,
         stepIdx: -1,
       },
-      ...steps.map((st, idx) => ({
-        label: `Đang đọc chi tiết Bước ${idx + 1}/${steps.length}...`,
-        text: `Bước ${idx + 1}: ${st.title}, thời gian ${st.duration_min || 5} phút. ${st.text}`,
-        stepIdx: idx,
-      })),
+      ...steps.map((st, idx) => {
+        const distinct = hasDistinctStepTitle(st);
+        const durPart = st.duration_min && st.duration_min > 0 ? `, thời gian ${st.duration_min} phút` : '';
+        const spoken = distinct ? `${st.title}${durPart}. ${st.text}` : `${st.text || st.title}`;
+        return {
+          label: `Đang đọc chi tiết Bước ${idx + 1}/${steps.length}...`,
+          text: `Bước ${idx + 1}: ${spoken}`,
+          stepIdx: idx,
+        };
+      }),
       {
         label: 'Hoàn tất hướng dẫn chi tiết',
         text: `Chúc bạn nấu món ${dishName} thật chuẩn vị!`,
@@ -758,10 +763,13 @@ export function DishDetailPage({
     (idx: number) => {
       const st = steps[idx];
       if (!st) return;
+      const distinct = hasDistinctStepTitle(st);
+      const durPart = st.duration_min && st.duration_min > 0 ? `, khoảng ${st.duration_min} phút` : '';
+      const spoken = distinct ? `${st.title}${durPart}. ${st.text}` : `${st.text || st.title}`;
       speakQueue([
         {
           label: `Đang đọc Bước ${idx + 1}/${steps.length}...`,
-          text: `Bước ${idx + 1}: ${st.title}, khoảng ${st.duration_min || 5} phút. ${st.text}`,
+          text: `Bước ${idx + 1}: ${spoken}`,
           stepIdx: idx,
         },
       ]);
@@ -905,7 +913,7 @@ export function DishDetailPage({
                   BƯỚC {cookingStep + 1} / {steps.length}{cur.duration_min && cur.duration_min > 0 ? ` · ${cur.duration_min} PHÚT` : ''}
                 </div>
                 <h2 className="font-editorial text-[22px] lg:text-[26px] leading-snug mt-0.5">
-                  {buildCleanStepTitle(cur, cookingStep, 54)}
+                  {hasDistinctStepTitle(cur) ? cur.title : `Bước ${cookingStep + 1} · ${dish?.name || 'Thực hiện'}`}
                 </h2>
               </div>
             </div>
@@ -1306,11 +1314,11 @@ export function DishDetailPage({
               : st.duration_min && st.duration_min > 0
                 ? `${st.duration_min} phút`
                 : null;
-            const cleanTitle = buildCleanStepTitle(st, idx, 54);
+            const distinctTitle = hasDistinctStepTitle(st);
+            const headingLabel = distinctTitle
+              ? (st.title || `Bước ${st.step_no || idx + 1}`).trim()
+              : `Bước ${st.step_no || idx + 1}`;
             const cleanText = (st.text || '').replace(/\s+/g, ' ').trim();
-            const isRedundantSingleLine =
-              cleanText.length > 0 &&
-              cleanText.replace(/[.。]+$/, '').toLowerCase() === cleanTitle.replace(/[.。…]+$/, '').toLowerCase();
             return (
               <div
                 key={idx}
@@ -1328,10 +1336,10 @@ export function DishDetailPage({
                   {st.step_no || idx + 1}
                 </span>
                 <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                       <span className="font-semibold text-[14px] text-[var(--tov-text-primary)] leading-snug">
-                        {cleanTitle}
+                        {headingLabel}
                       </span>
                       <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10.5px] font-semibold shrink-0">
                         {phaseLabel}
@@ -1356,8 +1364,8 @@ export function DishDetailPage({
                       {speakingThis ? '⏹' : '🔊'}
                     </button>
                   </div>
-                  {!isRedundantSingleLine && cleanText && (
-                    <p className="text-[13.5px] leading-[21px] text-[var(--tov-text-secondary)]">{cleanText}</p>
+                  {cleanText && (
+                    <p className="text-[14px] leading-[22px] text-[var(--tov-text-secondary)]">{cleanText}</p>
                   )}
                 </div>
               </div>
