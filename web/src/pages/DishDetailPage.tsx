@@ -6,7 +6,9 @@ import { MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
 import { MobileSheet } from '../components/MobileSheet';
-import { buildCleanStepTitle, formatIngredientQty, groupIngredients, pickCoreSummaryIngredients } from '../lib/recipeFormat';
+import { BaseSubRecipeRef, buildCleanStepTitle, formatIngredientQty, groupIngredients, matchBaseSubRecipe, pickCoreSummaryIngredients } from '../lib/recipeFormat';
+
+let cachedBaseSubRecipes: BaseSubRecipeRef[] | null = null;
 
 interface DishRatingItem {
   id: string;
@@ -178,6 +180,15 @@ export function DishDetailPage({
   const [expandedIngGroups, setExpandedIngGroups] = useState<Record<string, boolean>>({});
   const [summaryStepsExpanded, setSummaryStepsExpanded] = useState(false);
   const [tipsOpen, setTipsOpen] = useState(false);
+  const [baseSubRecipes, setBaseSubRecipes] = useState<BaseSubRecipeRef[]>(cachedBaseSubRecipes || []);
+  const [subRecipeOpen, setSubRecipeOpen] = useState(false);
+  const [subRecipeLoading, setSubRecipeLoading] = useState(false);
+  const [subRecipeDish, setSubRecipeDish] = useState<Dish | null>(null);
+  const [personalNote, setPersonalNote] = useState('');
+  const [savedPersonalNote, setSavedPersonalNote] = useState('');
+  const [noteUpdatedAt, setNoteUpdatedAt] = useState<string | null>(null);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [noteSaving, setNoteSaving] = useState(false);
   const [stepTimers, setStepTimers] = useState<Record<number, { remainingSec: number; running: boolean }>>({});
   const [customMin, setCustomMin] = useState<string>('5');
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -423,6 +434,12 @@ export function DishDetailPage({
     setExpandedIngGroups({});
     setSummaryStepsExpanded(false);
     setTipsOpen(false);
+    setSubRecipeOpen(false);
+    setSubRecipeDish(null);
+    setPersonalNote('');
+    setSavedPersonalNote('');
+    setNoteUpdatedAt(null);
+    setNoteOpen(false);
     setStepTimers({});
     setEatAtTime('');
     setAskReply(null);
@@ -443,6 +460,32 @@ export function DishDetailPage({
     apiGet<DishRatingSummary>(`/dishes/${encodeURIComponent(id)}/ratings`)
       .then((res) => applyRatingSummary(res))
       .catch(() => undefined);
+    apiGet<{ note?: string; updated_at?: string | null }>(`/dishes/${encodeURIComponent(id)}/note`)
+      .then((res) => {
+        const n = typeof res.note === 'string' ? res.note : '';
+        setPersonalNote(n);
+        setSavedPersonalNote(n);
+        setNoteUpdatedAt(res.updated_at || null);
+      })
+      .catch(() => undefined);
+    if (!cachedBaseSubRecipes) {
+      apiGet<{ items?: Dish[]; dishes?: Dish[] }>('/dishes?limit=100')
+        .then((res) => {
+          const all = res.items || res.dishes || [];
+          const bases: BaseSubRecipeRef[] = all
+            .filter((d) => {
+              const idStr = String(d.id || d.dish_id || '');
+              const meta = (d as Dish & { recipe_meta?: { group_type?: string } }).recipe_meta;
+              const tags = Array.isArray(d.tags) ? d.tags : [];
+              return idStr.startsWith('MCP-B') || meta?.group_type === 'ingredient_base' || tags.includes('Nguyên liệu cơ bản');
+            })
+            .map((d) => ({ id: String(d.id || d.dish_id || ''), name: String(d.name || d.dish_name || '') }))
+            .filter((x) => x.id && x.name);
+          cachedBaseSubRecipes = bases;
+          setBaseSubRecipes(bases);
+        })
+        .catch(() => undefined);
+    }
   }, [dishId, applyRatingSummary]);
 
   useEffect(() => {
@@ -528,6 +571,62 @@ export function DishDetailPage({
     const meta = (dish as (Dish & { recipe_meta?: { tips?: string[] } }) | null)?.recipe_meta;
     return Array.isArray(meta?.tips) ? meta.tips.filter(Boolean) : [];
   }, [dish]);
+
+  const relatedSubRecipes = useMemo(() => {
+    const curId = dish?.id || dishId;
+    const found = new Map<string, BaseSubRecipeRef>();
+    const meta = (dish as (Dish & { recipe_meta?: { accompaniments?: string[] } }) | null)?.recipe_meta;
+    const candidates = [
+      ...ingredients.map((i) => i.name),
+      ...(Array.isArray(meta?.accompaniments) ? meta.accompaniments : []),
+      ...steps.map((s) => s.text || ''),
+    ];
+    for (const txt of candidates) {
+      const m = matchBaseSubRecipe(txt, baseSubRecipes, curId);
+      if (m && !found.has(m.id)) found.set(m.id, m);
+    }
+    return [...found.values()].slice(0, 6);
+  }, [dish, dishId, ingredients, steps, baseSubRecipes]);
+
+  const openSubRecipe = useCallback(
+    async (ref: BaseSubRecipeRef) => {
+      setSubRecipeOpen(true);
+      setSubRecipeLoading(true);
+      setSubRecipeDish(null);
+      try {
+        const res = await apiGet<Dish>(`/dishes/${encodeURIComponent(ref.id)}?servings=2`);
+        setSubRecipeDish(res);
+      } catch (e) {
+        toast((e as Error).message || `Không tải được công thức nền ${ref.name}`, 'danger');
+        setSubRecipeOpen(false);
+      } finally {
+        setSubRecipeLoading(false);
+      }
+    },
+    [toast]
+  );
+
+  const savePersonalNote = async (nextText: string) => {
+    if (noteSaving) return;
+    setNoteSaving(true);
+    const id = dish?.id || dishId;
+    try {
+      const res = await apiPut<{ note?: string; updated_at?: string | null; deleted?: boolean }>(
+        `/dishes/${encodeURIComponent(id)}/note`,
+        { note: nextText }
+      );
+      const savedTxt = typeof res.note === 'string' ? res.note : '';
+      setPersonalNote(savedTxt);
+      setSavedPersonalNote(savedTxt);
+      setNoteUpdatedAt(res.updated_at || null);
+      toast(res.deleted ? 'Đã xóa ghi chú bếp riêng' : 'Đã lưu ghi chú bếp riêng cho món này!', 'herb');
+      if (!savedTxt) setNoteOpen(false);
+    } catch (e) {
+      toast((e as Error).message || 'Vui lòng đăng nhập hoặc vào chế độ khách để lưu ghi chú', 'danger');
+    } finally {
+      setNoteSaving(false);
+    }
+  };
   const prep = dish?.recipe_time_min || dish?.prep_minutes || 0;
   const kcal = dish?.calories ? Math.round(dish.calories) : 0;
 
@@ -813,6 +912,16 @@ export function DishDetailPage({
             <p className="text-[15.5px] leading-[26px] text-[var(--tov-text-secondary)]">
               {cur.text}
             </p>
+
+            {savedPersonalNote && (
+              <div className="p-3 rounded-[14px] bg-[#FFFBEB] dark:bg-[#2E2513] border border-[#F59E0B]/35 text-[12.5px] text-[var(--tov-text-primary)] flex items-start gap-2">
+                <span className="shrink-0">📝</span>
+                <div className="min-w-0">
+                  <span className="font-bold text-[#B45309] dark:text-[#FBBF24]">Ghi chú bếp của bạn: </span>
+                  <span>{savedPersonalNote}</span>
+                </div>
+              </div>
+            )}
 
             {/* Hands-free Voice Bar inside Focused Cooking Mode */}
             <div className="flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-[14px] bg-[var(--tov-bg-subtle)] border border-[var(--tov-border-hairline)]">
@@ -2060,6 +2169,26 @@ export function DishDetailPage({
                     </div>
                   </div>
 
+                  {/* Linked Base Sub-Recipes Strip (MCP-B001..B024 Quick-View) */}
+                  {relatedSubRecipes.length > 0 && (
+                    <div className="p-2.5 rounded-[14px] bg-[var(--tov-herb-soft)]/60 border border-[var(--tov-herb)]/20 flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] font-bold uppercase tracking-[0.06em] text-[var(--tov-herb)] mr-1">
+                        🧪 Công thức nền:
+                      </span>
+                      {relatedSubRecipes.map((sub) => (
+                        <button
+                          key={sub.id}
+                          type="button"
+                          onClick={() => openSubRecipe(sub)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-herb)]/30 hover:border-[var(--tov-herb)] text-[11.5px] font-semibold text-[var(--tov-herb)] cursor-pointer transition-colors"
+                        >
+                          <span>{sub.name}</span>
+                          <span className="text-[10px]">↗</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
                   {/* Quick Group Filter Chips + Expand/Collapse All */}
                   {hasMultiGroups && (
                     <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
@@ -2181,14 +2310,15 @@ export function DishDetailPage({
                               >
                                 {grp.items.map((item) => {
                                   const checked = Boolean(checkedIngredients[item.idx]);
+                                  const subMatch = matchBaseSubRecipe(item.raw.name, baseSubRecipes, dish?.id || dishId);
                                   return (
-                                    <label
+                                    <div
                                       key={item.idx}
-                                      className={`py-2 flex items-center justify-between gap-2.5 text-[13px] cursor-pointer min-w-0 ${
+                                      className={`py-2 flex items-center justify-between gap-2 text-[13px] min-w-0 ${
                                         useTwoCols ? 'sm:border-b sm:border-[var(--tov-border-hairline)]/50' : ''
                                       }`}
                                     >
-                                      <span className="flex items-center gap-2 min-w-0">
+                                      <label className="flex items-center gap-2 min-w-0 cursor-pointer flex-1">
                                         <input
                                           type="checkbox"
                                           checked={checked}
@@ -2205,11 +2335,23 @@ export function DishDetailPage({
                                         >
                                           {item.displayName}
                                         </span>
+                                      </label>
+                                      <span className="flex items-center gap-1.5 shrink-0">
+                                        {subMatch && (
+                                          <button
+                                            type="button"
+                                            onClick={() => openSubRecipe(subMatch)}
+                                            title={`Xem nhanh cách làm ${subMatch.name}`}
+                                            className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] hover:bg-[var(--tov-herb)] hover:text-white text-[10.5px] font-semibold cursor-pointer transition-colors"
+                                          >
+                                            Cách pha ↗
+                                          </button>
+                                        )}
+                                        <span className="text-[12.5px] font-medium text-[var(--tov-text-secondary)] tabular-nums">
+                                          {item.qtyText}
+                                        </span>
                                       </span>
-                                      <span className="text-[12.5px] font-medium text-[var(--tov-text-secondary)] tabular-nums shrink-0">
-                                        {item.qtyText}
-                                      </span>
-                                    </label>
+                                    </div>
                                   );
                                 })}
                               </div>
@@ -2311,6 +2453,192 @@ export function DishDetailPage({
               </button>
             </div>
           </div>
+
+          {/* Personal Kitchen Notes Notebook (NYT Cooking pattern — persisted per user+dish in Postgres) */}
+          <div className="p-4 rounded-[20px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setNoteOpen((v) => !v)}
+                className="flex items-center gap-2 text-left cursor-pointer min-w-0"
+              >
+                <span className="w-7 h-7 rounded-full bg-[#FEF3C7] dark:bg-[#3B2E12] text-[#B45309] dark:text-[#FBBF24] flex items-center justify-center text-[13px] shrink-0">
+                  📝
+                </span>
+                <div className="min-w-0">
+                  <div className="text-[12.5px] font-semibold text-[var(--tov-text-primary)]">
+                    Ghi chú bếp riêng của bạn
+                  </div>
+                  <div className="text-[11.5px] text-[var(--tov-text-muted)] truncate">
+                    {savedPersonalNote
+                      ? savedPersonalNote
+                      : 'Lưu mẹo chỉnh gia vị, thời gian nấu riêng cho lần sau'}
+                  </div>
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setNoteOpen((v) => !v)}
+                className="px-3 py-1 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[11.5px] font-semibold text-[var(--tov-text-primary)] shrink-0 cursor-pointer"
+              >
+                {noteOpen ? 'Đóng' : savedPersonalNote ? 'Sửa' : '+ Ghi chú'}
+              </button>
+            </div>
+            {noteOpen && (
+              <div className="space-y-2.5 pt-1 border-t border-[var(--tov-border-hairline)]">
+                <div className="flex flex-wrap gap-1.5">
+                  {['Giảm 1/2 đường', 'Ít cay cho bé', 'Nêm nhạt hơn', 'Luộc thêm 3 phút'].map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      onClick={() =>
+                        setPersonalNote((prev) => (prev.trim() ? `${prev.trim()}; ${chip}` : chip))
+                      }
+                      className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-subtle)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-[11.5px] font-medium text-[var(--tov-text-secondary)] cursor-pointer"
+                    >
+                      + {chip}
+                    </button>
+                  ))}
+                </div>
+                <textarea
+                  rows={2}
+                  maxLength={1000}
+                  value={personalNote}
+                  onChange={(e) => setPersonalNote(e.target.value)}
+                  placeholder="Ví dụ: Nhà không ăn hành lá, lần sau giảm muối một nửa và chiên gà thêm 2 phút..."
+                  className="w-full px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px] text-[var(--tov-text-primary)] focus:outline-none focus:border-[var(--tov-brand-primary)]"
+                />
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-[var(--tov-text-muted)]">
+                    {noteUpdatedAt
+                      ? `Đã lưu · chỉ mình bạn thấy`
+                      : 'Lưu riêng theo tài khoản, hiện lại ngay khi nấu'}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {savedPersonalNote && (
+                      <button
+                        type="button"
+                        disabled={noteSaving}
+                        onClick={() => savePersonalNote('')}
+                        className="px-3 py-1.5 rounded-full border border-[var(--tov-border-hairline)] text-[12px] font-semibold text-[var(--tov-danger)] cursor-pointer disabled:opacity-50"
+                      >
+                        Xóa
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={noteSaving || personalNote.trim() === savedPersonalNote.trim()}
+                      onClick={() => savePersonalNote(personalNote.trim())}
+                      className="px-4 py-1.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12px] font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      {noteSaving ? 'Đang lưu...' : 'Lưu ghi chú'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Base Sub-Recipe Quick-View Drawer/Sheet */}
+          <MobileSheet
+            open={subRecipeOpen}
+            onClose={() => setSubRecipeOpen(false)}
+            eyebrow="CÔNG THỨC NỀN ĐI KÈM · KHÔNG RỜI MÓN ĐANG NẤU"
+            title={subRecipeDish?.name || 'Đang tải công thức nền...'}
+            subtitle={subRecipeDish?.description || 'Tỷ lệ pha chế & các bước làm nhanh'}
+            maxWidthClass="sm:max-w-[520px]"
+          >
+            {subRecipeLoading || !subRecipeDish ? (
+              <div className="py-6 text-center text-[13px] text-[var(--tov-text-muted)] animate-pulse">
+                Đang tải công thức nền...
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {(() => {
+                  const subAllergens = ((subRecipeDish as Dish & { allergen_tags?: string[] }).allergen_tags || []).filter(Boolean);
+                  const subIngs = subRecipeDish.scaled_ingredients || [];
+                  const subSteps = subRecipeDish.steps || [];
+                  return (
+                    <>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {subAllergens.length > 0 ? (
+                          <span className="px-2.5 py-1 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[11px] font-semibold">
+                            🛡 Dị nguyên: {subAllergens.map((a) => ALLERGY_LABEL[a] || a).join(', ')}
+                          </span>
+                        ) : (
+                          <span className="px-2.5 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11px] font-semibold">
+                            🛡 Không chứa 9 dị nguyên phổ biến
+                          </span>
+                        )}
+                        {subRecipeDish.prep_minutes ? (
+                          <span className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] text-[11px] font-semibold">
+                            ⏱ ~{subRecipeDish.prep_minutes} phút
+                          </span>
+                        ) : null}
+                      </div>
+
+                      {subIngs.length > 0 && (
+                        <div className="p-3 rounded-[14px] bg-[var(--tov-bg-subtle)] border border-[var(--tov-border-hairline)] space-y-1.5">
+                          <div className="text-[11px] font-bold uppercase tracking-[0.07em] text-[var(--tov-herb)]">
+                            Nguyên liệu ({subIngs.length} mục)
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1 text-[12.5px]">
+                            {subIngs.map((ing, i) => (
+                              <div key={i} className="flex items-center justify-between gap-2 py-0.5">
+                                <span className="text-[var(--tov-text-primary)] truncate">{ing.name}</span>
+                                <span className="font-semibold text-[var(--tov-text-secondary)] tabular-nums shrink-0">
+                                  {formatIngredientQty(ing)}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {subSteps.length > 0 && (
+                        <div className="space-y-2">
+                          <div className="text-[11px] font-bold uppercase tracking-[0.07em] text-[var(--tov-brand-primary)]">
+                            Cách làm nhanh ({subSteps.length} bước)
+                          </div>
+                          <ol className="space-y-2">
+                            {subSteps.map((st, idx) => (
+                              <li key={idx} className="flex items-start gap-2.5 text-[13px] leading-[20px]">
+                                <span className="w-5 h-5 rounded-full bg-[var(--tov-text-primary)] text-[var(--tov-bg-canvas)] text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                                  {idx + 1}
+                                </span>
+                                <span className="text-[var(--tov-text-secondary)]">{st.text || st.title}</span>
+                              </li>
+                            ))}
+                          </ol>
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const targetId = subRecipeDish.id || subRecipeDish.dish_id;
+                            setSubRecipeOpen(false);
+                            if (targetId) onNavigate('dish', { dishId: targetId });
+                          }}
+                          className="flex-1 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13px] font-semibold cursor-pointer"
+                        >
+                          Mở trang công thức đầy đủ →
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSubRecipeOpen(false)}
+                          className="px-4 py-2.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] text-[13px] font-semibold cursor-pointer"
+                        >
+                          Đóng
+                        </button>
+                      </div>
+                    </>
+                  );
+                })()}
+              </div>
+            )}
+          </MobileSheet>
 
           <MobileSheet
             open={weeklyOpen}

@@ -40,7 +40,7 @@ async function homeCook(ms, userId) {
 
 export default {
   id: M,
-  personalKinds: ['cook_log'],
+  personalKinds: ['cook_log', 'dish_note'],
   async route(ctx) {
     const { repo, ms, method, pathname, searchParams, body, authUser, userId, profile, util } = ctx;
 
@@ -122,6 +122,54 @@ export default {
       if (!authUser) return util.unauthorized();
       return { status: 200, data: await homeCook(ms, userId) };
     }
+
+    // Personal kitchen notes per dish (stored privately per user_id + dish_id in module_records / Postgres)
+    const noteMatch = pathname.match(/^\/api\/v1\/dishes\/([^/]+)\/note$/);
+    if (noteMatch && method === 'GET') {
+      const dishId = decodeURIComponent(noteMatch[1]);
+      if (!authUser) {
+        return { status: 200, data: { dish_id: dishId, note: '', updated_at: null, signed_in: false } };
+      }
+      const notes = await ms.list(M, 'dish_note', { ownerId: userId });
+      const found = notes.find(n => n.dish_id === dishId);
+      return {
+        status: 200,
+        data: {
+          dish_id: dishId,
+          note: found?.note || '',
+          updated_at: found?.updated_at || null,
+          signed_in: true,
+        },
+      };
+    }
+
+    if (noteMatch && (method === 'PUT' || method === 'PATCH')) {
+      if (!authUser) return util.unauthorized();
+      const dishId = decodeURIComponent(noteMatch[1]);
+      const dish = await repo.getDish(dishId);
+      if (!dish) return util.notFound('Không tìm thấy món');
+      const rawNote = typeof body?.note === 'string' ? body.note : '';
+      const cleaned = util.cleanText(rawNote, 1000);
+      const notes = await ms.list(M, 'dish_note', { ownerId: userId });
+      const existing = notes.find(n => n.dish_id === dishId);
+      if (!cleaned) {
+        if (existing) await ms.remove(existing.id);
+        return { status: 200, data: { dish_id: dishId, note: '', updated_at: null, deleted: true } };
+      }
+      const now = new Date().toISOString();
+      if (existing) {
+        await ms.update(existing.id, { note: cleaned, dish_name: dish.name, updated_at: now });
+      } else {
+        await ms.insert({
+          module: M,
+          kind: 'dish_note',
+          ownerId: userId,
+          data: { dish_id: dishId, dish_name: dish.name, note: cleaned, updated_at: now },
+        });
+      }
+      return { status: 200, data: { dish_id: dishId, note: cleaned, updated_at: now, saved: true } };
+    }
+
     return null;
   }
 };

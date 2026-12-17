@@ -150,9 +150,12 @@ async function suggest(repo, profile, items, limit = 3) {
     const ings = (d.ingredients || []).map(i => (typeof i === 'string' ? i : i.name)).filter(Boolean);
     const matched = live.filter(it => usesItem(it, ings));
     if (!matched.length) continue;
+    const missing = ings.filter(g => !live.some(it => itemMatchesIng(it.name, g)));
+    const coverage_pct = ings.length ? Math.round(((ings.length - missing.length) / ings.length) * 100) : 0;
     const soon = matched.filter(m => m.is_expiring_soon);
     out.push({ dish_id: d.id, name: d.name, img_key: d.img_key || null, calories: d.calories ?? null, prep_minutes: d.prep_minutes ?? null,
-      matched: matched.map(m => m.name), uses_expiring: soon.map(m => m.name), missing_count: Math.max(0, ings.length - matched.length),
+      matched: matched.map(m => m.name), uses_expiring: soon.map(m => m.name),
+      missing: missing.slice(0, 8), missing_count: missing.length, coverage_pct,
       score: soon.length * 2 + matched.length });
   }
   out.sort((a, b) => b.score - a.score || a.missing_count - b.missing_count || a.dish_id.localeCompare(b.dish_id));

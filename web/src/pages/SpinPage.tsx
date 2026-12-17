@@ -46,8 +46,13 @@ interface SpinRes {
 
 export function SpinPage({ onNavigate }: SpinPageProps) {
   const { toast } = useAppUi();
-  const [mode, setMode] = useState<'wheel' | 'blindbox' | 'fortune'>('wheel');
+  const [mode, setMode] = useState<'wheel' | 'duel' | 'blindbox' | 'fortune'>('wheel');
   const [spinFilter, setSpinFilter] = useState<'all' | 'budget' | 'fast' | 'bac' | 'trung' | 'nam'>('all');
+  const [duelQueue, setDuelQueue] = useState<Dish[]>([]);
+  const [duelLeft, setDuelLeft] = useState<Dish | null>(null);
+  const [duelRight, setDuelRight] = useState<Dish | null>(null);
+  const [duelRound, setDuelRound] = useState<number>(1);
+  const [duelWinner, setDuelWinner] = useState<Dish | null>(null);
   const [allDishes, setAllDishes] = useState<Dish[]>([]);
   const [serverCandidates, setServerCandidates] = useState<Array<{ dish_id: string; name: string }>>([]);
   const [noRepeat, setNoRepeat] = useState<boolean>(true);
@@ -148,7 +153,12 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
       apiGet<SpinRes>('/suggestions/spin').catch(() => ({} as SpinRes)),
     ]).then(([dishRes, spinRes]) => {
       // Rule 4: never allow drinks in meal spin wheel or fallback pool
-      const list = (dishRes.items || dishRes.dishes || []).filter((d) => (d as Dish & { category?: string }).category !== 'drink');
+      const list = (dishRes.items || dishRes.dishes || []).filter((d) => {
+      const ext = d as Dish & { category?: string; recipe_meta?: { group_type?: string } };
+      const idStr = String(d.id || d.dish_id || '');
+      const isBase = idStr.startsWith('MCP-B') || ext.recipe_meta?.group_type === 'ingredient_base';
+      return ext.category !== 'drink' && !isBase;
+    });
       setAllDishes(list);
       const serverCands = (spinRes.candidates || []).slice(0, 16);
       setServerCandidates(serverCands);
@@ -205,6 +215,44 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
       );
     }
   }, [spinFilter, allDishes, serverCandidates]);
+
+  const startDuel = (overridePool?: Dish[]) => {
+    const base = overridePool || safeFilteredPool(noRepeat);
+    const pool = base.length >= 2 ? base : allDishes;
+    if (pool.length < 2) {
+      toast('Chưa đủ món an toàn trong bộ lọc này để đấu cặp — thử chọn "Tất cả món".', 'espresso');
+      return;
+    }
+    const shuffled = [...pool].sort(() => Math.random() - 0.5).slice(0, Math.min(4, pool.length));
+    setDuelLeft(shuffled[0]);
+    setDuelRight(shuffled[1]);
+    setDuelQueue(shuffled.slice(2));
+    setDuelRound(1);
+    setDuelWinner(null);
+  };
+
+  useEffect(() => {
+    if (mode === 'duel' && allDishes.length >= 2) {
+      startDuel();
+    }
+  }, [mode, spinFilter, allDishes.length]);
+
+  const pickDuelSide = (chosen: Dish) => {
+    if (duelQueue.length === 0) {
+      setDuelWinner(chosen);
+      recordPick(chosen, null);
+      toast(`Chốt món quán quân: ${chosen.name || chosen.dish_name}!`, 'herb');
+      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+        window.setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 120);
+      }
+      return;
+    }
+    const [nextChallenger, ...rest] = duelQueue;
+    setDuelLeft(chosen);
+    setDuelRight(nextChallenger);
+    setDuelQueue(rest);
+    setDuelRound((r) => r + 1);
+  };
 
   const handleSpin = async () => {
     if (spinning) return;
@@ -345,13 +393,20 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
             Chỉ chọn từ món chính an toàn quanh bạn, không bao giờ gợi ý đồ uống hay món chứa chất dị ứng.
           </p>
         </div>
-        <div className="grid grid-cols-3 sm:flex sm:flex-wrap gap-1.5 sm:gap-2 w-full sm:w-auto">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 sm:gap-2 w-full sm:w-auto">
           <button
             type="button"
             onClick={() => setMode('wheel')}
             className={`px-2.5 sm:px-4 py-2 rounded-full text-[12px] sm:text-[13px] border cursor-pointer text-center truncate ${mode === 'wheel' ? 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold' : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'}`}
           >
             🎡 Vòng quay
+          </button>
+          <button
+            type="button"
+            onClick={() => { setMode('duel'); startDuel(); }}
+            className={`px-2.5 sm:px-4 py-2 rounded-full text-[12px] sm:text-[13px] border cursor-pointer text-center truncate ${mode === 'duel' ? 'bg-[var(--tov-brand-primary)] text-white border-transparent font-semibold' : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'}`}
+          >
+            ⚡ Đấu cặp 3 giây
           </button>
           <button
             type="button"
@@ -410,8 +465,112 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
 
       {/* Desktop 2-Col (Left Interactive Wheel + Right Picked Dish Showcase) */}
       <div className="mt-4 lg:mt-8 grid grid-cols-1 lg:grid-cols-[1fr_480px] gap-6 lg:gap-[48px] items-center">
-        {/* Interactive Editorial Wheel OR Blind Box / Fortune (M3-S03-BOX) */}
-        {mode === 'blindbox' || mode === 'fortune' ? (
+        {/* Interactive Editorial Wheel OR 3-Second Pairwise Duel OR Blind Box / Fortune */}
+        {mode === 'duel' ? (
+          <div className="p-5 sm:p-6 rounded-[26px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--tov-brand-primary)]">
+                  ⚡ ĐẤU CẶP 3 GIÂY · CHỌN MÓN KHÔNG PHÂN VÂN
+                </div>
+                <h2 className="font-editorial font-semibold text-[22px] sm:text-[25px] text-[var(--tov-text-primary)] mt-0.5">
+                  {duelWinner ? 'Đã chốt món quán quân!' : 'Giữa 2 món này, bạn thèm món nào hơn?'}
+                </h2>
+              </div>
+              <div className="flex items-center gap-2">
+                {!duelWinner && (
+                  <span className="px-3 py-1 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[12px] font-bold tabular-nums">
+                    Lượt {duelRound} / {duelRound + duelQueue.length}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => startDuel()}
+                  className="px-3 py-1 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[12px] font-semibold text-[var(--tov-text-primary)] cursor-pointer"
+                >
+                  ↺ Đổi cặp mới
+                </button>
+              </div>
+            </div>
+
+            {duelWinner ? (
+              <div className="p-5 rounded-[20px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/25 flex flex-col sm:flex-row items-center gap-4">
+                <img
+                  src={getDishImage(duelWinner.img_key, duelWinner.id || duelWinner.dish_id, duelWinner.name)}
+                  alt={duelWinner.name}
+                  className="w-24 h-24 rounded-[16px] object-cover shrink-0 bg-[var(--tov-bg-elevated)]"
+                />
+                <div className="min-w-0 flex-1 text-center sm:text-left space-y-1">
+                  <div className="text-[11px] font-bold uppercase tracking-[0.1em] text-[var(--tov-herb)]">
+                    🏆 QUÁN QUÂN HÔM NAY · LÁ GUARD AN TOÀN
+                  </div>
+                  <div className="font-editorial font-semibold text-[24px] text-[var(--tov-text-primary)]">
+                    {duelWinner.name || duelWinner.dish_name}
+                  </div>
+                  <div className="text-[12.5px] text-[var(--tov-text-secondary)]">
+                    Kết quả đã hiển thị chi tiết bên cạnh — bạn có thể xem công thức hoặc tìm quán ngay!
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => startDuel()}
+                  className="px-5 py-2.5 rounded-full bg-[var(--tov-espresso)] text-white text-[13px] font-semibold cursor-pointer shrink-0"
+                >
+                  Đấu ván mới
+                </button>
+              </div>
+            ) : duelLeft && duelRight ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 relative">
+                {[duelLeft, duelRight].map((cand, idx) => {
+                  const cid = cand.id || cand.dish_id || String(idx);
+                  return (
+                    <button
+                      key={cid + '-' + duelRound}
+                      type="button"
+                      onClick={() => pickDuelSide(cand)}
+                      className="group p-3.5 rounded-[20px] bg-[var(--tov-bg-canvas)] border-2 border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-left transition-all cursor-pointer flex flex-col gap-2.5"
+                    >
+                      <div className="relative aspect-[16/10] w-full rounded-[14px] overflow-hidden bg-[var(--tov-bg-elevated)]">
+                        <img
+                          src={getDishImage(cand.img_key, cid, cand.name)}
+                          alt={cand.name}
+                          className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                        />
+                        <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-[#0F0F12]/75 text-white text-[11px] font-bold">
+                          {idx === 0 ? 'Phương án A' : 'Phương án B'}
+                        </span>
+                      </div>
+                      <div className="space-y-1 flex-1">
+                        <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--tov-brand-primary)]">
+                          {REGION_LABEL[cand.region || ''] || 'Ẩm thực Việt'}
+                          {(cand.recipe_time_min || cand.prep_minutes) ? ` · ${cand.recipe_time_min || cand.prep_minutes}p` : ''}
+                        </div>
+                        <div className="font-editorial font-semibold text-[19px] leading-snug text-[var(--tov-text-primary)] group-hover:text-[var(--tov-brand-primary)] transition-colors">
+                          {cand.name || cand.dish_name}
+                        </div>
+                        <div className="text-[12px] text-[var(--tov-text-muted)] line-clamp-2">
+                          {cand.description || 'Món Việt chuẩn vị, đã lọc cứng dị ứng Lá Guard.'}
+                        </div>
+                      </div>
+                      <div className="pt-1 flex items-center justify-between text-[12px] font-semibold">
+                        <span className="text-[var(--tov-text-secondary)] tabular-nums">
+                          {formatVnd(cand.ref_price || cand.price_vnd)}
+                        </span>
+                        <span className="px-3 py-1 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] group-hover:bg-[var(--tov-brand-primary)] group-hover:text-white transition-colors">
+                          Chọn món này →
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="py-10 text-center text-[13.5px] text-[var(--tov-text-muted)]">
+                Đang chuẩn bị cặp món an toàn...
+              </div>
+            )}
+          </div>
+        ) : mode === 'blindbox' || mode === 'fortune' ? (
           <div className="p-6 sm:p-8 rounded-[28px] bg-[var(--tov-espresso)] text-[#FFFFFF] text-center space-y-4 sm:space-y-5">
             <MascotAvatar who="mam" size="w-[84px] h-[84px] sm:w-[100px] sm:h-[100px] mx-auto" />
             <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#E86F3E]">
@@ -499,7 +658,13 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
         {/* Right Picked Dish Editorial Card */}
         <div ref={resultRef} className="p-5 sm:p-6 lg:p-7 rounded-[26px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
           <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tov-herb)]">
-            KẾT QUẢ VÒNG QUAY
+            {mode === 'duel'
+              ? 'KẾT QUẢ ĐẤU CẶP 3 GIÂY'
+              : mode === 'blindbox'
+                ? 'KẾT QUẢ HỘP MÙ'
+                : mode === 'fortune'
+                  ? 'QUẺ ẨM THỰC HÔM NAY'
+                  : 'KẾT QUẢ VÒNG QUAY'}
           </div>
 
           {initialLoading ? (

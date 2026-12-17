@@ -36,7 +36,9 @@ interface FridgeSuggestion {
   prep_minutes?: number;
   matched?: string[];
   uses_expiring?: string[];
+  missing?: string[];
   missing_count?: number;
+  coverage_pct?: number;
 }
 
 const COMPARTMENTS = [
@@ -67,9 +69,32 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
   const [pantryMatches, setPantryMatches] = useState<Array<{ dish_id?: string; id?: string; name: string; img_key?: string | null; matched_count?: number; missing_count?: number; matched?: string[]; missing?: string[] }>>([]);
   const [pantryBusy, setPantryBusy] = useState(false);
   const [deductingId, setDeductingId] = useState<string | null>(null);
+  const [buyingMissingId, setBuyingMissingId] = useState<string | null>(null);
+  const [boughtMissingIds, setBoughtMissingIds] = useState<Record<string, boolean>>({});
+  const [matchTier, setMatchTier] = useState<'all' | 'expiring' | 'ready' | 'almost'>('all');
   const [mobileTab, setMobileTab] = useState<'inventory' | 'cook'>('inventory');
 
   const PANTRY_CHIPS = ['Trứng', 'Thịt heo', 'Thịt gà', 'Thịt bò', 'Đậu hũ', 'Cà chua', 'Rau muống', 'Bún', 'Cơm', 'Nấm'];
+
+  const addMissingToGroceries = async (dishId: string, dishName: string, missingNames?: string[]) => {
+    const clean = (missingNames || []).map((x) => String(x || '').trim()).filter(Boolean).slice(0, 8);
+    if (!clean.length || buyingMissingId) return;
+    setBuyingMissingId(dishId);
+    try {
+      const results = await Promise.allSettled(
+        clean.map((name) => apiPost('/groceries/items', { name, amount: 1, unit: 'phần' }))
+      );
+      const okCount = results.filter((r) => r.status === 'fulfilled').length;
+      if (okCount > 0) {
+        setBoughtMissingIds((prev) => ({ ...prev, [dishId]: true }));
+        toast(`Đã thêm ${okCount} nguyên liệu thiếu của "${dishName}" vào Giỏ đi chợ tuần!`, 'herb');
+      } else {
+        toast('Không thể thêm vào Giỏ đi chợ lúc này — thử đăng nhập trước nhé.', 'danger');
+      }
+    } finally {
+      setBuyingMissingId(null);
+    }
+  };
 
   const runPantryMatch = async (nextList: string[]) => {
     setQuickPantry(nextList);
@@ -246,7 +271,7 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
     try {
       const [inv, sug] = await Promise.all([
         apiGet<{ items?: FridgeItem[] }>('/fridge/inventory'),
-        apiGet<{ items?: FridgeSuggestion[] }>('/fridge/suggestions').catch(() => ({ items: [] })),
+        apiGet<{ items?: FridgeSuggestion[] }>('/fridge/suggestions?limit=12').catch(() => ({ items: [] })),
       ]);
       setItems(inv.items || []);
       setSuggestions(sug.items || []);
@@ -816,61 +841,160 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
             {scanMsg && <div className="text-[12px] text-[#6BD095]">{scanMsg}</div>}
           </form>
 
-          <div className="p-5 lg:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-herb)]">
-              NẤU NGAY TỪ NGUYÊN LIỆU SẴN CÓ
+          <div className="p-5 lg:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
+            <div>
+              <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-herb)]">
+                NẤU NGAY TỪ NGUYÊN LIỆU SẴN CÓ · 3 TẦNG KHỚP TỦ
+              </div>
+              <h3 className="font-editorial font-semibold text-[21px] text-[var(--tov-text-primary)] mt-0.5">
+                Món khớp tủ lạnh nhất
+              </h3>
             </div>
-            <h3 className="font-editorial font-semibold text-[21px] text-[var(--tov-text-primary)] mt-0.5 mb-3">
-              Món khớp tủ lạnh nhất
-            </h3>
 
-            <div className="space-y-3">
-              {suggestions.slice(0, 4).map((s) => (
-                <div
-                  key={s.dish_id}
-                  className="p-2.5 rounded-[16px] hover:bg-[var(--tov-bg-elevated)] transition-colors space-y-2"
-                >
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('dish', { dishId: s.dish_id })}
-                    className="w-full text-left flex items-center gap-3 cursor-pointer"
-                  >
-                    <img
-                      src={getDishImage(s.img_key || undefined, s.dish_id, s.name)}
-                      alt={s.name}
-                      className="w-[64px] h-[64px] rounded-[12px] object-cover shrink-0 bg-[var(--tov-bg-elevated)]"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="font-editorial font-semibold text-[16.5px] leading-[21px] text-[var(--tov-text-primary)] truncate">
-                        {s.name}
-                      </div>
-                      <div className="text-[12px] text-[var(--tov-herb)] font-medium mt-0.5 truncate">
-                        {s.matched?.length ? `Khớp ${s.matched.length} nguyên liệu` : 'Phù hợp tủ lạnh'}
-                        {s.missing_count ? ` · Thiếu ${s.missing_count}` : ' · Đủ nấu ngay'}
-                      </div>
-                      {(s.prep_minutes || s.calories) && (
-                        <div className="text-[11.5px] text-[var(--tov-text-muted)]">
-                          {[s.prep_minutes ? `${s.prep_minutes} phút` : null, s.calories ? `${Math.round(s.calories)} kcal` : null]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </div>
-                      )}
-                    </div>
-                    <VnIcon name="chevronRight" className="w-4 h-4 text-[var(--tov-text-muted)] shrink-0" />
-                  </button>
-                  <div className="flex items-center justify-end gap-2 pl-[76px]">
-                    <button
-                      type="button"
-                      disabled={deductingId === s.dish_id}
-                      onClick={() => deductAfterCooking(s.dish_id, s.name, s.matched)}
-                      className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] hover:bg-[var(--tov-herb)] hover:text-white text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      {deductingId === s.dish_id ? 'Đang trừ...' : '🍳 Đã nấu → Trừ đồ tủ lạnh'}
-                    </button>
+            {(() => {
+              const tierExpiring = suggestions.filter((s) => (s.uses_expiring?.length || 0) > 0);
+              const tierReady = suggestions.filter((s) => (s.missing_count ?? 0) === 0);
+              const tierAlmost = suggestions.filter((s) => (s.missing_count ?? 0) >= 1 && (s.missing_count ?? 0) <= 2);
+              const shown =
+                matchTier === 'expiring'
+                  ? tierExpiring
+                  : matchTier === 'ready'
+                    ? tierReady
+                    : matchTier === 'almost'
+                      ? tierAlmost
+                      : suggestions;
+              return (
+                <>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        ['all', `Tất cả (${suggestions.length})`],
+                        ['expiring', `⏰ Cứu sắp hết hạn (${tierExpiring.length})`],
+                        ['ready', `✅ Đủ nấu ngay (${tierReady.length})`],
+                        ['almost', `🟡 Thiếu 1–2 món (${tierAlmost.length})`],
+                      ] as const
+                    ).map(([tid, lbl]) => (
+                      <button
+                        key={tid}
+                        type="button"
+                        onClick={() => setMatchTier(tid)}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border cursor-pointer transition-colors ${
+                          matchTier === tid
+                            ? 'bg-[var(--tov-text-primary)] text-[var(--tov-bg-canvas)] border-transparent'
+                            : 'bg-[var(--tov-bg-canvas)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-herb)]'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
                   </div>
-                </div>
-              ))}
-            </div>
+
+                  {shown.length === 0 ? (
+                    <div className="p-3.5 rounded-[14px] bg-[var(--tov-bg-subtle)] text-[12.5px] text-[var(--tov-text-muted)]">
+                      {suggestions.length === 0
+                        ? 'Thêm 2–3 nguyên liệu vào tủ lạnh để Măm ghép món chính xác theo dị ứng Lá Guard.'
+                        : 'Chưa có món nào thuộc tầng lọc này — thử chuyển sang "Tất cả" hoặc thêm nguyên liệu.'}
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {shown.slice(0, 6).map((s) => {
+                        const missCount = s.missing_count ?? (s.missing?.length || 0);
+                        const hasExpiring = (s.uses_expiring?.length || 0) > 0;
+                        const isReady = missCount === 0;
+                        const isAlmost = missCount >= 1 && missCount <= 2;
+                        const missingPreview = (s.missing || []).slice(0, 3).join(', ');
+                        const alreadyBought = Boolean(boughtMissingIds[s.dish_id]);
+                        return (
+                          <div
+                            key={s.dish_id}
+                            className="p-3 rounded-[16px] bg-[var(--tov-bg-canvas)]/70 border border-[var(--tov-border-hairline)] hover:border-[var(--tov-herb)]/40 transition-colors space-y-2"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => onNavigate('dish', { dishId: s.dish_id })}
+                              className="w-full text-left flex items-center gap-3 cursor-pointer"
+                            >
+                              <img
+                                src={getDishImage(s.img_key || undefined, s.dish_id, s.name)}
+                                alt={s.name}
+                                className="w-[60px] h-[60px] rounded-[12px] object-cover shrink-0 bg-[var(--tov-bg-elevated)]"
+                              />
+                              <div className="min-w-0 flex-1 space-y-0.5">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                      hasExpiring
+                                        ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]'
+                                        : isReady
+                                          ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]'
+                                          : isAlmost
+                                            ? 'bg-[#FEF3C7] dark:bg-[#3B2E12] text-[#B45309] dark:text-[#FBBF24]'
+                                            : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]'
+                                    }`}
+                                  >
+                                    {hasExpiring
+                                      ? `⏰ Cứu ${s.uses_expiring!.slice(0, 2).join(', ')}`
+                                      : isReady
+                                        ? '✅ Đủ nấu ngay'
+                                        : isAlmost
+                                          ? `🟡 Thiếu ${missCount} món`
+                                          : `Khớp ${s.coverage_pct ?? 0}%`}
+                                  </span>
+                                  {s.prep_minutes ? (
+                                    <span className="text-[11px] text-[var(--tov-text-muted)]">{s.prep_minutes}p</span>
+                                  ) : null}
+                                </div>
+                                <div className="font-editorial font-semibold text-[16px] leading-[20px] text-[var(--tov-text-primary)] truncate">
+                                  {s.name}
+                                </div>
+                                <div className="text-[11.5px] text-[var(--tov-herb)] font-medium truncate">
+                                  Có sẵn: {s.matched?.slice(0, 3).join(', ') || 'nguyên liệu tủ lạnh'}
+                                </div>
+                                {missCount > 0 && missingPreview && (
+                                  <div className="text-[11.5px] text-[#B45309] dark:text-[#FBBF24] truncate">
+                                    Thiếu: {missingPreview}
+                                    {(s.missing?.length || 0) > 3 ? ` (+${(s.missing?.length || 0) - 3})` : ''}
+                                  </div>
+                                )}
+                              </div>
+                              <VnIcon name="chevronRight" className="w-4 h-4 text-[var(--tov-text-muted)] shrink-0" />
+                            </button>
+                            <div className="flex flex-wrap items-center justify-end gap-1.5 pt-0.5">
+                              {missCount > 0 && (s.missing?.length || 0) > 0 && (
+                                <button
+                                  type="button"
+                                  disabled={buyingMissingId === s.dish_id || alreadyBought}
+                                  onClick={() => addMissingToGroceries(s.dish_id, s.name, s.missing)}
+                                  className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-60 ${
+                                    alreadyBought
+                                      ? 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]'
+                                      : 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] hover:bg-[var(--tov-brand-primary)] hover:text-white'
+                                  }`}
+                                >
+                                  {alreadyBought
+                                    ? '✓ Đã vào giỏ chợ'
+                                    : buyingMissingId === s.dish_id
+                                      ? 'Đang thêm...'
+                                      : `🛒 Mua nốt (${Math.min(s.missing!.length, 8)})`}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={deductingId === s.dish_id}
+                                onClick={() => deductAfterCooking(s.dish_id, s.name, s.matched)}
+                                className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] hover:bg-[var(--tov-herb)] hover:text-white text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                {deductingId === s.dish_id ? 'Đang trừ...' : '🍳 Đã nấu → Trừ tủ'}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </div>
 
           {/* Instant Cook-From-Ingredients Picker (POST /api/v1/dishes/by-ingredients · Lá Guard 100%) */}
@@ -909,25 +1033,50 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
               <div className="space-y-1.5 pt-1 border-t border-[var(--tov-border-hairline)]">
                 {pantryMatches.map((m) => {
                   const did = m.dish_id || m.id || '';
+                  const missList = Array.isArray(m.missing) ? m.missing : [];
+                  const miss = missList.length || (m.missing_count || 0);
+                  const bought = Boolean(boughtMissingIds[did]);
                   return (
-                    <button
+                    <div
                       key={did}
-                      type="button"
-                      onClick={() => onNavigate('dish', { dishId: did })}
-                      className="w-full p-2 rounded-[12px] hover:bg-[var(--tov-bg-elevated)] flex items-center justify-between gap-2 text-left cursor-pointer"
+                      className="p-2 rounded-[12px] hover:bg-[var(--tov-bg-elevated)] flex items-center justify-between gap-2"
                     >
-                      <div className="min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('dish', { dishId: did })}
+                        className="min-w-0 flex-1 text-left cursor-pointer"
+                      >
                         <div className="text-[13px] font-semibold truncate">{m.name}</div>
-                        <div className="text-[11.5px] text-[var(--tov-herb)]">
+                        <div className="text-[11.5px] text-[var(--tov-herb)] truncate">
                           Khớp {m.matched?.length || m.matched_count || quickPantry.length} nguyên liệu
-                          {(() => {
-                            const miss = Array.isArray(m.missing) ? m.missing.length : (m.missing_count || 0);
-                            return miss > 0 ? ` · Thiếu ${miss}` : ' · Nấu ngay';
-                          })()}
+                          {miss > 0 ? ` · Thiếu ${miss}` : ' · Nấu ngay'}
                         </div>
-                      </div>
-                      <VnIcon name="chevronRight" className="w-4 h-4 text-[var(--tov-text-muted)] shrink-0" />
-                    </button>
+                        {missList.length > 0 && (
+                          <div className="text-[11px] text-[#B45309] dark:text-[#FBBF24] truncate">
+                            Thiếu: {missList.slice(0, 3).join(', ')}
+                            {missList.length > 3 ? ` (+${missList.length - 3})` : ''}
+                          </div>
+                        )}
+                      </button>
+                      {missList.length > 0 && (
+                        <button
+                          type="button"
+                          disabled={buyingMissingId === did || bought}
+                          onClick={() => addMissingToGroceries(did, m.name, missList)}
+                          className="px-2.5 py-1 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[10.5px] font-semibold shrink-0 cursor-pointer disabled:opacity-55"
+                        >
+                          {bought ? '✓ Đã thêm' : `🛒 +${Math.min(missList.length, 6)}`}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('dish', { dishId: did })}
+                        aria-label={`Xem món ${m.name}`}
+                        className="cursor-pointer shrink-0"
+                      >
+                        <VnIcon name="chevronRight" className="w-4 h-4 text-[var(--tov-text-muted)]" />
+                      </button>
+                    </div>
                   );
                 })}
               </div>

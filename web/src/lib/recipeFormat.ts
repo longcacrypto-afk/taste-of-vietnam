@@ -272,3 +272,55 @@ export function pickCoreSummaryIngredients(ingredients: RawIngredient[], limit =
     extraCount: Math.max(0, ingredients.length - picked.length),
   };
 }
+
+export interface BaseSubRecipeRef {
+  id: string;
+  name: string;
+}
+
+function normVi(raw: string): string {
+  return (raw || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const SUB_RECIPE_ALIASES: Record<string, string[]> = {
+  'nuoc mau': ['nuoc hang', 'nuoc mau duong', 'nuoc mau dua'],
+  'nuoc mam chua ngot': ['nuoc mam pha', 'nuoc mam cham', 'nuoc mam toi ot'],
+  'do chua': ['cu cai ca rot ngam chua', 'dua gop'],
+  'hanh phi': ['hanh tim phi', 'hanh kho phi'],
+  'mo hanh': ['dau hanh'],
+  'sa te': ['sa te ot', 'sa te tom'],
+  'muoi ot xanh': ['muoi cham hai san'],
+  'nuoc cot dua': ['cot dua'],
+  'nuoc dung xuong heo': ['nuoc leo xuong', 'nuoc ham xuong'],
+  'nuoc dung rau cu chay': ['nuoc dung chay'],
+};
+
+/**
+ * Matches an ingredient name against available base sub-recipes (e.g. MCP-B001..B024)
+ * so users can tap "Cách pha ↗" without leaving the dish they are cooking.
+ */
+export function matchBaseSubRecipe(
+  ingredientName: string,
+  baseDishes: BaseSubRecipeRef[],
+  currentDishId?: string
+): BaseSubRecipeRef | null {
+  const ing = normVi(ingredientName);
+  if (!ing || ing.length < 4 || !baseDishes.length) return null;
+
+  for (const base of baseDishes) {
+    if (!base.id || base.id === currentDishId) continue;
+    const bn = normVi(base.name);
+    if (!bn || bn.length < 4) continue;
+    if (ing.includes(bn)) return base;
+    const aliases = SUB_RECIPE_ALIASES[bn];
+    if (aliases && aliases.some((al) => ing.includes(al))) return base;
+  }
+  return null;
+}
+
