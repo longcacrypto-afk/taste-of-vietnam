@@ -17,6 +17,8 @@ export function AdminOpsConsole({
   // M3 Măm AI & Vision Ops
   const [mamData, setMamData] = useState<any>(null);
   const [mamQuery, setMamQuery] = useState('');
+  const [selectedConv, setSelectedConv] = useState<any>(null);
+  const [loadingConv, setLoadingConv] = useState(false);
 
   // M5 Order Redirects Attribution Ledger
   const [redData, setRedData] = useState<any>(null);
@@ -24,8 +26,11 @@ export function AdminOpsConsole({
   const [redConfirmed, setRedConfirmed] = useState('');
   const [redQuery, setRedQuery] = useState('');
 
-  // Reference Data CMS (M18 Barcodes, M16 FX, M19 GI, M11 Completeness)
-  const [refTab, setRefTab] = useState<'completeness' | 'barcodes' | 'fx' | 'gi'>('completeness');
+  // Reference Data CMS (M18 Barcodes, M16 FX & Glossary, M19 GI, M11 Completeness)
+  const [refTab, setRefTab] = useState<'completeness' | 'barcodes' | 'fx' | 'glossary' | 'gi'>('completeness');
+  const [glossaryRows, setGlossaryRows] = useState<any[]>([]);
+  const [glossaryQuery, setGlossaryQuery] = useState('');
+  const [glDrafts, setGlDrafts] = useState<Record<string, { en: string; ko: string; ja: string; zh: string }>>({});
   const [barcodes, setBarcodes] = useState<any[]>([]);
   const [bcCode, setBcCode] = useState('');
   const [bcName, setBcName] = useState('');
@@ -60,11 +65,12 @@ export function AdminOpsConsole({
         const res = await apiGet<any>(`/admin/order-redirects?${qs.toString()}`);
         setRedData(res);
       } else if (mode === 'reference') {
-        const [bRes, fRes, gRes, cRes] = await Promise.all([
+        const [bRes, fRes, gRes, cRes, glRes] = await Promise.all([
           apiGet<{ items?: any[] }>('/admin/barcodes').catch(() => ({ items: [] })),
           apiGet<{ as_of?: string; rates?: Record<string, number> }>('/admin/fx-rates').catch(() => ({ as_of: '', rates: undefined })),
           apiGet<{ items?: any[] }>('/admin/nutrition-gi').catch(() => ({ items: [] })),
           apiGet<any>('/admin/catalog/completeness').catch(() => null),
+          apiGet<{ items?: any[] }>(`/admin/glossary?q=${encodeURIComponent(glossaryQuery)}`).catch(() => ({ items: [] })),
         ]);
         setBarcodes(bRes.items || []);
         if (fRes.rates) {
@@ -78,11 +84,12 @@ export function AdminOpsConsole({
         }
         setGiRows(gRes.items || []);
         setCompleteness(cRes);
+        setGlossaryRows(glRes.items || []);
       }
     } catch {
       // handled gracefully
     }
-  }, [mode, mamQuery, redPartner, redConfirmed, redQuery]);
+  }, [mode, mamQuery, redPartner, redConfirmed, redQuery, glossaryQuery]);
 
   useEffect(() => {
     const t = window.setTimeout(load, 180);
@@ -182,8 +189,10 @@ export function AdminOpsConsole({
             <p className="text-[13px] text-[var(--tov-text-muted)]">Chưa có hội thoại nào khớp từ khóa.</p>
           ) : (
             <div className="divide-y divide-[var(--tov-border-hairline)] text-[13px]">
-              {(mamData.conversations || []).map((c: any) => (
-                <div key={c.id} className="py-3 space-y-1">
+              {(mamData.conversations || []).map((c: any) => {
+                const isOpen = selectedConv?.id === c.id;
+                return (
+                <div key={c.id} className="py-3 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="font-semibold flex flex-wrap items-center gap-2">
                       <span>{c.title}</span>
@@ -191,17 +200,57 @@ export function AdminOpsConsole({
                         {c.message_count} tin nhắn ({c.user_messages} từ khách)
                       </span>
                     </div>
-                    <span className="text-[11.5px] text-[var(--tov-text-muted)]">
-                      {c.user_name} {c.updated_at ? `· ${new Date(c.updated_at).toLocaleString('vi-VN')}` : ''}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11.5px] text-[var(--tov-text-muted)]">
+                        {c.user_name} {c.updated_at ? `· ${new Date(c.updated_at).toLocaleString('vi-VN')}` : ''}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (isOpen) {
+                            setSelectedConv(null);
+                            return;
+                          }
+                          setLoadingConv(true);
+                          try {
+                            const detail = await apiGet<any>(`/admin/mam/conversations/${encodeURIComponent(c.id)}`);
+                            setSelectedConv(detail);
+                          } catch (err) {
+                            toast((err as Error).message, 'danger');
+                          } finally {
+                            setLoadingConv(false);
+                          }
+                        }}
+                        className="px-3 py-1 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11px] font-semibold cursor-pointer"
+                      >
+                        {isOpen ? 'Đóng hội thoại' : 'Xem toàn bộ →'}
+                      </button>
+                    </div>
                   </div>
-                  {c.last_preview && (
+                  {c.last_preview && !isOpen && (
                     <div className="text-[12px] text-[var(--tov-text-secondary)] line-clamp-2">
                       Tin gần nhất ({c.last_role}): {c.last_preview}
                     </div>
                   )}
+                  {isOpen && (
+                    <div className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-2 max-h-[280px] overflow-y-auto">
+                      {loadingConv ? (
+                        <div className="text-[12px] text-[var(--tov-text-muted)]">Đang tải chi tiết hội thoại...</div>
+                      ) : (
+                        (selectedConv.messages || []).map((m: any) => (
+                          <div key={m.idx} className={`p-2.5 rounded-[12px] text-[12px] ${m.role === 'user' ? 'bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]' : 'bg-[var(--tov-herb-soft)]/60'}`}>
+                            <div className="text-[10.5px] font-bold uppercase text-[var(--tov-text-muted)] mb-0.5">
+                              {m.role === 'user' ? 'Khách hàng' : 'Măm AI'} {m.options_count > 0 ? `· ${m.options_count} phương án DB` : ''}
+                            </div>
+                            <div className="whitespace-pre-wrap">{m.text}</div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  )}
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -353,6 +402,7 @@ export function AdminOpsConsole({
           ['completeness', `📋 Thiếu Giá & Công thức M11 (${completeness?.summary?.missing_market_cost ?? 0})`],
           ['barcodes', `🏷 Mã vạch Siêu thị M18 (${barcodes.length})`],
           ['fx', '💱 Tỷ giá Dịch Menu M16'],
+          ['glossary', `🌐 Từ điển 4 Ngôn ngữ M16 (${glossaryRows.filter((x) => x.configured).length})`],
           ['gi', `🩺 Chỉ số GI Dinh dưỡng M19 (${giRows.filter((x) => x.gi_level).length}/${giRows.length})`],
         ] as const).map(([id, label]) => (
           <button
@@ -556,6 +606,66 @@ export function AdminOpsConsole({
             Lưu tỷ giá mới
           </button>
         </form>
+      )}
+
+      {refTab === 'glossary' && (
+        <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-editorial font-semibold text-[22px]">Từ điển Dịch Menu Đa Ngôn Ngữ (M16 Glossary)</h2>
+              <p className="text-[12.5px] text-[var(--tov-text-muted)]">
+                Bổ sung bản dịch chuẩn tiếng Anh (EN), Hàn (KO), Nhật (JA), Trung (ZH) cho mọi món ăn mới để phục vụ du khách.
+              </p>
+            </div>
+            <input
+              value={glossaryQuery}
+              onChange={(e) => setGlossaryQuery(e.target.value)}
+              placeholder="Tìm tên món ăn..."
+              className="px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px] w-full sm:w-[220px]"
+            />
+          </div>
+          <div className="divide-y divide-[var(--tov-border-hairline)] text-[12.5px]">
+            {glossaryRows.slice(0, 25).map((g) => {
+              const dr = glDrafts[g.dish_id] || { en: g.en || '', ko: g.ko || '', ja: g.ja || '', zh: g.zh || '' };
+              return (
+                <div key={g.dish_id} className="py-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-semibold flex items-center gap-2">
+                      <span>{g.dish_name}</span>
+                      <span className="text-[11px] font-normal text-[var(--tov-text-muted)]">({g.dish_id})</span>
+                      {g.configured && <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10px] font-bold">Đã dịch</span>}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={async () => {
+                        setBusy(true);
+                        try {
+                          await apiPut(`/admin/glossary/${encodeURIComponent(g.dish_id)}`, dr);
+                          toast(`Đã lưu từ điển dịch cho "${g.dish_name}"`, 'herb');
+                          await load();
+                        } catch (err) {
+                          toast((err as Error).message, 'danger');
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                      className="px-3.5 py-1 rounded-full bg-[var(--tov-herb)] text-white text-[11.5px] font-semibold cursor-pointer"
+                    >
+                      Lưu bản dịch
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                    <input value={dr.en} onChange={(e) => setGlDrafts((m) => ({ ...m, [g.dish_id]: { ...dr, en: e.target.value } }))} placeholder="English (EN)" className="px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]" />
+                    <input value={dr.ko} onChange={(e) => setGlDrafts((m) => ({ ...m, [g.dish_id]: { ...dr, ko: e.target.value } }))} placeholder="한국어 (KO)" className="px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]" />
+                    <input value={dr.ja} onChange={(e) => setGlDrafts((m) => ({ ...m, [g.dish_id]: { ...dr, ja: e.target.value } }))} placeholder="日本語 (JA)" className="px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]" />
+                    <input value={dr.zh} onChange={(e) => setGlDrafts((m) => ({ ...m, [g.dish_id]: { ...dr, zh: e.target.value } }))} placeholder="中文 (ZH)" className="px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]" />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
       )}
 
       {refTab === 'gi' && (

@@ -1115,3 +1115,172 @@ test('Pass 12 Enterprise Admin Panel: Action Inbox, Global Search, 7d Trends, Bu
   assert.ok(bakRes.data.counts.barcodes >= 1);
   assert.ok(bakRes.data.counts.broadcast_logs >= 1);
 });
+
+test('Pass 13 Admin CMS Complete: Place links, Ads CRUD/wallets, OCR tester, Bookings status, M16 Glossary, M8 Templates, M10/M17 Growth & Ops Tickets', async () => {
+  const store = createInitialStore();
+  const adminAuth = await loginAdmin(store);
+  const dinerAuth = await login(store, '0900000055');
+  const place = store.places.find(p => p.is_verified && p.is_open_override !== false) || store.places[0];
+  place.is_verified = true;
+  place.is_open_override = true;
+  const foodDish = store.dishes.find(d => d.category !== 'drink') || store.dishes[0];
+
+  // 1. Place PATCH persists links + amenities (dataEntry.js parity)
+  const pPatch = await handleApiRequest(store, 'PATCH', `/api/v1/admin/places/${encodeURIComponent(place.id)}`, q(), {
+    has_ac: true,
+    has_kids_seat: true,
+    links: {
+      grabfood: 'https://food.grab.com/vn/vi/restaurant/bien-hoa-test',
+      shopeefood: 'https://shopeefood.vn/dong-nai/bien-hoa-test',
+      befood: 'https://be.com.vn/food/bien-hoa-test',
+    },
+    reason: 'Cập nhật link đặt món & tiện ích quán',
+  }, adminAuth.headers);
+  assert.equal(pPatch.status, 200);
+  assert.equal(pPatch.data.links?.grabfood, 'https://food.grab.com/vn/vi/restaurant/bien-hoa-test');
+  assert.equal(pPatch.data.has_ac, true);
+  assert.equal(pPatch.data.has_kids_seat, true);
+
+  // 2. Ads CRUD: rejects drinks (Rule 4), creates & patches food campaign, lists enriched metrics & wallets
+  // Note: PATCH /places/:id sets is_verified=false by safety design, so use another verified place for Ads (Rule 5)
+  const adPlace = store.places.find(p => p.id !== place.id && p.is_verified && p.is_open_override !== false) || store.places[1];
+  adPlace.is_verified = true;
+  adPlace.is_open_override = true;
+  const drinkDish = { ...foodDish, id: 'DISH-DRINK-PASS13', name: 'Trà Đào Cam Sả', category: 'drink' };
+  store.dishes.push(drinkDish);
+  const badAd = await handleApiRequest(store, 'POST', '/api/v1/admin/ads', q(), {
+    place_id: adPlace.id,
+    dish_id: drinkDish.id,
+    budget_vnd: 200000,
+    cpc_vnd: 1200,
+  }, adminAuth.headers);
+  assert.equal(badAd.status, 400);
+
+  const okAd = await handleApiRequest(store, 'POST', '/api/v1/admin/ads', q(), {
+    place_id: adPlace.id,
+    dish_id: foodDish.id,
+    budget_vnd: 500000,
+    cpc_vnd: 1500,
+  }, adminAuth.headers);
+  assert.equal(okAd.status, 201);
+  assert.equal(okAd.data.campaign.badge_label, 'Tài trợ');
+  const adId = okAd.data.campaign.id;
+
+  const patchAd = await handleApiRequest(store, 'PATCH', `/api/v1/admin/ads/${encodeURIComponent(adId)}`, q(), {
+    budget_vnd: 750000,
+    cpc_vnd: 1800,
+    reason: 'Điều chỉnh ngân sách',
+  }, adminAuth.headers);
+  assert.equal(patchAd.status, 200);
+  assert.equal(patchAd.data.campaign.budget_vnd, 750000);
+
+  const adsList = await handleApiRequest(store, 'GET', '/api/v1/admin/ads', q(), {}, adminAuth.headers);
+  assert.equal(adsList.status, 200);
+  const foundAd = adsList.data.items.find(a => a.id === adId);
+  assert.equal(foundAd?.budget_vnd, 750000);
+  assert.equal(typeof foundAd?.ctr_pct, 'number');
+
+  const walletsRes = await handleApiRequest(store, 'GET', '/api/v1/admin/ads/wallets', q(), {}, adminAuth.headers);
+  assert.equal(walletsRes.status, 200);
+  assert.ok(Array.isArray(walletsRes.data.items));
+
+  // 3. Direct OCR Sandbox Tester + push_to_queue
+  const ocrTest = await handleApiRequest(store, 'POST', '/api/v1/admin/ocr-review/test', q(), {
+    place_id: adPlace.id,
+    raw_text: 'Phở bò tái nạm 55k\nBún tôm cua đồng 48.000đ',
+    push_to_queue: true,
+  }, adminAuth.headers);
+  assert.equal(ocrTest.status, 200);
+  assert.ok(ocrTest.data.extracted_count >= 2);
+  assert.ok(ocrTest.data.queued_count >= 2);
+
+  // 4. Admin Booking status lifecycle (confirm -> complete)
+  const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  const bk = await handleApiRequest(store, 'POST', '/api/v1/bookings', q(), {
+    place_id: adPlace.id,
+    date: tomorrow,
+    time: '19:00',
+    party_size: 3,
+  }, dinerAuth.headers);
+  assert.equal(bk.status, 200);
+  const st1 = await handleApiRequest(store, 'POST', `/api/v1/admin/bookings/${encodeURIComponent(bk.data.id)}/status`, q(), {
+    action: 'confirm',
+    reason: 'Admin xác nhận hộ quán',
+  }, adminAuth.headers);
+  assert.equal(st1.status, 200);
+  assert.equal(st1.data.place_status, 'confirmed');
+
+  const st2 = await handleApiRequest(store, 'POST', `/api/v1/admin/bookings/${encodeURIComponent(bk.data.id)}/status`, q(), {
+    action: 'complete',
+  }, adminAuth.headers);
+  assert.equal(st2.status, 200);
+  assert.equal(st2.data.status, 'completed');
+
+  // 5. M16 4-language Menu Glossary CMS
+  const glPut = await handleApiRequest(store, 'PUT', `/api/v1/admin/glossary/${encodeURIComponent(foodDish.id)}`, q(), {
+    en: 'Beef Pho Noodle Soup',
+    ko: '소고기 쌀국수 (퍼 보)',
+    ja: '牛肉フォー',
+    zh: '越南牛肉河粉',
+    note_en: 'Traditional Vietnamese noodle soup',
+  }, adminAuth.headers);
+  assert.equal(glPut.status, 200);
+  const glGet = await handleApiRequest(store, 'GET', '/api/v1/admin/glossary', q(), {}, adminAuth.headers);
+  assert.equal(glGet.status, 200);
+  assert.ok(glGet.data.items.some(g => g.dish_id === foodDish.id && g.en === 'Beef Pho Noodle Soup'));
+
+  // 6. M8 Notification Templates CMS
+  const tplPost = await handleApiRequest(store, 'POST', '/api/v1/admin/notification-templates', q(), {
+    slot: 'lunch',
+    title: 'Trưa nay ăn gì cho mát?',
+    body: 'Măm gợi ý 3 món ngon gần bạn tại Biên Hòa.',
+    active: true,
+  }, adminAuth.headers);
+  assert.equal(tplPost.status, 201);
+  const tplPatch = await handleApiRequest(store, 'PATCH', `/api/v1/admin/notification-templates/${encodeURIComponent(tplPost.data.id)}`, q(), {
+    active: false,
+  }, adminAuth.headers);
+  assert.equal(tplPatch.status, 200);
+  assert.equal(tplPatch.data.active, false);
+
+  // 7. M10 Experiments + NLU Cases + M17 FMCG Campaigns
+  const expPost = await handleApiRequest(store, 'POST', '/api/v1/admin/experiments', q(), {
+    name: 'Thử nghiệm nút CTA Trang chủ',
+    metric: 'conversion_rate',
+    variant_a: 'Bản gốc',
+    variant_b: 'CTA ấm áp',
+    status: 'running',
+  }, adminAuth.headers);
+  assert.equal(expPost.status, 201);
+  const nluPost = await handleApiRequest(store, 'POST', '/api/v1/admin/nlu-cases', q(), {
+    text: 'Trưa nay đi ăn 4 người ngân sách 300k có bé nhỏ',
+    party_size: 4,
+    total_budget_vnd: 300000,
+    meal_slot: 'lunch',
+    has_kids: true,
+  }, adminAuth.headers);
+  assert.equal(nluPost.status, 201);
+  const fmcgPost = await handleApiRequest(store, 'POST', '/api/v1/admin/fmcg-campaigns', q(), {
+    brand: 'Nước Mắm Nam Ngư',
+    title: 'Nam Ngư Đệ Nhị 750ml',
+    ingredient: 'nước mắm',
+    status: 'active',
+  }, adminAuth.headers);
+  assert.equal(fmcgPost.status, 201);
+
+  // 8. Internal Ops Support Tickets (SYS/ticket)
+  const tkPost = await handleApiRequest(store, 'POST', '/api/v1/admin/tickets', q(), {
+    subject: 'Quán cần hỗ trợ cập nhật thực đơn Tết',
+    category: 'merchant_support',
+    priority: 'high',
+    target_ref: adPlace.id,
+  }, adminAuth.headers);
+  assert.equal(tkPost.status, 201);
+  assert.equal(tkPost.data.status, 'open');
+  const tkPatch = await handleApiRequest(store, 'PATCH', `/api/v1/admin/tickets/${encodeURIComponent(tkPost.data.id)}`, q(), {
+    status: 'resolved',
+    resolution_note: 'Đã cập nhật xong và xác nhận với chủ quán',
+  }, adminAuth.headers);
+  assert.equal(tkPatch.status, 200);
+  assert.equal(tkPatch.data.status, 'resolved');
+});

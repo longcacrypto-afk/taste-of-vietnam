@@ -138,7 +138,37 @@ export const ADMIN_ROUTES = [
   ['GET', /^\/api\/v1\/admin\/community\/tips$/, 'reports'],
   ['GET', /^\/api\/v1\/admin\/notifications\/broadcasts$/, 'rbac'],
   ['GET', /^\/api\/v1\/admin\/settings$/, 'rbac'],
-  ['PUT', /^\/api\/v1\/admin\/settings$/, 'rbac']
+  ['PUT', /^\/api\/v1\/admin\/settings$/, 'rbac'],
+  // Enterprise Admin Ops Đợt 13 (Ads CRUD/Wallets/Confirm, OCR Test, Mam Conversation Detail, Booking Status, Glossary, Templates, M10 Experiments/NLU, M17 FMCG, Ops Tickets)
+  ['POST', /^\/api\/v1\/admin\/ads$/, 'ads'],
+  ['PATCH', /^\/api\/v1\/admin\/ads\/[^/]+$/, 'ads'],
+  ['GET', /^\/api\/v1\/admin\/ads\/wallets$/, 'ads'],
+  ['POST', /^\/api\/v1\/admin\/ads\/payments\/[^/]+\/confirm$/, 'ads'],
+  ['POST', /^\/api\/v1\/admin\/ocr-review\/test$/, 'ocr'],
+  ['GET', /^\/api\/v1\/admin\/mam\/conversations\/[^/]+$/, 'dashboard'],
+  ['POST', /^\/api\/v1\/admin\/bookings\/[^/]+\/status$/, 'places'],
+  ['GET', /^\/api\/v1\/admin\/glossary$/, 'dishes'],
+  ['PUT', /^\/api\/v1\/admin\/glossary\/[^/]+$/, 'dishes'],
+  ['DELETE', /^\/api\/v1\/admin\/glossary\/[^/]+$/, 'dishes'],
+  ['GET', /^\/api\/v1\/admin\/notification-templates$/, 'rbac'],
+  ['POST', /^\/api\/v1\/admin\/notification-templates$/, 'rbac'],
+  ['PATCH', /^\/api\/v1\/admin\/notification-templates\/[^/]+$/, 'rbac'],
+  ['DELETE', /^\/api\/v1\/admin\/notification-templates\/[^/]+$/, 'rbac'],
+  ['GET', /^\/api\/v1\/admin\/experiments$/, 'dashboard'],
+  ['POST', /^\/api\/v1\/admin\/experiments$/, 'rbac'],
+  ['PATCH', /^\/api\/v1\/admin\/experiments\/[^/]+$/, 'rbac'],
+  ['DELETE', /^\/api\/v1\/admin\/experiments\/[^/]+$/, 'rbac'],
+  ['GET', /^\/api\/v1\/admin\/nlu-cases$/, 'dashboard'],
+  ['POST', /^\/api\/v1\/admin\/nlu-cases$/, 'dishes'],
+  ['DELETE', /^\/api\/v1\/admin\/nlu-cases\/[^/]+$/, 'dishes'],
+  ['GET', /^\/api\/v1\/admin\/fmcg-campaigns$/, 'ads'],
+  ['POST', /^\/api\/v1\/admin\/fmcg-campaigns$/, 'ads'],
+  ['PATCH', /^\/api\/v1\/admin\/fmcg-campaigns\/[^/]+$/, 'ads'],
+  ['DELETE', /^\/api\/v1\/admin\/fmcg-campaigns\/[^/]+$/, 'ads'],
+  ['GET', /^\/api\/v1\/admin\/tickets$/, 'reports'],
+  ['POST', /^\/api\/v1\/admin\/tickets$/, 'reports'],
+  ['PATCH', /^\/api\/v1\/admin\/tickets\/[^/]+$/, 'reports'],
+  ['DELETE', /^\/api\/v1\/admin\/tickets\/[^/]+$/, 'reports']
 ];
 export function adminAllowed(method, path, role) {
   const rule = ADMIN_ROUTES.find(([m, re]) => m === method && re.test(path));

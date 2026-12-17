@@ -71,6 +71,11 @@ export function dishInput(body,before=null) {
     description:'',ingredients:[],steps:[],base_servings:2,market_cost_base:0,img_key:'',macros:{},prep_minutes:25,difficulty:'easy'
   };
   for(const k of ['name','region','description','difficulty','img_key']) if(own(body,k)) d[k]=text(body[k],k==='description'?4000:k==='img_key'?512:120);
+  if(own(body,'category')) {
+    if(!['dish','food','drink'].includes(body.category)) fail('Loại món không hợp lệ (dish|drink)');
+    d.category=body.category==='food'?'dish':body.category;
+  }
+  if(own(body,'is_soup')) d.is_soup=boolean(body.is_soup);
   if(!d.name) fail('Cần tên món');
   if(!['Miền Bắc','Miền Trung','Miền Nam','bac','trung','nam','Toàn quốc'].includes(d.region)) fail('Vùng không hợp lệ');
   for(const [k,max] of [['calories',10000],['ref_price',1e8],['spice_level',3],['prep_minutes',1440],['market_cost_base',1e8],['base_servings',10]]) {
@@ -131,6 +136,18 @@ export async function placeInput(repo,body,before=null) {
   if(!p.name||!p.address) fail('Cần tên và địa chỉ quán');
   for(const [k,max] of [['lat',90],['lng',180]]) if(own(body,k)) p[k]=number(body[k],-max,max);
   for(const k of ['has_ac','has_kids_seat']) if(own(body,k)) p[k]=boolean(body[k]);
+  if(own(body,'links')) {
+    if(!object(body.links)) fail('Liên kết đặt món không hợp lệ');
+    const nextLinks={...(p.links||{})};
+    for(const partner of ['grabfood','shopeefood','xanhsm','befood']) {
+      if(!own(body.links,partner)) continue;
+      const v=body.links[partner];
+      if(v===''||v===null) { delete nextLinks[partner]; continue; }
+      if(typeof v!=='string'||v.length>300||!/^https:\/\//i.test(v)) fail(`Liên kết ${partner} phải là URL https:// hợp lệ`);
+      nextLinks[partner]=v.trim();
+    }
+    p.links=nextLinks;
+  }
   if(own(body,'opening_hours')) p.opening_hours=validateHours(body.opening_hours);
   if(own(body,'menu')) {
     if(!Array.isArray(body.menu)||body.menu.length>200) fail('Menu không hợp lệ');

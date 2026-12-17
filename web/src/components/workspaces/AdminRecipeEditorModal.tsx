@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ALLERGY_LABEL, apiGet, apiPost, apiPut, formatVnd } from '../../lib/api';
+import { dishImageUrl } from '../../lib/imageMap';
+import { compressImageToDataUrl } from '../../lib/imageUpload';
 import { useAppUi } from '../../lib/i18n';
 
 interface IngredientRow {
@@ -56,6 +58,10 @@ export function AdminRecipeEditorModal({
   const [spiceLevel, setSpiceLevel] = useState('1');
   const [difficulty, setDifficulty] = useState('easy');
   const [mealSlots, setMealSlots] = useState<string[]>(['lunch', 'dinner']);
+  const [imgKey, setImgKey] = useState('');
+  const [isSoup, setIsSoup] = useState(false);
+  const [dietFlags, setDietFlags] = useState<string[]>([]);
+  const [weatherFit, setWeatherFit] = useState<string[]>(['any']);
   const [description, setDescription] = useState('');
   const [macros, setMacros] = useState<{ carbs: string; protein: string; fat: string }>({
     carbs: '',
@@ -91,6 +97,10 @@ export function AdminRecipeEditorModal({
       setSpiceLevel(String(rec.spice_level ?? 1));
       setDifficulty(rec.difficulty || 'easy');
       setMealSlots(Array.isArray(rec.meal_slots) && rec.meal_slots.length ? rec.meal_slots : ['lunch', 'dinner']);
+      setImgKey(rec.img_key || '');
+      setIsSoup(Boolean(rec.is_soup));
+      setDietFlags(Array.isArray(rec.diet_flags) ? rec.diet_flags : []);
+      setWeatherFit(Array.isArray(rec.weather_fit) && rec.weather_fit.length ? rec.weather_fit : ['any']);
       setDescription(rec.description || '');
       const m = rec.macros || {};
       setMacros({
@@ -205,6 +215,11 @@ export function AdminRecipeEditorModal({
         spice_level: Math.min(3, Math.max(0, Math.round(Number(spiceLevel) || 0))),
         difficulty,
         meal_slots: mealSlots,
+        img_key: imgKey.trim(),
+        is_soup: isSoup,
+        diet_flags: dietFlags,
+        weather_fit: weatherFit.length ? weatherFit : ['any'],
+        ...(imgKey.trim() ? { image_source: { author: 'Admin CMS', url: '', license: 'Ảnh món ăn quản trị tải lên' } } : {}),
         description: description.trim(),
         ingredients: cleanIngredients,
         steps: cleanSteps,
@@ -429,6 +444,98 @@ export function AdminRecipeEditorModal({
               placeholder="Mô tả hương vị món ăn..."
               className="w-full p-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
             />
+
+            {/* Cover Photo + Diet / Weather / Soup Metadata */}
+            <div className="p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <img src={dishImageUrl(imgKey, dishId, name)} alt={name} className="w-14 h-14 rounded-[12px] object-cover border border-[var(--tov-border-hairline)] shrink-0" />
+                <div className="flex-1 min-w-[200px] space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="px-3 py-1 rounded-full bg-[var(--tov-espresso)] text-white text-[11.5px] font-semibold cursor-pointer">
+                      📷 Tải ảnh món mới
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          if (!file) return;
+                          try {
+                            const data_url = await compressImageToDataUrl(file, { maxDim: 960, quality: 0.82 });
+                            const res = await apiPost<{ url?: string }>('/admin/media/upload', { data_url, filename: file.name });
+                            if (res.url) {
+                              setImgKey(res.url);
+                              toast('Đã tải ảnh món lên thư viện CSDL!', 'herb');
+                            }
+                          } catch (err) {
+                            toast((err as Error).message || 'Không tải được ảnh', 'danger');
+                          }
+                        }}
+                      />
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 text-[12px] font-semibold cursor-pointer">
+                      <input type="checkbox" checked={isSoup} onChange={(e) => setIsSoup(e.target.checked)} />
+                      <span>🍜 Là món nước / canh</span>
+                    </label>
+                  </div>
+                  <input
+                    value={imgKey}
+                    onChange={(e) => setImgKey(e.target.value)}
+                    placeholder="URL ảnh món ăn (/api/v1/media/... hoặc https://...)"
+                    className="w-full px-3 py-1 rounded-[8px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px]"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[11.5px]">
+                <div className="space-y-1">
+                  <div className="font-semibold text-[var(--tov-text-muted)]">Chế độ ăn phù hợp (Diet Flags)</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {([
+                      ['vegetarian', '🥬 Chay'],
+                      ['healthy', '🥗 Thanh đạm'],
+                      ['low_carb', '⚖ Ít tinh bột'],
+                      ['high_protein', '💪 Giàu đạm'],
+                    ] as const).map(([id, lbl]) => {
+                      const on = dietFlags.includes(id);
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => setDietFlags((p) => (on ? p.filter((x) => x !== id) : [...p, id]))}
+                          className={`px-2.5 py-0.5 rounded-full border cursor-pointer ${on ? 'bg-[var(--tov-herb)] text-white border-transparent font-semibold' : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'}`}
+                        >
+                          {lbl}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <div className="font-semibold text-[var(--tov-text-muted)]">Phù hợp thời tiết (Weather Fit)</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {([
+                      ['any', 'Mọi thời tiết'],
+                      ['rain', '🌧 Trời mưa'],
+                      ['hot', '☀ Trời nóng'],
+                      ['cool', '🍃 Trời mát'],
+                    ] as const).map(([id, lbl]) => {
+                      const on = weatherFit.includes(id);
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => setWeatherFit((p) => (on ? p.filter((x) => x !== id) : [...p, id]))}
+                          className={`px-2.5 py-0.5 rounded-full border cursor-pointer ${on ? 'bg-[var(--tov-brand-primary)] text-white border-transparent font-semibold' : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'}`}
+                        >
+                          {lbl}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
 
             {/* Allergen Lock Manager */}
             <div className="p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-herb)]/35 space-y-2.5">

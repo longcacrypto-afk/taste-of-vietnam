@@ -192,9 +192,16 @@ async function adsForModeration(repo,q) {
   let items=campaigns.map(c=>{
     const d=dish.get(c.dish_id)||null, p=place.get(c.place_id)||null, m=meta.get(c.id)||null;
     const pre=moderationChecks(c,d,p);
+    const impressions=Number(c.impressions||m?.impressions||0);
+    const clicks=Number(c.clicks||m?.clicks||0);
+    const budgetVnd=Number(c.budget_vnd||c.daily_budget||m?.budget_vnd||0);
+    const spentVnd=Number(c.spent_vnd||m?.spent_vnd||0);
+    const cpcVnd=Number(c.cpc_vnd||m?.cpc_vnd||1500);
     return {id:c.id,title:c.title||c.package_name||d?.name||c.id,status:c.status,badge_label:c.badge_label??null,
       dish_id:c.dish_id,dish_name:d?.name||null,img_key:d?.img_key||null,allergen_tags:Array.isArray(d?.allergen_tags)?d.allergen_tags:null,
       spice_level:d?.spice_level??null,place_id:c.place_id,place_name:p?.name||null,price_vnd:pre.price_vnd,radius_m:c.radius_m??null,
+      budget_vnd:budgetVnd,spent_vnd:spentVnd,remaining_vnd:Math.max(0,budgetVnd-spentVnd),cpc_vnd:cpcVnd,
+      impressions,clicks,ctr_pct:impressions>0?Math.round((clicks/impressions)*1000)/10:0,
       meal_slots:m?.meal_slots||[],weather:m?.weather||[],plan:m?.plan||null,submitted_at:m?.submitted_at||null,
       checks:pre.checks,ready:pre.ready,is_demo:!!m?.is_demo};
   });

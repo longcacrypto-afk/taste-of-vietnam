@@ -77,8 +77,12 @@ export function AdminExtendedPanels({
   const [vDays, setVDays] = useState('30');
   const [vPlaceIds, setVPlaceIds] = useState<string[]>([]);
 
-  // Heritage Stories (M14), Food Trails (M15) & Broadcast (M8)
-  const [subM14, setSubM14] = useState<'stories' | 'trails' | 'broadcast'>('stories');
+  // Heritage Stories (M14), Food Trails (M15), Broadcast & Templates (M8)
+  const [subM14, setSubM14] = useState<'stories' | 'trails' | 'broadcast' | 'templates'>('stories');
+  const [notifTemplates, setNotifTemplates] = useState<any[]>([]);
+  const [tplSlot, setTplSlot] = useState('lunch');
+  const [tplTitle, setTplTitle] = useState('');
+  const [tplBody, setTplBody] = useState('');
   const [stories, setStories] = useState<any[]>([]);
   const [trails, setTrails] = useState<any[]>([]);
   const [stTitle, setStTitle] = useState('');
@@ -133,14 +137,16 @@ export function AdminExtendedPanels({
         setBookings(bRes.bookings || []);
         setBookingConfigs(cRes.items || []);
       } else if (mode === 'heritage') {
-        const [sRes, tRes, bcRes] = await Promise.all([
+        const [sRes, tRes, bcRes, tpRes] = await Promise.all([
           apiGet<{ stories?: any[]; items?: any[] }>('/admin/stories').catch(() => ({ stories: [] as any[], items: [] as any[] })),
           apiGet<{ trails?: any[]; items?: any[] }>('/admin/trails').catch(() => ({ trails: [] as any[], items: [] as any[] })),
           apiGet<{ items?: any[] }>('/admin/notifications/broadcasts').catch(() => ({ items: [] as any[] })),
+          apiGet<{ items?: any[] }>('/admin/notification-templates').catch(() => ({ items: [] as any[] })),
         ]);
         setStories(sRes.stories || sRes.items || []);
         setTrails(tRes.trails || tRes.items || []);
         setBroadcastHistory(bcRes.items || []);
+        setNotifTemplates(tpRes.items || []);
       }
     } catch {
       // keep existing state
@@ -924,6 +930,34 @@ export function AdminExtendedPanels({
                     {lbl}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const esc = (v: unknown) => {
+                      const s = String(v ?? '');
+                      return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+                    };
+                    const header = 'code,place_name,customer_name,date,time,party_size,status,place_status,note';
+                    const rows = bookings.map((b) =>
+                      [b.code || b.id, b.place_name || b.place_id, b.customer_name || '', b.date || '', b.time || '', b.party_size || 2, b.status || '', b.place_status || '', b.note || '']
+                        .map(esc)
+                        .join(',')
+                    );
+                    const blob = new Blob(['\uFEFF' + [header, ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'taste-of-vietnam-bookings.csv';
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    URL.revokeObjectURL(url);
+                    toast(`Đã xuất ${bookings.length} lượt đặt bàn (CSV)`, 'herb');
+                  }}
+                  className="px-3 py-1.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold cursor-pointer"
+                >
+                  ⬇ Xuất CSV
+                </button>
               </div>
             </div>
             {bookings.length === 0 ? (
@@ -962,28 +996,112 @@ export function AdminExtendedPanels({
                         </div>
                       </div>
                       {canAdminCancel && (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={async () => {
-                            setBusy(true);
-                            try {
-                              await apiPost(`/admin/bookings/${encodeURIComponent(b.id)}/cancel`, {
-                                reason: 'Quản trị viên hủy bàn & giải phóng khung giờ',
-                              });
-                              toast(`Đã hủy mã đặt bàn ${b.code || b.id} và trả lại slot bàn`, 'espresso');
-                              await loadCurrent();
-                              onMutated?.();
-                            } catch (err) {
-                              toast((err as Error).message || 'Không hủy được đặt bàn', 'danger');
-                            } finally {
-                              setBusy(false);
-                            }
-                          }}
-                          className="px-3.5 py-1.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer shrink-0"
-                        >
-                          Hủy bàn
-                        </button>
+                        <div className="flex flex-wrap gap-1.5 shrink-0">
+                          {b.place_status !== 'confirmed' && b.status !== 'checked_in' && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={async () => {
+                                setBusy(true);
+                                try {
+                                  await apiPost(`/admin/bookings/${encodeURIComponent(b.id)}/status`, { action: 'confirm' });
+                                  toast(`Đã xác nhận giữ bàn ${b.code || b.id}`, 'herb');
+                                  await loadCurrent();
+                                } catch (err) {
+                                  toast((err as Error).message, 'danger');
+                                } finally {
+                                  setBusy(false);
+                                }
+                              }}
+                              className="px-2.5 py-1 rounded-full bg-[var(--tov-herb)] text-white text-[11.5px] font-semibold cursor-pointer"
+                            >
+                              ✓ Xác nhận
+                            </button>
+                          )}
+                          {b.status !== 'checked_in' ? (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={async () => {
+                                setBusy(true);
+                                try {
+                                  await apiPost(`/admin/bookings/${encodeURIComponent(b.id)}/status`, { action: 'check_in' });
+                                  toast(`Đã Check-in bàn ${b.code || b.id}`, 'herb');
+                                  await loadCurrent();
+                                } catch (err) {
+                                  toast((err as Error).message, 'danger');
+                                } finally {
+                                  setBusy(false);
+                                }
+                              }}
+                              className="px-2.5 py-1 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11.5px] font-semibold cursor-pointer"
+                            >
+                              🪑 Check-in
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={async () => {
+                                setBusy(true);
+                                try {
+                                  await apiPost(`/admin/bookings/${encodeURIComponent(b.id)}/status`, { action: 'complete' });
+                                  toast(`Đã hoàn tất bàn ${b.code || b.id}`, 'herb');
+                                  await loadCurrent();
+                                } catch (err) {
+                                  toast((err as Error).message, 'danger');
+                                } finally {
+                                  setBusy(false);
+                                }
+                              }}
+                              className="px-2.5 py-1 rounded-full bg-[var(--tov-herb)] text-white text-[11.5px] font-semibold cursor-pointer"
+                            >
+                              ✔ Hoàn tất
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={async () => {
+                              setBusy(true);
+                              try {
+                                await apiPost(`/admin/bookings/${encodeURIComponent(b.id)}/status`, { action: 'no_show' });
+                                toast(`Đã đánh dấu Không đến & nhả bàn ${b.code || b.id}`, 'espresso');
+                                await loadCurrent();
+                              } catch (err) {
+                                toast((err as Error).message, 'danger');
+                              } finally {
+                                setBusy(false);
+                              }
+                            }}
+                            className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[11.5px] font-semibold cursor-pointer"
+                          >
+                            Không đến
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={async () => {
+                              setBusy(true);
+                              try {
+                                await apiPost(`/admin/bookings/${encodeURIComponent(b.id)}/status`, {
+                                  action: 'cancel',
+                                  reason: 'Quản trị viên hủy bàn & giải phóng khung giờ',
+                                });
+                                toast(`Đã hủy mã đặt bàn ${b.code || b.id} và trả lại slot bàn`, 'espresso');
+                                await loadCurrent();
+                                onMutated?.();
+                              } catch (err) {
+                                toast((err as Error).message || 'Không hủy được đặt bàn', 'danger');
+                              } finally {
+                                setBusy(false);
+                              }
+                            }}
+                            className="px-2.5 py-1 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[11.5px] font-semibold cursor-pointer"
+                          >
+                            Hủy bàn
+                          </button>
+                        </div>
                       )}
                     </div>
                   );
@@ -1138,6 +1256,7 @@ export function AdminExtendedPanels({
             ['stories', `📜 Câu chuyện Di sản M14 (${stories.length})`],
             ['trails', `🗺 Food Trail & QR M15 (${trails.length})`],
             ['broadcast', '📣 Gửi Thông báo Hệ thống M8'],
+            ['templates', `🔔 Mẫu Nhắc bữa M8 (${notifTemplates.length})`],
           ] as const
         ).map(([id, lbl]) => (
           <button
@@ -1691,6 +1810,111 @@ export function AdminExtendedPanels({
             )}
           </div>
         </form>
+      )}
+
+      {subM14 === 'templates' && (
+        <div className="space-y-4">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setBusy(true);
+              try {
+                await apiPost('/admin/notification-templates', {
+                  slot: tplSlot,
+                  title: tplTitle.trim(),
+                  body: tplBody.trim(),
+                });
+                toast('Đã thêm mẫu thông báo tự động M8!', 'herb');
+                setTplTitle('');
+                setTplBody('');
+                await loadCurrent();
+              } catch (err) {
+                toast((err as Error).message, 'danger');
+              } finally {
+                setBusy(false);
+              }
+            }}
+            className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3"
+          >
+            <h2 className="font-editorial font-semibold text-[21px]">+ Thêm Mẫu Nhắc bữa & Thời tiết tự động (M8 Template)</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <select value={tplSlot} onChange={(e) => setTplSlot(e.target.value)} className="px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]">
+                <option value="breakfast">🌅 Nhắc bữa sáng</option>
+                <option value="lunch">☀️ Nhắc bữa trưa</option>
+                <option value="dinner">🌙 Nhắc bữa tối</option>
+                <option value="weather_rain">🌧 Gợi ý trời mưa</option>
+                <option value="weather_hot">☀ Gợi ý trời nóng</option>
+                <option value="general">📣 Chung</option>
+              </select>
+              <input required value={tplTitle} onChange={(e) => setTplTitle(e.target.value)} placeholder="Tiêu đề mẫu thông báo *" className="sm:col-span-2 px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]" />
+            </div>
+            <input required value={tplBody} onChange={(e) => setTplBody(e.target.value)} placeholder="Nội dung nhắc bữa ngắn gọn..." className="w-full px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]" />
+            <button type="submit" disabled={busy} className="px-5 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13px] font-semibold cursor-pointer">
+              Lưu mẫu thông báo
+            </button>
+          </form>
+
+          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] divide-y divide-[var(--tov-border-hairline)] text-[13px]">
+            {notifTemplates.length === 0 ? (
+              <p className="text-[var(--tov-text-muted)]">Chưa có mẫu thông báo tự động nào.</p>
+            ) : (
+              notifTemplates.map((tp) => (
+                <div key={tp.id} className="py-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="font-semibold flex items-center gap-2">
+                      <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px] font-bold">{tp.slot}</span>
+                      <span>{tp.title}</span>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${tp.active !== false ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[var(--tov-bg-elevated)]'}`}>
+                        {tp.active !== false ? 'Đang bật' : 'Tạm tắt'}
+                      </span>
+                    </div>
+                    <div className="text-[12px] text-[var(--tov-text-muted)]">{tp.body}</div>
+                  </div>
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={async () => {
+                        setBusy(true);
+                        try {
+                          await apiPatch(`/admin/notification-templates/${encodeURIComponent(tp.id)}`, { active: tp.active === false });
+                          toast('Đã đổi trạng thái mẫu thông báo', 'herb');
+                          await loadCurrent();
+                        } catch (err) {
+                          toast((err as Error).message, 'danger');
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                      className="px-3 py-1 rounded-full border border-[var(--tov-border-hairline)] text-[11.5px] font-semibold cursor-pointer"
+                    >
+                      {tp.active !== false ? 'Tắt' : 'Bật'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={async () => {
+                        setBusy(true);
+                        try {
+                          await apiDelete(`/admin/notification-templates/${encodeURIComponent(tp.id)}`, { reason: `Xóa mẫu ${tp.id}` });
+                          toast('Đã xóa mẫu thông báo', 'espresso');
+                          await loadCurrent();
+                        } catch (err) {
+                          toast((err as Error).message, 'danger');
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                      className="px-3 py-1 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[11.5px] font-semibold cursor-pointer"
+                    >
+                      Xóa
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
       )}
     </div>
   );

@@ -8,7 +8,9 @@ import { PolicyError } from '../services/adminPolicy.js';
 import { dishInput, verifyDish, verifyPlace } from '../services/dataEntry.js';
 import { cleanText } from './router.js';
 import { moduleStore } from '../modules/moduleStore.js';
-import { effectiveAllergens } from '../services/allergenLexicon.js';
+import { releaseBookingSlot } from '../modules/m13.js';
+import { effectiveAllergens, inferredDishAllergens } from '../services/allergenLexicon.js';
+import { parseMenuOcrText } from '../services/ocrEngine.js';
 import { vnDay } from '../services/mamVision.js';
 import { removeVietnameseTones } from '../services/textUtils.js';
 
@@ -905,6 +907,434 @@ export async function build7DayTimeSeries(repo, store) {
   return days;
 }
 
+// ── 11. Đợt 13: Ads Admin CRUD / Wallets / Invoice Confirm ──────────────────
+export async function createAdminAdCampaign(repo, actor, body = {}) {
+  const placeId = cleanText(body.place_id || '', 40);
+  const dishId = cleanText(body.dish_id || '', 40);
+  const [place, dish] = await Promise.all([repo.getPlace(placeId), repo.getDish(dishId)]);
+  if (!place) throw new PolicyError(404, 'Không tìm thấy quán ăn');
+  if (!place.is_verified || place.is_open_override === false) throw new PolicyError(400, 'Chỉ tạo quảng cáo cho quán đã xác minh và không tạm dừng (Quy tắc 5)');
+  if (!dish) throw new PolicyError(404, 'Không tìm thấy món ăn');
+  if (dish.category === 'drink') throw new PolicyError(400, 'Đồ uống không được phép quảng bá trong gợi ý bữa ăn (Quy tắc 4)');
+  const title = cleanText(body.title || `${dish.name} — ${place.name}`, 140);
+  const budgetVnd = Math.max(50000, Math.min(100000000, Math.round(Number(body.budget_vnd) || 500000)));
+  const radiusM = Math.max(1000, Math.min(5000, Math.round(Number(body.radius_m) || 3000)));
+  const cpcVnd = Math.max(500, Math.min(50000, Math.round(Number(body.cpc_vnd) || 1500)));
+  const status = ['pending_review', 'paused', 'active'].includes(body.status) ? body.status : 'pending_review';
+  const id = `AD-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+  const campaign = {
+    id, title, place_id: place.id, dish_id: dish.id, badge_label: 'Tài trợ',
+    budget_vnd: budgetVnd, daily_budget: Math.round(budgetVnd / 7), spent_vnd: 0, cpc_vnd: cpcVnd,
+    radius_m: radiusM, impressions: 0, clicks: 0, status,
+    created_by_admin: actor.id, created_at: new Date().toISOString()
+  };
+  await repo.createCampaign(campaign);
+  return changed({ campaign }, 'CREATE_AD_ADMIN', id, null, campaign, reasonOf(body, `Admin tạo chiến dịch quảng cáo "${title}"`), 201);
+}
+
+export async function updateAdminAdCampaign(repo, id, body = {}) {
+  const before = await repo.getCampaign(id);
+  if (!before) throw new PolicyError(404, 'Không tìm thấy chiến dịch quảng cáo');
+  const patch = {};
+  if (body.title !== undefined) patch.title = cleanText(body.title, 140) || before.title;
+  if (body.budget_vnd !== undefined && Number.isFinite(Number(body.budget_vnd))) patch.budget_vnd = Math.max(50000, Math.min(100000000, Math.round(Number(body.budget_vnd))));
+  if (body.radius_m !== undefined && Number.isFinite(Number(body.radius_m))) patch.radius_m = Math.max(1000, Math.min(5000, Math.round(Number(body.radius_m))));
+  if (body.cpc_vnd !== undefined && Number.isFinite(Number(body.cpc_vnd))) patch.cpc_vnd = Math.max(500, Math.min(50000, Math.round(Number(body.cpc_vnd))));
+  const after = await repo.updateCampaign(id, patch);
+  return changed({ campaign: after }, 'UPDATE_AD_ADMIN', id, before, after, reasonOf(body, `Cập nhật chiến dịch quảng cáo ${id}`));
+}
+
+export async function listAdminAdWallets(repo) {
+  const ms = moduleStore(repo);
+  const [accounts, places] = await Promise.all([ms.list('M7', 'account'), repo.listPlaces()]);
+  const placeMap = new Map(places.map(p => [p.id, p.name]));
+  const items = accounts.map(a => ({
+    id: a.id,
+    place_id: a.place_id || null,
+    place_name: a.place_id ? (placeMap.get(a.place_id) || a.place_id) : (a.owner_id || a.id),
+    balance_vnd: Number(a.balance_vnd) || 0,
+    spent_total_vnd: Number(a.spent_total_vnd) || 0,
+    is_demo: Boolean(a.is_demo),
+    updated_at: a.updated_at || a.created_at || null
+  }));
+  return ok({ total: items.length, total_balance_vnd: items.reduce((s, x) => s + x.balance_vnd, 0), items });
+}
+
+export async function confirmAdminAdPayment(repo, actor, invoiceId, body = {}) {
+  const ms = moduleStore(repo);
+  const before = await ms.get(invoiceId);
+  if (!before || before.module !== 'M7' || before.kind !== 'invoice') throw new PolicyError(404, 'Không tìm thấy hóa đơn quảng cáo');
+  const curSt = String(before.status || '').toUpperCase();
+  if (['PAID', 'CONFIRMED', 'DEMO_PAID', 'SANDBOX_PAID'].includes(curSt)) throw new PolicyError(409, 'Hóa đơn này đã được đối soát thanh toán');
+  const isSandbox = String(process.env.PAYMENTS_SANDBOX || '').trim().toLowerCase() !== 'false';
+  const nextStatus = isSandbox ? 'SANDBOX_PAID' : 'PAID';
+  const nowIso = new Date().toISOString();
+  const after = await ms.update(invoiceId, {
+    status: nextStatus,
+    sandbox: isSandbox,
+    paid_at: nowIso,
+    confirmed_at: nowIso,
+    confirmed_by_admin: actor.id,
+    reconcile_note: cleanText(body.note || (isSandbox ? 'Xác nhận mô phỏng Sandbox từ Admin' : 'Đã đối soát sao kê VietQR'), 200)
+  });
+  return changed(
+    { invoice: after, sandbox: isSandbox, note: isSandbox ? 'Chế độ Sandbox: chỉ đánh dấu mô phỏng, không có tiền thật chuyển.' : 'Đã xác nhận thanh toán thật.' },
+    'CONFIRM_AD_PAYMENT', invoiceId, { status: before.status }, { status: nextStatus, sandbox: isSandbox },
+    reasonOf(body, `Đối soát hóa đơn ${invoiceId} (${nextStatus})`)
+  );
+}
+
+// ── 12. Đợt 13: Admin OCR Direct Test & Queue ────────────────────────────────
+export async function testAdminMenuOcr(repo, actor, body = {}, store = null) {
+  const placeId = cleanText(body.place_id || '', 40);
+  const place = await repo.getPlace(placeId);
+  if (!place) throw new PolicyError(404, 'Không tìm thấy quán ăn để chạy OCR');
+  const rawText = typeof body.raw_text === 'string' ? body.raw_text.trim().slice(0, 4000) : '';
+  if (rawText.length < 4) throw new PolicyError(400, 'Cần nhập văn bản thực đơn thô (ít nhất 4 ký tự)');
+  const dishes = await repo.listDishes();
+  const sandbox = { places: [{ ...structuredClone(place), menu: [] }], dishes, ocrQueue: [] };
+  const parsed = parseMenuOcrText(sandbox, place.id, rawText);
+  const byId = new Map(dishes.map(d => [d.id, d]));
+  const items = parsed.items.map(it => {
+    const matched = byId.get(it.matched_dish_id) || null;
+    const allergens = matched ? effectiveAllergens(matched) : inferredDishAllergens({ name: it.extracted_name });
+    return {
+      ...it,
+      place_name: place.name,
+      allergen_tags: allergens,
+      version: 1,
+      status: 'pending_review',
+      created_at: new Date().toISOString()
+    };
+  });
+  let queued = 0;
+  if (body.push_to_queue && Array.isArray(store?.ocrQueue)) {
+    for (const it of items) {
+      store.ocrQueue.unshift(it);
+      queued++;
+    }
+  }
+  return changed(
+    { place_id: place.id, place_name: place.name, extracted_count: items.length, queued_count: queued, items },
+    'TEST_MENU_OCR', place.id, null, { extracted_count: items.length, queued_count: queued },
+    reasonOf(body, `Chạy kiểm thử AI Menu OCR cho "${place.name}"`)
+  );
+}
+
+// ── 13. Đợt 13: Măm AI Full Conversation Transcript QA ───────────────────────
+export async function getMamConversationDetail(repo, convId) {
+  const ms = moduleStore(repo);
+  const conv = await ms.get(convId);
+  if (!conv || conv.module !== 'M3' || conv.kind !== 'conversation') throw new PolicyError(404, 'Không tìm thấy hội thoại Măm AI');
+  const users = await repo.listUsersForAdmin();
+  const u = users.find(x => x.id === conv.owner_id);
+  return ok({
+    id: conv.id,
+    title: conv.title || 'Hội thoại Măm AI',
+    owner_id: conv.owner_id,
+    user_name: u?.name || u?.email || (u?.guest ? 'Khách vãng lai' : conv.owner_id),
+    created_at: conv.created_at || null,
+    updated_at: conv.updated_at || null,
+    messages: (conv.messages || []).map((m, idx) => ({
+      idx: idx + 1,
+      role: m.role || 'user',
+      text: m.text || m.content || '',
+      at: m.at || m.created_at || null,
+      options_count: Array.isArray(m.options) ? m.options.length : 0
+    }))
+  });
+}
+
+// ── 14. Đợt 13: Admin Full Booking Status Control (M13) ──────────────────────
+export async function updateAdminBookingStatus(repo, actor, id, body = {}) {
+  const ms = moduleStore(repo);
+  const before = await ms.get(id);
+  if (!before || before.module !== 'M13' || before.kind !== 'booking') throw new PolicyError(404, 'Không tìm thấy lượt đặt bàn');
+  const action = cleanText(body.action || '', 24);
+  if (!['confirm', 'check_in', 'complete', 'no_show', 'cancel'].includes(action)) {
+    throw new PolicyError(400, 'action phải là confirm | check_in | complete | no_show | cancel');
+  }
+  const nowIso = new Date().toISOString();
+  const reason = reasonOf(body, `Admin cập nhật trạng thái đặt bàn ${before.code || id} -> ${action}`);
+  let patch = {};
+  if (action === 'confirm') patch = { place_status: 'confirmed', confirmed_at: nowIso, updated_by_admin: actor.id };
+  if (action === 'check_in') patch = { status: 'checked_in', place_status: 'confirmed', checked_in_at: nowIso, updated_by_admin: actor.id };
+  if (action === 'complete') patch = { status: 'completed', completed_at: nowIso, updated_by_admin: actor.id };
+  if (action === 'no_show') { patch = { status: 'no_show', no_show_at: nowIso, updated_by_admin: actor.id }; await releaseBookingSlot(ms, before); }
+  if (action === 'cancel') { patch = { status: 'cancelled', cancelled_at: nowIso, cancelled_by_admin: actor.id, admin_cancel_reason: reason }; await releaseBookingSlot(ms, before); }
+  const after = await ms.update(id, cur => ({ ...cur, ...patch }));
+  return changed(after, `ADMIN_BOOKING_${action.toUpperCase()}`, id, { status: before.status, place_status: before.place_status }, { status: after.status, place_status: after.place_status }, reason);
+}
+
+// ── 15. Đợt 13: M16 Menu Glossary CMS & M8 Notification Templates CMS ────────
+export async function listAdminGlossary(repo, q) {
+  const ms = moduleStore(repo);
+  const [rows, dishes] = await Promise.all([ms.list('M16', 'glossary'), repo.listDishes()]);
+  const byDish = new Map(rows.map(r => [r.dish_id, r]));
+  const term = cleanText(q.get('q') || '', 80);
+  const t = fold(term);
+  let items = dishes.filter(d => d.category !== 'drink').map(d => {
+    const g = byDish.get(d.id);
+    return {
+      dish_id: d.id,
+      dish_name: d.name,
+      configured: Boolean(g),
+      en: g?.en || '',
+      ko: g?.ko || '',
+      ja: g?.ja || '',
+      zh: g?.zh || '',
+      note_en: g?.note_en || ''
+    };
+  });
+  if (t) items = items.filter(x => fold(x.dish_name).includes(t) || fold(x.en).includes(t) || fold(x.dish_id).includes(t));
+  return ok({ total: items.length, configured_count: items.filter(x => x.configured).length, items: items.slice(0, 80) });
+}
+
+export async function upsertAdminGlossary(repo, actor, dishId, body = {}) {
+  const dish = await repo.getDish(dishId);
+  if (!dish) throw new PolicyError(404, 'Không tìm thấy món ăn');
+  const ms = moduleStore(repo);
+  const existing = (await ms.list('M16', 'glossary')).find(g => g.dish_id === dishId);
+  const data = {
+    dish_id: dishId,
+    dish_name: dish.name,
+    en: cleanText(body.en || '', 120),
+    ko: cleanText(body.ko || '', 120),
+    ja: cleanText(body.ja || '', 120),
+    zh: cleanText(body.zh || '', 120),
+    note_en: cleanText(body.note_en || '', 260)
+  };
+  if (!data.en && !data.ko && !data.ja && !data.zh) throw new PolicyError(400, 'Cần nhập ít nhất 1 ngôn ngữ dịch (EN/KO/JA/ZH)');
+  const saved = existing
+    ? await ms.update(existing.id, data)
+    : await ms.insert({ module: 'M16', kind: 'glossary', id: `M16-GL-${dishId}`, ownerId: actor.id, isDemo: false, data });
+  return changed(saved, 'UPSERT_GLOSSARY', dishId, existing || null, saved, reasonOf(body, `Cập nhật từ điển dịch đa ngôn ngữ cho "${dish.name}"`));
+}
+
+export async function deleteAdminGlossary(repo, dishId, body = {}) {
+  const ms = moduleStore(repo);
+  const existing = (await ms.list('M16', 'glossary')).find(g => g.dish_id === dishId);
+  if (!existing) throw new PolicyError(404, 'Món này chưa có bản dịch tùy chỉnh');
+  await ms.remove(existing.id);
+  return changed({ deleted: true, dish_id: dishId }, 'DELETE_GLOSSARY', dishId, existing, null, reasonOf(body, `Xóa bản dịch tùy chỉnh ${dishId}`));
+}
+
+export async function listNotificationTemplates(repo) {
+  const ms = moduleStore(repo);
+  const rows = await ms.list('M8', 'template');
+  return ok({ total: rows.length, items: rows });
+}
+
+export async function createNotificationTemplate(repo, actor, body = {}) {
+  const slot = ['breakfast', 'lunch', 'dinner', 'weather_rain', 'weather_hot', 'promo', 'general'].includes(body.slot) ? body.slot : 'general';
+  const title = cleanText(body.title || '', 120);
+  const text = cleanText(body.body || body.text || '', 320);
+  if (title.length < 3 || text.length < 5) throw new PolicyError(400, 'Tiêu đề (≥3) và nội dung mẫu (≥5 ký tự) là bắt buộc');
+  const ms = moduleStore(repo);
+  const id = `M8-TPL-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  const created = await ms.insert({
+    module: 'M8', kind: 'template', id, ownerId: actor.id, isDemo: false,
+    data: { slot, title, body: text, active: body.active !== false }
+  });
+  return changed(created, 'CREATE_NOTIF_TEMPLATE', id, null, created, reasonOf(body, `Tạo mẫu thông báo M8 "${title}"`), 201);
+}
+
+export async function updateNotificationTemplate(repo, id, body = {}) {
+  const ms = moduleStore(repo);
+  const before = await ms.get(id);
+  if (!before || before.module !== 'M8' || before.kind !== 'template') throw new PolicyError(404, 'Không tìm thấy mẫu thông báo');
+  const patch = {};
+  if (body.title !== undefined) patch.title = cleanText(body.title, 120) || before.title;
+  if (body.body !== undefined) patch.body = cleanText(body.body, 320) || before.body;
+  if (typeof body.active === 'boolean') patch.active = body.active;
+  const after = await ms.update(id, patch);
+  return changed(after, 'UPDATE_NOTIF_TEMPLATE', id, before, after, reasonOf(body, `Cập nhật mẫu thông báo ${id}`));
+}
+
+export async function deleteNotificationTemplate(repo, id, body = {}) {
+  const ms = moduleStore(repo);
+  const before = await ms.get(id);
+  if (!before || before.module !== 'M8' || before.kind !== 'template') throw new PolicyError(404, 'Không tìm thấy mẫu thông báo');
+  await ms.remove(id);
+  return changed({ deleted: true, id }, 'DELETE_NOTIF_TEMPLATE', id, before, null, reasonOf(body, `Xóa mẫu thông báo ${id}`));
+}
+
+// ── 16. Đợt 13: M10 A/B Experiments, NLU Cases & M17 FMCG Campaigns CRUD ────
+export async function listAdminExperiments(repo) {
+  const ms = moduleStore(repo);
+  const rows = await ms.list('M10', 'experiment');
+  return ok({ total: rows.length, items: rows });
+}
+
+export async function createAdminExperiment(repo, actor, body = {}) {
+  const name = cleanText(body.name || '', 160);
+  if (name.length < 4) throw new PolicyError(400, 'Tên thử nghiệm A/B tối thiểu 4 ký tự');
+  const ms = moduleStore(repo);
+  const id = `EXP-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  const created = await ms.insert({
+    module: 'M10', kind: 'experiment', id, ownerId: actor.id, isDemo: false,
+    data: {
+      name,
+      metric: cleanText(body.metric || 'conversion_rate', 40),
+      metric_label: cleanText(body.metric_label || 'Tỷ lệ chuyển đổi', 80),
+      variants: { A: cleanText(body.variant_a || 'Bản gốc (A)', 60), B: cleanText(body.variant_b || 'Bản thử nghiệm (B)', 60) },
+      status: ['draft', 'running', 'paused', 'completed'].includes(body.status) ? body.status : 'running',
+      started_at: new Date().toISOString()
+    }
+  });
+  return changed(created, 'CREATE_EXPERIMENT', id, null, created, reasonOf(body, `Tạo thử nghiệm A/B "${name}"`), 201);
+}
+
+export async function updateOrDeleteExperiment(repo, id, method, body = {}) {
+  const ms = moduleStore(repo);
+  const before = await ms.get(id);
+  if (!before || before.module !== 'M10' || before.kind !== 'experiment') throw new PolicyError(404, 'Không tìm thấy thử nghiệm A/B');
+  if (method === 'DELETE') {
+    await ms.remove(id);
+    return changed({ deleted: true, id }, 'DELETE_EXPERIMENT', id, before, null, reasonOf(body, `Xóa thử nghiệm A/B ${id}`));
+  }
+  const patch = {};
+  if (body.name !== undefined) patch.name = cleanText(body.name, 160) || before.name;
+  if (['draft', 'running', 'paused', 'completed'].includes(body.status)) patch.status = body.status;
+  const after = await ms.update(id, patch);
+  return changed(after, 'UPDATE_EXPERIMENT', id, before, after, reasonOf(body, `Cập nhật thử nghiệm A/B ${id}`));
+}
+
+export async function listAdminNluCases(repo) {
+  const ms = moduleStore(repo);
+  const rows = await ms.list('M10', 'nlu_case');
+  return ok({ total: rows.length, items: rows });
+}
+
+export async function createAdminNluCase(repo, actor, body = {}) {
+  const text = cleanText(body.text || body.sentence || '', 260);
+  if (text.length < 5) throw new PolicyError(400, 'Câu mẫu tiếng Việt tối thiểu 5 ký tự');
+  const expected = {};
+  if (Number.isFinite(Number(body.party_size)) && Number(body.party_size) > 0) expected.party_size = Math.round(Number(body.party_size));
+  if (Number.isFinite(Number(body.total_budget_vnd)) && Number(body.total_budget_vnd) > 0) expected.total_budget_vnd = Math.round(Number(body.total_budget_vnd));
+  if (['breakfast', 'lunch', 'snack', 'dinner'].includes(body.meal_slot)) expected.meal_slot = body.meal_slot;
+  if (typeof body.has_kids === 'boolean') expected.has_kids = body.has_kids;
+  const ms = moduleStore(repo);
+  const id = `NLU-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  const created = await ms.insert({
+    module: 'M10', kind: 'nlu_case', id, ownerId: actor.id, isDemo: false,
+    data: { text, expected }
+  });
+  return changed(created, 'CREATE_NLU_CASE', id, null, created, reasonOf(body, `Thêm câu test NLU tiếng Việt`), 201);
+}
+
+export async function deleteAdminNluCase(repo, id, body = {}) {
+  const ms = moduleStore(repo);
+  const before = await ms.get(id);
+  if (!before || before.module !== 'M10' || before.kind !== 'nlu_case') throw new PolicyError(404, 'Không tìm thấy câu test NLU');
+  await ms.remove(id);
+  return changed({ deleted: true, id }, 'DELETE_NLU_CASE', id, before, null, reasonOf(body, `Xóa câu test NLU ${id}`));
+}
+
+export async function listAdminFmcgCampaigns(repo) {
+  const ms = moduleStore(repo);
+  const rows = await ms.list('M17', 'campaign');
+  return ok({ total: rows.length, items: rows });
+}
+
+export async function createAdminFmcgCampaign(repo, actor, body = {}) {
+  const brand = cleanText(body.brand || '', 120);
+  const title = cleanText(body.title || '', 180);
+  const ingredient = cleanText(body.ingredient || '', 80);
+  if (brand.length < 2 || title.length < 4) throw new PolicyError(400, 'Tên nhãn hàng và tiêu đề chiến dịch FMCG là bắt buộc');
+  const dishIds = Array.isArray(body.dish_ids) ? body.dish_ids.map(x => cleanText(x, 40)).filter(Boolean).slice(0, 20) : [];
+  const ms = moduleStore(repo);
+  const id = `BRAND-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  const created = await ms.insert({
+    module: 'M17', kind: 'campaign', id, ownerId: actor.id, isDemo: false,
+    data: {
+      brand, title, ingredient: ingredient || 'Gia vị Việt',
+      dish_ids: dishIds,
+      placement_screens: ['M2-S06', 'M11-S02'],
+      placement_label: cleanText(body.placement_label || `Tài trợ nguyên liệu "${ingredient || 'Gia vị'}" trong công thức & giỏ đi chợ`, 180),
+      start: cleanText(body.start || new Date().toISOString().slice(0, 10), 16),
+      end: cleanText(body.end || new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10), 16),
+      status: ['active', 'paused'].includes(body.status) ? body.status : 'active',
+      weeks: [{ impressions: 0, clicks: 0, add_to_cart: 0 }]
+    }
+  });
+  return changed(created, 'CREATE_FMCG_CAMPAIGN', id, null, created, reasonOf(body, `Tạo chiến dịch FMCG "${brand}"`), 201);
+}
+
+export async function updateOrDeleteFmcgCampaign(repo, id, method, body = {}) {
+  const ms = moduleStore(repo);
+  const before = await ms.get(id);
+  if (!before || before.module !== 'M17' || before.kind !== 'campaign') throw new PolicyError(404, 'Không tìm thấy chiến dịch FMCG');
+  if (method === 'DELETE') {
+    await ms.remove(id);
+    return changed({ deleted: true, id }, 'DELETE_FMCG_CAMPAIGN', id, before, null, reasonOf(body, `Xóa chiến dịch FMCG ${id}`));
+  }
+  const patch = {};
+  if (['active', 'paused'].includes(body.status)) patch.status = body.status;
+  if (body.title !== undefined) patch.title = cleanText(body.title, 180) || before.title;
+  if (body.end !== undefined) patch.end = cleanText(body.end, 16) || before.end;
+  const after = await ms.update(id, patch);
+  return changed(after, 'UPDATE_FMCG_CAMPAIGN', id, before, after, reasonOf(body, `Cập nhật chiến dịch FMCG ${id}`));
+}
+
+// ── 17. Đợt 13: Internal Ops Support Tickets (SYS/ticket) ────────────────────
+export async function listAdminTickets(repo, q) {
+  const ms = moduleStore(repo);
+  let rows = await ms.list('SYS', 'ticket');
+  const status = cleanText(q.get('status') || '', 24);
+  if (status && status !== 'all') rows = rows.filter(t => (t.status || 'open') === status);
+  rows.sort((a, b) => String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')));
+  return ok({
+    total: rows.length,
+    open_count: rows.filter(t => (t.status || 'open') === 'open').length,
+    items: rows.slice(0, 80)
+  });
+}
+
+export async function createAdminTicket(repo, actor, body = {}) {
+  const subject = cleanText(body.subject || '', 160);
+  const detail = cleanText(body.detail || '', 1000);
+  if (subject.length < 4) throw new PolicyError(400, 'Tiêu đề phiếu hỗ trợ tối thiểu 4 ký tự');
+  const ms = moduleStore(repo);
+  const id = `TKT-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  const nowIso = new Date().toISOString();
+  const created = await ms.insert({
+    module: 'SYS', kind: 'ticket', id, ownerId: actor.id, isDemo: false,
+    data: {
+      subject,
+      detail,
+      category: ['merchant_support', 'user_issue', 'data_bug', 'payment', 'other'].includes(body.category) ? body.category : 'other',
+      priority: ['low', 'medium', 'high'].includes(body.priority) ? body.priority : 'medium',
+      status: 'open',
+      assignee: cleanText(body.assignee || actor.email || actor.id, 80),
+      target_ref: cleanText(body.target_ref || '', 80),
+      resolution_note: '',
+      created_by: actor.email || actor.id,
+      created_at: nowIso,
+      updated_at: nowIso
+    }
+  });
+  return changed(created, 'CREATE_OPS_TICKET', id, null, created, reasonOf(body, `Tạo phiếu hỗ trợ vận hành "${subject}"`), 201);
+}
+
+export async function updateOrDeleteAdminTicket(repo, actor, id, method, body = {}) {
+  const ms = moduleStore(repo);
+  const before = await ms.get(id);
+  if (!before || before.module !== 'SYS' || before.kind !== 'ticket') throw new PolicyError(404, 'Không tìm thấy phiếu hỗ trợ');
+  if (method === 'DELETE') {
+    await ms.remove(id);
+    return changed({ deleted: true, id }, 'DELETE_OPS_TICKET', id, before, null, reasonOf(body, `Xóa phiếu hỗ trợ ${id}`));
+  }
+  const patch = { updated_at: new Date().toISOString() };
+  if (['open', 'in_progress', 'resolved'].includes(body.status)) patch.status = body.status;
+  if (['low', 'medium', 'high'].includes(body.priority)) patch.priority = body.priority;
+  if (body.assignee !== undefined) patch.assignee = cleanText(body.assignee, 80);
+  if (body.resolution_note !== undefined) patch.resolution_note = cleanText(body.resolution_note, 600);
+  if (patch.status === 'resolved') patch.resolved_by = actor.email || actor.id;
+  const after = await ms.update(id, patch);
+  return changed(after, 'UPDATE_OPS_TICKET', id, before, after, reasonOf(body, `Cập nhật phiếu hỗ trợ ${id}`));
+}
+
 // ── Dispatcher for handleAdminConsole() ──────────────────────────────────────
 export async function handleAdminOpsConsole(repo, actor, method, p, q, body, store) {
   if (p === '/action-inbox' && method === 'GET') return getActionInbox(repo);
@@ -929,6 +1359,8 @@ export async function handleAdminOpsConsole(repo, actor, method, p, q, body, sto
   m = p.match(/^\/merchant-promotions\/([^/]+)$/);
   if (m && method === 'DELETE') return deleteAdminMerchantPromotion(repo, decodeURIComponent(m[1]), body);
   if (p === '/mam/overview' && method === 'GET') return getMamAiAdminOverview(repo, q);
+  m = p.match(/^\/mam\/conversations\/([^/]+)$/);
+  if (m && method === 'GET') return getMamConversationDetail(repo, decodeURIComponent(m[1]));
   m = p.match(/^\/mam\/users\/([^/]+)\/reset-quota$/);
   if (m && method === 'POST') return resetMamUserQuota(repo, actor, decodeURIComponent(m[1]), body);
   if (p === '/order-redirects' && method === 'GET') return listAdminOrderRedirects(repo, q, store);
@@ -951,5 +1383,40 @@ export async function handleAdminOpsConsole(repo, actor, method, p, q, body, sto
   if (p === '/notifications/broadcasts' && method === 'GET') return listBroadcastHistory(repo);
   if (p === '/settings' && method === 'GET') return getAdminSettings(repo);
   if (p === '/settings' && method === 'PUT') return updateAdminSettings(repo, actor, body);
+  // Đợt 13 routes
+  if (p === '/ads' && method === 'POST') return createAdminAdCampaign(repo, actor, body);
+  if (p === '/ads/wallets' && method === 'GET') return listAdminAdWallets(repo);
+  m = p.match(/^\/ads\/payments\/([^/]+)\/confirm$/);
+  if (m && method === 'POST') return confirmAdminAdPayment(repo, actor, decodeURIComponent(m[1]), body);
+  m = p.match(/^\/ads\/([^/]+)$/);
+  if (m && method === 'PATCH') return updateAdminAdCampaign(repo, decodeURIComponent(m[1]), body);
+  if (p === '/ocr-review/test' && method === 'POST') return testAdminMenuOcr(repo, actor, body, store);
+  m = p.match(/^\/bookings\/([^/]+)\/status$/);
+  if (m && method === 'POST') return updateAdminBookingStatus(repo, actor, decodeURIComponent(m[1]), body);
+  if (p === '/glossary' && method === 'GET') return listAdminGlossary(repo, q);
+  m = p.match(/^\/glossary\/([^/]+)$/);
+  if (m && method === 'PUT') return upsertAdminGlossary(repo, actor, decodeURIComponent(m[1]), body);
+  if (m && method === 'DELETE') return deleteAdminGlossary(repo, decodeURIComponent(m[1]), body);
+  if (p === '/notification-templates' && method === 'GET') return listNotificationTemplates(repo);
+  if (p === '/notification-templates' && method === 'POST') return createNotificationTemplate(repo, actor, body);
+  m = p.match(/^\/notification-templates\/([^/]+)$/);
+  if (m && method === 'PATCH') return updateNotificationTemplate(repo, decodeURIComponent(m[1]), body);
+  if (m && method === 'DELETE') return deleteNotificationTemplate(repo, decodeURIComponent(m[1]), body);
+  if (p === '/experiments' && method === 'GET') return listAdminExperiments(repo);
+  if (p === '/experiments' && method === 'POST') return createAdminExperiment(repo, actor, body);
+  m = p.match(/^\/experiments\/([^/]+)$/);
+  if (m && (method === 'PATCH' || method === 'DELETE')) return updateOrDeleteExperiment(repo, decodeURIComponent(m[1]), method, body);
+  if (p === '/nlu-cases' && method === 'GET') return listAdminNluCases(repo);
+  if (p === '/nlu-cases' && method === 'POST') return createAdminNluCase(repo, actor, body);
+  m = p.match(/^\/nlu-cases\/([^/]+)$/);
+  if (m && method === 'DELETE') return deleteAdminNluCase(repo, decodeURIComponent(m[1]), body);
+  if (p === '/fmcg-campaigns' && method === 'GET') return listAdminFmcgCampaigns(repo);
+  if (p === '/fmcg-campaigns' && method === 'POST') return createAdminFmcgCampaign(repo, actor, body);
+  m = p.match(/^\/fmcg-campaigns\/([^/]+)$/);
+  if (m && (method === 'PATCH' || method === 'DELETE')) return updateOrDeleteFmcgCampaign(repo, decodeURIComponent(m[1]), method, body);
+  if (p === '/tickets' && method === 'GET') return listAdminTickets(repo, q);
+  if (p === '/tickets' && method === 'POST') return createAdminTicket(repo, actor, body);
+  m = p.match(/^\/tickets\/([^/]+)$/);
+  if (m && (method === 'PATCH' || method === 'DELETE')) return updateOrDeleteAdminTicket(repo, actor, decodeURIComponent(m[1]), method, body);
   return null;
 }
