@@ -40,11 +40,18 @@ export function AuthPanel({
   onSuccess,
 }: AuthPanelProps) {
   const { toast } = useAppUi();
-  const [tab, setTab] = useState<'login' | 'register'>(defaultTab);
+  const [tab, setTab] = useState<'login' | 'register' | 'forgot'>(defaultTab);
   const [config, setConfig] = useState<AuthConfig | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
   const [showPw, setShowPw] = useState(false);
+
+  // Forgot / Reset password fields
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetCode, setResetCode] = useState('');
+  const [resetNewPw, setResetNewPw] = useState('');
+  const [resetRequested, setResetRequested] = useState(false);
 
   // Login fields
   const [identifier, setIdentifier] = useState('');
@@ -198,7 +205,120 @@ export function AuthPanel({
         </div>
       )}
 
-      {tab === 'login' ? (
+      {info && (
+        <div className="px-4 py-2.5 rounded-[14px] bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[13px] font-medium">
+          {info}
+        </div>
+      )}
+
+      {tab === 'forgot' ? (
+        <div className="space-y-3.5">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setError(null);
+              setInfo(null);
+              setBusy(true);
+              try {
+                const res = await apiPost<{ message?: string; email_delivery?: boolean }>('/auth/forgot-password', {
+                  email: resetEmail.trim(),
+                });
+                setInfo(res.message || 'Đã gửi yêu cầu khôi phục mật khẩu.');
+                if (res.email_delivery) setResetRequested(true);
+              } catch (err) {
+                setError((err as Error).message || 'Không thể gửi yêu cầu khôi phục mật khẩu');
+              } finally {
+                setBusy(false);
+              }
+            }}
+            className="space-y-3"
+          >
+            <div>
+              <label className="block text-[12px] font-semibold text-[var(--tov-text-muted)] mb-1">
+                Email tài khoản cần khôi phục
+              </label>
+              <input
+                type="email"
+                required
+                value={resetEmail}
+                onChange={(e) => setResetEmail(e.target.value)}
+                placeholder="ban@domain.vn"
+                className="w-full px-4 py-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[14px]"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full py-2.5 rounded-full bg-[var(--tov-espresso)] text-white text-[13.5px] font-semibold cursor-pointer disabled:opacity-50"
+            >
+              {busy ? 'Đang xử lý...' : 'Gửi mã khôi phục 6 số qua Email'}
+            </button>
+          </form>
+
+          {resetRequested && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setError(null);
+                setInfo(null);
+                setBusy(true);
+                try {
+                  const res = await apiPost<{ message?: string }>('/auth/reset-password', {
+                    email: resetEmail.trim(),
+                    code: resetCode.trim(),
+                    new_password: resetNewPw,
+                  });
+                  toast(res.message || 'Đã đặt lại mật khẩu thành công!', 'herb');
+                  setIdentifier(resetEmail.trim());
+                  setResetCode('');
+                  setResetNewPw('');
+                  setResetRequested(false);
+                  setTab('login');
+                  setInfo('Đã đặt lại mật khẩu mới — mời bạn đăng nhập.');
+                } catch (err) {
+                  setError((err as Error).message || 'Mã khôi phục không hợp lệ');
+                } finally {
+                  setBusy(false);
+                }
+              }}
+              className="pt-3 border-t border-[var(--tov-border-hairline)] space-y-2.5"
+            >
+              <input
+                required
+                maxLength={6}
+                value={resetCode}
+                onChange={(e) => setResetCode(e.target.value)}
+                placeholder="Mã 6 số từ email"
+                className="w-full px-4 py-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[14px] tracking-[0.2em]"
+              />
+              <input
+                type="password"
+                required
+                minLength={8}
+                value={resetNewPw}
+                onChange={(e) => setResetNewPw(e.target.value)}
+                placeholder="Mật khẩu mới (≥ 8 ký tự)"
+                className="w-full px-4 py-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[14px]"
+              />
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full py-2.5 rounded-full bg-[var(--tov-herb)] text-white text-[13.5px] font-semibold cursor-pointer disabled:opacity-50"
+              >
+                Xác nhận đổi mật khẩu mới
+              </button>
+            </form>
+          )}
+
+          <button
+            type="button"
+            onClick={() => { setTab('login'); setError(null); setInfo(null); }}
+            className="w-full text-center text-[12.5px] font-semibold text-[var(--tov-text-muted)] hover:text-[var(--tov-text-primary)] cursor-pointer"
+          >
+            ← Quay lại Đăng nhập
+          </button>
+        </div>
+      ) : tab === 'login' ? (
         <form onSubmit={handleLogin} className="space-y-3.5">
           <div>
             <label className="block text-[12px] font-semibold text-[var(--tov-text-muted)] mb-1">
@@ -217,13 +337,27 @@ export function AuthPanel({
           <div>
             <div className="flex items-center justify-between mb-1">
               <label className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Mật khẩu</label>
-              <button
-                type="button"
-                onClick={() => setShowPw((v) => !v)}
-                className="text-[11.5px] font-semibold text-[var(--tov-brand-primary)] cursor-pointer"
-              >
-                {showPw ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-              </button>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowPw((v) => !v)}
+                  className="text-[11.5px] font-semibold text-[var(--tov-text-secondary)] cursor-pointer"
+                >
+                  {showPw ? 'Ẩn' : 'Hiện'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResetEmail(identifier.includes('@') ? identifier.trim() : '');
+                    setError(null);
+                    setInfo(null);
+                    setTab('forgot');
+                  }}
+                  className="text-[11.5px] font-semibold text-[var(--tov-brand-primary)] cursor-pointer"
+                >
+                  Quên mật khẩu?
+                </button>
+              </div>
             </div>
             <input
               type={showPw ? 'text' : 'password'}

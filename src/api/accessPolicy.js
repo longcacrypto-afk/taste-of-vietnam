@@ -44,6 +44,8 @@ const PUBLIC_WRITES = new Set([
   'POST /api/v1/auth/register',
   'POST /api/v1/auth/login',
   'POST /api/v1/auth/login/password',
+  'POST /api/v1/auth/forgot-password',
+  'POST /api/v1/auth/reset-password',
   'POST /api/v1/auth/google',
   'POST /api/v1/auth/otp/request',
   'POST /api/v1/auth/otp/verify',

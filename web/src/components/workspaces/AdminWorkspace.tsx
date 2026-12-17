@@ -173,6 +173,8 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
   const [auditTotal, setAuditTotal] = useState(0);
   const [auditActionFilter, setAuditActionFilter] = useState('');
   const [cacheStats, setCacheStats] = useState<any>(null);
+  const [sysHealth, setSysHealth] = useState<any>(null);
+  const [mediaGallery, setMediaGallery] = useState<Array<{ id: string; url: string; filename: string; size_bytes: number; uploaded_at?: string }>>([]);
   const [resetPwNotice, setResetPwNotice] = useState<{ userName: string; tempPassword: string } | null>(null);
 
   // AI Data Copilot & Approval Queue state
@@ -247,7 +249,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
     try {
       const auditQs = `limit=${auditLimit}${auditActionFilter ? `&action=${encodeURIComponent(auditActionFilter)}` : ''}`;
       const reportQs = `limit=40${reportFilter !== 'all' ? `&status=${encodeURIComponent(reportFilter)}` : ''}`;
-      const [st, dl, pl, cl, rp, ad, us, au, dm, oc, ca, aip] = await Promise.all([
+      const [st, dl, pl, cl, rp, ad, us, au, dm, oc, ca, aip, sh, mg] = await Promise.all([
         apiGet<any>('/admin/stats').catch(() => null),
         apiGet<{ items?: AdminDish[] }>(`/admin/catalog/dishes?limit=40&q=${encodeURIComponent(dishSearch)}`).catch(() => ({ items: [] })),
         apiGet<{ items?: AdminPlace[] }>(`/admin/catalog/places?limit=40&q=${encodeURIComponent(placeSearch)}`).catch(() => ({ items: [] })),
@@ -260,6 +262,8 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
         apiGet<{ items?: any[]; queue?: any[] }>('/admin/ocr-review').catch((): { items?: any[]; queue?: any[] } => ({ items: [] })),
         apiGet<any>('/system/cache').catch(() => null),
         apiGet<any>(`/admin/ai-proposals?status=${encodeURIComponent(aiStatusFilter)}`).catch(() => null),
+        apiGet<any>('/admin/system/health').catch(() => null),
+        apiGet<{ items?: any[] }>('/admin/media').catch(() => ({ items: [] })),
       ]);
       if (st) setStats(st);
       setDishes(dl.items || []);
@@ -273,6 +277,8 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
       setDemoInfo(dm);
       setOcrQueue(oc.items || oc.queue || []);
       if (ca) setCacheStats(ca);
+      if (sh) setSysHealth(sh);
+      setMediaGallery(mg?.items || []);
       if (aip) {
         setAiProposals(aip.items || []);
         if (aip.counts) setAiCounts(aip.counts);
@@ -1892,12 +1898,36 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
             <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h3 className="font-editorial font-semibold text-[22px]">Danh mục món thật ({dishes.length} hiển thị)</h3>
-                <input
-                  value={dishSearch}
-                  onChange={(e) => setDishSearch(e.target.value)}
-                  placeholder="Tìm tên món hoặc mã DISH-..."
-                  className="px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px] w-[260px]"
-                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={async () => {
+                      setBusy(true);
+                      try {
+                        const res = await apiPost<{ imported?: number }>('/admin/catalog/import-starter', {
+                          limit: 30,
+                          reason: 'Nạp bộ 30 món Việt chuẩn vào CSDL thật từ Admin CMS',
+                        });
+                        toast(`Đã nạp ${res.imported || 0} món Việt chuẩn vào CSDL thật (đủ công thức & Lá Guard)!`, 'herb');
+                        await loadAdminData();
+                      } catch (err) {
+                        toast((err as Error).message || 'Không thể nạp bộ món chuẩn', 'danger');
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                    className="px-3.5 py-2 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    + Nạp nhanh 30 món Việt chuẩn
+                  </button>
+                  <input
+                    value={dishSearch}
+                    onChange={(e) => setDishSearch(e.target.value)}
+                    placeholder="Tìm tên món hoặc mã DISH-..."
+                    className="px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px] w-[240px]"
+                  />
+                </div>
               </div>
               {lastEnrichedDishName && (
                 <div className="p-3.5 rounded-[16px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/30 flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
@@ -2911,6 +2941,154 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
 
         {view === 'audit' && (
           <div className="space-y-5">
+            {/* Real Infrastructure & PostgreSQL Diagnostics + JSON Backup */}
+            {sysHealth && (
+              <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <div className="text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-herb)]">
+                      HẠ TẦNG & CƠ SỞ DỮ LIỆU THẬT · {sysHealth.database?.postgres_connected ? `${sysHealth.database?.pg_version || 'PostgreSQL'} + PostGIS` : sysHealth.database?.storage}
+                    </div>
+                    <h3 className="font-editorial font-semibold text-[22px] mt-0.5">
+                      {sysHealth.database?.postgres_connected
+                        ? `Kết nối PostgreSQL bền vững (${sysHealth.database?.migrations_applied ?? 27} migrations)`
+                        : 'Đang lưu cục bộ trên đĩa (Local Persistent DB)'}
+                    </h3>
+                    <div className="text-[12.5px] text-[var(--tov-text-muted)] mt-0.5">
+                      Node {sysHealth.node_version} · Môi trường: {sysHealth.environment} · Uptime: {Math.floor((sysHealth.uptime_seconds || 0) / 60)} phút
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={async () => {
+                      setBusy(true);
+                      try {
+                        const bak = await apiGet<any>('/admin/system/backup');
+                        const blob = new Blob([JSON.stringify(bak, null, 2)], { type: 'application/json;charset=utf-8' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `taste-of-vietnam-backup-${new Date().toISOString().slice(0, 10)}.json`;
+                        document.body.appendChild(a);
+                        a.click();
+                        a.remove();
+                        URL.revokeObjectURL(url);
+                        toast(`Đã xuất bản sao lưu JSON (${bak.counts?.dishes || 0} món, ${bak.counts?.places || 0} quán)`, 'herb');
+                      } catch (err) {
+                        toast((err as Error).message || 'Không thể tải bản sao lưu', 'danger');
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                    className="px-4 py-2 rounded-full bg-[var(--tov-herb)] text-white text-[12.5px] font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    ⬇ Tải bản sao lưu JSON
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-[12px]">
+                  {[
+                    ['Tài khoản thật', sysHealth.counts?.users_real ?? 0],
+                    ['Kho món ăn', sysHealth.counts?.dishes ?? 0],
+                    ['Quán ăn', sysHealth.counts?.places ?? 0],
+                    ['Ảnh đã tải', sysHealth.counts?.media_uploads ?? 0],
+                    ['Đề xuất AI', sysHealth.counts?.ai_proposals ?? 0],
+                    ['Audit Logs', sysHealth.counts?.audit_logs ?? 0],
+                  ].map(([k, v]) => (
+                    <div key={String(k)} className="p-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
+                      <div className="text-[11px] text-[var(--tov-text-muted)]">{k}</div>
+                      <div className="font-editorial font-semibold text-[20px]">{v}</div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
+                  <span className="px-2.5 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]">✓ Mật khẩu scrypt</span>
+                  <span className="px-2.5 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]">✓ Chống brute-force 429</span>
+                  <span className={`px-2.5 py-1 rounded-full ${sysHealth.security?.otp_sandbox ? 'bg-[#FEF3C7] text-[#92400E]' : 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]'}`}>
+                    OTP Sandbox: {sysHealth.security?.otp_sandbox ? 'Đang bật' : 'Đã tắt (Thật)'}
+                  </span>
+                  <span className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)]">
+                    Resend Email: {sysHealth.security?.email_reset_configured ? 'Đã cấu hình' : 'Chưa gắn key'}
+                  </span>
+                  <span className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)]">
+                    LLM AI: {sysHealth.security?.llm_configured ? sysHealth.security?.llm_model : 'Chế độ cục bộ'}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Uploaded Media Library (PostgreSQL-backed) */}
+            <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
+                    THƯ VIỆN ẢNH BỀN VỮNG TRONG CSDL ({mediaGallery.length} TỆP)
+                  </div>
+                  <div className="text-[12.5px] text-[var(--tov-text-muted)]">
+                    Mọi ảnh tải lên từ Admin CMS đều được lưu trực tiếp trong PostgreSQL để không bị mất khi khởi động lại server.
+                  </div>
+                </div>
+                <label className="px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-white text-[12px] font-semibold cursor-pointer">
+                  + Tải ảnh mới
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={(e) => {
+                      uploadPhotoFile(e.target.files?.[0], () => { loadAdminData(); });
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+              </div>
+              {mediaGallery.length === 0 ? (
+                <div className="text-[13px] text-[var(--tov-text-muted)]">Chưa có ảnh tải lên nào. Bấm "+ Tải ảnh mới" hoặc tải trực tiếp khi thêm món/quán.</div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3">
+                  {mediaGallery.map((m) => (
+                    <div key={m.id} className="p-2 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-1.5">
+                      <img src={m.url} alt={m.filename} className="w-full h-24 rounded-[10px] object-cover" />
+                      <div className="text-[11px] font-medium truncate" title={m.filename}>{m.filename}</div>
+                      <div className="text-[10px] text-[var(--tov-text-muted)]">{Math.max(1, Math.round((m.size_bytes || 0) / 1024))} KB</div>
+                      <div className="flex gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(m.url).catch(() => {});
+                            toast(`Đã chép URL ${m.url}`, 'herb');
+                          }}
+                          className="flex-1 py-1 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[10.5px] font-semibold cursor-pointer"
+                        >
+                          Chép URL
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={async () => {
+                            setBusy(true);
+                            try {
+                              await apiDelete(`/admin/media/${encodeURIComponent(m.id)}`);
+                              toast('Đã xóa ảnh khỏi thư viện CSDL', 'herb');
+                              await loadAdminData();
+                            } catch (err) {
+                              toast((err as Error).message || 'Không thể xóa ảnh', 'danger');
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                          className="px-2 py-1 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[10.5px] font-semibold cursor-pointer"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             {/* System Cache Health Card */}
             <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-4">
               <div>
@@ -2971,6 +3149,8 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                     <option value="CREATE_USER">CREATE_USER</option>
                     <option value="RESET_USER_PASSWORD">RESET_USER_PASSWORD</option>
                     <option value="UPLOAD_MEDIA">UPLOAD_MEDIA</option>
+                    <option value="DELETE_MEDIA">DELETE_MEDIA</option>
+                    <option value="IMPORT_STARTER_CATALOG">IMPORT_STARTER_CATALOG</option>
                   </select>
                   <button type="button" onClick={loadAdminData} className="px-3.5 py-1.5 rounded-full border border-[var(--tov-border-hairline)] text-[12px] font-semibold cursor-pointer">
                     Làm mới

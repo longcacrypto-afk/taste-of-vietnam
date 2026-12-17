@@ -30,6 +30,7 @@ import { searchDishesSemantically } from '../services/semanticSearch.js';
 import { suggestionCache } from '../services/cacheService.js';
 import { checkAccess } from './accessPolicy.js';
 import { requestOtp, verifyOtp, createGuest, authenticate, authenticateWithClaims, deleteUser, scopeStoreToUser, revokeOtherSessions, signToken, verifyToken, registerWithPassword, loginWithPassword, changeUserPassword, getAuthConfig, updateMyAccount } from '../services/authService.js';
+import { requestPasswordReset, completePasswordReset, emailResetConfigured } from '../services/passwordReset.js';
 import { startSession, checkSession, listSessions, removeSession, removeOtherSessions, pendingDeletion, scheduleDeletion, cancelDeletion, DELETION_GRACE_DAYS } from '../services/accountSessions.js';
 import { getRepository } from '../db/repository.js';
 import { handleFrozenRoute } from './frozenRoutes.js';
@@ -166,7 +167,14 @@ async function routeApiRequest(store, method, pathname, searchParams, body = {},
   // MODULE M1: ACCOUNT, AUTH, ONBOARDING & TASTE PROFILE (M1-S01 .. M1-S10)
   // ====================================================================
   if (pathname === '/api/v1/auth/config' && method === 'GET') {
-    return { status: 200, data: await getAuthConfig(repo) };
+    const cfg = await getAuthConfig(repo);
+    return { status: 200, data: { ...cfg, email_reset: emailResetConfigured() } };
+  }
+  if (pathname === '/api/v1/auth/forgot-password' && method === 'POST') {
+    return requestPasswordReset(repo, body);
+  }
+  if (pathname === '/api/v1/auth/reset-password' && method === 'POST') {
+    return completePasswordReset(repo, body);
   }
   if (pathname === '/api/v1/auth/google/config' && method === 'GET') return { status: 200, data: googleConfig() };
   if (pathname === '/api/v1/auth/google' && method === 'POST') return withDeviceSession(repo, await googleLogin(repo, body.id_token, authUser), headers);

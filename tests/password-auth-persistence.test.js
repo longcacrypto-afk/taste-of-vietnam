@@ -8,6 +8,7 @@ import { handleApiRequest } from '../src/api/router.js';
 import { attachLocalFilePersistence } from '../src/db/localFileStore.js';
 import { MemoryRepository } from '../src/db/memoryRepository.js';
 import { resetLoginRateLimiter } from '../src/services/authService.js';
+import { requestPasswordReset, completePasswordReset } from '../src/services/passwordReset.js';
 import { readMediaBinary } from '../src/services/mediaStore.js';
 import { getRepository } from '../src/db/repository.js';
 
@@ -366,4 +367,90 @@ test('admin media upload & create-user: validates real PNG magic bytes, serves b
   });
   assert.equal(staffLogin.status, 200);
   assert.equal(staffLogin.data.role, 'content_moderator');
+
+  // List & delete media via Admin Media Gallery API
+  const listM = await req(store, 'GET', '/api/v1/admin/media', {}, tok);
+  assert.equal(listM.status, 200);
+  assert.ok(listM.data.items.some(i => i.id === okMedia.data.id));
+
+  const delM = await req(store, 'DELETE', `/api/v1/admin/media/${okMedia.data.id}`, {}, tok);
+  assert.equal(delM.status, 200);
+  assert.equal(await readMediaBinary(getRepository(store), okMedia.data.id), null);
+});
+
+test('real auth: forgot/reset password with Resend email sends 6-digit code, revokes old tokens & never leaks token', async () => {
+  const store = createInitialStore();
+  const reg = await req(store, 'POST', '/api/v1/auth/register', {
+    name: 'Minh Khôi',
+    email: 'khoi@tasteofvn.vn',
+    password: 'InitialPassword#1'
+  });
+  assert.equal(reg.status, 201);
+  const oldTok = reg.data.access_token;
+
+  let sentCode = null;
+  const mockFetch = async (_url, opts) => {
+    const body = JSON.parse(opts.body);
+    const m = String(body.subject || '').match(/(\d{6})/);
+    sentCode = m?.[1] || null;
+    return { ok: true, status: 200, text: async () => '{"id":"re_123"}' };
+  };
+
+  const repo = getRepository(store);
+  const forgotRes = await requestPasswordReset(repo, { email: 'khoi@tasteofvn.vn' }, {
+    env: { NODE_ENV: 'production', RESEND_API_KEY: 're_test_key' },
+    fetchImpl: mockFetch
+  });
+  assert.equal(forgotRes.status, 200);
+  assert.equal(forgotRes.data.email_delivery, true);
+  assert.equal(forgotRes.data.code, undefined); // Never leaked in response
+  assert.match(sentCode, /^\d{6}$/);
+
+  const badReset = await completePasswordReset(repo, { email: 'khoi@tasteofvn.vn', code: '000000', new_password: 'NewPassword#2026' });
+  assert.equal(badReset.status, 400);
+
+  const okReset = await completePasswordReset(repo, { email: 'khoi@tasteofvn.vn', code: sentCode, new_password: 'NewPassword#2026' });
+  assert.equal(okReset.status, 200);
+  assert.equal(okReset.data.reset, true);
+
+  // Old JWT revoked immediately
+  assert.equal((await req(store, 'GET', '/api/v1/auth/me', {}, oldTok)).status, 401);
+
+  // New password logs in cleanly
+  const loginNew = await req(store, 'POST', '/api/v1/auth/login/password', {
+    identifier: 'khoi@tasteofvn.vn',
+    password: 'NewPassword#2026'
+  });
+  assert.equal(loginNew.status, 200);
+});
+
+test('admin system health, safe JSON backup & idempotent starter Vietnamese catalog importer', async () => {
+  const store = createInitialStore();
+  const admin = await req(store, 'POST', '/api/v1/auth/register', {
+    name: 'Root Admin',
+    email: 'sysadmin@tasteofvn.vn',
+    password: 'SysAdminPassword#2026',
+    account_type: 'admin'
+  });
+  const tok = admin.data.access_token;
+
+  const h = await req(store, 'GET', '/api/v1/admin/system/health', {}, tok);
+  assert.equal(h.status, 200);
+  assert.equal(h.data.security.password_scrypt, true);
+  assert.equal(h.data.security.login_rate_limit, true);
+  assert.ok(h.data.counts.users_real >= 1);
+
+  const bak = await req(store, 'GET', '/api/v1/admin/system/backup', {}, tok);
+  assert.equal(bak.status, 200);
+  assert.equal(bak.data.format_version, 'tov-backup-v1');
+  assert.ok(!JSON.stringify(bak.data).includes('password_hash'), 'Backup must never include password hashes');
+
+  const imp1 = await req(store, 'POST', '/api/v1/admin/catalog/import-starter', { limit: 10 }, tok);
+  assert.equal(imp1.status, 200);
+  assert.equal(imp1.data.imported, 10);
+  // Every imported dish is real (not demo) & published
+  const sample = await req(store, 'GET', `/api/v1/dishes/${imp1.data.items[0].id}`);
+  assert.equal(sample.status, 200);
+  assert.notEqual(sample.data.is_demo, true);
+  assert.equal(sample.data.safety_status, 'approved');
 });

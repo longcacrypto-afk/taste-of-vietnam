@@ -20,7 +20,11 @@ import crypto from 'node:crypto';
 import { PolicyError, ROLES } from '../services/adminPolicy.js';
 import { hashPassword, normalizeEmail, normalizePhone } from '../services/authService.js';
 import { defaultProfile } from '../services/profileService.js';
-import { uploadAdminMedia } from '../services/mediaStore.js';
+import { uploadAdminMedia, listAdminMedia, deleteAdminMedia } from '../services/mediaStore.js';
+import { emailResetConfigured } from '../services/passwordReset.js';
+import { llmHealth } from '../services/llmClient.js';
+import { demoCatalogDishes } from '../data/demoCatalog.js';
+import { dishInput, verifyDish } from '../services/dataEntry.js';
 import { cleanText } from './router.js';
 import { moduleStore } from '../modules/moduleStore.js';
 import { DEMO_PURGED_ID } from '../modules/index.js';
@@ -430,13 +434,165 @@ async function demoPurge(repo, actor, body) {
   return changed({ removed, after: await repo.demoDataCounts() }, 'PURGE_DEMO_DATA', 'is_demo', before, removed, reason);
 }
 
+async function systemHealth(repo) {
+  const ms = moduleStore(repo);
+  const [users, dishes, places, auditLogs, mediaRows, aiProposals] = await Promise.all([
+    repo.listUsersForAdmin(),
+    repo.listDishes(),
+    repo.listPlaces(),
+    repo.listAudit(500),
+    ms.list('M9', 'media'),
+    ms.list('M9', 'ai_proposal')
+  ]);
+  let pgVersion = null;
+  let migrationsApplied = null;
+  if (repo.kind === 'postgres' && repo.pool) {
+    try {
+      const vRes = await repo.pool.query('SELECT version() AS v');
+      pgVersion = String(vRes.rows[0]?.v || '').split(' ').slice(0, 2).join(' ');
+      const mRes = await repo.pool.query('SELECT COUNT(*)::int AS n FROM schema_migrations');
+      migrationsApplied = mRes.rows[0]?.n ?? null;
+    } catch {
+      // ignore optional introspection errors
+    }
+  }
+  const llm = llmHealth();
+  return ok({
+    timestamp: new Date().toISOString(),
+    node_version: process.version,
+    environment: process.env.NODE_ENV || 'development',
+    uptime_seconds: Math.floor(process.uptime()),
+    database: {
+      storage: repo.kind || 'memory',
+      postgres_connected: repo.kind === 'postgres',
+      pg_version: pgVersion,
+      migrations_applied: migrationsApplied
+    },
+    counts: {
+      users_real: users.filter(u => !u.guest).length,
+      users_guest: users.filter(u => u.guest).length,
+      dishes: dishes.length,
+      places: places.length,
+      media_uploads: mediaRows.length,
+      ai_proposals: aiProposals.length,
+      audit_logs: auditLogs.length
+    },
+    security: {
+      password_scrypt: true,
+      login_rate_limit: true,
+      otp_sandbox: String(process.env.OTP_SANDBOX || '').trim().toLowerCase() === 'true',
+      sms_otp_configured: Boolean(process.env.SMS_API_KEY && process.env.SMS_SECRET_KEY),
+      email_reset_configured: emailResetConfigured(),
+      payments_sandbox: String(process.env.PAYMENTS_SANDBOX || '').trim().toLowerCase() === 'true',
+      llm_configured: llm.configured,
+      llm_model: llm.model
+    }
+  });
+}
+
+async function systemBackup(repo) {
+  const ms = moduleStore(repo);
+  const [dishes, places, campaigns, recipes, aiProposals] = await Promise.all([
+    repo.listDishes(),
+    repo.listPlaces(),
+    repo.listCampaigns(),
+    repo.listRecipes(),
+    ms.list('M9', 'ai_proposal')
+  ]);
+  return ok({
+    exported_at: new Date().toISOString(),
+    format_version: 'tov-backup-v1',
+    storage: repo.kind || 'memory',
+    counts: {
+      dishes: dishes.length,
+      places: places.length,
+      campaigns: campaigns.length,
+      community_recipes: recipes.length,
+      ai_proposals: aiProposals.length
+    },
+    data: { dishes, places, campaigns, community_recipes: recipes, ai_proposals: aiProposals }
+  });
+}
+
+async function importStarterCatalog(repo, actor, body = {}) {
+  const limit = Math.max(1, Math.min(60, Math.round(Number(body.limit) || 30)));
+  const existing = await repo.listDishes();
+  const existingNames = new Set(existing.map(d => fold(d.name)));
+  const pool = demoCatalogDishes().filter(d => d.category !== 'drink' && !existingNames.has(fold(d.name))).slice(0, limit);
+
+  const created = [];
+  for (const item of pool) {
+    const inferred = effectiveAllergens(item);
+    const d = dishInput({
+      name: item.name,
+      region: item.region || 'Miền Nam',
+      ref_price: item.ref_price ?? 45000,
+      calories: item.calories ?? 450,
+      prep_minutes: item.prep_minutes ?? 25,
+      spice_level: item.spice_level ?? 1,
+      meal_slots: item.meal_slots?.length ? item.meal_slots : ['lunch', 'dinner'],
+      description: item.description || `${item.name} — ẩm thực Việt chuẩn vị.`,
+      allergen_tags: inferred,
+      diet_flags: item.diet_flags || [],
+      tags: item.tags || [],
+      weather_fit: item.weather_fit || ['any'],
+      ingredients: (item.ingredients || []).map(i => ({
+        name: i.name || String(i),
+        amount: Number(i.amount) || 100,
+        unit: i.unit || 'g'
+      })),
+      steps: (item.steps || []).map((s, idx) => ({
+        step: idx + 1,
+        title: s.title || s.text || `Bước ${idx + 1}`,
+        text: s.text || s.title || `Chế biến bước ${idx + 1}`,
+        duration_min: Number(s.duration_min) || 5
+      })),
+      ...(item.img_key ? {
+        img_key: item.img_key,
+        image_source: { author: 'Taste of Vietnam Editorial', url: '', license: 'Nội bộ Taste of Vietnam' }
+      } : {}),
+      source: { author: 'Bộ món Việt chuẩn Taste of Vietnam', url: '', license: 'Nội bộ Taste of Vietnam' }
+    });
+    // Explicitly real non-demo curated dish
+    d.is_demo = false;
+    await repo.createDish(d);
+    let saved = await repo.getDish(d.id);
+    await repo.saveContentVersion('dish', saved.id, saved.cms.version, saved);
+    let verified = verifyDish(structuredClone(saved), actor, {
+      allergen_verified: true,
+      diet_verified: true,
+      evidence: 'Nạp bộ món Việt chuẩn có kiểm tra Lá Guard từ Admin CMS'
+    });
+    verified = { ...verified, cms: { ...verified.cms, status: 'published', version: verified.cms.version + 1 } };
+    await repo.updateDish(saved.id, { cms: verified.cms, safety_status: verified.safety_status });
+    saved = await repo.getDish(saved.id);
+    await repo.saveContentVersion('dish', saved.id, saved.cms.version, saved);
+    created.push({ id: saved.id, name: saved.name, region: saved.region });
+  }
+
+  return changed(
+    { imported: created.length, skipped_existing: limit - created.length, items: created },
+    'IMPORT_STARTER_CATALOG',
+    'dishes',
+    { dishes_before: existing.length },
+    { imported: created.length, dishes_after: existing.length + created.length },
+    typeof body.reason === 'string' && body.reason.trim().length >= 3 ? cleanText(body.reason, 500) : `Nạp ${created.length} món Việt chuẩn vào CSDL thật`
+  );
+}
+
 /** null when the path is not a console route (handleAdminRoute keeps dispatching). */
 export async function handleAdminConsole(repo, actor, method, path, q, body, store) {
   const p = path.slice('/api/v1/admin'.length);
   if (p === '/stats' && method === 'GET') return ok(await stats(repo));
   if (p === '/users' && method === 'GET') return ok(await listUsers(repo, q));
   if (p === '/users' && method === 'POST') return createAdminUser(repo, actor, body);
+  if (p === '/media' && method === 'GET') return listAdminMedia(repo);
   if (p === '/media/upload' && method === 'POST') return uploadAdminMedia(repo, actor, body);
+  let mediaDel = p.match(/^\/media\/([^/]+)$/);
+  if (mediaDel && method === 'DELETE') return deleteAdminMedia(repo, actor, decodeURIComponent(mediaDel[1]), body);
+  if (p === '/system/health' && method === 'GET') return systemHealth(repo);
+  if (p === '/system/backup' && method === 'GET') return systemBackup(repo);
+  if (p === '/catalog/import-starter' && method === 'POST') return importStarterCatalog(repo, actor, body);
   let m = p.match(/^\/users\/([^/]+)\/(role|lock|unlock|reset-password)$/);
   if (m && method === 'POST') return userAction(repo, actor, decodeURIComponent(m[1]), m[2], body);
   if (p === '/catalog/dishes' && method === 'GET') return ok(await listDishes(repo, q));

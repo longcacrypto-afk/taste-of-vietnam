@@ -91,3 +91,42 @@ export async function readMediaBinary(repo, rawId) {
     size_bytes: rec.size_bytes || undefined
   };
 }
+
+export async function listAdminMedia(repo) {
+  const rows = await moduleStore(repo).list(MODULE_ID, KIND);
+  const items = rows
+    .sort((a, b) => String(b.uploaded_at || b.created_at || '').localeCompare(String(a.uploaded_at || a.created_at || '')))
+    .slice(0, 60)
+    .map((r) => ({
+      id: r.id,
+      url: `/api/v1/media/${r.id}`,
+      filename: r.filename || r.id,
+      mime_type: r.mime_type || 'image/jpeg',
+      size_bytes: r.size_bytes || 0,
+      uploaded_by: r.uploaded_by || null,
+      uploaded_at: r.uploaded_at || r.created_at || null
+    }));
+  return { status: 200, data: { total: rows.length, items } };
+}
+
+export async function deleteAdminMedia(repo, actor, rawId, body = {}) {
+  const id = String(rawId || '').trim();
+  if (!/^MED-[A-F0-9]{10}$/.test(id)) throw new PolicyError(404, 'Không tìm thấy tệp ảnh');
+  const ms = moduleStore(repo);
+  const existing = await ms.get(id);
+  if (!existing || existing.module !== MODULE_ID || existing.kind !== KIND) {
+    throw new PolicyError(404, 'Không tìm thấy tệp ảnh');
+  }
+  await ms.remove(id);
+  return {
+    status: 200,
+    data: { deleted: true, id },
+    audit: {
+      action: 'DELETE_MEDIA',
+      target: id,
+      before: { id, filename: existing.filename, size_bytes: existing.size_bytes },
+      after: null,
+      reason: typeof body.reason === 'string' && body.reason.trim() ? body.reason.trim().slice(0, 300) : `Xóa ảnh ${existing.filename || id} khỏi thư viện`
+    }
+  };
+}
