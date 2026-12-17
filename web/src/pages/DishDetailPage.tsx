@@ -855,8 +855,133 @@ export function DishDetailPage({
     );
   }
 
+  const detailedStepsSection = (
+    <div className="p-5 lg:p-6 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="text-[10.5px] font-bold uppercase tracking-[0.1em] text-[var(--tov-herb)]">
+            HƯỚNG DẪN CHI TIẾT TỪNG BƯỚC · {steps.length} BƯỚC · {prep} PHÚT
+          </div>
+          <h3 className="font-editorial font-medium text-[22px] text-[var(--tov-text-primary)] mt-0.5">
+            Cách làm chi tiết
+          </h3>
+        </div>
+        <button
+          type="button"
+          onClick={speakDetailedGuide}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-[12px] font-semibold cursor-pointer transition-colors ${
+            voicePlaying
+              ? 'bg-[var(--tov-espresso)] text-white'
+              : 'bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[var(--tov-text-primary)]'
+          }`}
+        >
+          <span>{voicePlaying ? '⏹ Dừng đọc' : '🔊 Đọc toàn bộ chi tiết'}</span>
+        </button>
+      </div>
+      <div className="divide-y divide-[var(--tov-border-hairline)]">
+        {steps.length === 0 ? (
+          <div className="py-4 text-[13px] text-[var(--tov-text-muted)]">
+            {dish ? 'Món này chưa có các bước chế biến chi tiết. Bạn có thể hỏi Măm AI cách nấu ngay bên dưới.' : 'Đang tải các bước thực hiện...'}
+          </div>
+        ) : (
+          steps.map((st, idx) => {
+            const tl = recipeTimeline[idx];
+            const speakingThis = voiceStepIdx === idx && voicePlaying;
+            const phaseLabel =
+              tl?.type === 'prep' ? 'Sơ chế' : tl?.type === 'wait' ? 'Ủ / Ninh' : 'Nấu chính';
+            const rangeLabel =
+              tl?.start_min != null && tl?.end_min != null
+                ? `Phút ${tl.start_min}–${tl.end_min}`
+                : `${st.duration_min || 5} phút`;
+            return (
+              <div
+                key={idx}
+                className={`py-4 flex items-start gap-3.5 transition-colors ${
+                  speakingThis ? 'bg-[var(--tov-brand-soft)]/50 -mx-3 px-3 rounded-[14px]' : ''
+                }`}
+              >
+                <span
+                  className={`w-7 h-7 rounded-full text-[12px] font-semibold flex items-center justify-center shrink-0 mt-0.5 ${
+                    speakingThis
+                      ? 'bg-[var(--tov-brand-primary)] text-white'
+                      : 'bg-[var(--tov-text-primary)] text-[var(--tov-bg-canvas)]'
+                  }`}
+                >
+                  {st.step_no || idx + 1}
+                </span>
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                      <span className="font-semibold text-[14.5px] text-[var(--tov-text-primary)]">{st.title}</span>
+                      <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10.5px] font-semibold">
+                        {phaseLabel}
+                      </span>
+                      <span className="text-[11.5px] font-medium text-[var(--tov-text-muted)] tabular-nums">
+                        {rangeLabel}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => (speakingThis ? stopVoice() : speakSingleStep(idx))}
+                      aria-label={`Đọc chi tiết bước ${idx + 1}`}
+                      title={`Nghe chi tiết Bước ${idx + 1}`}
+                      className={`w-7 h-7 rounded-full flex items-center justify-center text-[12px] shrink-0 cursor-pointer transition-colors ${
+                        speakingThis
+                          ? 'bg-[var(--tov-brand-primary)] text-white'
+                          : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)]'
+                      }`}
+                    >
+                      {speakingThis ? '⏹' : '🔊'}
+                    </button>
+                  </div>
+                  <p className="text-[13.5px] leading-[22px] text-[var(--tov-text-secondary)]">{st.text}</p>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+
+  const similarDishesSection =
+    similarDishes.length > 0 ? (
+      <div className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
+        <div className="text-[11px] font-bold uppercase tracking-[0.1em] text-[var(--tov-brand-primary)]">
+          Món tương tự an toàn dị ứng
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {similarDishes.map((sd) => {
+            const sid = sd.id || sd.dish_id || '';
+            return (
+              <button
+                key={sid}
+                type="button"
+                onClick={() => onNavigate('dish', { dishId: sid })}
+                className="p-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] flex items-center gap-2.5 text-left cursor-pointer"
+              >
+                <img
+                  src={dishImageUrl(sd.img_key, sid, sd.name || sd.dish_name)}
+                  alt={sd.name}
+                  className="w-11 h-11 rounded-[10px] object-cover shrink-0"
+                />
+                <div className="min-w-0">
+                  <div className="text-[12.5px] font-semibold text-[var(--tov-text-primary)] truncate">
+                    {sd.name || sd.dish_name}
+                  </div>
+                  <div className="text-[11px] text-[var(--tov-text-muted)]">
+                    {formatVnd(sd.ref_price ?? sd.price_vnd)}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    ) : null;
+
   return (
-    <div className="max-w-[1440px] mx-auto lg:px-12 lg:py-8 space-y-4">
+    <div className="max-w-[1440px] mx-auto lg:px-12 lg:py-8 space-y-0 lg:space-y-4">
       <div className="hidden lg:flex items-center justify-between">
         <button
           type="button"
@@ -888,15 +1013,35 @@ export function DishDetailPage({
         </button>
       </div>
       <div className="lg:grid lg:grid-cols-[minmax(0,640fr)_minmax(0,560fr)] lg:gap-[48px] lg:items-start">
-        {/* Left Column: Dish Photo + Mobile Save Pill (Back is sticky in Shell header) */}
+        {/* Left Column: Dish Photo (Mobile top + Desktop left) + Desktop-only Steps & Similar */}
         <div className="space-y-5">
-          <div className="relative w-full h-[270px] lg:h-[420px] lg:rounded-[22px] overflow-hidden bg-[var(--tov-bg-elevated)]">
+          <div className="relative w-full h-[240px] sm:h-[290px] lg:h-[420px] lg:rounded-[22px] overflow-hidden bg-[var(--tov-bg-elevated)]">
             <img
               src={dishImageUrl(dish?.img_key, dish?.id || dishId, dish?.name)}
               alt={dish?.name || 'Món Việt'}
               className="w-full h-full object-cover"
             />
-            <div className="lg:hidden absolute top-3.5 right-3.5">
+            <div className="lg:hidden absolute top-3.5 right-3.5 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  const url = window.location.href;
+                  const title = `${dish?.name || 'Món Việt'} · Taste of Vietnam`;
+                  try {
+                    if (navigator.share) await navigator.share({ title, url });
+                    else {
+                      await navigator.clipboard.writeText(`${title}\n${url}`);
+                      toast('Đã chép liên kết món ăn!', 'herb');
+                    }
+                  } catch {
+                    toast('Đã chép liên kết món ăn!', 'herb');
+                  }
+                }}
+                aria-label="Chia sẻ món"
+                className="w-9 h-9 rounded-full bg-[#0F0F12]/65 backdrop-blur-md text-white text-[13px] font-semibold inline-flex items-center justify-center"
+              >
+                🔗
+              </button>
               <button
                 type="button"
                 onClick={toggleSave}
@@ -908,139 +1053,21 @@ export function DishDetailPage({
             </div>
           </div>
 
-          {/* Detailed Step-by-Step Guide Panel (Full Instructions + Timeline + Detailed Voice) */}
-          <div className="mx-5 lg:mx-0 p-5 lg:p-6 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <div className="text-[10.5px] font-bold uppercase tracking-[0.1em] text-[var(--tov-herb)]">
-                  HƯỚNG DẪN CHI TIẾT TỪNG BƯỚC · {steps.length} BƯỚC · {prep} PHÚT
-                </div>
-                <h3 className="font-editorial font-medium text-[22px] text-[var(--tov-text-primary)] mt-0.5">
-                  Cách làm chi tiết
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={speakDetailedGuide}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-[12px] font-semibold cursor-pointer transition-colors ${
-                  voicePlaying
-                    ? 'bg-[var(--tov-espresso)] text-white'
-                    : 'bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[var(--tov-text-primary)]'
-                }`}
-              >
-                <span>{voicePlaying ? '⏹ Dừng đọc' : '🔊 Đọc toàn bộ chi tiết'}</span>
-              </button>
-            </div>
-            <div className="divide-y divide-[var(--tov-border-hairline)]">
-              {steps.length === 0 ? (
-                <div className="py-4 text-[13px] text-[var(--tov-text-muted)]">
-                  {dish ? 'Món này chưa có các bước chế biến chi tiết. Bạn có thể hỏi Măm AI cách nấu ngay bên cạnh.' : 'Đang tải các bước thực hiện...'}
-                </div>
-              ) : (
-                steps.map((st, idx) => {
-                const tl = recipeTimeline[idx];
-                const speakingThis = voiceStepIdx === idx && voicePlaying;
-                const phaseLabel =
-                  tl?.type === 'prep' ? 'Sơ chế' : tl?.type === 'wait' ? 'Ủ / Ninh' : 'Nấu chính';
-                const rangeLabel =
-                  tl?.start_min != null && tl?.end_min != null
-                    ? `Phút ${tl.start_min}–${tl.end_min}`
-                    : `${st.duration_min || 5} phút`;
-                return (
-                  <div
-                    key={idx}
-                    className={`py-4 flex items-start gap-3.5 transition-colors ${
-                      speakingThis ? 'bg-[var(--tov-brand-soft)]/50 -mx-3 px-3 rounded-[14px]' : ''
-                    }`}
-                  >
-                    <span
-                      className={`w-7 h-7 rounded-full text-[12px] font-semibold flex items-center justify-center shrink-0 mt-0.5 ${
-                        speakingThis
-                          ? 'bg-[var(--tov-brand-primary)] text-white'
-                          : 'bg-[var(--tov-text-primary)] text-[var(--tov-bg-canvas)]'
-                      }`}
-                    >
-                      {st.step_no || idx + 1}
-                    </span>
-                    <div className="min-w-0 flex-1 space-y-1.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-semibold text-[14.5px] text-[var(--tov-text-primary)]">{st.title}</span>
-                          <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10.5px] font-semibold">
-                            {phaseLabel}
-                          </span>
-                          <span className="text-[11.5px] font-medium text-[var(--tov-text-muted)] tabular-nums">
-                            {rangeLabel}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => (speakingThis ? stopVoice() : speakSingleStep(idx))}
-                          aria-label={`Đọc chi tiết bước ${idx + 1}`}
-                          title={`Nghe chi tiết Bước ${idx + 1}`}
-                          className={`w-7 h-7 rounded-full flex items-center justify-center text-[12px] cursor-pointer transition-colors ${
-                            speakingThis
-                              ? 'bg-[var(--tov-brand-primary)] text-white'
-                              : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)]'
-                          }`}
-                        >
-                          {speakingThis ? '⏹' : '🔊'}
-                        </button>
-                      </div>
-                      <p className="text-[13.5px] leading-[22px] text-[var(--tov-text-secondary)]">{st.text}</p>
-                    </div>
-                  </div>
-                );
-              })
-              )}
-            </div>
+          {/* On Desktop (≥1024px): Detailed Steps & Similar stay neatly in left column */}
+          <div className="hidden lg:block space-y-5">
+            {detailedStepsSection}
+            {similarDishesSection}
           </div>
-
-          {/* Similar Safe Dishes (GET /dishes/:id/similar) */}
-          {similarDishes.length > 0 && (
-            <div className="mx-5 lg:mx-0 p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
-              <div className="text-[11px] font-bold uppercase tracking-[0.1em] text-[var(--tov-brand-primary)]">
-                Món tương tự an toàn dị ứng
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                {similarDishes.map((sd) => {
-                  const sid = sd.id || sd.dish_id || '';
-                  return (
-                    <button
-                      key={sid}
-                      type="button"
-                      onClick={() => onNavigate('dish', { dishId: sid })}
-                      className="p-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] flex items-center gap-2.5 text-left cursor-pointer"
-                    >
-                      <img
-                        src={dishImageUrl(sd.img_key, sid, sd.name || sd.dish_name)}
-                        alt={sd.name}
-                        className="w-11 h-11 rounded-[10px] object-cover shrink-0"
-                      />
-                      <div className="min-w-0">
-                        <div className="text-[12.5px] font-semibold text-[var(--tov-text-primary)] truncate">
-                          {sd.name || sd.dish_name}
-                        </div>
-                        <div className="text-[11px] text-[var(--tov-text-muted)]">
-                          {formatVnd(sd.ref_price ?? sd.price_vnd)}
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
         </div>
 
-        {/* Right Column: Editorial Story + 3-Col Hairline Meta + Two-Column Ingredient Table */}
-        <div className="px-5 py-6 lg:p-0 space-y-6">
+        {/* Right Column (Desktop) / Primary Top-to-Bottom Flow (Mobile: Title -> Meta -> Summary -> Ingredients -> Steps -> Ask -> Rating -> Similar) */}
+        <div className="px-4 py-5 sm:px-5 lg:p-0 space-y-5 lg:space-y-6">
           <div className="space-y-2">
             <div className="text-[10.5px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
               {(REGION_LABEL[dish?.region || 'bac'] || 'MÓN VIỆT').toUpperCase()} · CÔNG THỨC CHUẨN VỊ
             </div>
             <div className="flex items-start justify-between gap-3">
-              <h1 className="font-editorial font-medium text-[30px] lg:text-[40px] leading-[1.12] text-[var(--tov-text-primary)]">
+              <h1 className="font-editorial font-bold lg:font-medium text-[26px] sm:text-[30px] lg:text-[40px] leading-[1.14] text-[var(--tov-text-primary)]">
                 {dish?.name || 'Đang tải món ăn...'}
               </h1>
               <button
@@ -1586,7 +1613,7 @@ export function DishDetailPage({
             );
           })()}
 
-          <div className="flex flex-col sm:flex-row gap-2.5">
+          <div className="space-y-2">
             <button
               type="button"
               disabled={steps.length === 0}
@@ -1596,39 +1623,41 @@ export function DishDetailPage({
                 setTimerRunning(false);
                 setCookingStep(0);
               }}
-              className="flex-1 py-3.5 rounded-full bg-[#0F0F12] dark:bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[14px] font-semibold hover:opacity-90 disabled:opacity-40 transition-opacity cursor-pointer"
+              className="w-full py-3.5 rounded-full bg-[#0F0F12] dark:bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[14px] font-semibold hover:opacity-90 disabled:opacity-40 transition-opacity cursor-pointer"
             >
               Bắt đầu nấu từng bước
             </button>
-            <button
-              type="button"
-              onClick={logEatenOrCooked}
-              className={`px-5 py-3.5 rounded-full border text-[14px] font-semibold cursor-pointer ${
-                loggedMeal
-                  ? 'bg-[var(--tov-herb)] text-white border-transparent'
-                  : 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] border-[var(--tov-herb)]/25'
-              }`}
-            >
-              {loggedMeal ? '✓ Đã ghi nhận bữa' : 'Đã ăn / Đã nấu'}
-            </button>
-            <button
-              type="button"
-              onClick={openWeeklyScheduler}
-              className={`px-4 py-3.5 rounded-full border text-[13.5px] font-semibold cursor-pointer transition-colors ${
-                weeklyOpen
-                  ? 'bg-[var(--tov-brand-soft)] border-[var(--tov-brand-primary)] text-[var(--tov-brand-primary)]'
-                  : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-[var(--tov-text-primary)]'
-              }`}
-            >
-              📅 + Thực đơn tuần
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('booking')}
-              className="px-4 py-3.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-[var(--tov-text-primary)] text-[13.5px] font-semibold cursor-pointer"
-            >
-              Đặt bàn / Voucher
-            </button>
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={logEatenOrCooked}
+                className={`px-2.5 py-2.5 rounded-full border text-[12.5px] font-semibold cursor-pointer text-center truncate ${
+                  loggedMeal
+                    ? 'bg-[var(--tov-herb)] text-white border-transparent'
+                    : 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] border-[var(--tov-herb)]/25'
+                }`}
+              >
+                {loggedMeal ? '✓ Đã ăn' : 'Đã ăn / Nấu'}
+              </button>
+              <button
+                type="button"
+                onClick={openWeeklyScheduler}
+                className={`px-2.5 py-2.5 rounded-full border text-[12.5px] font-semibold cursor-pointer text-center truncate transition-colors ${
+                  weeklyOpen
+                    ? 'bg-[var(--tov-brand-soft)] border-[var(--tov-brand-primary)] text-[var(--tov-brand-primary)]'
+                    : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-[var(--tov-text-primary)]'
+                }`}
+              >
+                📅 + Lịch tuần
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('booking')}
+                className="px-2.5 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-[var(--tov-text-primary)] text-[12.5px] font-semibold cursor-pointer text-center truncate"
+              >
+                Đặt bàn
+              </button>
+            </div>
           </div>
 
           {weeklyOpen && (
@@ -1673,6 +1702,9 @@ export function DishDetailPage({
               </div>
             </div>
           )}
+
+          {/* On Mobile (<1024px): Detailed Steps appear right after Ingredients & Primary Actions (never above dish title!) */}
+          <div className="lg:hidden">{detailedStepsSection}</div>
 
           {/* Hỏi Măm khi nấu (M2-S06-ASK) */}
           <div className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
@@ -1815,6 +1847,9 @@ export function DishDetailPage({
               </button>
             </div>
           </div>
+
+          {/* On Mobile (<1024px): Similar Safe Dishes sit neatly at the very bottom */}
+          {similarDishesSection && <div className="lg:hidden">{similarDishesSection}</div>}
         </div>
       </div>
     </div>
