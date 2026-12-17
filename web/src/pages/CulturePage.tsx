@@ -3,6 +3,7 @@ import { ALLERGY_LABEL, apiGet, apiPost, REGION_LABEL } from '../lib/api';
 import { getDishImage } from '../lib/imageMap';
 import { MascotAvatar } from '../lib/icons';
 import { RouteId } from '../components/Shell';
+import { useBodyScrollLock } from '../components/MobileSheet';
 
 interface CulturePageProps {
   onNavigate: (r: RouteId, extra?: { dishId?: string }) => void;
@@ -82,6 +83,10 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
     dish_id?: string;
     variants?: Array<{ region: string; name?: string; title?: string; description?: string; note?: string }>;
   } | null>(null);
+  const [storiesLoading, setStoriesLoading] = useState(true);
+  const [trailsLoading, setTrailsLoading] = useState(true);
+
+  useBodyScrollLock(Boolean(activeStory));
 
   const speakVietnamese = (text: string) => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window) || !text.trim()) return;
@@ -218,12 +223,16 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
   };
 
   useEffect(() => {
+    setStoriesLoading(true);
+    setTrailsLoading(true);
     apiGet<{ items?: StoryItem[]; stories?: StoryItem[] }>('/stories')
       .then((r) => setStories(r.items || r.stories || []))
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setStoriesLoading(false));
     apiGet<{ items?: TrailItem[]; trails?: TrailItem[] }>('/tourism/trails')
       .then((r) => setTrails(r.items || r.trails || []))
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setTrailsLoading(false));
     apiGet<{ hard_allergies?: string[] }>('/me/profile')
       .then((p) => {
         const map: Record<string, string> = {
@@ -331,25 +340,26 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar lg:flex-wrap pb-0.5 lg:pb-0">
+        <div className="grid grid-cols-3 sm:flex sm:flex-wrap gap-1.5 sm:gap-2 w-full sm:w-auto">
           {(
             [
-              ['heritage', '🏮 Di sản 3 miền'],
-              ['trail', '🗺 Food Trail & QR'],
-              ['translator', '🌐 Dịch Thực Đơn'],
+              ['heritage', '🏮 Di sản', '🏮 Di sản 3 miền'],
+              ['trail', '🗺 Food Trail', '🗺 Food Trail & QR'],
+              ['translator', '🌐 Dịch menu', '🌐 Dịch Thực Đơn'],
             ] as const
-          ).map(([id, lbl]) => (
+          ).map(([id, mobLbl, deskLbl]) => (
             <button
               key={id}
               type="button"
               onClick={() => setTab(id)}
-              className={`shrink-0 whitespace-nowrap px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full text-[12.5px] sm:text-[13px] border cursor-pointer transition-colors ${
+              className={`px-2 sm:px-4 py-2 sm:py-2.5 rounded-full text-[12px] sm:text-[13px] border cursor-pointer transition-colors text-center truncate ${
                 tab === id
                   ? 'bg-[var(--tov-espresso)] text-[#FFFFFF] border-transparent font-semibold'
                   : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)]'
               }`}
             >
-              {lbl}
+              <span className="sm:hidden">{mobLbl}</span>
+              <span className="hidden sm:inline">{deskLbl}</span>
             </button>
           ))}
         </div>
@@ -380,7 +390,13 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
             ))}
           </div>
 
-          {filteredStories.length === 0 ? (
+          {storiesLoading ? (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="h-[260px] rounded-[20px] bg-[var(--tov-bg-elevated)] animate-pulse" />
+              ))}
+            </div>
+          ) : filteredStories.length === 0 ? (
             <div className="p-8 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-center text-[13.5px] text-[var(--tov-text-muted)]">
               Chưa có câu chuyện di sản trong khu vực này.
             </div>
@@ -542,7 +558,13 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
                 </span>
               )}
             </div>
-            {!activeTrail?.stops?.length ? (
+            {trailsLoading ? (
+              <div className="space-y-3">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="h-[108px] rounded-[20px] bg-[var(--tov-bg-elevated)] animate-pulse" />
+                ))}
+              </div>
+            ) : !activeTrail?.stops?.length ? (
               <div className="p-8 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-center text-[13.5px] text-[var(--tov-text-muted)]">
                 Chưa có trạm dừng Food Trail nào đang hoạt động.
               </div>
@@ -609,7 +631,7 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
             )}
           </div>
 
-          <aside className="p-6 rounded-[26px] bg-[var(--tov-espresso)] text-[#FFFFFF] space-y-5">
+          <aside className="order-first lg:order-last p-5 sm:p-6 rounded-[26px] bg-[var(--tov-espresso)] text-[#FFFFFF] space-y-5">
             <div className="flex items-center gap-3.5">
               <MascotAvatar who="miu" size="w-[64px] h-[64px]" />
               <div>
@@ -663,8 +685,8 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
       {/* TAB 3: AI MENU TRANSLATOR & TRAVELER ORDERING CARD (M16-S01..S02) */}
       {tab === 'translator' && (
         <div className="mt-6 grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-[32px] items-start">
-          <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
-            <div className="flex items-center justify-between gap-2">
+          <div className="p-5 sm:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div>
                 <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-brand-primary)]">
                   AI MENU TRANSLATOR · VI → QUỐC TẾ
@@ -860,7 +882,8 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
                             type="button"
                             onClick={() => speakVietnamese(ph.vi || '')}
                             title="Nghe phát âm tiếng Việt"
-                            className="w-7 h-7 rounded-full bg-white/15 hover:bg-white/25 text-white text-[12px] flex items-center justify-center shrink-0 cursor-pointer"
+                            aria-label="Nghe phát âm tiếng Việt"
+                            className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white text-[13px] flex items-center justify-center shrink-0 cursor-pointer"
                           >
                             🔊
                           </button>

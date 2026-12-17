@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { apiGet, apiPost, setAuthToken } from '../lib/api';
 import { useAppUi } from '../lib/i18n';
+import { useBodyScrollLock } from './MobileSheet';
 
 export interface AuthConfig {
   password: boolean;
@@ -512,6 +513,8 @@ export function AuthModal({
   onClose: () => void;
   onSuccess?: (res: { role?: string; access_token?: string }) => void;
 }) {
+  useBodyScrollLock(open);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -531,7 +534,7 @@ export function AuthModal({
       aria-label="Đăng nhập và Đăng ký Taste of Vietnam"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <div className="relative w-full max-w-[480px] max-h-[92dvh] overflow-y-auto px-5 pt-3 pb-[max(24px,env(safe-area-inset-bottom))] sm:p-7 rounded-t-[28px] sm:rounded-[26px] bg-[var(--tov-bg-surface)] border-t sm:border border-[var(--tov-border-hairline)] shadow-2xl">
+      <div className="tov-sheet-up relative w-full max-w-[480px] max-h-[92dvh] overflow-y-auto px-5 pt-3 pb-[max(24px,env(safe-area-inset-bottom))] sm:p-7 rounded-t-[28px] sm:rounded-[26px] bg-[var(--tov-bg-surface)] border-t sm:border border-[var(--tov-border-hairline)] shadow-2xl">
         <div className="sm:hidden w-10 h-1 rounded-full bg-[var(--tov-border-strong)] mx-auto mb-3" />
         <button
           type="button"

@@ -4,6 +4,7 @@ import { dishImageUrl } from '../lib/imageMap';
 import { VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
 import { RouteId } from './Shell';
+import { useBodyScrollLock } from './MobileSheet';
 
 interface QuickSearchModalProps {
   open: boolean;
@@ -159,6 +160,8 @@ export function QuickSearchModal({ open, onClose, onNavigate }: QuickSearchModal
   useEffect(() => {
     setActiveIdx(0);
   }, [query]);
+
+  useBodyScrollLock(open);
 
   if (!open) return null;
 

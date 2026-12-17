@@ -472,7 +472,7 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
             className="w-full h-[40px] pl-10 pr-4 rounded-full bg-[var(--tov-bg-subtle)] border border-[var(--tov-border-hairline)] focus:border-[var(--tov-brand-primary)] text-[13.5px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] focus:outline-none"
           />
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar lg:flex-wrap pb-0.5 lg:pb-0">
           {FILTERS.map((f) => {
             const active = filter === f.id;
             return (
@@ -480,7 +480,7 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
                 key={f.id}
                 type="button"
                 onClick={() => setFilter(f.id)}
-                className={`px-3.5 py-2 rounded-full text-[12.5px] font-medium border transition-colors cursor-pointer ${
+                className={`shrink-0 whitespace-nowrap px-3.5 py-2 rounded-full text-[12.5px] font-medium border transition-colors cursor-pointer ${
                   active
                     ? 'bg-[var(--tov-espresso)] text-[#FFFFFF] border-transparent font-semibold'
                     : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)]'
@@ -494,7 +494,7 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
             value={radiusM}
             onChange={(e) => setRadiusM(Number(e.target.value))}
             aria-label="Chọn bán kính tìm quán"
-            className="px-3 py-2 rounded-full text-[12.5px] font-semibold bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[var(--tov-text-primary)] cursor-pointer"
+            className="shrink-0 px-3 py-2 rounded-full text-[12.5px] font-semibold bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[var(--tov-text-primary)] cursor-pointer"
           >
             {RADII.map((r) => (
               <option key={r.m} value={r.m}>
@@ -670,7 +670,16 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
 
           {/* Selected Place Editorial Detail Card (Menu + Direct Dish Links) */}
           {selected && (
-            <div className="p-5 lg:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
+            <div className="p-4 sm:p-5 lg:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
+              <div className="lg:hidden mb-3 flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMobileView('list')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold text-[var(--tov-text-primary)] cursor-pointer"
+                >
+                  ← Danh sách quán ({filtered.length})
+                </button>
+              </div>
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-[var(--tov-border-hairline)]">
                 <div>
                   <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--tov-herb)]">

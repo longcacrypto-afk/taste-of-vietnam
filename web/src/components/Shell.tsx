@@ -3,6 +3,7 @@ import { apiGet } from '../lib/api';
 import { IconName, MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
 import { QuickSearchModal } from './QuickSearchModal';
+import { useBodyScrollLock } from './MobileSheet';
 import type { AuthMe } from './AuthModal';
 
 export type RouteId =
@@ -87,6 +88,18 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
   const [accountOpen, setAccountOpen] = useState(false);
   const [unreadAlerts, setUnreadAlerts] = useState(0);
   const isLoggedIn = Boolean(authMe && !authMe.guest);
+  useBodyScrollLock(mobileMenuOpen);
+
+  useEffect(() => {
+    const openSearch = () => setSearchOpen(true);
+    const openUtils = () => setMobileMenuOpen(true);
+    window.addEventListener('tov:open-quick-search', openSearch);
+    window.addEventListener('tov:open-mobile-utilities', openUtils);
+    return () => {
+      window.removeEventListener('tov:open-quick-search', openSearch);
+      window.removeEventListener('tov:open-mobile-utilities', openUtils);
+    };
+  }, []);
 
   useEffect(() => {
     apiGet<{
@@ -415,7 +428,7 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-label="Tìm kiếm nhanh"
-              className="w-8 h-8 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+              className="w-9 h-9 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
             >
               <VnIcon name="search" className="w-4 h-4" />
             </button>
@@ -424,7 +437,7 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
               onClick={onToggleTheme}
               aria-label="Đổi chế độ sáng tối"
               title={dark ? 'Chế độ sáng' : 'Chế độ tối'}
-              className="w-8 h-8 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+              className="w-9 h-9 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
             >
               <VnIcon name={dark ? 'sun' : 'moon'} className="w-4 h-4" />
             </button>
@@ -432,15 +445,24 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Mở tất cả tiện ích"
-              className="w-8 h-8 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+              className={`relative w-9 h-9 rounded-full flex items-center justify-center cursor-pointer active:scale-95 transition-transform ${
+                utilActive || mobileMenuOpen
+                  ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]'
+                  : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)]'
+              }`}
             >
               <VnIcon name="sliders" className="w-4 h-4" />
+              {unreadAlerts > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-[var(--tov-brand-primary)] text-white text-[9.5px] font-bold flex items-center justify-center tabular-nums">
+                  {unreadAlerts > 9 ? '9+' : unreadAlerts}
+                </span>
+              )}
             </button>
             {isLoggedIn ? (
               <button
                 type="button"
                 onClick={() => onNavigate('profile')}
-                className="h-8 pl-1 pr-2.5 rounded-full bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="h-9 pl-1 pr-2.5 rounded-full bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <span className="w-6 h-6 rounded-full bg-[var(--tov-brand-primary)] text-white text-[10px] font-bold flex items-center justify-center">
                   {initials}
@@ -451,7 +473,7 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
               <button
                 type="button"
                 onClick={() => onOpenAuth?.('login')}
-                className="px-3 h-8 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12px] font-semibold cursor-pointer active:scale-95 transition-transform whitespace-nowrap"
+                className="px-3.5 h-9 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12px] font-semibold cursor-pointer active:scale-95 transition-transform whitespace-nowrap"
               >
                 {lang === 'en' ? 'Sign in' : 'Đăng nhập'}
               </button>
@@ -485,7 +507,7 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-label="Tìm kiếm nhanh"
-              className="w-8 h-8 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+              className="w-9 h-9 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
             >
               <VnIcon name="search" className="w-4 h-4" />
             </button>
@@ -493,7 +515,7 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
               type="button"
               onClick={onToggleTheme}
               aria-label="Đổi chế độ sáng tối"
-              className="w-8 h-8 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+              className="w-9 h-9 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
             >
               <VnIcon name={dark ? 'sun' : 'moon'} className="w-4 h-4" />
             </button>
@@ -501,9 +523,18 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Mở tất cả tiện ích"
-              className="w-8 h-8 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+              className={`relative w-9 h-9 rounded-full flex items-center justify-center cursor-pointer active:scale-95 transition-transform ${
+                utilActive || mobileMenuOpen
+                  ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]'
+                  : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)]'
+              }`}
             >
               <VnIcon name="sliders" className="w-4 h-4" />
+              {unreadAlerts > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-[var(--tov-brand-primary)] text-white text-[9.5px] font-bold flex items-center justify-center tabular-nums">
+                  {unreadAlerts > 9 ? '9+' : unreadAlerts}
+                </span>
+              )}
             </button>
           </div>
         </header>
@@ -526,7 +557,7 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
         style={{ height: 'var(--tov-mob-nav-h)', transform: 'translateZ(0)' }}
       >
         {mobileTabs.map((item) => {
-          const active = route === item.id;
+          const active = route === item.id || (route === 'dish' && item.id === 'explore');
           return (
             <button
               key={item.id}
@@ -552,11 +583,14 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
       {/* Mobile iOS Bottom Sheet for All Utilities & Quick Settings */}
       {mobileMenuOpen && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Tiện ích & Điều hướng"
           className="lg:hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end"
           onClick={() => setMobileMenuOpen(false)}
         >
           <div
-            className="w-full max-h-[82vh] overflow-y-auto rounded-t-[24px] bg-[var(--tov-bg-surface)] border-t border-[var(--tov-border-hairline)] p-5 pb-[max(24px,env(safe-area-inset-bottom))] space-y-4"
+            className="tov-sheet-up w-full max-h-[84dvh] overflow-y-auto rounded-t-[26px] bg-[var(--tov-bg-surface)] border-t border-[var(--tov-border-hairline)] p-5 pb-[max(24px,env(safe-area-inset-bottom))] space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="w-10 h-1 rounded-full bg-[var(--tov-border-strong)] mx-auto" />
@@ -566,14 +600,14 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
                 <button
                   type="button"
                   onClick={() => setLang(lang === 'vi' ? 'en' : 'vi')}
-                  className="px-3 h-8 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-bold"
+                  className="px-3 h-9 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-bold cursor-pointer"
                 >
                   {lang === 'vi' ? 'VI' : 'EN'}
                 </button>
                 <button
                   type="button"
                   onClick={onToggleTheme}
-                  className="w-8 h-8 rounded-full bg-[var(--tov-bg-elevated)] flex items-center justify-center"
+                  className="w-9 h-9 rounded-full bg-[var(--tov-bg-elevated)] flex items-center justify-center cursor-pointer"
                 >
                   <VnIcon name={dark ? 'sun' : 'moon'} className="w-4 h-4" />
                 </button>
@@ -581,7 +615,7 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
                   aria-label="Đóng"
-                  className="w-8 h-8 rounded-full bg-[var(--tov-bg-elevated)] flex items-center justify-center"
+                  className="w-9 h-9 rounded-full bg-[var(--tov-bg-elevated)] flex items-center justify-center cursor-pointer"
                 >
                   <VnIcon name="x" className="w-4 h-4" />
                 </button>
@@ -592,7 +626,7 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
               <button
                 type="button"
                 onClick={() => { setMobileMenuOpen(false); onNavigate('home'); }}
-                className="flex items-center gap-2.5 p-3 rounded-[14px] bg-[var(--tov-bg-elevated)] text-left"
+                className="flex items-center gap-2.5 p-3 rounded-[14px] bg-[var(--tov-bg-elevated)] text-left active:scale-[0.98] transition-transform cursor-pointer"
               >
                 <VnIcon name="home" className="w-4 h-4 text-[var(--tov-brand-primary)] shrink-0" />
                 <span className="text-[13px] font-semibold">{lang === 'en' ? 'Back Home' : 'Về Trang chủ'}</span>
@@ -600,7 +634,7 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
               <button
                 type="button"
                 onClick={() => { setMobileMenuOpen(false); onNavigate('nearby'); }}
-                className="flex items-center gap-2.5 p-3 rounded-[14px] bg-[var(--tov-bg-elevated)] text-left"
+                className="flex items-center gap-2.5 p-3 rounded-[14px] bg-[var(--tov-bg-elevated)] text-left active:scale-[0.98] transition-transform cursor-pointer"
               >
                 <VnIcon name="pin" className="w-4 h-4 text-[var(--tov-brand-primary)] shrink-0" />
                 <span className="text-[13px] font-semibold">{lang === 'en' ? 'Nearby Places' : 'Quán gần đây'}</span>
@@ -608,22 +642,37 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
               <button
                 type="button"
                 onClick={() => { setMobileMenuOpen(false); onNavigate('weekly'); }}
-                className="flex items-center gap-2.5 p-3 rounded-[14px] bg-[var(--tov-bg-elevated)] text-left"
+                className="flex items-center gap-2.5 p-3 rounded-[14px] bg-[var(--tov-bg-elevated)] text-left active:scale-[0.98] transition-transform cursor-pointer"
               >
                 <VnIcon name="calendar" className="w-4 h-4 text-[var(--tov-brand-primary)] shrink-0" />
                 <span className="text-[13px] font-semibold">{t('nav.mealPlan')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setMobileMenuOpen(false); onNavigate('mam'); }}
+                className="flex items-center gap-2.5 p-3 rounded-[14px] bg-[var(--tov-bg-elevated)] text-left active:scale-[0.98] transition-transform cursor-pointer"
+              >
+                <VnIcon name="chefHat" className="w-4 h-4 text-[var(--tov-brand-primary)] shrink-0" />
+                <span className="text-[13px] font-semibold">Măm AI Chef</span>
               </button>
               {UTILITIES.map((u) => (
                 <button
                   key={u.id + u.label}
                   type="button"
                   onClick={() => { setMobileMenuOpen(false); onNavigate(u.id, u.tab ? { tab: u.tab } : undefined); }}
-                  className={`flex items-center gap-2.5 p-3 rounded-[14px] text-left ${
+                  className={`flex items-center justify-between gap-2 p-3 rounded-[14px] text-left active:scale-[0.98] transition-transform cursor-pointer ${
                     route === u.id && !u.tab ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]' : 'bg-[var(--tov-bg-elevated)]'
                   }`}
                 >
-                  <VnIcon name={u.icon} className="w-4 h-4 shrink-0" />
-                  <span className="text-[13px] font-semibold truncate">{lang === 'en' ? u.labelEn : u.label}</span>
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <VnIcon name={u.icon} className="w-4 h-4 shrink-0" />
+                    <span className="text-[13px] font-semibold truncate">{lang === 'en' ? u.labelEn : u.label}</span>
+                  </span>
+                  {u.id === 'alerts' && unreadAlerts > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[10px] font-bold shrink-0 tabular-nums">
+                      {unreadAlerts > 9 ? '9+' : unreadAlerts}
+                    </span>
+                  )}
                 </button>
               ))}
             </div>

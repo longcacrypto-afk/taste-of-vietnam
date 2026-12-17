@@ -4,6 +4,7 @@ import { dishImageUrl } from '../lib/imageMap';
 import { MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
+import { MobileSheet } from '../components/MobileSheet';
 
 interface DishRatingItem {
   id: string;
@@ -645,7 +646,7 @@ export function DishDetailPage({
     };
 
     return (
-      <div className="max-w-[1280px] mx-auto px-4 py-5 lg:px-10 lg:py-8 space-y-5">
+      <div className="max-w-[1280px] mx-auto px-4 pt-5 pb-[calc(132px+env(safe-area-inset-bottom,0px))] lg:px-10 lg:py-8 space-y-5">
         {/* Top Focused Cooking Header (Figma Make 2-col pattern in Mobbin v3 crisp style) */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
@@ -877,8 +878,8 @@ export function DishDetailPage({
               )}
             </div>
 
-            {/* Step Navigation */}
-            <div className="flex items-center justify-between gap-3 pt-1">
+            {/* Step Navigation (Desktop inline; Mobile gets sticky bottom bar below) */}
+            <div className="hidden lg:flex items-center justify-between gap-3 pt-1">
               <button
                 type="button"
                 disabled={cookingStep === 0}
@@ -893,6 +894,28 @@ export function DishDetailPage({
                 className="flex-1 max-w-[260px] py-2.5 px-5 rounded-[12px] bg-[var(--tov-brand-primary)] hover:bg-[var(--tov-brand-hover)] text-white text-[13.5px] font-semibold cursor-pointer"
               >
                 {cookingStep < steps.length - 1 ? '✓ Xong bước & Tiếp tục' : '✓ Xong bước cuối'}
+              </button>
+            </div>
+
+            {/* Mobile Sticky Hands-Free Step Bar (Always reachable while cooking) */}
+            <div
+              className="lg:hidden fixed inset-x-0 z-30 px-3.5 py-2.5 bg-[var(--tov-glass-nav)] backdrop-blur-xl border-t border-[var(--tov-border-hairline)] flex items-center gap-2"
+              style={{ bottom: 'var(--tov-mob-nav-h)' }}
+            >
+              <button
+                type="button"
+                disabled={cookingStep === 0}
+                onClick={() => goToStep(cookingStep - 1)}
+                className="h-[44px] px-4 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] text-[13px] font-semibold disabled:opacity-40 cursor-pointer shrink-0"
+              >
+                ← Trước
+              </button>
+              <button
+                type="button"
+                onClick={markStepDone}
+                className="flex-1 h-[44px] px-4 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13.5px] font-semibold active:scale-[0.98] transition-transform cursor-pointer truncate"
+              >
+                {cookingStep < steps.length - 1 ? `✓ Xong bước ${cookingStep + 1} → Tiếp` : '✓ Hoàn tất món ăn'}
               </button>
             </div>
 
@@ -1154,8 +1177,23 @@ export function DishDetailPage({
       </div>
     ) : null;
 
+  if (!dish) {
+    return (
+      <div className="max-w-[1440px] mx-auto px-4 pt-3 pb-24 lg:px-12 lg:py-8 space-y-5 animate-pulse">
+        <div className="h-[240px] lg:h-[400px] rounded-[20px] bg-[var(--tov-bg-elevated)]" />
+        <div className="h-7 w-2/3 rounded-full bg-[var(--tov-bg-elevated)]" />
+        <div className="h-4 w-full rounded-full bg-[var(--tov-bg-elevated)]" />
+        <div className="grid grid-cols-3 gap-3">
+          <div className="h-14 rounded-[14px] bg-[var(--tov-bg-elevated)]" />
+          <div className="h-14 rounded-[14px] bg-[var(--tov-bg-elevated)]" />
+          <div className="h-14 rounded-[14px] bg-[var(--tov-bg-elevated)]" />
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="max-w-[1440px] mx-auto pb-20 lg:px-12 lg:py-8 space-y-0 lg:space-y-4">
+    <div className="max-w-[1440px] mx-auto pb-[calc(132px+env(safe-area-inset-bottom,0px))] lg:px-12 lg:py-8 space-y-0 lg:space-y-4">
       <div className="hidden lg:flex items-center justify-between">
         <button
           type="button"
@@ -1402,9 +1440,9 @@ export function DishDetailPage({
             const pFat = Math.max(0, 100 - pCarbs - pProtein);
             return (
               <div className="p-3.5 rounded-[16px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-2">
-                <div className="flex items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--tov-text-muted)]">
-                  <span>Phân tích dinh dưỡng / 1 phần</span>
-                  <span className="tabular-nums text-[var(--tov-text-secondary)]">{total}g dưỡng chất</span>
+                <div className="flex items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-[0.06em] text-[var(--tov-text-muted)]">
+                  <span className="truncate">Dinh dưỡng / 1 phần</span>
+                  <span className="tabular-nums text-[var(--tov-text-secondary)] shrink-0">{total}g dưỡng chất</span>
                 </div>
                 <div className="h-2.5 rounded-full overflow-hidden flex bg-[var(--tov-bg-elevated)]">
                   {pCarbs > 0 && <div style={{ width: `${pCarbs}%` }} className="bg-[#F59E0B]" title={`Tinh bột: ${carbs}g`} />}
@@ -1730,19 +1768,21 @@ export function DishDetailPage({
                   >
                     📋 Chép nguyên liệu
                   </button>
-                  <div className="inline-flex items-center gap-3 px-3 py-1.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] font-semibold">
+                  <div className="inline-flex items-center gap-1.5 p-1 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] font-semibold">
                     <button
                       type="button"
                       onClick={() => setServings((s) => Math.max(1, s - 1))}
-                      className="text-[var(--tov-text-muted)] hover:text-[var(--tov-text-primary)] cursor-pointer px-1"
+                      aria-label="Giảm khẩu phần"
+                      className="w-8 h-8 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] flex items-center justify-center cursor-pointer"
                     >
                       −
                     </button>
-                    <span className="tabular-nums">{servings} người</span>
+                    <span className="tabular-nums px-1.5">{servings} người</span>
                     <button
                       type="button"
                       onClick={() => setServings((s) => Math.min(10, s + 1))}
-                      className="text-[var(--tov-brand-primary)] cursor-pointer px-1"
+                      aria-label="Tăng khẩu phần"
+                      className="w-8 h-8 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] flex items-center justify-center cursor-pointer"
                     >
                       +
                     </button>
@@ -1875,21 +1915,21 @@ export function DishDetailPage({
             </div>
           </div>
 
-          {weeklyOpen && (
-            <div className="p-4 rounded-[18px] bg-[var(--tov-bg-surface)] border border-[var(--tov-brand-primary)]/35 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-[11px] font-bold uppercase tracking-[0.1em] text-[var(--tov-brand-primary)]">
-                  THÊM VÀO THỰC ĐƠN 7 NGÀY (TỰ ĐỘNG CẬP NHẬT GIỎ ĐI CHỢ)
-                </div>
-                <button type="button" onClick={() => setWeeklyOpen(false)} className="text-[12px] text-[var(--tov-text-muted)] cursor-pointer">
-                  Đóng ✕
-                </button>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <MobileSheet
+            open={weeklyOpen}
+            onClose={() => setWeeklyOpen(false)}
+            eyebrow="THÊM VÀO THỰC ĐƠN 7 NGÀY"
+            title={dish?.name || 'Lên lịch cho món ăn'}
+            subtitle="Tự động đồng bộ nguyên liệu sang danh sách đi chợ tuần."
+            maxWidthClass="sm:max-w-[460px]"
+          >
+            <div className="space-y-3">
+              <label className="block space-y-1">
+                <span className="text-[11.5px] font-semibold text-[var(--tov-text-muted)]">Chọn ngày trong tuần</span>
                 <select
                   value={weeklyDate}
                   onChange={(e) => setWeeklyDate(e.target.value)}
-                  className="px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                  className="w-full px-3.5 py-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px] font-medium"
                 >
                   {weeklyDays.map((d) => (
                     <option key={d.date} value={d.date}>
@@ -1897,26 +1937,42 @@ export function DishDetailPage({
                     </option>
                   ))}
                 </select>
-                <select
-                  value={weeklySlot}
-                  onChange={(e) => setWeeklySlot(e.target.value as 'breakfast' | 'lunch' | 'dinner')}
-                  className="px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
-                >
-                  <option value="breakfast">🌅 Bữa sáng</option>
-                  <option value="lunch">☀️ Bữa trưa</option>
-                  <option value="dinner">🌙 Bữa tối</option>
-                </select>
-                <button
-                  type="button"
-                  disabled={weeklyBusy || !weeklyDate}
-                  onClick={addDishToWeeklyPlan}
-                  className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13px] font-semibold cursor-pointer disabled:opacity-50"
-                >
-                  {weeklyBusy ? 'Đang lưu...' : 'Lưu vào lịch tuần'}
-                </button>
+              </label>
+              <div className="space-y-1">
+                <span className="text-[11.5px] font-semibold text-[var(--tov-text-muted)]">Chọn bữa ăn</span>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      ['breakfast', '🌅 Sáng'],
+                      ['lunch', '☀️ Trưa'],
+                      ['dinner', '🌙 Tối'],
+                    ] as const
+                  ).map(([val, lbl]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => setWeeklySlot(val)}
+                      className={`py-2.5 rounded-[12px] text-[13px] font-semibold border cursor-pointer transition-colors ${
+                        weeklySlot === val
+                          ? 'bg-[var(--tov-brand-primary)] text-white border-transparent'
+                          : 'bg-[var(--tov-bg-canvas)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)]'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
               </div>
+              <button
+                type="button"
+                disabled={weeklyBusy || !weeklyDate}
+                onClick={addDishToWeeklyPlan}
+                className="w-full py-3 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13.5px] font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {weeklyBusy ? 'Đang lưu...' : 'Lưu vào thực đơn tuần'}
+              </button>
             </div>
-          )}
+          </MobileSheet>
 
           {/* On Mobile (<1024px): Detailed Steps appear right after Ingredients & Primary Actions (never above dish title!) */}
           <div className="lg:hidden">{detailedStepsSection}</div>

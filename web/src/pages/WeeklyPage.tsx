@@ -4,6 +4,7 @@ import { getDishImage } from '../lib/imageMap';
 import { VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
+import { MobileSheet } from '../components/MobileSheet';
 
 interface WeeklyPageProps {
   onNavigate: (r: RouteId, extra?: { dishId?: string; prompt?: string }) => void;
@@ -515,7 +516,7 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar lg:flex-wrap pb-0.5 lg:pb-0">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex shrink-0 p-1 rounded-full bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)]">
             {([2, 3] as const).map((mpd) => (
               <button
@@ -523,7 +524,7 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                 type="button"
                 disabled={regenerating}
                 onClick={() => handleRegenerate(servings, mpd)}
-                className={`px-3 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer transition-colors whitespace-nowrap ${
+                className={`px-2.5 sm:px-3 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer transition-colors whitespace-nowrap ${
                   mealsPerDay === mpd
                     ? 'bg-[var(--tov-herb)] text-white shadow-xs'
                     : 'text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)]'
@@ -548,7 +549,9 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                     : 'text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)]'
                 }`}
               >
-                {n} người
+                <span>{n}</span>
+                <span className="hidden sm:inline"> người</span>
+                <span className="sm:hidden">ng</span>
               </button>
             ))}
           </div>
@@ -556,7 +559,7 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
             type="button"
             onClick={() => handleRegenerate()}
             disabled={regenerating}
-            className="shrink-0 whitespace-nowrap px-3.5 sm:px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[12.5px] font-semibold hover:opacity-95 disabled:opacity-60 transition-opacity inline-flex items-center gap-1.5 cursor-pointer"
+            className="flex-1 sm:flex-none justify-center whitespace-nowrap px-3.5 sm:px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[12.5px] font-semibold hover:opacity-95 disabled:opacity-60 transition-opacity inline-flex items-center gap-1.5 cursor-pointer"
           >
             <VnIcon name="sparkles" className="w-3.5 h-3.5" />
             <span>{regenerating ? 'Đang tạo...' : 'Đổi thực đơn'}</span>
@@ -675,7 +678,7 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                         type="button"
                         disabled={regenerating}
                         onClick={() => handleRegenerate(servings, mealsPerDay, val)}
-                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold cursor-pointer transition-colors ${
+                        className={`px-3 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer transition-colors ${
                           on
                             ? 'bg-[var(--tov-herb)] text-white'
                             : 'bg-[var(--tov-bg-surface)]/80 text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)]'
@@ -720,17 +723,17 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
             </div>
           ) : (
             <>
-              {/* 1-Click Breakfast Opt-in Card when currently on 2-meal plan */}
+              {/* 1-Click Breakfast Opt-in Card when currently on 2-meal plan (slim 1-row bar on mobile) */}
               {!activeMeals.some((m) => m.key === 'breakfast' || m.key === 'sang') && (
-                <section className="p-5 rounded-[22px] bg-gradient-to-r from-[#FFF7ED] via-[#FFFBF5] to-[var(--tov-bg-surface)] dark:from-[#291D12] dark:via-[#1B1815] dark:to-[var(--tov-bg-surface)] border border-[#FDBA74]/45 dark:border-[#9A3412]/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="space-y-1">
-                    <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#C2410C] dark:text-[#FDBA74]">
-                      🌅 BỮA SÁNG · ĐANG TẮT (CHẾ ĐỘ 2 BỮA)
+                <section className="px-4 py-3 sm:p-5 rounded-[18px] sm:rounded-[22px] bg-gradient-to-r from-[#FFF7ED] via-[#FFFBF5] to-[var(--tov-bg-surface)] dark:from-[#291D12] dark:via-[#1B1815] dark:to-[var(--tov-bg-surface)] border border-[#FDBA74]/45 dark:border-[#9A3412]/50 flex items-center justify-between gap-3">
+                  <div className="min-w-0 space-y-0.5 sm:space-y-1">
+                    <div className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#C2410C] dark:text-[#FDBA74]">
+                      🌅 Chế độ 2 bữa · Chưa có bữa sáng
                     </div>
-                    <h2 className="font-editorial font-semibold text-[19px] text-[var(--tov-text-primary)]">
+                    <h2 className="hidden sm:block font-editorial font-semibold text-[19px] text-[var(--tov-text-primary)]">
                       Thêm lựa chọn Bữa sáng vào thực đơn cả tuần?
                     </h2>
-                    <p className="text-[13px] text-[var(--tov-text-secondary)]">
+                    <p className="hidden sm:block text-[13px] text-[var(--tov-text-secondary)]">
                       Tự động gợi ý 7 bữa sáng Việt nhanh gọn (Phở, Bún, Bánh mì, Xôi, Cháo...) đã lọc cứng dị ứng Lá Guard và gộp thẳng vào giỏ đi chợ.
                     </p>
                   </div>
@@ -738,9 +741,9 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                     type="button"
                     disabled={regenerating}
                     onClick={() => handleRegenerate(servings, 3)}
-                    className="px-4 py-2.5 rounded-full bg-[#EA580C] hover:bg-[#C2410C] text-white text-[13px] font-semibold shrink-0 cursor-pointer transition-colors shadow-xs"
+                    className="px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full bg-[#EA580C] hover:bg-[#C2410C] text-white text-[12px] sm:text-[13px] font-semibold shrink-0 cursor-pointer transition-colors shadow-xs whitespace-nowrap"
                   >
-                    + Bật Bữa sáng (3 bữa/ngày)
+                    + Bật Bữa sáng
                   </button>
                 </section>
               )}
@@ -898,18 +901,18 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                           </div>
                         </button>
                         {/* 4 Tray Controls: Đổi món | Ngẫu nhiên | Ghim | Bỏ (Server-persisted via M11) */}
-                        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+                        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[12px] font-semibold">
                           <button
                             type="button"
                             onClick={() => openDishPicker(posKey, meal.key, origDish.pos)}
-                            className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] cursor-pointer"
+                            className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] cursor-pointer"
                           >
                             Đổi món
                           </button>
                           <button
                             type="button"
                             onClick={() => randomSwapPosition(posKey, meal.key, origDish.pos, did)}
-                            className="px-2 py-1 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-[var(--tov-text-secondary)] cursor-pointer"
+                            className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-[var(--tov-text-secondary)] cursor-pointer"
                             title="Đổi ngẫu nhiên món an toàn"
                           >
                             Ngẫu nhiên
@@ -925,7 +928,7 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                               );
                               if (!ok) setLockedSlots((prev) => ({ ...prev, [posKey]: nextLock }));
                             }}
-                            className={`px-2 py-1 rounded-full border cursor-pointer ${
+                            className={`px-3 py-1.5 rounded-full border cursor-pointer ${
                               isPinned ? 'bg-[var(--tov-herb-soft)] border-[var(--tov-herb)] text-[var(--tov-herb)]' : 'border-[var(--tov-border-hairline)] text-[var(--tov-text-muted)]'
                             }`}
                           >
@@ -942,7 +945,7 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                               );
                               if (!ok) setDisabledPos((prev) => ({ ...prev, [posKey]: nextOff }));
                             }}
-                            className="px-2 py-1 rounded-full border border-[var(--tov-border-hairline)] text-[var(--tov-text-muted)] cursor-pointer"
+                            className="px-3 py-1.5 rounded-full border border-[var(--tov-border-hairline)] text-[var(--tov-text-muted)] cursor-pointer"
                           >
                             {isOff ? 'Bật' : 'Bỏ'}
                           </button>
@@ -954,133 +957,133 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                   })}
                 </div>
 
-                {/* Inline Dish Picker Sheet for Swapping a Tray Position */}
-                {pickerTarget && pickerTarget.key.startsWith(`${dayIdx}-${meal.key}-`) && (
-                  <div className="mt-4 p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-brand-primary)]/40 space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11.5px] font-semibold uppercase tracking-[0.1em] text-[var(--tov-brand-primary)]">
-                        CHỌN MÓN THAY THẾ (ĐÃ LỌC DỊ ỨNG LÁ GUARD)
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setPickerTarget(null)}
-                        className="text-[12px] font-semibold text-[var(--tov-text-muted)] cursor-pointer"
-                      >
-                        Đóng ✕
-                      </button>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {isBreakfast && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPickerMealFilter('slot');
-                              ensurePickerOptions(pickerRegion, 'breakfast', 'slot');
-                            }}
-                            className={`px-2.5 py-1 rounded-full text-[11.5px] border cursor-pointer ${
-                              pickerMealFilter === 'slot'
-                                ? 'bg-[#EA580C] text-white border-transparent font-semibold'
-                                : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'
-                            }`}
-                          >
-                            🌅 Món sáng
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPickerMealFilter('all');
-                              ensurePickerOptions(pickerRegion, 'breakfast', 'all');
-                            }}
-                            className={`px-2.5 py-1 rounded-full text-[11.5px] border cursor-pointer ${
-                              pickerMealFilter === 'all'
-                                ? 'bg-[#EA580C] text-white border-transparent font-semibold'
-                                : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'
-                            }`}
-                          >
-                            Tất cả món
-                          </button>
-                        </>
-                      )}
-                      {(
-                        [
-                          ['', 'Mọi miền'],
-                          ['bac', 'Miền Bắc'],
-                          ['trung', 'Miền Trung'],
-                          ['nam', 'Miền Nam'],
-                          ['toan_quoc', 'Toàn quốc'],
-                        ] as const
-                      ).map(([reg, lbl]) => (
-                        <button
-                          key={reg || 'all'}
-                          type="button"
-                          onClick={() => {
-                            setPickerRegion(reg);
-                            ensurePickerOptions(reg, meal.key, pickerMealFilter);
-                          }}
-                          className={`px-2.5 py-1 rounded-full text-[11.5px] border cursor-pointer ${
-                            pickerRegion === reg
-                              ? 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold'
-                              : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'
-                          }`}
-                        >
-                          {lbl}
-                        </button>
-                      ))}
-                    </div>
-                    <input
-                      value={pickerQuery}
-                      onChange={(e) => setPickerQuery(e.target.value)}
-                      placeholder={isBreakfast ? 'Tìm món sáng (vd: Phở, Bánh mì, Xôi, Cháo, Bún)...' : 'Tìm món thay thế (vd: Cá kho tộ, Canh rau)...'}
-                      className="w-full px-3.5 py-2 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px]"
-                    />
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[210px] overflow-y-auto">
-                      {pickerOptions
-                        .filter((opt) => {
-                          if (!pickerQuery.trim()) return true;
-                          const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
-                          return norm(opt.name || '').includes(norm(pickerQuery.trim()));
-                        })
-                        .slice(0, 12)
-                        .map((opt, oi) => (
-                          <button
-                            key={(opt.id || opt.dish_id || '') + oi}
-                            type="button"
-                            onClick={async () => {
-                              const target = pickerTarget;
-                              setPickerTarget(null);
-                              const ok = await mutateTray(
-                                target.slotKey,
-                                { action: 'set', pos: target.pos, dish_id: opt.dish_id || opt.id },
-                                `Đã đổi sang "${opt.name}" & cập nhật danh sách đi chợ!`
-                              );
-                              if (!ok) setSwappedDishes((prev) => ({ ...prev, [target.key]: opt }));
-                            }}
-                            className="p-2 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-left text-[13px] flex items-center gap-2.5 cursor-pointer"
-                          >
-                            <img
-                              src={getDishImage(opt.img_key, opt.dish_id || opt.id, opt.name)}
-                              alt={opt.name}
-                              className="w-10 h-10 rounded-[9px] object-cover shrink-0 bg-[var(--tov-bg-elevated)]"
-                            />
-                            <div className="min-w-0 flex-1">
-                              <div className="font-semibold truncate">{opt.name}</div>
-                              <div className="text-[11.5px] text-[var(--tov-text-muted)] tabular-nums">
-                                {opt.calories ? `${opt.calories} kcal` : 'Món Việt an toàn'}
-                                {opt.cost_vnd ? ` · ${formatVnd(opt.cost_vnd)}` : ''}
-                              </div>
-                            </div>
-                          </button>
-                        ))}
-                    </div>
-                  </div>
-                )}
               </section>
                 );
               })}
             </>
           )}
         </div>
+
+        {/* Bottom Sheet Dish Picker for Swapping a Tray Position */}
+        <MobileSheet
+          open={Boolean(pickerTarget)}
+          onClose={() => setPickerTarget(null)}
+          eyebrow="CHỌN MÓN THAY THẾ · ĐÃ LỌC DỊ ỨNG LÁ GUARD"
+          title="Đổi món trong mâm cơm"
+          maxWidthClass="sm:max-w-[580px]"
+        >
+          {pickerTarget && (() => {
+            const pickerIsBreakfast = pickerTarget.slotKey === 'breakfast' || pickerTarget.slotKey === 'sang';
+            return (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {pickerIsBreakfast && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPickerMealFilter('slot');
+                          ensurePickerOptions(pickerRegion, 'breakfast', 'slot');
+                        }}
+                        className={`px-3 py-1.5 rounded-full text-[12px] border cursor-pointer ${
+                          pickerMealFilter === 'slot'
+                            ? 'bg-[#EA580C] text-white border-transparent font-semibold'
+                            : 'bg-[var(--tov-bg-canvas)] border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'
+                        }`}
+                      >
+                        🌅 Món sáng
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPickerMealFilter('all');
+                          ensurePickerOptions(pickerRegion, 'breakfast', 'all');
+                        }}
+                        className={`px-3 py-1.5 rounded-full text-[12px] border cursor-pointer ${
+                          pickerMealFilter === 'all'
+                            ? 'bg-[#EA580C] text-white border-transparent font-semibold'
+                            : 'bg-[var(--tov-bg-canvas)] border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'
+                        }`}
+                      >
+                        Tất cả món
+                      </button>
+                    </>
+                  )}
+                  {(
+                    [
+                      ['', 'Mọi miền'],
+                      ['bac', 'Miền Bắc'],
+                      ['trung', 'Miền Trung'],
+                      ['nam', 'Miền Nam'],
+                      ['toan_quoc', 'Toàn quốc'],
+                    ] as const
+                  ).map(([reg, lbl]) => (
+                    <button
+                      key={reg || 'all'}
+                      type="button"
+                      onClick={() => {
+                        setPickerRegion(reg);
+                        ensurePickerOptions(reg, pickerTarget.slotKey, pickerMealFilter);
+                      }}
+                      className={`px-3 py-1.5 rounded-full text-[12px] border cursor-pointer ${
+                        pickerRegion === reg
+                          ? 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold'
+                          : 'bg-[var(--tov-bg-canvas)] border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  value={pickerQuery}
+                  onChange={(e) => setPickerQuery(e.target.value)}
+                  placeholder={pickerIsBreakfast ? 'Tìm món sáng (vd: Phở, Bánh mì, Xôi, Cháo, Bún)...' : 'Tìm món thay thế (vd: Cá kho tộ, Canh rau)...'}
+                  className="w-full px-4 py-2.5 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]"
+                />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[45dvh] overflow-y-auto pr-0.5">
+                  {pickerOptions
+                    .filter((opt) => {
+                      if (!pickerQuery.trim()) return true;
+                      const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+                      return norm(opt.name || '').includes(norm(pickerQuery.trim()));
+                    })
+                    .slice(0, 16)
+                    .map((opt, oi) => (
+                      <button
+                        key={(opt.id || opt.dish_id || '') + oi}
+                        type="button"
+                        onClick={async () => {
+                          const target = pickerTarget;
+                          setPickerTarget(null);
+                          const ok = await mutateTray(
+                            target.slotKey,
+                            { action: 'set', pos: target.pos, dish_id: opt.dish_id || opt.id },
+                            `Đã đổi sang "${opt.name}" & cập nhật danh sách đi chợ!`
+                          );
+                          if (!ok) setSwappedDishes((prev) => ({ ...prev, [target.key]: opt }));
+                        }}
+                        className="p-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-left text-[13px] flex items-center gap-2.5 cursor-pointer"
+                      >
+                        <img
+                          src={getDishImage(opt.img_key, opt.dish_id || opt.id, opt.name)}
+                          alt={opt.name}
+                          className="w-11 h-11 rounded-[10px] object-cover shrink-0 bg-[var(--tov-bg-elevated)]"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="font-semibold truncate">{opt.name}</div>
+                          <div className="text-[11.5px] text-[var(--tov-text-muted)] tabular-nums">
+                            {opt.calories ? `${opt.calories} kcal` : 'Món Việt an toàn'}
+                            {opt.cost_vnd ? ` · ${formatVnd(opt.cost_vnd)}` : ''}
+                          </div>
+                        </div>
+                      </button>
+                    ))}
+                </div>
+              </div>
+            );
+          })()}
+        </MobileSheet>
 
         {/* Right: Consolidated Grocery Checklist — Matches Figma 12:142 & Mobile M11-S02 */}
         <aside className={`${mobileTab === 'grocery' ? 'block' : 'hidden lg:block'} p-4 sm:p-5 lg:p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] lg:sticky lg:top-[96px]`}>

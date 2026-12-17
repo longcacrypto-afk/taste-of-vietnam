@@ -48,6 +48,7 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
     lunar_vegan_reminder: false,
   });
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [mobileTab, setMobileTab] = useState<'inbox' | 'schedule'>('inbox');
 
   const loadAlerts = async () => {
     try {
@@ -187,13 +188,13 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
   };
 
   return (
-    <div className="max-w-[1440px] mx-auto px-5 pt-5 pb-10 lg:px-[64px] lg:pt-[32px] lg:pb-[64px]">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[var(--tov-border-hairline)]">
-        <div>
+    <div className="max-w-[1440px] mx-auto px-4 pt-3 pb-10 lg:px-[64px] lg:pt-[32px] lg:pb-[64px]">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 lg:gap-4 pb-4 lg:pb-6 border-b border-[var(--tov-border-hairline)]">
+        <div className="hidden lg:block">
           <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tov-brand-primary)]">
             THÔNG BÁO & LỊCH NHẮC BỮA ĂN
           </div>
-          <h1 className="font-editorial font-semibold text-[30px] leading-[36px] lg:text-[38px] lg:leading-[44px] text-[var(--tov-text-primary)] mt-1 flex items-center gap-3">
+          <h1 className="font-editorial font-semibold text-[38px] leading-[44px] text-[var(--tov-text-primary)] mt-1 flex items-center gap-3">
             <span>Trung tâm Thông báo</span>
             {unreadCount > 0 && (
               <span className="px-2.5 py-0.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[13px] font-bold">
@@ -219,27 +220,71 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
             )}
           </div>
         </div>
-        <div className="flex flex-wrap gap-2 self-start sm:self-auto">
+
+        {/* Mobile Compact Status Pills */}
+        <div className="lg:hidden flex flex-wrap items-center gap-1.5 text-[11.5px]">
+          <span className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] font-semibold tabular-nums">
+            Hôm nay: {sentToday}/{maxPerDay} nhắc
+          </span>
+          {unreadCount > 0 && (
+            <span className="px-2.5 py-1 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] font-bold">
+              {unreadCount} chưa đọc
+            </span>
+          )}
+          {lunarToday && (
+            <span className="px-2.5 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] font-semibold truncate max-w-full">
+              🌙 {lunarToday.is_vegetarian_day
+                ? `Hôm nay ăn chay`
+                : lunarToday.next_vegetarian_day?.label
+                  ? `Ngày chay: ${lunarToday.next_vegetarian_day.label}`
+                  : lunarToday.date_label || 'Âm lịch'}
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 w-full sm:w-auto">
           <button
             type="button"
             onClick={sendTestAlert}
-            className="px-4 py-2.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[13px] font-semibold cursor-pointer"
+            className="px-3.5 sm:px-4 py-2.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12.5px] sm:text-[13px] font-semibold cursor-pointer text-center"
           >
             + Gửi nhắc thử
           </button>
           <button
             type="button"
             onClick={markAllRead}
-            className="px-4 py-2.5 rounded-full border border-[var(--tov-border-hairline)] bg-[var(--tov-bg-surface)] text-[13px] font-semibold text-[var(--tov-text-primary)] hover:border-[var(--tov-brand-primary)] cursor-pointer"
+            className="px-3.5 sm:px-4 py-2.5 rounded-full border border-[var(--tov-border-hairline)] bg-[var(--tov-bg-surface)] text-[12.5px] sm:text-[13px] font-semibold text-[var(--tov-text-primary)] hover:border-[var(--tov-brand-primary)] cursor-pointer text-center"
           >
-            Đánh dấu tất cả đã đọc
+            Đánh dấu đã đọc
+          </button>
+        </div>
+
+        {/* Native Mobile 2-Tab Switch: Hộp thư vs Lịch nhắc */}
+        <div className="lg:hidden grid grid-cols-2 p-1 rounded-full bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)] w-full">
+          <button
+            type="button"
+            onClick={() => setMobileTab('inbox')}
+            className={`py-2 rounded-full text-[12.5px] font-semibold cursor-pointer transition-colors ${
+              mobileTab === 'inbox' ? 'bg-[var(--tov-espresso)] text-white shadow-xs' : 'text-[var(--tov-text-secondary)]'
+            }`}
+          >
+            📬 Hộp thư ({inbox.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileTab('schedule')}
+            className={`py-2 rounded-full text-[12.5px] font-semibold cursor-pointer transition-colors ${
+              mobileTab === 'schedule' ? 'bg-[var(--tov-brand-primary)] text-white shadow-xs' : 'text-[var(--tov-text-secondary)]'
+            }`}
+          >
+            ⏰ Lịch nhắc ({lunch}/{dinner})
           </button>
         </div>
       </div>
 
-      <div className="mt-6 grid grid-cols-1 lg:grid-cols-[1fr_420px] gap-6 lg:gap-[32px] items-start">
+      <div className="mt-4 lg:mt-6 grid grid-cols-1 lg:grid-cols-[1fr_420px] gap-6 lg:gap-[32px] items-start">
         {/* Left Notification Feed: Inbox + Upcoming Scheduled Reminders */}
-        <section className="space-y-4">
+        <section className={`${mobileTab === 'inbox' ? 'block' : 'hidden lg:block'} space-y-4`}>
           {inbox.length === 0 ? (
             <div className="p-8 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-center space-y-2">
               <div className="font-editorial text-[20px] text-[var(--tov-text-primary)]">
@@ -359,7 +404,7 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
         </section>
 
         {/* Right Meal Reminder Schedule & Notification Preferences */}
-        <aside className="space-y-5">
+        <aside className={`${mobileTab === 'schedule' ? 'block' : 'hidden lg:block'} space-y-5`}>
           <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
             <div className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[var(--tov-brand-primary)]">
               LỊCH NHẮC HẰNG NGÀY

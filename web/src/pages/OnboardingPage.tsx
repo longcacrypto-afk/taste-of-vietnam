@@ -139,45 +139,45 @@ export function OnboardingPage({ profile, onProfileChange, onNavigate }: Onboard
   const progress = Math.round(((step + 1) / 7) * 100);
 
   return (
-    <div className="max-w-[920px] mx-auto px-5 pt-6 pb-12 lg:py-12">
+    <div className="max-w-[920px] mx-auto px-4 pt-4 pb-10 sm:px-5 lg:py-12">
       {/* Progress Bar */}
-      <div className="flex items-center justify-between text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-brand-primary)] mb-2">
+      <div className="flex items-center justify-between text-[11px] sm:text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-brand-primary)] mb-2">
         <span>{step === 0 ? 'TÀI KHOẢN THẬT · ĐĂNG NHẬP / ĐĂNG KÝ' : `THIẾT LẬP KHẨU VỊ · BƯỚC ${step}/6`}</span>
-        <span>{progress}%</span>
+        <span className="tabular-nums">{progress}%</span>
       </div>
-      <div className="h-1.5 rounded-full bg-[var(--tov-bg-elevated)] overflow-hidden mb-8">
+      <div className="h-1.5 rounded-full bg-[var(--tov-bg-elevated)] overflow-hidden mb-5 sm:mb-8">
         <div
           className="h-full rounded-full bg-[var(--tov-brand-primary)] transition-all duration-300"
           style={{ width: `${progress}%` }}
         />
       </div>
 
-      <div className="p-6 lg:p-10 rounded-[28px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
+      <div className="sm:p-6 lg:p-10 sm:rounded-[28px] sm:bg-[var(--tov-bg-surface)] sm:border sm:border-[var(--tov-border-hairline)]">
         {step === 0 && (
-          <div className="grid grid-cols-1 md:grid-cols-[0.9fr_1.1fr] gap-8 items-start">
-            <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-[0.9fr_1.1fr] gap-5 sm:gap-8 items-start">
+            <div className="space-y-3 sm:space-y-4">
               <div className="flex items-center gap-3">
-                <MascotAvatar who="mam" size="w-[56px] h-[56px]" />
+                <MascotAvatar who="mam" size="w-[48px] h-[48px] sm:w-[56px] sm:h-[56px]" />
                 <span className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11.5px] font-semibold">
                   Bảo vệ dị ứng Lá Guard 100%
                 </span>
               </div>
-              <h1 className="font-editorial font-semibold text-[30px] leading-[36px] text-[var(--tov-text-primary)]">
+              <h1 className="font-editorial font-semibold text-[24px] sm:text-[30px] leading-[30px] sm:leading-[36px] text-[var(--tov-text-primary)]">
                 Hôm nay ăn gì, để Măm lo trọn vẹn.
               </h1>
-              <p className="text-[14px] text-[var(--tov-text-secondary)]">
+              <p className="hidden sm:block text-[14px] text-[var(--tov-text-secondary)]">
                 Tạo tài khoản thật bằng Email hoặc Số điện thoại để lưu vĩnh viễn khẩu vị, dị ứng thực phẩm, tủ lạnh và thực đơn tuần trên cơ sở dữ liệu — hoặc bỏ qua để thiết lập nhanh ngay bây giờ.
               </p>
               <button
                 type="button"
                 onClick={() => setStep(1)}
-                className="px-5 py-2.5 rounded-full border border-[var(--tov-border-hairline)] text-[13px] font-semibold text-[var(--tov-text-secondary)] hover:border-[var(--tov-brand-primary)] cursor-pointer"
+                className="w-full sm:w-auto px-5 py-2.5 rounded-full border border-[var(--tov-border-hairline)] bg-[var(--tov-bg-surface)] text-[13px] font-semibold text-[var(--tov-text-secondary)] hover:border-[var(--tov-brand-primary)] cursor-pointer text-center"
               >
                 Bỏ qua bước này · Thiết lập khẩu vị trước →
               </button>
             </div>
 
-            <div className="p-5 rounded-[22px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
+            <div className="p-4 sm:p-5 rounded-[22px] bg-[var(--tov-bg-surface)] sm:bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
               <AuthPanel
                 defaultTab="register"
                 title="Đăng ký / Đăng nhập tài khoản"
@@ -191,8 +191,8 @@ export function OnboardingPage({ profile, onProfileChange, onNavigate }: Onboard
         )}
 
         {step === 1 && (
-          <div className="space-y-5">
-            <h2 className="font-editorial font-semibold text-[30px] text-[var(--tov-text-primary)]">
+          <div className="space-y-4 sm:space-y-5">
+            <h2 className="font-editorial font-semibold text-[23px] sm:text-[30px] leading-tight text-[var(--tov-text-primary)]">
               Bạn yêu thích ẩm thực vùng miền nào?
             </h2>
             <p className="text-[14px] text-[var(--tov-text-muted)]">Chọn một hoặc nhiều vùng để ưu tiên gợi ý món hợp gu.</p>
@@ -224,8 +224,8 @@ export function OnboardingPage({ profile, onProfileChange, onNavigate }: Onboard
         )}
 
         {step === 2 && (
-          <div className="space-y-5">
-            <h2 className="font-editorial font-semibold text-[30px] text-[var(--tov-text-primary)]">
+          <div className="space-y-4 sm:space-y-5">
+            <h2 className="font-editorial font-semibold text-[23px] sm:text-[30px] leading-tight text-[var(--tov-text-primary)]">
               Mức độ ăn cay của bạn?
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -292,8 +292,8 @@ export function OnboardingPage({ profile, onProfileChange, onNavigate }: Onboard
         )}
 
         {step === 4 && (
-          <div className="space-y-5">
-            <h2 className="font-editorial font-semibold text-[30px] text-[var(--tov-text-primary)]">
+          <div className="space-y-4 sm:space-y-5">
+            <h2 className="font-editorial font-semibold text-[23px] sm:text-[30px] leading-tight text-[var(--tov-text-primary)]">
               Chế độ dinh dưỡng bạn đang theo?
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -320,8 +320,8 @@ export function OnboardingPage({ profile, onProfileChange, onNavigate }: Onboard
         )}
 
         {step === 5 && (
-          <div className="space-y-5">
-            <h2 className="font-editorial font-semibold text-[30px] text-[var(--tov-text-primary)]">
+          <div className="space-y-4 sm:space-y-5">
+            <h2 className="font-editorial font-semibold text-[23px] sm:text-[30px] leading-tight text-[var(--tov-text-primary)]">
               Ngân sách trung bình mỗi bữa ăn?
             </h2>
             <div className="space-y-3">
@@ -348,8 +348,8 @@ export function OnboardingPage({ profile, onProfileChange, onNavigate }: Onboard
         )}
 
         {step === 6 && (
-          <div className="space-y-5">
-            <h2 className="font-editorial font-semibold text-[30px] text-[var(--tov-text-primary)]">
+          <div className="space-y-4 sm:space-y-5">
+            <h2 className="font-editorial font-semibold text-[23px] sm:text-[30px] leading-tight text-[var(--tov-text-primary)]">
               Chọn khu vực gợi ý quán gần bạn
             </h2>
             <p className="text-[14px] text-[var(--tov-text-muted)]">
@@ -383,11 +383,11 @@ export function OnboardingPage({ profile, onProfileChange, onNavigate }: Onboard
 
         {/* Footer Controls */}
         {step > 0 && (
-          <div className="mt-8 pt-5 border-t border-[var(--tov-border-hairline)] flex items-center justify-between">
+          <div className="sticky bottom-[calc(var(--tov-mob-nav-h)+4px)] sm:static mt-6 sm:mt-8 py-3 sm:pt-5 sm:pb-0 -mx-4 px-4 sm:mx-0 sm:px-0 bg-[var(--tov-bg-canvas)]/95 sm:bg-transparent backdrop-blur-md border-t border-[var(--tov-border-hairline)] flex items-center justify-between gap-3">
             <button
               type="button"
               onClick={() => setStep((s) => Math.max(0, s - 1))}
-              className="px-5 py-2.5 rounded-full border border-[var(--tov-border-hairline)] text-[13.5px] font-medium text-[var(--tov-text-secondary)] cursor-pointer"
+              className="px-4 sm:px-5 py-2.5 rounded-full border border-[var(--tov-border-hairline)] bg-[var(--tov-bg-surface)] text-[13.5px] font-medium text-[var(--tov-text-secondary)] cursor-pointer"
             >
               ← Quay lại
             </button>

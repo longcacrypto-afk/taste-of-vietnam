@@ -5,6 +5,7 @@ import { compressImageToDataUrl } from '../lib/imageUpload';
 import { MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
+import { MobileSheet, useBodyScrollLock } from '../components/MobileSheet';
 
 export type CommunityTab = 'poll' | 'kitchen' | 'reviews' | 'streak';
 
@@ -210,6 +211,7 @@ export function CommunityPage({ initialTab, initialPlaceId, initialPollCode, onN
   const [recipeBusy, setRecipeBusy] = useState(false);
   const [recipeNotice, setRecipeNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [tipTarget, setTipTarget] = useState<CommunityRecipe | null>(null);
+  useBodyScrollLock(Boolean(tipTarget));
   const [activeTipIntent, setActiveTipIntent] = useState<TipIntentRes | null>(null);
   const [tipBusy, setTipBusy] = useState(false);
   const [tipDone, setTipDone] = useState<string | null>(null);
@@ -1084,26 +1086,27 @@ export function CommunityPage({ initialTab, initialPlaceId, initialPollCode, onN
           </p>
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar lg:flex-wrap pb-0.5 lg:pb-0">
+        <div className="grid grid-cols-4 sm:flex sm:flex-wrap gap-1.5 sm:gap-2 w-full sm:w-auto">
           {(
             [
-              ['kitchen', '🍳 Công thức'],
-              ['reviews', '⭐ Đánh giá GPS'],
-              ['poll', '🗳 Ăn nhóm'],
-              ['streak', '🔥 Chuỗi & Huy hiệu'],
+              ['kitchen', '🍳 Bếp', '🍳 Công thức'],
+              ['reviews', '⭐ Quán', '⭐ Đánh giá GPS'],
+              ['poll', '🗳 Nhóm', '🗳 Ăn nhóm'],
+              ['streak', '🔥 Chuỗi', '🔥 Chuỗi & Huy hiệu'],
             ] as const
-          ).map(([id, lbl]) => (
+          ).map(([id, mobLbl, deskLbl]) => (
             <button
               key={id}
               type="button"
               onClick={() => setTab(id)}
-              className={`shrink-0 whitespace-nowrap px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full text-[12.5px] sm:text-[13px] border cursor-pointer transition-colors ${
+              className={`px-1.5 sm:px-4 py-2 sm:py-2.5 rounded-full text-[11.5px] sm:text-[13px] border cursor-pointer transition-colors text-center truncate ${
                 tab === id
                   ? 'bg-[var(--tov-espresso)] text-[#FFFFFF] border-transparent font-semibold'
                   : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)]'
               }`}
             >
-              {lbl}
+              <span className="sm:hidden">{mobLbl}</span>
+              <span className="hidden sm:inline">{deskLbl}</span>
             </button>
           ))}
         </div>
@@ -1632,19 +1635,19 @@ export function CommunityPage({ initialTab, initialPlaceId, initialPollCode, onN
                           </div>
                         )}
 
-                        <div className="mt-4 pt-3 border-t border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-2">
+                        <div className="mt-4 pt-3 border-t border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-1.5">
                           <div className="flex items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() => likeRecipe(r)}
-                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer transition-colors ${
+                              className={`inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer transition-colors ${
                                 r.liked_by_me
                                   ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]'
                                   : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)]'
                               }`}
                             >
                               <span>{r.liked_by_me ? '♥' : '♡'}</span>
-                              <span className="tabular-nums">{likeCount} thích</span>
+                              <span className="tabular-nums">{likeCount}</span>
                             </button>
                             {r.is_mine && (
                               <>
@@ -1701,9 +1704,9 @@ export function CommunityPage({ initialTab, initialPlaceId, initialPollCode, onN
                                   setActiveTipIntent(null);
                                   setTipDone(null);
                                 }}
-                                className="px-3.5 py-1.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[12px] font-semibold hover:bg-[var(--tov-brand-primary)] hover:text-white transition-colors cursor-pointer"
+                                className="px-3 py-1.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11.5px] sm:text-[12px] font-semibold hover:bg-[var(--tov-brand-primary)] hover:text-white transition-colors cursor-pointer"
                               >
-                                {r.payout_ready ? 'Ủng hộ VietQR' : 'Tặng thưởng (Sandbox)'}
+                                {r.payout_ready ? 'Ủng hộ VietQR' : 'Tặng thưởng'}
                               </button>
                             )}
                           </div>
@@ -1715,45 +1718,24 @@ export function CommunityPage({ initialTab, initialPlaceId, initialPollCode, onN
               </div>
             )}
 
-            {detailRecipe && (
-              <div
-                className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
-                onClick={() => {
-                  window.speechSynthesis?.cancel();
-                  setSpeakingRecipe(false);
-                  setDetailRecipe(null);
-                }}
-              >
-                <div
-                  className="w-full sm:max-w-[620px] max-h-[86dvh] overflow-y-auto rounded-t-[26px] sm:rounded-[26px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] p-6 shadow-2xl space-y-4"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <div className="text-[11px] font-bold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
-                        CÔNG THỨC CỘNG ĐỒNG · {detailRecipe.author || detailRecipe.author_name || 'Đầu bếp cộng đồng'}
-                      </div>
-                      <h3 className="font-editorial font-semibold text-[24px] text-[var(--tov-text-primary)] mt-0.5">
-                        {detailRecipe.title}
-                      </h3>
-                      <div className="text-[12.5px] text-[var(--tov-text-muted)] mt-1 flex flex-wrap gap-2">
-                        {detailRecipe.prep_time_minutes != null && <span>⏱ {detailRecipe.prep_time_minutes} phút</span>}
-                        {detailRecipe.difficulty && <span>· {detailRecipe.difficulty}</span>}
-                        {detailRecipe.calories != null && <span>· {detailRecipe.calories} kcal</span>}
-                        {(detailRecipe.confirmed_tip_count ?? 0) > 0 && <span>· {detailRecipe.confirmed_tip_count} lượt ủng hộ</span>}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        window.speechSynthesis?.cancel();
-                        setSpeakingRecipe(false);
-                        setDetailRecipe(null);
-                      }}
-                      className="w-9 h-9 rounded-full bg-[var(--tov-bg-elevated)] font-bold text-[18px] cursor-pointer shrink-0"
-                    >
-                      ×
-                    </button>
+            <MobileSheet
+              open={Boolean(detailRecipe)}
+              onClose={() => {
+                window.speechSynthesis?.cancel();
+                setSpeakingRecipe(false);
+                setDetailRecipe(null);
+              }}
+              eyebrow={`CÔNG THỨC CỘNG ĐỒNG · ${detailRecipe?.author || detailRecipe?.author_name || 'Đầu bếp cộng đồng'}`}
+              title={detailRecipe?.title || 'Chi tiết công thức'}
+              maxWidthClass="sm:max-w-[620px]"
+            >
+              {detailRecipe && (
+                <div className="space-y-4">
+                  <div className="text-[12.5px] text-[var(--tov-text-muted)] -mt-2 flex flex-wrap gap-2">
+                    {detailRecipe.prep_time_minutes != null && <span>⏱ {detailRecipe.prep_time_minutes} phút</span>}
+                    {detailRecipe.difficulty && <span>· {detailRecipe.difficulty}</span>}
+                    {detailRecipe.calories != null && <span>· {detailRecipe.calories} kcal</span>}
+                    {(detailRecipe.confirmed_tip_count ?? 0) > 0 && <span>· {detailRecipe.confirmed_tip_count} lượt ủng hộ</span>}
                   </div>
 
                   {detailRecipe.photo_url && (
@@ -1866,102 +1848,102 @@ export function CommunityPage({ initialTab, initialPlaceId, initialPollCode, onN
                     )}
                   </div>
                 </div>
-              </div>
-            )}
+              )}
+            </MobileSheet>
 
-            {editingRecipe && (
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  try {
-                    const ings = editingRecipe.ingredients.split('\n').map((s) => s.trim()).filter(Boolean);
-                    const stepsList = editingRecipe.steps.split('\n').map((s) => s.trim()).filter(Boolean);
-                    await apiPatch(`/community/recipes/${encodeURIComponent(editingRecipe.id)}`, {
-                      title: editingRecipe.title.trim(),
-                      prep_time_minutes: Math.max(1, Number(editingRecipe.prep) || 20),
-                      difficulty: editingRecipe.difficulty,
-                      calories: editingRecipe.calories.trim() === '' ? null : Math.max(0, Math.round(Number(editingRecipe.calories) || 0)),
-                      zero_waste_tag: editingRecipe.zero_waste_tag.trim() || null,
-                      ingredients: ings,
-                      steps: stepsList,
-                    });
-                    toast('Đã cập nhật công thức cộng đồng!', 'herb');
-                    setEditingRecipe(null);
-                    await loadRecipes(recipeSearch, recipeFilter);
-                  } catch (err) {
-                    toast((err as Error).message || 'Không cập nhật được công thức', 'danger');
-                  }
-                }}
-                className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-brand-primary)]/40 space-y-3"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--tov-brand-primary)]">
-                    CHỈNH SỬA CÔNG THỨC CỦA BẠN
+            <MobileSheet
+              open={Boolean(editingRecipe)}
+              onClose={() => setEditingRecipe(null)}
+              eyebrow="BẾP CỘNG ĐỒNG"
+              title="Chỉnh sửa công thức của bạn"
+              maxWidthClass="sm:max-w-[560px]"
+            >
+              {editingRecipe && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    try {
+                      const ings = editingRecipe.ingredients.split('\n').map((s) => s.trim()).filter(Boolean);
+                      const stepsList = editingRecipe.steps.split('\n').map((s) => s.trim()).filter(Boolean);
+                      await apiPatch(`/community/recipes/${encodeURIComponent(editingRecipe.id)}`, {
+                        title: editingRecipe.title.trim(),
+                        prep_time_minutes: Math.max(1, Number(editingRecipe.prep) || 20),
+                        difficulty: editingRecipe.difficulty,
+                        calories: editingRecipe.calories.trim() === '' ? null : Math.max(0, Math.round(Number(editingRecipe.calories) || 0)),
+                        zero_waste_tag: editingRecipe.zero_waste_tag.trim() || null,
+                        ingredients: ings,
+                        steps: stepsList,
+                      });
+                      toast('Đã cập nhật công thức cộng đồng!', 'herb');
+                      setEditingRecipe(null);
+                      await loadRecipes(recipeSearch, recipeFilter);
+                    } catch (err) {
+                      toast((err as Error).message || 'Không cập nhật được công thức', 'danger');
+                    }
+                  }}
+                  className="space-y-3"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <input
+                      required
+                      value={editingRecipe.title}
+                      onChange={(e) => setEditingRecipe({ ...editingRecipe, title: e.target.value })}
+                      placeholder="Tên công thức"
+                      className="sm:col-span-2 px-3.5 py-2.5 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]"
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      value={editingRecipe.prep}
+                      onChange={(e) => setEditingRecipe({ ...editingRecipe, prep: e.target.value })}
+                      placeholder="Phút"
+                      className="px-3.5 py-2.5 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]"
+                    />
                   </div>
-                  <button type="button" onClick={() => setEditingRecipe(null)} className="text-[12px] text-[var(--tov-text-muted)] cursor-pointer">
-                    Đóng ✕
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <select
+                      value={editingRecipe.difficulty}
+                      onChange={(e) => setEditingRecipe({ ...editingRecipe, difficulty: e.target.value })}
+                      className="px-3.5 py-2.5 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]"
+                    >
+                      {DIFFICULTIES.map((d) => <option key={d} value={d}>{d}</option>)}
+                    </select>
+                    <input
+                      type="number"
+                      min={0}
+                      max={10000}
+                      value={editingRecipe.calories}
+                      onChange={(e) => setEditingRecipe({ ...editingRecipe, calories: e.target.value })}
+                      placeholder="Calo / phần (tùy chọn)"
+                      className="px-3.5 py-2.5 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]"
+                    />
+                    <input
+                      value={editingRecipe.zero_waste_tag}
+                      onChange={(e) => setEditingRecipe({ ...editingRecipe, zero_waste_tag: e.target.value })}
+                      placeholder="Nhãn mẹo bếp"
+                      className="px-3.5 py-2.5 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]"
+                    />
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={editingRecipe.ingredients}
+                    onChange={(e) => setEditingRecipe({ ...editingRecipe, ingredients: e.target.value })}
+                    placeholder="Nguyên liệu (mỗi dòng 1 mục)"
+                    className="w-full p-3 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]"
+                  />
+                  <textarea
+                    rows={3}
+                    value={editingRecipe.steps}
+                    onChange={(e) => setEditingRecipe({ ...editingRecipe, steps: e.target.value })}
+                    placeholder="Các bước thực hiện (mỗi dòng 1 bước)"
+                    className="w-full p-3 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]"
+                  />
+                  <button type="submit" className="w-full py-3 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13.5px] font-semibold cursor-pointer">
+                    Lưu chỉnh sửa công thức
                   </button>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <input
-                    required
-                    value={editingRecipe.title}
-                    onChange={(e) => setEditingRecipe({ ...editingRecipe, title: e.target.value })}
-                    placeholder="Tên công thức"
-                    className="sm:col-span-2 px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
-                  />
-                  <input
-                    type="number"
-                    min={1}
-                    value={editingRecipe.prep}
-                    onChange={(e) => setEditingRecipe({ ...editingRecipe, prep: e.target.value })}
-                    placeholder="Phút"
-                    className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
-                  />
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <select
-                    value={editingRecipe.difficulty}
-                    onChange={(e) => setEditingRecipe({ ...editingRecipe, difficulty: e.target.value })}
-                    className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
-                  >
-                    {DIFFICULTIES.map((d) => <option key={d} value={d}>{d}</option>)}
-                  </select>
-                  <input
-                    type="number"
-                    min={0}
-                    max={10000}
-                    value={editingRecipe.calories}
-                    onChange={(e) => setEditingRecipe({ ...editingRecipe, calories: e.target.value })}
-                    placeholder="Calo / phần (tùy chọn)"
-                    className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
-                  />
-                  <input
-                    value={editingRecipe.zero_waste_tag}
-                    onChange={(e) => setEditingRecipe({ ...editingRecipe, zero_waste_tag: e.target.value })}
-                    placeholder="Nhãn mẹo bếp"
-                    className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
-                  />
-                </div>
-                <textarea
-                  rows={3}
-                  value={editingRecipe.ingredients}
-                  onChange={(e) => setEditingRecipe({ ...editingRecipe, ingredients: e.target.value })}
-                  placeholder="Nguyên liệu (mỗi dòng 1 mục)"
-                  className="w-full p-3 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
-                />
-                <textarea
-                  rows={3}
-                  value={editingRecipe.steps}
-                  onChange={(e) => setEditingRecipe({ ...editingRecipe, steps: e.target.value })}
-                  placeholder="Các bước thực hiện (mỗi dòng 1 bước)"
-                  className="w-full p-3 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
-                />
-                <button type="submit" className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12.5px] font-semibold cursor-pointer">
-                  Lưu chỉnh sửa công thức
-                </button>
-              </form>
-            )}
+                </form>
+              )}
+            </MobileSheet>
 
             {tipTarget && (
               <div

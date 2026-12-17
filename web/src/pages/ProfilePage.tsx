@@ -424,20 +424,20 @@ export function ProfilePage({
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 w-full sm:w-auto">
           {isRealAccount ? (
             <>
               <button
                 type="button"
                 onClick={() => { setPwOpen((v) => !v); setPwMsg(null); }}
-                className="px-4 py-2.5 rounded-full bg-[var(--tov-espresso)] text-[#FFFFFF] text-[13px] font-semibold cursor-pointer"
+                className="flex-1 sm:flex-none px-4 py-2.5 rounded-full bg-[var(--tov-espresso)] text-[#FFFFFF] text-[13px] font-semibold cursor-pointer text-center"
               >
                 {pwOpen ? 'Đóng đổi mật khẩu' : 'Đổi mật khẩu'}
               </button>
               <button
                 type="button"
                 onClick={() => onLogout?.()}
-                className="px-4 py-2.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[13px] font-semibold cursor-pointer"
+                className="flex-1 sm:flex-none px-4 py-2.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[13px] font-semibold cursor-pointer text-center"
               >
                 Đăng xuất
               </button>
@@ -446,7 +446,7 @@ export function ProfilePage({
             <button
               type="button"
               onClick={() => onOpenAuth?.('login')}
-              className="px-4 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13px] font-semibold cursor-pointer"
+              className="flex-1 sm:flex-none px-4 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13px] font-semibold cursor-pointer text-center"
             >
               Đăng nhập / Đăng ký
             </button>
@@ -454,14 +454,14 @@ export function ProfilePage({
           <button
             type="button"
             onClick={() => onNavigate('onboarding')}
-            className="px-4 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] font-medium text-[var(--tov-text-primary)] hover:border-[var(--tov-brand-primary)] cursor-pointer"
+            className="flex-1 sm:flex-none px-4 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] font-medium text-[var(--tov-text-primary)] hover:border-[var(--tov-brand-primary)] cursor-pointer text-center"
           >
             Khẩu vị 5 bước
           </button>
           <button
             type="button"
             onClick={onToggleTheme}
-            className="px-4 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] font-medium text-[var(--tov-text-primary)] hover:border-[var(--tov-brand-primary)] inline-flex items-center gap-2 cursor-pointer"
+            className="hidden lg:inline-flex px-4 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] font-medium text-[var(--tov-text-primary)] hover:border-[var(--tov-brand-primary)] items-center gap-2 cursor-pointer"
           >
             <VnIcon name={dark ? 'sun' : 'moon'} className="w-4 h-4" />
             <span>{dark ? 'Chế độ Sáng' : 'Chế độ Tối'}</span>
@@ -559,7 +559,7 @@ export function ProfilePage({
               )}
               {authMe?.storage && (
                 <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10.5px] font-semibold">
-                  {authMe.postgres_connected ? 'PostgreSQL + PostGIS' : authMe.storage === 'local_file' ? 'Local Persistent DB' : 'DB Active'}
+                  {authMe.postgres_connected ? 'Đồng bộ PostgreSQL' : authMe.storage === 'local_file' ? 'Lưu tạm trên máy' : 'CSDL đang hoạt động'}
                 </span>
               )}
             </div>
@@ -1142,7 +1142,7 @@ export function ProfilePage({
                             setPdpdMsg((err as Error).message || 'Không đăng xuất được phiên thiết bị này.');
                           }
                         }}
-                        className="text-[var(--tov-brand-primary)] font-semibold hover:underline shrink-0 cursor-pointer"
+                        className="px-3 py-1.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[12px] font-semibold shrink-0 cursor-pointer"
                       >
                         Đăng xuất
                       </button>
@@ -1273,7 +1273,7 @@ export function ProfilePage({
                         setNotice((e as Error).message || 'Không lưu được mục tiêu năng lượng.');
                       }
                     }}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer ${
                       kcalGoal === g ? 'bg-[var(--tov-herb)] text-white' : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)]'
                     }`}
                   >

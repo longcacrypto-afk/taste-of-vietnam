@@ -63,6 +63,7 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
   const [waterTargetMl, setWaterTargetMl] = useState<number>(2000);
   const [waterBusy, setWaterBusy] = useState(false);
   const [mobileTab, setMobileTab] = useState<'today' | 'log' | 'body'>('today');
+  const [initialLoading, setInitialLoading] = useState(true);
 
   const updateWater = async (deltaMl: number) => {
     if (waterBusy) return;
@@ -125,6 +126,8 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
       }
     } catch {
       // keep defaults
+    } finally {
+      setInitialLoading(false);
     }
   };
 
@@ -303,16 +306,23 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
           <button
             type="button"
             onClick={() => onNavigate('weekly')}
-            className="shrink-0 whitespace-nowrap px-3.5 sm:px-4 py-2 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[var(--tov-text-primary)] text-[12px] sm:text-[12.5px] font-semibold cursor-pointer"
+            className="flex-1 sm:flex-none justify-center whitespace-nowrap px-3.5 sm:px-4 py-2 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[var(--tov-text-primary)] text-[12px] sm:text-[12.5px] font-semibold cursor-pointer"
           >
             Thực đơn Low-GI →
           </button>
           <button
             type="button"
-            onClick={handleSync}
-            className="shrink-0 whitespace-nowrap px-3.5 sm:px-4 py-2 rounded-full bg-[var(--tov-herb)] text-white text-[12px] sm:text-[12.5px] font-semibold cursor-pointer"
+            onClick={() => {
+              if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                setMobileTab('body');
+              } else {
+                handleSync();
+              }
+            }}
+            className="flex-1 sm:flex-none justify-center whitespace-nowrap px-3.5 sm:px-4 py-2 rounded-full bg-[var(--tov-herb)] text-white text-[12px] sm:text-[12.5px] font-semibold cursor-pointer"
           >
-            Apple Health (Sandbox)
+            <span className="lg:hidden">⌚ Đồng bộ bước đi</span>
+            <span className="hidden lg:inline">Apple Health (Sandbox)</span>
           </button>
         </div>
 
@@ -345,6 +355,12 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
         </div>
       )}
 
+      {initialLoading ? (
+        <div className="grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-6">
+          <div className="h-[340px] rounded-[24px] bg-[var(--tov-bg-elevated)] animate-pulse" />
+          <div className="h-[340px] rounded-[24px] bg-[var(--tov-bg-elevated)] animate-pulse" />
+        </div>
+      ) : (
       <div className="grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-6 items-start">
         {/* Left: Macro Ring + Editable Kcal Goal + 7-Day Trend + Low-GI */}
         <section className={`${mobileTab === 'today' || mobileTab === 'body' ? 'block' : 'hidden lg:block'} space-y-5`}>
@@ -419,7 +435,7 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
               </div>
 
               {/* Daily Water Hydration Tracker (M19 /health/water) */}
-              <div className="p-4 rounded-[16px] bg-[#E0F2FE]/60 dark:bg-[#0284C7]/15 border border-[#0284C7]/25 space-y-2.5">
+              <div className={`${mobileTab === 'today' ? 'block' : 'hidden lg:block'} p-4 rounded-[16px] bg-[#E0F2FE]/60 dark:bg-[#0284C7]/15 border border-[#0284C7]/25 space-y-2.5`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="text-[11px] font-bold uppercase tracking-[0.09em] text-[#0284C7]">
@@ -761,6 +777,7 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
           </div>
         </section>
       </div>
+      )}
     </div>
   );
 }

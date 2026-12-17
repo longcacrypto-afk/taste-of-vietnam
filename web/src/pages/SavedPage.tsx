@@ -4,6 +4,7 @@ import { getDishImage } from '../lib/imageMap';
 import { VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
+import { MobileSheet } from '../components/MobileSheet';
 
 interface SavedPageProps {
   onNavigate: (r: RouteId, extra?: { dishId?: string; prompt?: string }) => void;
@@ -22,6 +23,7 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
   const [dishes, setDishes] = useState<Dish[]>([]);
   const [activeColId, setActiveColId] = useState<string>('all');
   const [newColName, setNewColName] = useState('');
+  const [mobileCreateOpen, setMobileCreateOpen] = useState(false);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameText, setRenameText] = useState('');
   const [creating, setCreating] = useState(false);
@@ -162,14 +164,14 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
   };
 
   return (
-    <div className="max-w-[1440px] mx-auto px-5 pt-5 pb-8 lg:px-[64px] lg:pt-[32px] lg:pb-[64px]">
-      {/* Header — Matches Figma 26:25 */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-6 border-b border-[var(--tov-border-hairline)]">
-        <div>
+    <div className="max-w-[1440px] mx-auto px-4 pt-3 pb-8 lg:px-[64px] lg:pt-[32px] lg:pb-[64px]">
+      {/* Header — Desktop Editorial + Compact Mobile Row */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 lg:gap-4 pb-4 lg:pb-6 border-b border-[var(--tov-border-hairline)]">
+        <div className="hidden lg:block">
           <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tov-brand-primary)]">
             BỘ SƯU TẬP CÁ NHÂN · {savedDishes.length} MÓN ĐÃ LƯU
           </div>
-          <h1 className="font-editorial font-semibold text-[30px] leading-[36px] lg:text-[38px] lg:leading-[44px] tracking-[-0.6px] text-[var(--tov-text-primary)] mt-1">
+          <h1 className="font-editorial font-semibold text-[38px] leading-[44px] tracking-[-0.6px] text-[var(--tov-text-primary)] mt-1">
             Món ngon đã lưu
           </h1>
           <p className="text-[14px] text-[var(--tov-text-muted)] mt-1.5">
@@ -177,13 +179,26 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
           </p>
         </div>
 
-        <form onSubmit={handleCreateCol} className="flex items-center gap-2">
+        <div className="lg:hidden flex items-center justify-between gap-2">
+          <span className="text-[12.5px] font-semibold text-[var(--tov-text-secondary)]">
+            {savedDishes.length} món đã lưu · {collections.length} bộ
+          </span>
+          <button
+            type="button"
+            onClick={() => setMobileCreateOpen((v) => !v)}
+            className="px-3.5 py-2 rounded-full bg-[var(--tov-espresso)] text-white text-[12px] font-semibold cursor-pointer"
+          >
+            {mobileCreateOpen ? 'Đóng' : '+ Tạo bộ mới'}
+          </button>
+        </div>
+
+        <form onSubmit={handleCreateCol} className={`${mobileCreateOpen ? 'flex' : 'hidden lg:flex'} items-center gap-2`}>
           <input
             type="text"
             value={newColName}
             onChange={(e) => setNewColName(e.target.value)}
             placeholder="Tên bộ sưu tập mới (vd: Bữa sáng nhanh)..."
-            className="w-full sm:w-[270px] px-4 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] focus:outline-none focus:border-[var(--tov-brand-primary)]"
+            className="flex-1 sm:w-[270px] px-4 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] focus:outline-none focus:border-[var(--tov-brand-primary)]"
           />
           <button
             type="submit"
@@ -343,7 +358,7 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
                     setPlanDayOffset(0);
                     setPlanSlot('lunch');
                   }}
-                  className="px-2.5 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-brand-soft)] hover:text-[var(--tov-brand-primary)] text-[11px] font-semibold text-[var(--tov-text-secondary)] cursor-pointer transition-colors"
+                  className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-brand-soft)] hover:text-[var(--tov-brand-primary)] text-[12px] font-semibold text-[var(--tov-text-secondary)] cursor-pointer transition-colors"
                 >
                   + Lịch tuần
                 </button>
@@ -459,33 +474,16 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
         </section>
       )}
 
-      {/* Day & Meal-Slot Picker Modal for "+ Lịch tuần" */}
-      {planDish && (
-        <div
-          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setPlanDish(null)}
-        >
-          <div
-            className="w-full max-w-[400px] p-5 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] shadow-xl space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <div className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[var(--tov-brand-primary)]">
-                  THÊM VÀO THỰC ĐƠN TUẦN
-                </div>
-                <h3 className="font-editorial font-semibold text-[20px] text-[var(--tov-text-primary)] mt-0.5">
-                  {planDish.name}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPlanDish(null)}
-                className="w-7 h-7 rounded-full bg-[var(--tov-bg-elevated)] text-[13px] cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
+      {/* Day & Meal-Slot Picker Bottom Sheet for "+ Lịch tuần" */}
+      <MobileSheet
+        open={Boolean(planDish)}
+        onClose={() => setPlanDish(null)}
+        eyebrow="THÊM VÀO THỰC ĐƠN TUẦN"
+        title={planDish?.name || 'Chọn ngày & bữa'}
+        maxWidthClass="sm:max-w-[420px]"
+      >
+        {planDish && (
+          <div className="space-y-4">
             <div className="space-y-2">
               <div className="text-[12px] font-semibold text-[var(--tov-text-secondary)]">Chọn ngày</div>
               <div className="grid grid-cols-3 gap-1.5">
@@ -498,7 +496,7 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
                     key={String(offset)}
                     type="button"
                     onClick={() => setPlanDayOffset(Number(offset))}
-                    className={`py-2 rounded-full text-[12.5px] font-semibold border cursor-pointer ${
+                    className={`py-2.5 rounded-full text-[12.5px] font-semibold border cursor-pointer ${
                       planDayOffset === offset
                         ? 'bg-[var(--tov-espresso)] text-white border-transparent'
                         : 'bg-[var(--tov-bg-subtle)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)]'
@@ -523,7 +521,7 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
                     key={sid}
                     type="button"
                     onClick={() => setPlanSlot(sid)}
-                    className={`py-2 rounded-full text-[12.5px] font-semibold border cursor-pointer ${
+                    className={`py-2.5 rounded-full text-[12.5px] font-semibold border cursor-pointer ${
                       planSlot === sid
                         ? 'bg-[var(--tov-brand-primary)] text-white border-transparent'
                         : 'bg-[var(--tov-bg-subtle)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)]'
@@ -547,13 +545,13 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
                   toast((e as Error).message || 'Không thêm được vào thực đơn tuần', 'danger');
                 }
               }}
-              className="w-full py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13.5px] font-semibold cursor-pointer"
+              className="w-full py-3 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13.5px] font-semibold cursor-pointer"
             >
               ✓ Thêm vào thực đơn tuần
             </button>
           </div>
-        </div>
-      )}
+        )}
+      </MobileSheet>
     </div>
   );
 }

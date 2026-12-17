@@ -453,10 +453,33 @@ export function HomePage({
             </button>
           </div>
         </div>
+        <div className="flex items-center gap-1.5 sm:hidden">
+          <div className="flex-1 grid grid-cols-4 p-0.5 rounded-full bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)]">
+            {MEAL_SLOTS.map((ms) => (
+              <button
+                key={ms.id}
+                type="button"
+                onClick={() => setMealSlot(ms.id)}
+                className={`py-1.5 rounded-full text-[11.5px] font-semibold transition-all cursor-pointer ${
+                  mealSlot === ms.id
+                    ? 'bg-[var(--tov-brand-primary)] text-white shadow-xs'
+                    : 'text-[var(--tov-text-secondary)]'
+                }`}
+              >
+                {ms.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {cooldownNote && (
+          <div className="sm:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[11px] font-medium text-[var(--tov-text-secondary)]">
+            🛡 {cooldownNote}
+          </div>
+        )}
         <button
           type="button"
-          onClick={() => onNavigate('explore')}
-          className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)] text-[13px]"
+          onClick={() => window.dispatchEvent(new Event('tov:open-quick-search'))}
+          className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)] text-[13px] active:scale-[0.99] transition-transform cursor-pointer"
         >
           <VnIcon name="search" className="w-4 h-4 shrink-0" />
           <span>Tìm phở, cơm tấm, quán gần Biên Hòa...</span>
@@ -631,24 +654,35 @@ export function HomePage({
         </section>
       )}
 
-      {/* Quick Tools Row (Elevated Tinted Action Cards) */}
-      <section className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 lg:gap-3">
+      {/* Quick Tools Row (Mobile Horizontal Swipe Rail -> Desktop 7-Col Grid) */}
+      <section className="flex overflow-x-auto no-scrollbar gap-2.5 -mx-4 px-4 pb-0.5 sm:grid sm:grid-cols-4 lg:grid-cols-7 sm:mx-0 sm:px-0 sm:overflow-visible lg:gap-3">
         {QUICK_TOOLS.map((tool) => (
           <button
             key={tool.id + (tool.extra?.tab || '')}
             type="button"
             onClick={() => onNavigate(tool.id, tool.extra)}
-            className="p-3.5 rounded-[18px] bg-[var(--tov-bg-surface)] hover:border-[var(--tov-brand-primary)]/50 hover:-translate-y-0.5 border border-[var(--tov-border-hairline)] text-left transition-all duration-200 cursor-pointer group shadow-2xs hover:shadow-md"
+            className="w-[106px] shrink-0 sm:w-auto p-3 sm:p-3.5 rounded-[18px] bg-[var(--tov-bg-surface)] hover:border-[var(--tov-brand-primary)]/50 hover:-translate-y-0.5 active:scale-[0.97] border border-[var(--tov-border-hairline)] text-left transition-all duration-200 cursor-pointer group shadow-2xs hover:shadow-md"
           >
-            <div className={`w-10 h-10 rounded-[12px] ${tool.bg} ${tool.accent} flex items-center justify-center group-hover:scale-105 transition-transform mb-2.5`}>
+            <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-[12px] ${tool.bg} ${tool.accent} flex items-center justify-center group-hover:scale-105 transition-transform mb-2`}>
               <VnIcon name={tool.icon} className="w-[18px] h-[18px]" />
             </div>
-            <div className="text-[13.5px] font-semibold text-[var(--tov-text-primary)] group-hover:text-[var(--tov-brand-primary)] transition-colors truncate">
+            <div className="text-[12.5px] sm:text-[13.5px] font-semibold text-[var(--tov-text-primary)] group-hover:text-[var(--tov-brand-primary)] transition-colors truncate">
               {tool.label}
             </div>
-            <div className="text-[11.5px] text-[var(--tov-text-muted)] truncate mt-0.5">{tool.sub}</div>
+            <div className="text-[11px] sm:text-[11.5px] text-[var(--tov-text-muted)] truncate mt-0.5">{tool.sub}</div>
           </button>
         ))}
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new Event('tov:open-mobile-utilities'))}
+          className="sm:hidden w-[100px] shrink-0 p-3 rounded-[18px] bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)] text-left active:scale-[0.97] transition-transform cursor-pointer"
+        >
+          <div className="w-9 h-9 rounded-[12px] bg-[var(--tov-bg-surface)] text-[var(--tov-text-primary)] flex items-center justify-center mb-2">
+            <VnIcon name="sliders" className="w-[18px] h-[18px]" />
+          </div>
+          <div className="text-[12.5px] font-semibold text-[var(--tov-text-primary)] truncate">Tất cả</div>
+          <div className="text-[11px] text-[var(--tov-text-muted)] truncate mt-0.5">16 tiện ích</div>
+        </button>
       </section>
 
       {/* Scannable 4-Col Desktop / 2-Col Mobile Dish Grid (Swiggy / Wolt / DoorDash Pattern) */}
@@ -714,12 +748,13 @@ export function HomePage({
                     type="button"
                     onClick={(e) => toggleQuickSave(e, id)}
                     aria-label={`Lưu ${name}`}
-                    className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-white/90 text-[#0F0F12] flex items-center justify-center opacity-90 hover:opacity-100 shadow-xs cursor-pointer"
+                    className={`absolute top-2.5 right-2.5 w-8 h-8 rounded-full flex items-center justify-center shadow-xs cursor-pointer transition-colors ${
+                      savedIds[id]
+                        ? 'bg-[var(--tov-brand-primary)] text-white'
+                        : 'bg-white/92 text-[#0F0F12] opacity-90 hover:opacity-100'
+                    }`}
                   >
-                    <VnIcon
-                      name="bookmark"
-                      className={`w-3.5 h-3.5 ${savedIds[id] ? 'text-[var(--tov-brand-primary)]' : ''}`}
-                    />
+                    <VnIcon name="bookmark" className="w-3.5 h-3.5" />
                   </button>
                   {prep ? (
                     <span className="absolute bottom-2.5 left-2.5 px-2 py-0.5 rounded-[8px] bg-white/92 text-[#0F0F12] text-[11px] font-bold tabular-nums shadow-xs">

@@ -5,6 +5,7 @@ import { compressImageToDataUrl } from '../lib/imageUpload';
 import { MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
+import { MobileSheet } from '../components/MobileSheet';
 
 const FRIDGE_UNITS = ['g', 'kg', 'ml', 'lít', 'quả', 'trái', 'củ', 'nhánh', 'lát', 'miếng', 'hộp', 'chai', 'gói', 'lon', 'bó', 'con', 'khay', 'cây', 'tép', 'muỗng', 'chén'];
 
@@ -334,34 +335,36 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
           </p>
         </div>
 
-        {/* Inline Quick-Add Ingredient Bar (Mobile-safe wrap) */}
-        <form onSubmit={handleAdd} className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+        {/* Inline Quick-Add Ingredient Bar (Clean 2-row mobile grid, inline desktop) */}
+        <form onSubmit={handleAdd} className="grid grid-cols-[1fr_92px] sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
           <input
             type="text"
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             placeholder="Thêm đồ vào tủ (vd: Cá lóc, Cà chua)..."
-            className="flex-1 min-w-[170px] sm:w-[250px] px-4 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13.5px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] focus:outline-none focus:border-[var(--tov-brand-primary)]"
+            className="min-w-0 sm:flex-1 sm:min-w-[200px] sm:w-[250px] px-4 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13.5px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] focus:outline-none focus:border-[var(--tov-brand-primary)]"
           />
           <input
             type="text"
             value={newQty}
             onChange={(e) => setNewQty(e.target.value)}
-            placeholder="SL (vd: 300g)"
+            placeholder="300g"
             aria-label="Định lượng"
-            className="w-[104px] sm:w-[96px] px-3 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] text-center focus:outline-none focus:border-[var(--tov-brand-primary)]"
+            className="w-full sm:w-[92px] px-3 py-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] text-center focus:outline-none focus:border-[var(--tov-brand-primary)]"
           />
-          <button
-            type="submit"
-            disabled={adding || !newName.trim()}
-            className="px-4 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13px] font-semibold hover:opacity-95 disabled:opacity-50 shrink-0 cursor-pointer"
-          >
-            + Thêm
-          </button>
-          <label className="px-3.5 sm:px-4 py-2.5 rounded-full bg-[var(--tov-herb)] text-[#FFFFFF] text-[12.5px] sm:text-[13px] font-semibold shrink-0 cursor-pointer">
-            {photoBusy ? 'Đang đọc...' : '📷 Chụp tủ lạnh'}
-            <input type="file" accept="image/*" multiple onChange={handleFridgePhotos} className="hidden" />
-          </label>
+          <div className="col-span-2 grid grid-cols-2 gap-2 sm:contents">
+            <button
+              type="submit"
+              disabled={adding || !newName.trim()}
+              className="px-4 py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13px] font-semibold hover:opacity-95 disabled:opacity-50 shrink-0 cursor-pointer text-center"
+            >
+              + Thêm vào tủ
+            </button>
+            <label className="px-3.5 sm:px-4 py-2.5 rounded-full bg-[var(--tov-herb)] text-[#FFFFFF] text-[12.5px] sm:text-[13px] font-semibold shrink-0 cursor-pointer text-center">
+              {photoBusy ? 'Đang đọc...' : '📷 Chụp tủ lạnh'}
+              <input type="file" accept="image/*" multiple onChange={handleFridgePhotos} className="hidden" />
+            </label>
+          </div>
         </form>
 
         {/* Native Mobile Segmented Switch */}
@@ -624,7 +627,7 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
                             })
                           }
                           title="Chỉnh sửa nguyên liệu"
-                          className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[11.5px] font-semibold text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)] cursor-pointer"
+                          className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)] cursor-pointer"
                         >
                           Sửa
                         </button>
@@ -632,7 +635,7 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
                           type="button"
                           onClick={() => handleConsumePartial(item)}
                           title="Dùng một phần nguyên liệu"
-                          className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[11.5px] font-semibold text-[var(--tov-text-secondary)] hover:text-[var(--tov-herb)] cursor-pointer"
+                          className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold text-[var(--tov-text-secondary)] hover:text-[var(--tov-herb)] cursor-pointer"
                         >
                           Dùng ½
                         </button>
@@ -640,7 +643,7 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
                           type="button"
                           onClick={() => handleRemoveItem(item.id)}
                           title="Đánh dấu đã dùng / Xóa khỏi tủ lạnh"
-                          className="px-2.5 py-1 rounded-full border border-[var(--tov-border-hairline)] text-[11.5px] text-[var(--tov-text-muted)] hover:text-[var(--tov-brand-primary)] cursor-pointer"
+                          className="px-3 py-1.5 rounded-full border border-[var(--tov-border-hairline)] text-[12px] font-semibold text-[var(--tov-text-muted)] hover:text-[var(--tov-brand-primary)] cursor-pointer"
                         >
                           Hết
                         </button>
@@ -652,71 +655,78 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
             )}
           </div>
 
-          {editingItem && (
-            <form
-              onSubmit={handleSaveEdit}
-              className="mt-4 p-4 rounded-[20px] bg-[var(--tov-bg-surface)] border border-[var(--tov-brand-primary)]/40 space-y-3"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-[11px] font-bold uppercase tracking-[0.1em] text-[var(--tov-brand-primary)]">
-                  CHỈNH SỬA NGUYÊN LIỆU TỦ LẠNH
+          <MobileSheet
+            open={Boolean(editingItem)}
+            onClose={() => setEditingItem(null)}
+            eyebrow="TỦ LẠNH THÔNG MINH"
+            title="Chỉnh sửa nguyên liệu"
+            maxWidthClass="sm:max-w-[500px]"
+          >
+            {editingItem && (
+              <form onSubmit={handleSaveEdit} className="space-y-3">
+                <label className="block space-y-1">
+                  <span className="text-[11.5px] font-semibold text-[var(--tov-text-muted)]">Tên nguyên liệu</span>
+                  <input
+                    value={editingItem.name}
+                    onChange={(e) => setEditingItem({ ...editingItem, name: e.target.value })}
+                    placeholder="Tên nguyên liệu"
+                    className="w-full px-3.5 py-2.5 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]"
+                  />
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  <label className="block space-y-1">
+                    <span className="text-[11.5px] font-semibold text-[var(--tov-text-muted)]">Số lượng</span>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min={0.1}
+                      value={editingItem.quantity}
+                      onChange={(e) => setEditingItem({ ...editingItem, quantity: e.target.value })}
+                      className="w-full px-3 py-2.5 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11.5px] font-semibold text-[var(--tov-text-muted)]">Đơn vị</span>
+                    <input
+                      value={editingItem.unit}
+                      onChange={(e) => setEditingItem({ ...editingItem, unit: e.target.value })}
+                      className="w-full px-3 py-2.5 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11.5px] font-semibold text-[var(--tov-text-muted)]">Hạn (ngày)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={365}
+                      value={editingItem.expires_in_days}
+                      onChange={(e) => setEditingItem({ ...editingItem, expires_in_days: e.target.value })}
+                      className="w-full px-3 py-2.5 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]"
+                    />
+                  </label>
                 </div>
-                <button type="button" onClick={() => setEditingItem(null)} className="text-[12px] text-[var(--tov-text-muted)] cursor-pointer">
-                  Đóng ✕
-                </button>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
-                <input
-                  value={editingItem.name}
-                  onChange={(e) => setEditingItem({ ...editingItem, name: e.target.value })}
-                  placeholder="Tên nguyên liệu"
-                  className="sm:col-span-2 px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
-                />
-                <input
-                  type="number"
-                  step="0.1"
-                  min={0.1}
-                  value={editingItem.quantity}
-                  onChange={(e) => setEditingItem({ ...editingItem, quantity: e.target.value })}
-                  placeholder="Số lượng"
-                  className="px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
-                />
-                <input
-                  value={editingItem.unit}
-                  onChange={(e) => setEditingItem({ ...editingItem, unit: e.target.value })}
-                  placeholder="Đơn vị"
-                  className="px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
-                />
-                <input
-                  type="number"
-                  min={0}
-                  max={365}
-                  value={editingItem.expires_in_days}
-                  onChange={(e) => setEditingItem({ ...editingItem, expires_in_days: e.target.value })}
-                  placeholder="Hạn (ngày)"
-                  className="px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
-                />
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <select
-                  value={editingItem.compartment}
-                  onChange={(e) => setEditingItem({ ...editingItem, compartment: e.target.value })}
-                  className="px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px]"
-                >
-                  {COMPARTMENTS.filter((c) => c.id !== 'all').map((c) => (
-                    <option key={c.id} value={c.id}>{c.label}</option>
-                  ))}
-                </select>
+                <label className="block space-y-1">
+                  <span className="text-[11.5px] font-semibold text-[var(--tov-text-muted)]">Ngăn bảo quản</span>
+                  <select
+                    value={editingItem.compartment}
+                    onChange={(e) => setEditingItem({ ...editingItem, compartment: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px]"
+                  >
+                    {COMPARTMENTS.filter((c) => c.id !== 'all').map((c) => (
+                      <option key={c.id} value={c.id}>{c.label}</option>
+                    ))}
+                  </select>
+                </label>
                 <button
                   type="submit"
                   disabled={savingEdit}
-                  className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12.5px] font-semibold cursor-pointer disabled:opacity-50"
+                  className="w-full py-3 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13.5px] font-semibold cursor-pointer disabled:opacity-50"
                 >
                   {savingEdit ? 'Đang lưu...' : 'Lưu thay đổi'}
                 </button>
-              </div>
-            </form>
-          )}
+              </form>
+            )}
+          </MobileSheet>
         </section>
 
         {/* Right: Soft-Rose Expiry Rescue Card + Bếp Ceramic Chef Suggestions (Exact Figma 26:112) */}

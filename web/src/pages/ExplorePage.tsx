@@ -4,6 +4,7 @@ import { dishImageUrl } from '../lib/imageMap';
 import { MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
+import { useBodyScrollLock } from '../components/MobileSheet';
 
 const REGIONS = [
   { id: '', label: 'Tất cả' },
@@ -57,7 +58,17 @@ export function ExplorePage({
   const [savedIds, setSavedIds] = useState<Record<string, boolean>>({});
   const [sortBy, setSortBy] = useState<SortMode>('default');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [voiceListening, setVoiceListening] = useState(false);
+
+  const activeFilterCount =
+    (region ? 1 : 0) +
+    (mealSlot ? 1 : 0) +
+    (soupMode !== 'all' ? 1 : 0) +
+    (noSeafood ? 1 : 0) +
+    (budget !== 'all' ? 1 : 0) +
+    (fastOnly ? 1 : 0) +
+    (savedOnly ? 1 : 0);
 
   function startVoiceSearch() {
     type SpeechRec = {
@@ -107,6 +118,7 @@ export function ExplorePage({
   const [quickViewDish, setQuickViewDish] = useState<Dish | null>(null);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
+  useBodyScrollLock(Boolean(quickViewDish || compareOpen));
   const [publicCols, setPublicCols] = useState<Array<{ id: string; title: string; description?: string; dish_count?: number; hidden_by_allergy?: number; dishes?: Array<{ id: string }>; is_demo?: boolean }>>([]);
   const [activePubColId, setActivePubColId] = useState<string | null>(null);
 
@@ -282,7 +294,7 @@ export function ExplorePage({
   }
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 pt-3 pb-14 lg:px-10 xl:px-12 lg:py-8 space-y-4 lg:space-y-6">
+    <div className={`max-w-[1440px] mx-auto px-4 pt-3 lg:px-10 xl:px-12 lg:py-8 space-y-4 lg:space-y-6 ${compareDishes.length > 0 ? 'pb-28' : 'pb-14'}`}>
       {/* Header Row */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-2.5 lg:gap-4">
         <div className="flex items-center justify-between gap-2 md:block">
@@ -387,7 +399,7 @@ export function ExplorePage({
               onClick={startVoiceSearch}
               title="Tìm bằng giọng nói tiếng Việt"
               aria-label="Tìm bằng giọng nói"
-              className={`absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full flex items-center justify-center text-[13px] cursor-pointer transition-colors ${
+              className={`absolute right-1 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full flex items-center justify-center text-[14px] cursor-pointer transition-colors ${
                 voiceListening
                   ? 'bg-[var(--tov-brand-primary)] text-white animate-pulse'
                   : 'text-[var(--tov-text-muted)] hover:bg-[var(--tov-bg-elevated)] hover:text-[var(--tov-text-primary)]'
@@ -402,7 +414,7 @@ export function ExplorePage({
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortMode)}
               aria-label="Sắp xếp món ăn"
-              className="h-[40px] px-3.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] font-semibold text-[var(--tov-text-primary)] focus:outline-none focus:border-[var(--tov-brand-primary)] cursor-pointer"
+              className="flex-1 sm:flex-none h-[40px] px-3.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] font-semibold text-[var(--tov-text-primary)] focus:outline-none focus:border-[var(--tov-brand-primary)] cursor-pointer"
             >
               <option value="default">Sắp xếp: Mặc định</option>
               <option value="price_asc">Giá: Thấp → Cao</option>
@@ -411,12 +423,29 @@ export function ExplorePage({
               <option value="kcal_asc">Ít calo nhất</option>
             </select>
 
-            <div className="hidden sm:inline-flex p-1 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
+            <button
+              type="button"
+              onClick={() => setMobileFiltersOpen((v) => !v)}
+              className={`md:hidden h-[40px] px-3.5 rounded-full text-[12.5px] font-semibold border cursor-pointer inline-flex items-center gap-1.5 shrink-0 ${
+                mobileFiltersOpen || activeFilterCount > 0
+                  ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] border-[var(--tov-brand-primary)]/35'
+                  : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-primary)] border-[var(--tov-border-hairline)]'
+              }`}
+            >
+              <span>⚙ Lọc</span>
+              {activeFilterCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[10px] font-bold tabular-nums">
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
+
+            <div className="inline-flex p-1 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] shrink-0">
               <button
                 type="button"
                 onClick={() => setViewMode('grid')}
                 title="Dạng lưới"
-                className={`px-3 h-[30px] rounded-full text-[12px] font-semibold transition-colors cursor-pointer ${
+                className={`px-2.5 sm:px-3 h-[30px] rounded-full text-[12px] font-semibold transition-colors cursor-pointer ${
                   viewMode === 'grid'
                     ? 'bg-[var(--tov-espresso)] text-white'
                     : 'text-[var(--tov-text-muted)] hover:text-[var(--tov-text-primary)]'
@@ -428,13 +457,13 @@ export function ExplorePage({
                 type="button"
                 onClick={() => setViewMode('list')}
                 title="Dạng danh sách"
-                className={`px-3 h-[30px] rounded-full text-[12px] font-semibold transition-colors cursor-pointer ${
+                className={`px-2.5 sm:px-3 h-[30px] rounded-full text-[12px] font-semibold transition-colors cursor-pointer ${
                   viewMode === 'list'
                     ? 'bg-[var(--tov-espresso)] text-white'
                     : 'text-[var(--tov-text-muted)] hover:text-[var(--tov-text-primary)]'
                 }`}
               >
-                Danh sách
+                DS
               </button>
             </div>
           </div>
@@ -452,7 +481,7 @@ export function ExplorePage({
                   setMealSlot(ms.id);
                   setVisibleCount(20);
                 }}
-                className={`shrink-0 px-3.5 h-[32px] rounded-full text-[12px] border transition-colors cursor-pointer ${
+                className={`shrink-0 px-3.5 h-[36px] md:h-[32px] rounded-full text-[12px] border transition-colors cursor-pointer ${
                   on
                     ? 'bg-[var(--tov-brand-primary)] text-white border-transparent font-semibold'
                     : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] font-medium'
@@ -464,8 +493,8 @@ export function ExplorePage({
           })}
         </div>
 
-        {/* Bottom Row: Region Pills + Quick Filters + Budget Pills */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        {/* Bottom Row: Region Pills + Quick Filters + Budget Pills (Collapsible on mobile so dishes appear above the fold) */}
+        <div className={`${mobileFiltersOpen ? 'flex' : 'hidden md:flex'} flex-wrap items-center justify-between gap-2`}>
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             {REGIONS.map((r) => {
               const on = region === r.id;
@@ -723,12 +752,13 @@ export function ExplorePage({
                       type="button"
                       onClick={(e) => toggleSave(e, id)}
                       aria-label={`Lưu ${name}`}
-                      className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-white/92 text-[#0F0F12] flex items-center justify-center shadow-xs hover:scale-105 transition-transform cursor-pointer"
+                      className={`absolute top-2.5 right-2.5 w-8 h-8 rounded-full flex items-center justify-center shadow-xs hover:scale-105 transition-all cursor-pointer ${
+                        savedIds[id]
+                          ? 'bg-[var(--tov-brand-primary)] text-white'
+                          : 'bg-white/92 text-[#0F0F12]'
+                      }`}
                     >
-                      <VnIcon
-                        name="bookmark"
-                        className={`w-3.5 h-3.5 ${savedIds[id] ? 'text-[var(--tov-brand-primary)]' : ''}`}
-                      />
+                      <VnIcon name="bookmark" className="w-3.5 h-3.5" />
                     </button>
                     {prep ? (
                       <span className="absolute bottom-2.5 left-2.5 px-2 py-0.5 rounded-[7px] bg-white/92 text-[#0F0F12] text-[11px] font-bold tabular-nums shadow-xs">
@@ -837,14 +867,16 @@ export function ExplorePage({
         </div>
       )}
 
-      {/* Quick View Modal (Figma Make feature in Mobbin v3 crisp modal) */}
+      {/* Quick View Modal (Mobile Bottom Sheet + Desktop Centered Modal) */}
       {quickViewDish && (
         <div
+          role="dialog"
+          aria-modal="true"
           className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={() => setQuickViewDish(null)}
         >
           <div
-            className="w-full sm:max-w-[520px] rounded-t-[24px] sm:rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] overflow-hidden shadow-2xl"
+            className="tov-sheet-up w-full sm:max-w-[520px] max-h-[90dvh] overflow-y-auto rounded-t-[26px] sm:rounded-[24px] bg-[var(--tov-bg-surface)] border-t sm:border border-[var(--tov-border-hairline)] pb-[env(safe-area-inset-bottom,0px)] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="relative h-[220px] bg-[var(--tov-bg-elevated)]">
@@ -940,14 +972,17 @@ export function ExplorePage({
       {/* Side-by-Side Comparison Modal */}
       {compareOpen && compareDishes.length >= 2 && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={() => setCompareOpen(false)}
         >
           <div
-            className="w-full sm:max-w-[760px] max-h-[85dvh] overflow-y-auto rounded-t-[24px] sm:rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] p-5 lg:p-6 shadow-2xl space-y-4"
+            className="tov-sheet-up w-full sm:max-w-[760px] max-h-[88dvh] overflow-y-auto rounded-t-[26px] sm:rounded-[24px] bg-[var(--tov-bg-surface)] border-t sm:border border-[var(--tov-border-hairline)] px-5 pt-3 pb-[max(24px,env(safe-area-inset-bottom))] sm:p-6 shadow-2xl space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between">
+            <div className="sm:hidden w-10 h-1 rounded-full bg-[var(--tov-border-strong)] mx-auto" />
+            <div className="flex items-center justify-between gap-2">
               <div>
                 <h2 className="font-editorial text-[22px] text-[var(--tov-text-primary)]">
                   Đối chiếu món ăn

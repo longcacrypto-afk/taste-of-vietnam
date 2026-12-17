@@ -60,6 +60,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
   const [fortuneLine, setFortuneLine] = useState<string>('Bấm nút bên dưới để Măm rút ngẫu nhiên một món ăn an toàn dị ứng từ thực đơn thật.');
   const [rotation, setRotation] = useState(0);
   const [spinning, setSpinning] = useState(false);
+  const [initialLoading, setInitialLoading] = useState(true);
   const [loggedEatenId, setLoggedEatenId] = useState<string | null>(null);
   const spinTimerRef = useRef<number | null>(null);
   const resultRef = useRef<HTMLDivElement | null>(null);
@@ -162,7 +163,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
       } else if (list[0]) {
         setPicked(list[0]);
       }
-    });
+    }).finally(() => setInitialLoading(false));
   }, []);
 
   const dishById = new Map(allDishes.map((d) => [d.id || d.dish_id || '', d]));
@@ -408,22 +409,22 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
       </div>
 
       {/* Desktop 2-Col (Left Interactive Wheel + Right Picked Dish Showcase) */}
-      <div className="mt-8 grid grid-cols-1 lg:grid-cols-[1fr_480px] gap-8 lg:gap-[48px] items-center">
+      <div className="mt-4 lg:mt-8 grid grid-cols-1 lg:grid-cols-[1fr_480px] gap-6 lg:gap-[48px] items-center">
         {/* Interactive Editorial Wheel OR Blind Box / Fortune (M3-S03-BOX) */}
         {mode === 'blindbox' || mode === 'fortune' ? (
-          <div className="p-8 rounded-[28px] bg-[var(--tov-espresso)] text-[#FFFFFF] text-center space-y-5">
-            <MascotAvatar who="mam" size="w-[100px] h-[100px] mx-auto" />
+          <div className="p-6 sm:p-8 rounded-[28px] bg-[var(--tov-espresso)] text-[#FFFFFF] text-center space-y-4 sm:space-y-5">
+            <MascotAvatar who="mam" size="w-[84px] h-[84px] sm:w-[100px] sm:h-[100px] mx-auto" />
             <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#E86F3E]">
               {mode === 'fortune' ? 'QUẺ BÓI ẨM THỰC HÔM NAY · LỌC CỨNG DỊ ỨNG' : 'HỘP MÙ KHẨU VỊ · AN TOÀN DỊ ỨNG'}
             </div>
-            <div className="font-editorial font-semibold text-[26px] leading-[34px] max-w-[420px] mx-auto">
+            <div className="font-editorial font-semibold text-[22px] sm:text-[26px] leading-[30px] sm:leading-[34px] max-w-[420px] mx-auto">
               “{fortuneLine}”
             </div>
             <button
               type="button"
               disabled={spinning}
               onClick={mode === 'fortune' ? openFortune : openBlindBox}
-              className="px-8 py-3.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[14px] font-semibold cursor-pointer"
+              className="w-full sm:w-auto px-8 py-3.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[14px] font-semibold cursor-pointer"
             >
               {spinning
                 ? mode === 'fortune'
@@ -436,7 +437,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
           </div>
         ) : (
         <div className="flex flex-col items-center">
-          <div className="relative w-[310px] h-[310px] sm:w-[390px] sm:h-[390px] flex items-center justify-center">
+          <div className="relative w-[268px] h-[268px] sm:w-[376px] sm:h-[376px] flex items-center justify-center">
             {/* Pointer Triangle */}
             <div className="absolute -top-2 left-1/2 -translate-x-1/2 z-20 w-0 h-0 border-l-[12px] border-l-transparent border-r-[12px] border-r-transparent border-t-[22px] border-t-[var(--tov-brand-primary)] drop-shadow" />
 
@@ -487,7 +488,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
             type="button"
             onClick={handleSpin}
             disabled={spinning}
-            className="mt-6 px-8 py-3.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[14.5px] font-semibold shadow-sm hover:opacity-95 disabled:opacity-60 transition-opacity inline-flex items-center gap-2 cursor-pointer"
+            className="mt-4 sm:mt-6 px-8 py-3.5 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[14.5px] font-semibold shadow-sm hover:opacity-95 disabled:opacity-60 transition-opacity inline-flex items-center gap-2 cursor-pointer"
           >
             <VnIcon name="sparkles" className="w-4 h-4" />
             <span>{spinning ? 'Đang quay chọn món...' : 'Quay chọn món ngay'}</span>
@@ -501,7 +502,13 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
             KẾT QUẢ VÒNG QUAY
           </div>
 
-          {picked ? (
+          {initialLoading ? (
+            <div className="mt-3 space-y-3 animate-pulse">
+              <div className="aspect-[16/10] rounded-[18px] bg-[var(--tov-bg-elevated)]" />
+              <div className="h-6 w-2/3 rounded-full bg-[var(--tov-bg-elevated)]" />
+              <div className="h-4 w-full rounded-full bg-[var(--tov-bg-elevated)]" />
+            </div>
+          ) : picked ? (
             <div className="mt-3">
               <div className="aspect-[16/10] rounded-[18px] overflow-hidden bg-[var(--tov-bg-elevated)]">
                 <img
@@ -552,18 +559,18 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
                 </div>
               )}
 
-              <div className="mt-5 flex flex-wrap items-center gap-2.5">
+              <div className="mt-5 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => onNavigate('dish', { dishId: picked.id || picked.dish_id })}
-                  className="flex-1 py-3 px-5 rounded-full bg-[var(--tov-espresso)] text-[#FFFFFF] text-[13.5px] font-semibold hover:opacity-95 transition-opacity cursor-pointer"
+                  className="col-span-2 sm:flex-1 py-3 px-5 rounded-full bg-[var(--tov-espresso)] text-[#FFFFFF] text-[13.5px] font-semibold hover:opacity-95 transition-opacity cursor-pointer text-center"
                 >
                   Xem công thức & cách nấu
                 </button>
                 <button
                   type="button"
                   onClick={markPickedEaten}
-                  className={`py-3 px-4 rounded-full text-[13px] font-semibold border cursor-pointer transition-colors ${
+                  className={`py-3 px-3.5 sm:px-4 rounded-full text-[12.5px] sm:text-[13px] font-semibold border cursor-pointer transition-colors text-center ${
                     loggedEatenId === (picked.dish_id || picked.id)
                       ? 'bg-[var(--tov-herb)] text-white border-transparent'
                       : 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] border-[var(--tov-herb)]/25'
@@ -574,7 +581,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
                 <button
                   type="button"
                   onClick={() => onNavigate('nearby')}
-                  className="py-3 px-4 rounded-full border border-[var(--tov-border-hairline)] text-[13px] font-medium text-[var(--tov-text-primary)] hover:border-[var(--tov-brand-primary)] transition-colors cursor-pointer"
+                  className="py-3 px-3.5 sm:px-4 rounded-full border border-[var(--tov-border-hairline)] text-[12.5px] sm:text-[13px] font-medium text-[var(--tov-text-primary)] hover:border-[var(--tov-brand-primary)] transition-colors cursor-pointer text-center"
                 >
                   Tìm quán gần
                 </button>

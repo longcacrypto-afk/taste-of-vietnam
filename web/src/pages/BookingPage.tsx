@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { apiDelete, apiGet, apiPatch, apiPost, formatVnd, Place } from '../lib/api';
 import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
+import { MobileSheet } from '../components/MobileSheet';
 
 interface BookingPageProps {
   initialPlaceId?: string;
@@ -403,27 +404,39 @@ export function BookingPage({ initialPlaceId, initialTab, initialVoucherCode, on
             )}
           </div>
 
-          <div className="flex flex-wrap gap-3 text-[12.5px] text-[var(--tov-text-secondary)]">
-            <label className={`inline-flex items-center gap-2 ${slotMeta.has_ac ? 'cursor-pointer' : 'opacity-45 cursor-not-allowed'}`}>
-              <input
-                type="checkbox"
-                disabled={!slotMeta.has_ac}
-                checked={acRoom}
-                onChange={(e) => setAcRoom(e.target.checked)}
-                className="accent-[var(--tov-herb)]"
-              />
-              <span>Ưu tiên phòng máy lạnh{!slotMeta.has_ac ? ' (quán không có)' : ''}</span>
-            </label>
-            <label className={`inline-flex items-center gap-2 ${slotMeta.has_kids_seat ? 'cursor-pointer' : 'opacity-45 cursor-not-allowed'}`}>
-              <input
-                type="checkbox"
-                disabled={!slotMeta.has_kids_seat}
-                checked={hasBabyChair}
-                onChange={(e) => setHasBabyChair(e.target.checked)}
-                className="accent-[var(--tov-herb)]"
-              />
-              <span>Cần ghế trẻ em{!slotMeta.has_kids_seat ? ' (quán không có)' : ''}</span>
-            </label>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={!slotMeta.has_ac}
+              aria-pressed={acRoom}
+              onClick={() => setAcRoom((v) => !v)}
+              className={`min-h-[38px] px-3.5 py-2 rounded-full border text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                !slotMeta.has_ac
+                  ? 'opacity-45 cursor-not-allowed bg-[var(--tov-bg-canvas)] border-[var(--tov-border-hairline)] text-[var(--tov-text-muted)]'
+                  : acRoom
+                    ? 'bg-[var(--tov-herb-soft)] border-[var(--tov-herb)] text-[var(--tov-herb)] cursor-pointer'
+                    : 'bg-[var(--tov-bg-canvas)] border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)] hover:border-[var(--tov-herb)] cursor-pointer'
+              }`}
+            >
+              <span>{acRoom ? '✓' : '❄'}</span>
+              <span>Phòng máy lạnh{!slotMeta.has_ac ? ' (không có)' : ''}</span>
+            </button>
+            <button
+              type="button"
+              disabled={!slotMeta.has_kids_seat}
+              aria-pressed={hasBabyChair}
+              onClick={() => setHasBabyChair((v) => !v)}
+              className={`min-h-[38px] px-3.5 py-2 rounded-full border text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                !slotMeta.has_kids_seat
+                  ? 'opacity-45 cursor-not-allowed bg-[var(--tov-bg-canvas)] border-[var(--tov-border-hairline)] text-[var(--tov-text-muted)]'
+                  : hasBabyChair
+                    ? 'bg-[var(--tov-herb-soft)] border-[var(--tov-herb)] text-[var(--tov-herb)] cursor-pointer'
+                    : 'bg-[var(--tov-bg-canvas)] border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)] hover:border-[var(--tov-herb)] cursor-pointer'
+              }`}
+            >
+              <span>{hasBabyChair ? '✓' : '🪑'}</span>
+              <span>Ghế trẻ em{!slotMeta.has_kids_seat ? ' (không có)' : ''}</span>
+            </button>
           </div>
 
           <label className="block">
@@ -522,7 +535,7 @@ export function BookingPage({ initialPlaceId, initialTab, initialVoucherCode, on
                           </div>
                         </div>
                         {canModify && (
-                          <div className="flex items-center gap-2.5 shrink-0">
+                          <div className="flex items-center gap-1.5 shrink-0">
                             <button
                               type="button"
                               onClick={() =>
@@ -532,14 +545,14 @@ export function BookingPage({ initialPlaceId, initialTab, initialVoucherCode, on
                                     : { id: b.id, date: b.date || defaultBookingDate(), time: b.time || '12:00', party_size: b.guests || 2, note: b.note || '' }
                                 )
                               }
-                              className="text-[var(--tov-brand-primary)] font-semibold text-[12px] cursor-pointer hover:underline"
+                              className="px-3 py-1.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] font-semibold text-[12px] cursor-pointer"
                             >
                               {isEditingThis ? 'Đóng' : '✏ Đổi giờ'}
                             </button>
                             <button
                               type="button"
                               onClick={() => cancelBooking(b.id)}
-                              className="text-[var(--tov-danger)] font-semibold text-[12px] cursor-pointer hover:underline"
+                              className="px-3 py-1.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] font-semibold text-[12px] cursor-pointer"
                             >
                               Hủy bàn
                             </button>
@@ -689,7 +702,7 @@ export function BookingPage({ initialPlaceId, initialTab, initialVoucherCode, on
                           </span>
                         ) : null}
                         {!isRedeemed && (
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center justify-end gap-1.5">
                             {!isSaved && (
                               <button
                                 type="button"
@@ -703,7 +716,7 @@ export function BookingPage({ initialPlaceId, initialTab, initialVoucherCode, on
                                     toast((err as Error).message || 'Không lưu được voucher', 'danger');
                                   }
                                 }}
-                                className="text-[11.5px] font-semibold text-[var(--tov-herb)] hover:underline cursor-pointer"
+                                className="px-3 py-1.5 rounded-full bg-[var(--tov-herb-soft)] text-[12px] font-semibold text-[var(--tov-herb)] cursor-pointer"
                               >
                                 + Lưu vào ví
                               </button>
@@ -717,7 +730,7 @@ export function BookingPage({ initialPlaceId, initialTab, initialVoucherCode, on
                                   navigator.clipboard?.writeText(code).catch(() => {});
                                   toast(`Đã chép & điền mã "${code}" vào ô đổi ưu đãi`, 'herb');
                                 }}
-                                className="text-[11.5px] font-semibold text-[var(--tov-brand-primary)] hover:underline cursor-pointer"
+                                className="px-3 py-1.5 rounded-full bg-[var(--tov-brand-soft)] text-[12px] font-semibold text-[var(--tov-brand-primary)] cursor-pointer"
                               >
                                 Dùng mã ngay
                               </button>
@@ -822,36 +835,32 @@ export function BookingPage({ initialPlaceId, initialTab, initialVoucherCode, on
           </details>
         </div>
       </div>
-      {/* High-Brightness Full-Screen QR Scan Modal for Counter Staff */}
-      {qrModalVoucher && qrModalVoucher.qr_svg_data_url && (
-        <div
-          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setQrModalVoucher(null)}
-        >
-          <div
-            className="w-full max-w-[360px] p-6 rounded-[28px] bg-white text-[#12100E] shadow-2xl text-center space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#108A4E]">
-              ĐƯA MÀN HÌNH CHO THU NGÂN QUÉT
-            </div>
-            <h3 className="font-editorial font-bold text-[20px] leading-snug">{qrModalVoucher.title}</h3>
-            <div className="mx-auto w-[220px] h-[220px] p-3 rounded-[20px] bg-white border-2 border-[#12100E]/10 shadow-inner">
+      {/* High-Brightness QR Scan Bottom Sheet for Counter Staff */}
+      <MobileSheet
+        open={Boolean(qrModalVoucher && qrModalVoucher.qr_svg_data_url)}
+        onClose={() => setQrModalVoucher(null)}
+        eyebrow="ĐƯA MÀN HÌNH CHO THU NGÂN QUÉT"
+        title={qrModalVoucher?.title || 'Mã QR Voucher'}
+        maxWidthClass="sm:max-w-[380px]"
+      >
+        {qrModalVoucher && qrModalVoucher.qr_svg_data_url && (
+          <div className="text-center space-y-4">
+            <div className="mx-auto w-[228px] h-[228px] p-3.5 rounded-[22px] bg-white border-2 border-[#12100E]/10 shadow-inner">
               <img src={qrModalVoucher.qr_svg_data_url} alt={qrModalVoucher.code || 'QR'} className="w-full h-full object-contain" />
             </div>
-            <div className="font-mono text-[11.5px] text-[#57534E] break-all bg-[#F5F5F4] px-3 py-2 rounded-[12px]">
+            <div className="font-mono text-[11.5px] text-[var(--tov-text-secondary)] break-all bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] px-3 py-2 rounded-[12px]">
               {qrModalVoucher.qr_payload}
             </div>
             <button
               type="button"
               onClick={() => setQrModalVoucher(null)}
-              className="w-full py-2.5 rounded-full bg-[#12100E] text-white text-[13.5px] font-semibold cursor-pointer"
+              className="w-full py-3 rounded-full bg-[var(--tov-espresso)] text-white text-[13.5px] font-semibold cursor-pointer"
             >
               Đóng mã QR
             </button>
           </div>
-        </div>
-      )}
+        )}
+      </MobileSheet>
     </div>
   );
 }
