@@ -635,6 +635,7 @@ export default {
     }
 
     if (pathname === '/api/v1/groceries/consolidated' && method === 'GET') {
+      if (!userId) return util.unauthorized();
       const c = await context(ctx);
       const cur = await currentPlan(ctx, c);
       if (cur.error) return cur.error;
@@ -644,6 +645,7 @@ export default {
     }
 
     if (pathname === '/api/v1/groceries/items' && method === 'POST') {
+      if (!userId) return util.unauthorized();
       const name = util.cleanText(body.name, 60);
       if (!name) return util.bad('name là bắt buộc');
       const amount = body.amount === undefined || body.amount === '' ? null : Number(body.amount);

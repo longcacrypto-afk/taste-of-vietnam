@@ -510,10 +510,68 @@ async function routeApiRequest(store, method, pathname, searchParams, body = {},
       return { ...p, menu, allergy_hidden_count: (p.menu || []).length - menu.length };
     });
   };
+  const enrichPlacesWithMerchantOps = async places => {
+    if (!places.length) return places;
+    const ms = moduleStore(repo, store);
+    const ids = new Set(places.map(p => p.id));
+    const [mItems, mPromos] = await Promise.all([
+      ms.list('M6', 'menu_item', { where: x => ids.has(x.place_id) }).catch(() => []),
+      ms.list('M6', 'promotion', { where: x => ids.has(x.place_id) && x.active !== false }).catch(() => [])
+    ]);
+    const todayVn = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
+    const menuByPlaceDish = new Map();
+    for (const it of mItems) {
+      if (!it.dish_id) continue;
+      const k = `${it.place_id}:${it.dish_id}`;
+      if (!menuByPlaceDish.has(k) || it.core_synced) menuByPlaceDish.set(k, it);
+    }
+    const promosByPlace = new Map();
+    const specialsByPlace = new Map();
+    for (const pr of mPromos) {
+      if (pr.type === 'daily_special') {
+        if (pr.valid_date && pr.valid_date !== todayVn) continue;
+        const arr = specialsByPlace.get(pr.place_id) || [];
+        arr.push({ id: pr.id, dish_id: pr.dish_id || null, title: pr.title, detail: pr.detail || 'Món đặc biệt hôm nay', valid_date: pr.valid_date || todayVn });
+        specialsByPlace.set(pr.place_id, arr);
+      } else {
+        if (pr.valid_until && pr.valid_until < todayVn) continue;
+        if (pr.valid_from && pr.valid_from > todayVn) continue;
+        const arr = promosByPlace.get(pr.place_id) || [];
+        arr.push({ id: pr.id, title: pr.title, detail: pr.detail || '', discount_pct: pr.discount_pct || 0, discount_label: pr.discount_label || (pr.discount_pct ? `Giảm ${pr.discount_pct}%` : null), valid_from: pr.valid_from || null, valid_until: pr.valid_until || null });
+        promosByPlace.set(pr.place_id, arr);
+      }
+    }
+    return places.map(p => {
+      const enrichedMenu = (p.menu || []).map(m => {
+        const extra = menuByPlaceDish.get(`${p.id}:${m.dish_id}`);
+        if (!extra) return m;
+        return {
+          ...m,
+          ...(extra.is_bestseller ? { is_bestseller: true } : {}),
+          ...(extra.description && !m.description ? { description: extra.description } : {}),
+          ...(extra.prep_minutes != null && m.prep_minutes == null ? { prep_minutes: extra.prep_minutes } : {}),
+          ...(extra.portion_note && !m.portion_note ? { portion_note: extra.portion_note } : {}),
+          ...(Array.isArray(extra.addons) && extra.addons.length && !m.addons ? { addons: extra.addons } : {})
+        };
+      });
+      const activePromos = promosByPlace.get(p.id) || [];
+      const activeSpecials = specialsByPlace.get(p.id) || [];
+      const liveOps = p.cms?.live_ops || null;
+      return {
+        ...p,
+        ...(liveOps?.paused_until && !p.paused_until ? { paused_until: liveOps.paused_until } : {}),
+        ...(liveOps?.crowd_level && !p.crowd_level ? { crowd_level: liveOps.crowd_level } : {}),
+        ...(liveOps?.prep_wait_minutes && p.prep_wait_minutes == null ? { prep_wait_minutes: Number(liveOps.prep_wait_minutes) } : {}),
+        menu: enrichedMenu,
+        ...(activePromos.length ? { active_promotions: activePromos } : {}),
+        ...(activeSpecials.length ? { daily_specials: activeSpecials } : {})
+      };
+    });
+  };
   if (pathname === '/api/v1/places' && method === 'GET') {
     const query = parsePlaceQuery(searchParams, profile);
     if (query.error) return { status: 400, data: { error: query.error } };
-    const items = await menuForCaller(await repo.findPlacesNear(query));
+    const items = await enrichPlacesWithMerchantOps(await menuForCaller(await repo.findPlacesNear(query)));
     // center: the point and radius this search used (the caller's own chosen/GPS position),
     // so the M4-S02/M5-S03 map can draw "you are here" and the search radius.
     // null when the search ran from the default seed point (no chosen location, no lat/lng given).
@@ -533,7 +591,7 @@ async function routeApiRequest(store, method, pathname, searchParams, body = {},
     if (query.error) return { status: 400, data: { error: query.error } };
     const place = await repo.getPlace(placeMatch[1]);
     if (!place) return { status: 404, data: { error: 'Place not found' } };
-    const [safe] = await menuForCaller([place]);
+    const [safe] = await enrichPlacesWithMerchantOps(await menuForCaller([place]));
     return { status: 200, data: { ...placeWithStatus(safe), distance_m: placeDistance(place, query.lat, query.lng) } };
   }
 

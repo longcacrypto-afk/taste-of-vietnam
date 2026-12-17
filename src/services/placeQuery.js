@@ -27,7 +27,7 @@ export function parsePlaceQuery(params, profile = {}) {
   const lat = hasPosition ? number('lat') : profile.lat;
   const lng = hasPosition ? number('lng') : profile.lng;
   if (hasPosition && !validCoordinates(lat, lng)) return { error: 'lat/lng phải là một cặp tọa độ hợp lệ' };
-  const radiusM = params.has('radius') ? number('radius') : (profile.radius_m ?? 3000);
+  const radiusM = params.has('radius') ? number('radius') : (params.has('radius_m') ? number('radius_m') : (profile.radius_m ?? 3000));
   if (!Number.isFinite(radiusM) || radiusM < 1 || radiusM > 50000) return { error: 'radius phải từ 1 đến 50000 mét' };
   if (params.has('open_only') && !['true', 'false'].includes(params.get('open_only'))) return { error: 'open_only phải là true hoặc false' };
   const filters = {};

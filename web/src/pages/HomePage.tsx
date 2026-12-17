@@ -14,13 +14,31 @@ const CATEGORIES: Array<{ id: string; label: string; imgKey: string }> = [
   { id: 'veg', label: 'Thanh đạm', imgKey: 'canh_chua' },
 ];
 
-const QUICK_TOOLS: Array<{ id: RouteId; label: string; sub: string; icon: IconName; accent: string; bg: string }> = [
+const QUICK_TOOLS: Array<{ id: RouteId; label: string; sub: string; icon: IconName; accent: string; bg: string; extra?: { tab?: string } }> = [
   { id: 'mam', label: 'Măm AI', sub: 'Hỏi món & ảnh', icon: 'chefHat', accent: 'text-[#E8452C]', bg: 'bg-[#FFF0ED] dark:bg-[#E8452C]/15' },
   { id: 'nearby', label: 'Quán gần', sub: 'Bản đồ Biên Hòa', icon: 'pin', accent: 'text-[#108A4E]', bg: 'bg-[#E9F7F0] dark:bg-[#108A4E]/15' },
   { id: 'weekly', label: 'Thực đơn tuần', sub: 'Mâm cơm 3 món', icon: 'calendar', accent: 'text-[#D97706]', bg: 'bg-[#FEF3C7] dark:bg-[#D97706]/15' },
   { id: 'fridge', label: 'Tủ lạnh AI', sub: 'Cứu hạn dùng', icon: 'shield', accent: 'text-[#0284C7]', bg: 'bg-[#E0F2FE] dark:bg-[#0284C7]/15' },
   { id: 'spin', label: 'Vòng quay', sub: 'Hộp mù & quẻ', icon: 'sparkles', accent: 'text-[#7C3AED]', bg: 'bg-[#F3E8FF] dark:bg-[#7C3AED]/15' },
   { id: 'booking', label: 'Đặt bàn', sub: 'Giữ chỗ & ưu đãi', icon: 'utensils', accent: 'text-[#DB2777]', bg: 'bg-[#FCE7F3] dark:bg-[#DB2777]/15' },
+  { id: 'community', label: 'Ăn nhóm', sub: 'Bình chọn & bếp', icon: 'users', accent: 'text-[#0D9488]', bg: 'bg-[#CCFBF1] dark:bg-[#0D9488]/15', extra: { tab: 'poll' } },
+];
+
+type MealSlotId = 'breakfast' | 'lunch' | 'snack' | 'dinner';
+
+function detectDefaultMealSlot(): MealSlotId {
+  const h = new Date().getHours();
+  if (h < 10) return 'breakfast';
+  if (h < 14) return 'lunch';
+  if (h < 17) return 'snack';
+  return 'dinner';
+}
+
+const MEAL_SLOTS: Array<{ id: MealSlotId; label: string }> = [
+  { id: 'breakfast', label: 'Sáng' },
+  { id: 'lunch', label: 'Trưa' },
+  { id: 'snack', label: 'Chiều' },
+  { id: 'dinner', label: 'Tối' },
 ];
 
 const AI_CHIPS = [
@@ -84,6 +102,8 @@ export function HomePage({
   const [catalog, setCatalog] = useState<Dish[]>([]);
   const [totalDishes, setTotalDishes] = useState<number>(0);
   const [mode, setMode] = useState<'eat_out' | 'cook'>('eat_out');
+  const [mealSlot, setMealSlot] = useState<MealSlotId>(() => detectDefaultMealSlot());
+  const [cooldownNote, setCooldownNote] = useState<string>('');
   const [category, setCategory] = useState('all');
   const [conciergePrompt, setConciergePrompt] = useState('');
   const [savedIds, setSavedIds] = useState<Record<string, boolean>>({});
@@ -93,25 +113,30 @@ export function HomePage({
   const [confirmingOrder, setConfirmingOrder] = useState(false);
   const impressedRef = React.useRef<Set<string>>(new Set());
 
-  async function loadSuggestions(targetMode: 'eat_out' | 'cook' = mode, isRefresh = false) {
+  async function loadSuggestions(targetMode: 'eat_out' | 'cook' = mode, isRefresh = false, targetSlot: MealSlotId = mealSlot) {
     setLoading(true);
     try {
       const t0 = performance.now();
       const [todayRes, catRes] = await Promise.all([
         apiGet<{
           items?: Dish[];
+          reasons?: string[];
+          cooldown_skipped_count?: number;
           area_name?: string;
           location_name?: string;
           weather?: { temp_c?: number; temperature_c?: number; label?: string; summary?: string; area_name?: string };
           live_weather?: { temp_c?: number; temperature_c?: number; label?: string; area_name?: string };
-        }>(`/suggestions/today?mode=${targetMode}`),
+        }>(`/suggestions/today?mode=${targetMode}&meal_slot=${targetSlot}`),
         apiGet<{ items?: Dish[]; total?: number }>('/dishes?limit=24&page=1'),
       ]);
-      const items = todayRes.items || [];
+      const items = (todayRes.items || []).filter((d) => (d as Dish & { category?: string }).category !== 'drink');
       setTodayList(items);
+      const cdCount = Number(todayRes.cooldown_skipped_count || 0);
+      const cdReason = (todayRes.reasons || []).find((r) => /72h|vừa ăn|gần đây/i.test(String(r)));
+      setCooldownNote(cdCount > 0 ? `Đã tự né ${cdCount} món vừa ăn 72h` : cdReason ? String(cdReason) : '');
       if (isRefresh) {
         setRefreshOffset((o) => o + 1);
-        trackEvent('suggestion_swiped', { mode: targetMode, count: items.length });
+        trackEvent('suggestion_swiped', { mode: targetMode, meal_slot: targetSlot, count: items.length });
       } else {
         setRefreshOffset(0);
       }
@@ -142,8 +167,9 @@ export function HomePage({
       } else if (areaPrefix) {
         setWeatherLabel(areaPrefix);
       }
-      setCatalog(catRes.items || []);
-      setTotalDishes(catRes.total || catRes.items?.length || 0);
+      const safeMeals = (catRes.items || []).filter((d) => (d as Dish & { category?: string }).category !== 'drink');
+      setCatalog(safeMeals);
+      setTotalDishes(catRes.total || safeMeals.length || 0);
     } catch {
       // keep existing state
     } finally {
@@ -152,8 +178,8 @@ export function HomePage({
   }
 
   useEffect(() => {
-    loadSuggestions(mode);
-  }, [mode]);
+    loadSuggestions(mode, false, mealSlot);
+  }, [mode, mealSlot]);
 
   useEffect(() => {
     apiGet<{ collections?: Array<{ dish_ids?: string[] }> }>('/me/collections')
@@ -176,7 +202,11 @@ export function HomePage({
   const pool = useMemo(() => {
     const seen = new Set<string>();
     const merged: Dish[] = [];
-    for (const d of [...todayList, ...catalog]) {
+    // Prefer todayList (already filtered for 72h cooldown, open places, meal_slot, allergies & no drinks);
+    // only pad with meal-only catalog items when todayList has < 9 dishes so hero/top picks never violate cooldown.
+    const sourceList = todayList.length >= 9 ? todayList : [...todayList, ...catalog];
+    for (const d of sourceList) {
+      if ((d as Dish & { category?: string }).category === 'drink') continue;
       const id = d.dish_id || d.id;
       if (id && !seen.has(id)) {
         seen.add(id);
@@ -346,7 +376,28 @@ export function HomePage({
           </button>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+          {cooldownNote && (
+            <span className="hidden xl:inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[11px] font-medium text-[var(--tov-text-secondary)]">
+              🛡 {cooldownNote}
+            </span>
+          )}
+          <div className="hidden md:inline-flex p-0.5 rounded-full bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)]">
+            {MEAL_SLOTS.map((ms) => (
+              <button
+                key={ms.id}
+                type="button"
+                onClick={() => setMealSlot(ms.id)}
+                className={`px-2.5 py-1 rounded-full text-[11.5px] font-semibold transition-all cursor-pointer ${
+                  mealSlot === ms.id
+                    ? 'bg-[var(--tov-brand-primary)] text-white shadow-xs'
+                    : 'text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)]'
+                }`}
+              >
+                {ms.label}
+              </button>
+            ))}
+          </div>
           {/* Desktop Segmented Mode Pill: Đi ăn quán | Tự nấu */}
           <div className="hidden sm:inline-flex p-1 rounded-full bg-[var(--tov-bg-elevated)] border border-[var(--tov-border-hairline)]">
             <button
@@ -581,12 +632,12 @@ export function HomePage({
       )}
 
       {/* Quick Tools Row (Elevated Tinted Action Cards) */}
-      <section className="grid grid-cols-3 sm:grid-cols-6 gap-2.5 lg:gap-3">
+      <section className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 lg:gap-3">
         {QUICK_TOOLS.map((tool) => (
           <button
-            key={tool.id}
+            key={tool.id + (tool.extra?.tab || '')}
             type="button"
-            onClick={() => onNavigate(tool.id)}
+            onClick={() => onNavigate(tool.id, tool.extra)}
             className="p-3.5 rounded-[18px] bg-[var(--tov-bg-surface)] hover:border-[var(--tov-brand-primary)]/50 hover:-translate-y-0.5 border border-[var(--tov-border-hairline)] text-left transition-all duration-200 cursor-pointer group shadow-2xs hover:shadow-md"
           >
             <div className={`w-10 h-10 rounded-[12px] ${tool.bg} ${tool.accent} flex items-center justify-center group-hover:scale-105 transition-transform mb-2.5`}>

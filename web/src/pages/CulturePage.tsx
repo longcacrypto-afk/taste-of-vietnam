@@ -55,11 +55,12 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
   const [orderDish, setOrderDish] = useState('Phở Bò Tái Nạm');
   const [orderSpice, setOrderSpice] = useState<'không cay' | 'ít cay' | 'cay vừa'>('ít cay');
   const [orderAllergens, setOrderAllergens] = useState<string[]>([]);
-  const [phrases, setPhrases] = useState<Array<{ vi?: string; translated?: string; phonetic?: string; category?: string }>>([]);
+  const [phrases, setPhrases] = useState<Array<{ vi?: string; translation?: string; translated?: string; phonetic?: string; category?: string }>>([]);
   const [translated, setTranslated] = useState<
     Array<{
       vi: string;
       translated: string;
+      orderingPhraseVi?: string;
       note?: string;
       priceHint?: string;
       warning?: string;
@@ -79,8 +80,17 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
     body?: string[];
     region?: string;
     dish_id?: string;
-    variants?: Array<{ region: string; title?: string; description?: string; note?: string }>;
+    variants?: Array<{ region: string; name?: string; title?: string; description?: string; note?: string }>;
   } | null>(null);
+
+  const speakVietnamese = (text: string) => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window) || !text.trim()) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'vi-VN';
+    u.rate = 0.92;
+    window.speechSynthesis.speak(u);
+  };
 
   const orderSentence = `Cho tôi một phần ${orderDish}, ${orderSpice}${
     orderAllergens.includes('Hành lá / Rau mùi') ? ', không hành ngò' : ''
@@ -92,23 +102,44 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
 
   const activeTrail = trails[activeTrailIdx] || trails[0] || null;
 
-  const refreshPassport = async () => {
+  const refreshPassport = async (trailId?: string) => {
     try {
+      const tid = trailId || activeTrail?.id;
+      const qs = tid ? `?trail_id=${encodeURIComponent(tid)}` : '';
       const p = await apiGet<{
         stamped_count?: number;
         total_stops?: number;
+        stops?: Array<{ id?: string; stop_id?: string; place_id?: string; stamped?: boolean }>;
         stamps?: Array<{ stop_id?: string; place_id?: string }>;
-      }>('/tourism/passport');
+      }>(`/tourism/passport${qs}`);
       if (typeof p.stamped_count === 'number') setStamps(p.stamped_count);
+      else if (Array.isArray(p.stops)) setStamps(p.stops.filter((s) => s.stamped).length);
       else if (Array.isArray(p.stamps)) setStamps(p.stamps.length);
       if (typeof p.total_stops === 'number') setTotalStops(p.total_stops);
-      if (Array.isArray(p.stamps)) {
-        setStampedStopIds(new Set(p.stamps.map((s) => s.stop_id || s.place_id || '').filter(Boolean)));
+      else if (Array.isArray(p.stops)) setTotalStops(p.stops.length);
+      const ids = new Set<string>();
+      if (Array.isArray(p.stops)) {
+        p.stops.filter((s) => s.stamped).forEach((s) => {
+          if (s.stop_id) ids.add(s.stop_id);
+          if (s.id) ids.add(s.id);
+          if (s.place_id) ids.add(s.place_id);
+        });
       }
+      if (Array.isArray(p.stamps)) {
+        p.stamps.forEach((s) => {
+          if (s.stop_id) ids.add(s.stop_id);
+          if (s.place_id) ids.add(s.place_id);
+        });
+      }
+      setStampedStopIds(ids);
     } catch {
       // ignore
     }
   };
+
+  useEffect(() => {
+    if (activeTrail?.id) refreshPassport(activeTrail.id);
+  }, [activeTrail?.id]);
 
   const handlePassportCheckin = async (stop?: TrailStop) => {
     const token = qrInput.trim();
@@ -117,6 +148,16 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
       return;
     }
     try {
+      let coords: { lat: number; lng: number } | null = null;
+      if (typeof navigator !== 'undefined' && navigator.geolocation) {
+        coords = await new Promise<{ lat: number; lng: number } | null>((resolve) => {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+            () => resolve(null),
+            { timeout: 3500 }
+          );
+        });
+      }
       const res = await apiPost<{
         stamped_count?: number;
         total_stamps?: number;
@@ -126,6 +167,7 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
         qr_token: token,
         trail_id: activeTrail?.id,
         stop_id: stop?.id,
+        ...(coords ? { lat: coords.lat, lng: coords.lng } : {}),
       });
       if (typeof res.stamped_count === 'number') setStamps(res.stamped_count);
       else if (typeof res.total_stamps === 'number') setStamps(res.total_stamps);
@@ -136,7 +178,7 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
           ? `Bạn đã đóng dấu tại ${res.place_name || 'trạm này'} trước đó rồi!`
           : `Đã đóng dấu đặc sản ${res.place_name || 'địa phương'} vào Hộ chiếu Ẩm thực!`,
       });
-      await refreshPassport();
+      await refreshPassport(activeTrail?.id);
     } catch (err) {
       setCheckinMsg({
         ok: false,
@@ -204,7 +246,7 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
   }, []);
 
   useEffect(() => {
-    apiGet<{ phrases?: Array<{ vi?: string; translated?: string; phonetic?: string; category?: string }>; items?: Array<{ vi?: string; translated?: string; phonetic?: string; category?: string }> }>(
+    apiGet<{ phrases?: Array<{ vi?: string; translation?: string; translated?: string; phonetic?: string; category?: string }>; items?: Array<{ vi?: string; translation?: string; translated?: string; phonetic?: string; category?: string }> }>(
       `/translate/phrases?lang=${lang}`
     )
       .then((r) => setPhrases(r.phrases || r.items || []))
@@ -222,6 +264,7 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
           original?: string;
           original_vietnamese_name?: string;
           catalogue_name?: string;
+          ordering_phrase_vi?: string;
           translated?: string;
           translated_title?: string;
           cultural_note?: string;
@@ -240,6 +283,7 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
         (res.items || []).map((x) => ({
           vi: x.line || x.catalogue_name || x.original_vietnamese_name || x.original || '',
           translated: x.translated_title || x.translated || x.catalogue_name || '',
+          orderingPhraseVi: x.ordering_phrase_vi || (x.catalogue_name ? `Cho tôi một phần ${x.catalogue_name}` : undefined),
           note: x.cultural_note,
           statusLabel: x.status_label,
           priceHint: x.price_hint?.amount ? `${x.price_hint.amount}${x.price_hint.currency ? ` ${x.price_hint.currency}` : ''}` : undefined,
@@ -260,8 +304,16 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
     }
   };
 
+  const normalizeStoryRegion = (raw?: string) => {
+    const n = (raw || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+    if (/(bac|ha noi|north)/.test(n)) return 'bac';
+    if (/(trung|hue|da nang|quang|central)/.test(n)) return 'trung';
+    if (/(nam|sai gon|bien hoa|tay|south)/.test(n)) return 'nam';
+    return n;
+  };
+
   const filteredStories = storyRegion
-    ? stories.filter((s) => (s.region || '').toLowerCase() === storyRegion.toLowerCase())
+    ? stories.filter((s) => normalizeStoryRegion(s.region) === storyRegion)
     : stories;
 
   return (
@@ -422,7 +474,7 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
                   {activeStory.variants.map((v, vi) => (
                     <div key={vi} className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
                       <div className="font-editorial font-semibold text-[18px] text-[var(--tov-brand-primary)]">
-                        {v.title || REGION_LABEL[v.region] || v.region}
+                        {v.name || v.title || REGION_LABEL[v.region] || v.region}
                       </div>
                       <p className="text-[13px] text-[var(--tov-text-secondary)] mt-1.5 leading-relaxed">
                         {v.description || v.note}
@@ -673,13 +725,23 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
                       : 'bg-[var(--tov-bg-canvas)] border-[var(--tov-border-hairline)]'
                   }`}
                 >
-                  <div className="flex items-baseline justify-between gap-2">
+                  <div className="flex items-center justify-between gap-2">
                     <div className="font-semibold text-[14.5px] text-[var(--tov-text-primary)]">{t.vi}</div>
-                    {t.priceHint && (
-                      <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[11px] font-semibold text-[var(--tov-text-secondary)] shrink-0 tabular-nums">
-                        ≈ {t.priceHint}
-                      </span>
-                    )}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {t.priceHint && (
+                        <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[11px] font-semibold text-[var(--tov-text-secondary)] tabular-nums">
+                          ≈ {t.priceHint}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => speakVietnamese(t.orderingPhraseVi || t.vi)}
+                        title="Nghe phát âm gọi món tiếng Việt"
+                        className="px-2 py-0.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11px] font-semibold cursor-pointer"
+                      >
+                        🔊 Nghe
+                      </button>
+                    </div>
                   </div>
                   {t.translated ? (
                     <div className="text-[13.5px] font-semibold text-[var(--tov-herb)]">{t.translated}</div>
@@ -784,13 +846,28 @@ export function CulturePage({ onNavigate }: CulturePageProps) {
                 <div className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-white/60">
                   Mẫu câu giao tiếp nhanh ({lang.toUpperCase()})
                 </div>
-                <div className="space-y-1.5 max-h-[160px] overflow-y-auto pr-1">
-                  {phrases.slice(0, 5).map((ph, pi) => (
-                    <div key={pi} className="p-2.5 rounded-[12px] bg-white/8 text-[12px]">
-                      <div className="font-semibold text-white">{ph.vi}</div>
-                      {ph.translated && <div className="text-white/75">{ph.translated}</div>}
-                    </div>
-                  ))}
+                <div className="space-y-1.5 max-h-[180px] overflow-y-auto pr-1">
+                  {phrases.slice(0, 6).map((ph, pi) => {
+                    const trText = ph.translation || ph.translated || '';
+                    return (
+                      <div key={pi} className="p-2.5 rounded-[12px] bg-white/8 text-[12px] flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-white">{ph.vi}</div>
+                          {trText && <div className="text-white/75">{trText}</div>}
+                        </div>
+                        {ph.vi && (
+                          <button
+                            type="button"
+                            onClick={() => speakVietnamese(ph.vi || '')}
+                            title="Nghe phát âm tiếng Việt"
+                            className="w-7 h-7 rounded-full bg-white/15 hover:bg-white/25 text-white text-[12px] flex items-center justify-center shrink-0 cursor-pointer"
+                          >
+                            🔊
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}

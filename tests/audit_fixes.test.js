@@ -1743,3 +1743,95 @@ test('Pass 17 Partner Pro: expired paused_until auto-reopens, holiday overrides,
   assert.equal(delCloned.status, 200);
   assert.equal(delCloned.data.deleted, true);
 });
+
+test('Pass 18: Consumer P0 fixes & new APIs (chat name_vi, places radius_m/promos, voucher SVG QR, fridge deduct, health water & custom kcal, recipe comments & unlike)', async () => {
+  const store = createInitialStore();
+  const userAuth = await login(store, '0912888118');
+  const merchantAuth = await login(store, '0900000002');
+
+  // 1. M3 chat/ingredients accepts { name_vi } as sent by MamAiPage
+  const ingRes = await handleApiRequest(store, 'POST', '/api/v1/chat/ingredients', q(), {
+    items: [{ name_vi: 'Thịt bò' }, { name_vi: 'Bánh phở' }]
+  }, userAuth.headers);
+  assert.equal(ingRes.status, 200);
+  assert.ok(Array.isArray(ingRes.data.suggestions));
+
+  // 2. Nearby places supports radius_m query param + surfaces M6 active promos & rich menu
+  const promoUntil = new Date(Date.now() + 7 * 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
+  const promoCreate = await handleApiRequest(store, 'POST', '/api/v1/merchant/promotions', q(), {
+    place_id: 'PLACE-401',
+    type: 'promotion',
+    title: 'Giảm 15% cho khách đặt bàn qua app',
+    detail: 'Áp dụng khung giờ trưa 11:00–13:30',
+    discount_pct: 15,
+    valid_until: promoUntil
+  }, merchantAuth.headers);
+  assert.equal(promoCreate.status, 200);
+
+  const nearbyRes = await handleApiRequest(store, 'GET', '/api/v1/places', q('lat=10.9574&lng=106.8426&radius_m=8000&open_only=false'), {}, userAuth.headers);
+  assert.equal(nearbyRes.status, 200);
+  assert.equal(nearbyRes.data.center?.radius_m, 8000);
+
+  const p401 = await handleApiRequest(store, 'GET', '/api/v1/places/PLACE-401', q(), {}, userAuth.headers);
+  assert.equal(p401.status, 200);
+  assert.ok(Array.isArray(p401.data.active_promotions) && p401.data.active_promotions.some(p => p.title.includes('Giảm 15%')));
+
+  // 3. M13 Voucher Wallet returns real scannable qr_svg_data_url & bookings/slots includes is_blackout
+  const vList = await handleApiRequest(store, 'GET', '/api/v1/vouchers', q(), {}, userAuth.headers);
+  const firstV = vList.data.items[0];
+  const vSave = await handleApiRequest(store, 'POST', `/api/v1/vouchers/${encodeURIComponent(firstV.id)}/save`, q(), {}, userAuth.headers);
+  assert.ok([200, 201].includes(vSave.status));
+  assert.ok(typeof vSave.data.qr_svg_data_url === 'string' && vSave.data.qr_svg_data_url.startsWith('data:image/svg+xml;base64,'));
+
+  const slotRes = await handleApiRequest(store, 'GET', '/api/v1/bookings/slots', q('place_id=PLACE-401&party_size=2'), {}, userAuth.headers);
+  assert.equal(slotRes.status, 200);
+  assert.equal(typeof slotRes.data.is_blackout, 'boolean');
+  assert.ok(Array.isArray(slotRes.data.blackout_dates));
+
+  // 4. M18 Fridge 1-tap deduct after cooking
+  const addFridge = await handleApiRequest(store, 'POST', '/api/v1/fridge/inventory', q(), {
+    name: 'Thịt bò tái', quantity: 2, unit: 'phần', compartment: 'chill', expires_in_days: 3
+  }, userAuth.headers);
+  assert.equal(addFridge.status, 201);
+  const deductRes = await handleApiRequest(store, 'POST', '/api/v1/fridge/deduct', q(), {
+    ingredients: ['Thịt bò']
+  }, userAuth.headers);
+  assert.equal(deductRes.status, 200);
+  assert.ok(deductRes.data.deducted_count >= 1);
+
+  // 5. M19 Custom target_calories_daily persistence + Daily Water Tracker
+  const hpPut = await handleApiRequest(store, 'PUT', '/api/v1/health/profile', q(), {
+    sex: 'male', age: 29, height_cm: 172, weight_kg: 68, goal: 'maintain', target_calories_daily: 1850
+  }, userAuth.headers);
+  assert.equal(hpPut.status, 200);
+  assert.equal(hpPut.data.target_calories_daily, 1850);
+
+  const wPost = await handleApiRequest(store, 'POST', '/api/v1/health/water', q(), { delta_ml: 500 }, userAuth.headers);
+  assert.equal(wPost.status, 200);
+  assert.equal(wPost.data.ml, 500);
+  const wPost2 = await handleApiRequest(store, 'POST', '/api/v1/health/water', q(), { delta_ml: 250 }, userAuth.headers);
+  assert.equal(wPost2.data.ml, 750);
+
+  const np = await handleApiRequest(store, 'GET', '/api/v1/health/nutrition-profile', q(), {}, userAuth.headers);
+  assert.equal(np.status, 200);
+  assert.equal(np.data.target_calories_daily, 1850);
+  assert.equal(np.data.water_today_ml, 750);
+
+  // 6. M20 Recipe comments + Unlike toggle
+  const rList = await handleApiRequest(store, 'GET', '/api/v1/community/recipes', q(), {}, userAuth.headers);
+  const r0 = rList.data.recipes[0];
+  const like1 = await handleApiRequest(store, 'POST', `/api/v1/community/recipes/${encodeURIComponent(r0.id)}/like`, q(), {}, userAuth.headers);
+  assert.equal(like1.status, 200);
+  assert.equal(like1.data.liked_by_me, true);
+  const unlike1 = await handleApiRequest(store, 'DELETE', `/api/v1/community/recipes/${encodeURIComponent(r0.id)}/like`, q(), {}, userAuth.headers);
+  assert.equal(unlike1.status, 200);
+  assert.equal(unlike1.data.liked_by_me, false);
+
+  const cPost = await handleApiRequest(store, 'POST', `/api/v1/community/recipes/${encodeURIComponent(r0.id)}/comments`, q(), {
+    text: 'Nấu thử tối qua cực ngon, mình giảm bớt 1 chút đường cho vừa miệng!'
+  }, userAuth.headers);
+  assert.equal(cPost.status, 201);
+  const cGet = await handleApiRequest(store, 'GET', `/api/v1/community/recipes/${encodeURIComponent(r0.id)}/comments`, q(), {}, userAuth.headers);
+  assert.equal(cGet.status, 200);
+  assert.ok(cGet.data.items.some(c => c.id === cPost.data.id));
+});

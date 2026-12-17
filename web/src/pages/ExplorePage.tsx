@@ -57,6 +57,50 @@ export function ExplorePage({
   const [savedIds, setSavedIds] = useState<Record<string, boolean>>({});
   const [sortBy, setSortBy] = useState<SortMode>('default');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [voiceListening, setVoiceListening] = useState(false);
+
+  function startVoiceSearch() {
+    type SpeechRec = {
+      lang: string;
+      interimResults: boolean;
+      maxAlternatives: number;
+      start(): void;
+      onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+      onerror: (() => void) | null;
+      onend: (() => void) | null;
+    };
+    const W = window as unknown as { SpeechRecognition?: new () => SpeechRec; webkitSpeechRecognition?: new () => SpeechRec };
+    const SR = W.SpeechRecognition || W.webkitSpeechRecognition;
+    if (!SR) {
+      toast('Trình duyệt hiện tại chưa hỗ trợ tìm kiếm bằng giọng nói', 'espresso');
+      return;
+    }
+    try {
+      const rec = new SR();
+      rec.lang = 'vi-VN';
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      setVoiceListening(true);
+      rec.onresult = (ev) => {
+        const text = ev.results?.[0]?.[0]?.transcript?.trim() || '';
+        if (text) {
+          setQuery(text);
+          setVisibleCount(20);
+          toast(`Đang tìm "${text}"`, 'herb');
+        }
+        setVoiceListening(false);
+      };
+      rec.onerror = () => {
+        setVoiceListening(false);
+        toast('Không nghe rõ hoặc chưa cấp quyền micro', 'danger');
+      };
+      rec.onend = () => setVoiceListening(false);
+      rec.start();
+    } catch {
+      setVoiceListening(false);
+      toast('Không khởi chạy được micro trên thiết bị này', 'danger');
+    }
+  }
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [visibleCount, setVisibleCount] = useState(20);
@@ -171,11 +215,17 @@ export function ExplorePage({
       for (const hit of semanticHits) {
         const id = hit.dish_id || hit.id;
         if (seen.has(id)) continue;
+        if (activeColDishSet && !activeColDishSet.has(id)) continue;
         if (region && hit.region !== region) continue;
         if (mealSlot && !(Array.isArray(hit.meal_slots) && hit.meal_slots.includes(mealSlot))) continue;
         if (soupMode === 'soup' && !isSoupDish(hit)) continue;
         if (soupMode === 'dry' && isSoupDish(hit)) continue;
         if (noSeafood && hasSeafood(hit)) continue;
+        const hp = hit.ref_price ?? hit.price_vnd ?? 45000;
+        if (hp < b.min || hp > b.max) continue;
+        const hprep = hit.recipe_time_min || hit.prep_minutes || 25;
+        if (fastOnly && hprep > 30) continue;
+        if (savedOnly && !savedIds[id]) continue;
         seen.add(id);
         list = [...list, hit];
       }
@@ -330,8 +380,21 @@ export function ExplorePage({
                 setVisibleCount(20);
               }}
               placeholder="Tìm không dấu: phở bò, cơm tấm, bún bò, canh chua..."
-              className="w-full h-[40px] pl-10 pr-4 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] focus:border-[var(--tov-brand-primary)] text-[13.5px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] focus:outline-none"
+              className="w-full h-[40px] pl-10 pr-11 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] focus:border-[var(--tov-brand-primary)] text-[13.5px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] focus:outline-none"
             />
+            <button
+              type="button"
+              onClick={startVoiceSearch}
+              title="Tìm bằng giọng nói tiếng Việt"
+              aria-label="Tìm bằng giọng nói"
+              className={`absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full flex items-center justify-center text-[13px] cursor-pointer transition-colors ${
+                voiceListening
+                  ? 'bg-[var(--tov-brand-primary)] text-white animate-pulse'
+                  : 'text-[var(--tov-text-muted)] hover:bg-[var(--tov-bg-elevated)] hover:text-[var(--tov-text-primary)]'
+              }`}
+            >
+              🎤
+            </button>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -544,6 +607,9 @@ export function ExplorePage({
             type="button"
             onClick={() => {
               setRegion('');
+              setMealSlot('');
+              setSoupMode('all');
+              setNoSeafood(false);
               setBudget('all');
               setFastOnly(false);
               setSavedOnly(false);

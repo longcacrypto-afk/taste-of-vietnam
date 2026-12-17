@@ -443,7 +443,7 @@ export default {
     if (pathname === '/api/v1/chat/ingredients' && method === 'POST') {
       const raw = Array.isArray(body.items) ? body.items : null;
       if (!raw) return util.bad('items phải là danh sách nguyên liệu');
-      const names = raw.slice(0, 30).map(i => util.cleanText(typeof i === 'string' ? i : i?.name, 60)).filter(n => n.length >= 2);
+      const names = raw.slice(0, 30).map(i => util.cleanText(typeof i === 'string' ? i : (i?.name_vi || i?.name), 60)).filter(n => n.length >= 2);
       if (!names.length) return util.bad('Cần ít nhất 1 nguyên liệu');
       const res = suggestFromIngredients(await ctx.view(), names);
       const data = { kind: 'ingredient_dishes', reply: ingredientsReply(res), ...res, quick_replies: [], ai_source: 'local', ai_label: 'Dữ liệu món của Măm' };

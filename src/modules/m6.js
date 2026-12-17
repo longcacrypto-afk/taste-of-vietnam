@@ -272,7 +272,15 @@ async function syncMenuItem(ctx, it, { add = false, claim = false } = {}) {
   if (!it.core_synced && !add) return false;
   const dish = await raw(ctx).getDish(it.dish_id);
   if (!dish || !publicDish(dish)) return false;
-  const want = { available: it.available !== false && !it.hidden && it.status !== 'pending_review', price: it.price_vnd, is_bestseller: !!it.is_bestseller };
+  const want = {
+    available: it.available !== false && !it.hidden && it.status !== 'pending_review',
+    price: it.price_vnd,
+    is_bestseller: !!it.is_bestseller,
+    description: it.description || null,
+    prep_minutes: it.prep_minutes ?? null,
+    portion_note: it.portion_note || null,
+    addons: Array.isArray(it.addons) && it.addons.length ? it.addons : null
+  };
   let linked = false;
   const out = await syncCore(ctx, it.place_id, p => {
     if (p.is_verified !== true) return null;
@@ -285,17 +293,28 @@ async function syncMenuItem(ctx, it, { add = false, claim = false } = {}) {
     const nextBest = [...bestSet];
     const bestChanged = JSON.stringify(nextBest) !== JSON.stringify(liveOps.bestseller_dish_ids || []);
     if (bestChanged) p.cms = { ...(p.cms || {}), live_ops: { ...liveOps, bestseller_dish_ids: nextBest } };
+    const extras = {
+      ...(want.is_bestseller ? { is_bestseller: true } : {}),
+      ...(want.description ? { description: want.description } : {}),
+      ...(want.prep_minutes != null ? { prep_minutes: want.prep_minutes } : {}),
+      ...(want.portion_note ? { portion_note: want.portion_note } : {}),
+      ...(want.addons ? { addons: want.addons } : {})
+    };
     if (i < 0) {
       if (!add) return bestChanged ? p : null;
-      p.menu.push({ dish_id: it.dish_id, name: it.name, price: want.price, available: want.available, ...(want.is_bestseller ? { is_bestseller: true } : {}) });
+      p.menu.push({ dish_id: it.dish_id, name: it.name, price: want.price, available: want.available, ...extras });
       linked = true;
       return p;
     }
     if (add && !it.core_synced && !claim) return bestChanged ? p : null;      // another item already sells this dish on the app
     linked = true;
     const cur = p.menu[i];
-    if (!bestChanged && cur.available === want.available && cur.price === want.price && (cur.name || '') === (it.name || '') && !!cur.is_bestseller === want.is_bestseller) return null;
-    p.menu[i] = { ...cur, name: it.name, available: want.available, price: want.price, is_bestseller: want.is_bestseller };
+    if (!bestChanged && cur.available === want.available && cur.price === want.price && (cur.name || '') === (it.name || '')
+      && !!cur.is_bestseller === want.is_bestseller && (cur.description || null) === want.description
+      && (cur.prep_minutes ?? null) === want.prep_minutes && (cur.portion_note || null) === want.portion_note
+      && JSON.stringify(cur.addons || null) === JSON.stringify(want.addons)) return null;
+    p.menu[i] = { ...cur, name: it.name, available: want.available, price: want.price, is_bestseller: want.is_bestseller,
+      description: want.description, prep_minutes: want.prep_minutes, portion_note: want.portion_note, addons: want.addons };
     return p;
   });
   if (linked && !it.core_synced && it.id) await ctx.ms.update(it.id, { core_synced: true });

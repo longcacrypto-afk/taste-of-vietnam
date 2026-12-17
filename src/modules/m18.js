@@ -309,6 +309,47 @@ export default {
         based_on: all.filter(i => !i.is_expired).length } };
     }
 
+    // 1-tap deduction after cooking a dish (matches by item_ids, dish_id recipe ingredients, or ingredient names)
+    if (pathname === '/api/v1/fridge/deduct' && method === 'POST') {
+      const rawIds = Array.isArray(body.item_ids) ? body.item_ids.map(x => String(x)).filter(Boolean) : [];
+      let rawIngs = Array.isArray(body.ingredients) ? body.ingredients.map(x => util.cleanText(typeof x === 'string' ? x : x?.name, 80)).filter(Boolean) : [];
+      if (body.dish_id) {
+        const dish = await repo.getDish(String(body.dish_id));
+        if (dish) rawIngs = [...rawIngs, ...dishIngs(dish)];
+      }
+      if (!rawIds.length && !rawIngs.length) return util.bad('Cần truyền dish_id, ingredients hoặc item_ids để trừ nguyên liệu');
+      const all = await inventory(ctx);
+      const toDeduct = all.filter(it => !it.is_expired && (
+        rawIds.includes(it.id) || rawIngs.some(g => itemMatchesIng(it.name, g))
+      ));
+      const affected = [];
+      let removedCount = 0;
+      for (const it of toDeduct) {
+        const cur = await ms.get(it.id);
+        if (!cur || cur.owner_id !== userId) continue;
+        const step = Number(body.amount) > 0 ? Number(body.amount) : 1;
+        const left = Math.round(((cur.quantity ?? 1) - step) * 100) / 100;
+        if (left <= 0 || body.remove_matched === true) {
+          await ms.remove(cur.id);
+          removedCount += 1;
+          affected.push({ id: cur.id, name: cur.name, removed: true, remaining: 0 });
+        } else {
+          const upd = await ms.update(cur.id, r => ({ ...r, quantity: left }));
+          affected.push({ id: cur.id, name: cur.name, removed: false, remaining: upd.quantity, unit: upd.unit });
+        }
+      }
+      const nextAll = await inventory(ctx);
+      return { status: 200, data: {
+        deducted_count: affected.length,
+        removed_count: removedCount,
+        affected,
+        remaining_items: nextAll.length,
+        message: affected.length
+          ? `Đã trừ ${affected.length} nguyên liệu khỏi tủ lạnh (${removedCount} đã dùng hết).`
+          : 'Không tìm thấy nguyên liệu trùng khớp trong tủ lạnh để trừ.'
+      } };
+    }
+
     const bc = pathname.match(/^\/api\/v1\/fridge\/barcode\/([^/]+)$/);
     if (bc && method === 'GET') {
       const code = decodeURIComponent(bc[1]).replace(/\s+/g, '');

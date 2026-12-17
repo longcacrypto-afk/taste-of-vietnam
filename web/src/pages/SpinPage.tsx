@@ -49,12 +49,14 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
   const [mode, setMode] = useState<'wheel' | 'blindbox' | 'fortune'>('wheel');
   const [spinFilter, setSpinFilter] = useState<'all' | 'budget' | 'fast' | 'bac' | 'trung' | 'nam'>('all');
   const [allDishes, setAllDishes] = useState<Dish[]>([]);
+  const [serverCandidates, setServerCandidates] = useState<Array<{ dish_id: string; name: string }>>([]);
+  const [noRepeat, setNoRepeat] = useState<boolean>(true);
   const [wheelItems, setWheelItems] = useState<Array<{ dish_id: string; name: string }>>(
     DEFAULT_SLICES.map((name, i) => ({ dish_id: `init-${i}`, name }))
   );
   const [picked, setPicked] = useState<Dish | null>(null);
   const [nearestPlace, setNearestPlace] = useState<Place | null>(null);
-  const [recentPicked, setRecentPicked] = useState<Dish[]>([]);
+  const [recentPicked, setRecentPicked] = useState<Array<{ dish: Dish; place: Place | null }>>([]);
   const [fortuneLine, setFortuneLine] = useState<string>('Bấm nút bên dưới để Măm rút ngẫu nhiên một món ăn an toàn dị ứng từ thực đơn thật.');
   const [rotation, setRotation] = useState(0);
   const [spinning, setSpinning] = useState(false);
@@ -75,7 +77,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
     setPicked(d);
     setNearestPlace(place ?? null);
     const id = d.id || d.dish_id;
-    setRecentPicked((prev) => [d, ...prev.filter((x) => (x.id || x.dish_id) !== id)].slice(0, 5));
+    setRecentPicked((prev) => [{ dish: d, place: place ?? null }, ...prev.filter((x) => (x.dish.id || x.dish.dish_id) !== id)].slice(0, 6));
   };
 
   const pickFortuneText = (res: SpinRes, d: Dish | null) => {
@@ -96,9 +98,18 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
   const openFortune = async () => {
     setSpinning(true);
     try {
-      const res = await apiGet<SpinRes>('/suggestions/fortune');
-      const d = res.picked_dish || res.dish || res.item || null;
-      if (d) recordPick(d, res.nearest_place);
+      const qs = spinFilter === 'budget' ? '?budget_max=40000' : '';
+      const res = await apiGet<SpinRes>(`/suggestions/fortune${qs}`);
+      let d = res.picked_dish || res.dish || res.item || null;
+      let place = res.nearest_place ?? null;
+      if (d && spinFilter !== 'all' && spinFilter !== 'budget' && !matchesFilter(d)) {
+        const pool = safeFilteredPool(noRepeat);
+        if (pool.length) {
+          d = pool[Math.floor(Math.random() * pool.length)];
+          place = null;
+        }
+      }
+      if (d) recordPick(d, place);
       setFortuneLine(pickFortuneText(res, d));
     } catch (e) {
       toast((e as Error).message || 'Không thể gieo quẻ lúc này', 'danger');
@@ -110,9 +121,18 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
   const openBlindBox = async () => {
     setSpinning(true);
     try {
-      const res = await apiGet<SpinRes>('/suggestions/blind-box');
-      const d = res.picked_dish || res.dish || res.item || null;
-      if (d) recordPick(d, res.nearest_place);
+      const qs = spinFilter === 'budget' ? '?budget_max=40000' : '';
+      const res = await apiGet<SpinRes>(`/suggestions/blind-box${qs}`);
+      let d = res.picked_dish || res.dish || res.item || null;
+      let place = res.nearest_place ?? null;
+      if (d && spinFilter !== 'all' && spinFilter !== 'budget' && !matchesFilter(d)) {
+        const pool = safeFilteredPool(noRepeat);
+        if (pool.length) {
+          d = pool[Math.floor(Math.random() * pool.length)];
+          place = null;
+        }
+      }
+      if (d) recordPick(d, place);
       setFortuneLine(pickFortuneText(res, d));
     } catch (e) {
       toast((e as Error).message || 'Không thể mở Hộp Mù lúc này', 'danger');
@@ -126,11 +146,13 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
       apiGet<{ items?: Dish[]; dishes?: Dish[] }>('/dishes?limit=80').catch(() => ({ items: [] as Dish[], dishes: [] as Dish[] })),
       apiGet<SpinRes>('/suggestions/spin').catch(() => ({} as SpinRes)),
     ]).then(([dishRes, spinRes]) => {
-      const list = dishRes.items || dishRes.dishes || [];
+      // Rule 4: never allow drinks in meal spin wheel or fallback pool
+      const list = (dishRes.items || dishRes.dishes || []).filter((d) => (d as Dish & { category?: string }).category !== 'drink');
       setAllDishes(list);
-      const serverCands = (spinRes.candidates || []).slice(0, 8);
+      const serverCands = (spinRes.candidates || []).slice(0, 16);
+      setServerCandidates(serverCands);
       if (serverCands.length >= 2) {
-        setWheelItems(serverCands.map((c) => ({ dish_id: c.dish_id, name: shortSliceName(c.name) })));
+        setWheelItems(serverCands.slice(0, 8).map((c) => ({ dish_id: c.dish_id, name: shortSliceName(c.name) })));
       } else if (list.length >= 4) {
         setWheelItems(list.slice(0, 8).map((d) => ({ dish_id: d.id || d.dish_id || '', name: shortSliceName(d.name || d.dish_name || 'Món Việt') })));
       }
@@ -147,6 +169,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
 
   const matchesFilter = (d: Dish | undefined) => {
     if (!d) return spinFilter === 'all';
+    if ((d as Dish & { category?: string }).category === 'drink') return false;
     const price = d.ref_price ?? d.price_vnd ?? 45000;
     const prep = d.recipe_time_min || d.prep_minutes || 25;
     if (spinFilter === 'budget') return price <= 40000;
@@ -155,10 +178,23 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
     return true;
   };
 
-  const filteredPool = allDishes.filter(matchesFilter);
+  const safeBaseDishes = (() => {
+    const fromServer = serverCandidates.map((c) => dishById.get(c.dish_id)).filter((d): d is Dish => Boolean(d));
+    return fromServer.length >= 2 ? fromServer : allDishes;
+  })();
+
+  const filteredPool = safeBaseDishes.filter(matchesFilter);
+
+  const safeFilteredPool = (avoidRecent: boolean) => {
+    const recentIds = new Set(recentPicked.map((r) => r.dish.id || r.dish.dish_id));
+    const base = filteredPool.length > 0 ? filteredPool : allDishes.filter(matchesFilter);
+    if (!avoidRecent) return base;
+    const fresh = base.filter((d) => !recentIds.has(d.id || d.dish_id));
+    return fresh.length > 0 ? fresh : base;
+  };
 
   useEffect(() => {
-    const src = spinFilter === 'all' ? allDishes : filteredPool;
+    const src = spinFilter === 'all' ? safeBaseDishes : filteredPool;
     if (src.length >= 2) {
       setWheelItems(
         src.slice(0, 8).map((d) => ({
@@ -167,7 +203,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
         }))
       );
     }
-  }, [spinFilter, allDishes]);
+  }, [spinFilter, allDishes, serverCandidates]);
 
   const handleSpin = async () => {
     if (spinning) return;
@@ -176,23 +212,40 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
       const qs = spinFilter === 'budget' ? '?budget_max=40000' : '';
       const res = await apiGet<SpinRes>(`/suggestions/spin${qs}`);
       const serverCands = res.candidates || [];
+      if (serverCands.length >= 2) setServerCandidates(serverCands.slice(0, 16));
       let chosen: Dish | null = res.picked_dish || res.dish || res.item || res.items?.[0] || null;
       let place: Place | null = res.nearest_place || null;
 
       let activeWheel: Array<{ dish_id: string; name: string }> = serverCands.slice(0, 8);
+      const recentIds = new Set(recentPicked.map((r) => r.dish.id || r.dish.dish_id));
       if (spinFilter !== 'all' && spinFilter !== 'budget') {
         const filteredSafe = serverCands.filter((c) => matchesFilter(dishById.get(c.dish_id)));
-        if (filteredSafe.length > 0) {
+        const freshSafe = noRepeat ? filteredSafe.filter((c) => !recentIds.has(c.dish_id)) : filteredSafe;
+        const useSafe = freshSafe.length > 0 ? freshSafe : filteredSafe;
+        if (useSafe.length > 0) {
           activeWheel = filteredSafe.slice(0, 8);
-          if (!chosen || !filteredSafe.some((c) => c.dish_id === (chosen!.dish_id || chosen!.id))) {
-            const pickMeta = filteredSafe[Math.floor(Math.random() * filteredSafe.length)];
+          if (!chosen || !useSafe.some((c) => c.dish_id === (chosen!.dish_id || chosen!.id))) {
+            const pickMeta = useSafe[Math.floor(Math.random() * useSafe.length)];
             chosen = dishById.get(pickMeta.dish_id) || chosen;
             place = null;
           }
-        } else if (filteredPool.length > 0) {
-          activeWheel = filteredPool.slice(0, 8).map((d) => ({ dish_id: d.id || d.dish_id || '', name: d.name || d.dish_name || 'Món Việt' }));
-          chosen = filteredPool[Math.floor(Math.random() * filteredPool.length)];
-          place = null;
+        } else {
+          const fallbackPool = safeFilteredPool(noRepeat);
+          if (fallbackPool.length > 0) {
+            activeWheel = fallbackPool.slice(0, 8).map((d) => ({ dish_id: d.id || d.dish_id || '', name: d.name || d.dish_name || 'Món Việt' }));
+            chosen = fallbackPool[Math.floor(Math.random() * fallbackPool.length)];
+            place = null;
+          }
+        }
+      } else if (noRepeat && chosen && recentIds.has(chosen.dish_id || chosen.id || '')) {
+        const freshCands = serverCands.filter((c) => !recentIds.has(c.dish_id));
+        if (freshCands.length > 0) {
+          const pickMeta = freshCands[Math.floor(Math.random() * freshCands.length)];
+          const altDish = dishById.get(pickMeta.dish_id);
+          if (altDish) {
+            chosen = altDish;
+            place = null;
+          }
         }
       }
 
@@ -316,8 +369,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
         </div>
       </div>
 
-      {/* Filter Strip before Spinning (Wheel mode only) */}
-      {mode === 'wheel' && (
+      {/* Filter Strip before Spinning (applies to Wheel, Blind Box & Fortune) */}
       <div className="mt-5 flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
         {(
           [
@@ -342,8 +394,18 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
             {lbl}
           </button>
         ))}
+        <button
+          type="button"
+          onClick={() => setNoRepeat((v) => !v)}
+          className={`shrink-0 ml-auto px-3.5 py-1.5 rounded-full text-[12px] border transition-colors cursor-pointer ${
+            noRepeat
+              ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] border-[var(--tov-herb)]/35 font-semibold'
+              : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-muted)] border-[var(--tov-border-hairline)]'
+          }`}
+        >
+          {noRepeat ? '✓ Né món vừa quay' : 'Cho phép quay lặp'}
+        </button>
       </div>
-      )}
 
       {/* Desktop 2-Col (Left Interactive Wheel + Right Picked Dish Showcase) */}
       <div className="mt-8 grid grid-cols-1 lg:grid-cols-[1fr_480px] gap-8 lg:gap-[48px] items-center">
@@ -530,13 +592,17 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
                 Vừa quay ra gần đây
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {recentPicked.map((d) => {
+                {recentPicked.map((entry) => {
+                  const d = entry.dish;
                   const id = d.id || d.dish_id;
                   return (
                     <button
                       key={id}
                       type="button"
-                      onClick={() => setPicked(d)}
+                      onClick={() => {
+                        setPicked(d);
+                        setNearestPlace(entry.place);
+                      }}
                       className="px-3 py-1 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-brand-soft)] hover:text-[var(--tov-brand-primary)] text-[12px] font-medium text-[var(--tov-text-secondary)] cursor-pointer transition-colors"
                     >
                       {d.name || d.dish_name}

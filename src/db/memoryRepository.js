@@ -278,16 +278,29 @@ export class MemoryRepository {
   }
 
   // ── places ─────────────────────────────────────────────────────────────────
+  _projectPlace(p) {
+    if (!p) return null;
+    const liveOps = p.cms?.live_ops || null;
+    const bestSet = new Set(Array.isArray(liveOps?.bestseller_dish_ids) ? liveOps.bestseller_dish_ids : []);
+    return {
+      ...p,
+      ...(liveOps?.paused_until ? { paused_until: liveOps.paused_until } : {}),
+      ...(liveOps?.crowd_level ? { crowd_level: liveOps.crowd_level } : {}),
+      ...(liveOps?.prep_wait_minutes ? { prep_wait_minutes: Number(liveOps.prep_wait_minutes) } : {}),
+      menu: (p.menu || []).map(m => (bestSet.has(m.dish_id) ? { ...m, is_bestseller: true } : m))
+    };
+  }
+
   async listPlaces() { return this.store.places; }
 
-  async getPlace(id) { return this.store.places.find(p => p.id === id) || null; }
+  async getPlace(id) { return this.store.places.find(x => x.id === id) || null; }
 
   /** Places within radiusM of (lat, lng), nearest first; same rules as the PostGIS query. */
   async findPlacesNear({ lat, lng, radiusM = 3000, dishId = null, openOnly = true, filters = {}, now = new Date(),
     requireVerifiedHours = process.env.REQUIRE_VERIFIED_HOURS === 'true' }) {
     const hasLocation = Number.isFinite(lat) && Number.isFinite(lng);
     return this.store.places
-      .map(p => ({ ...placeWithStatus(p, now), distance_m: placeDistance(p, lat, lng) }))
+      .map(p => ({ ...placeWithStatus(this._projectPlace(p), now), distance_m: placeDistance(p, lat, lng) }))
       .filter(p => {
         if (openOnly && !isPlaceEligible(p, now, { requireVerifiedHours })) return false;
         if (dishId && !(p.menu || []).some(m => m.dish_id === dishId && m.available)) return false;
@@ -560,6 +573,13 @@ export class MemoryRepository {
     const r = await this.getRecipe(id);
     if (!r) return null;
     r.likes_count = (r.likes_count || 0) + 1;
+    return r;
+  }
+
+  async unlikeRecipe(id) {
+    const r = await this.getRecipe(id);
+    if (!r) return null;
+    r.likes_count = Math.max(0, (r.likes_count || 0) - 1);
     return r;
   }
 

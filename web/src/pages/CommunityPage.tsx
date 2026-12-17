@@ -11,6 +11,7 @@ export type CommunityTab = 'poll' | 'kitchen' | 'reviews' | 'streak';
 interface CommunityPageProps {
   initialTab?: CommunityTab;
   initialPlaceId?: string;
+  initialPollCode?: string;
   onNavigate: (r: RouteId, extra?: { dishId?: string; placeId?: string; tab?: string }) => void;
 }
 
@@ -26,6 +27,7 @@ interface CommunityRecipe {
   calories?: number | null;
   likes_count?: number;
   likes?: number;
+  comments_count?: number;
   tips_received_vnd?: number;
   zero_waste_tag?: string | null;
   ingredients?: string[];
@@ -153,7 +155,7 @@ interface GamificationBadge {
 const DIFFICULTIES = ['Rất dễ', 'Dễ', 'Trung bình', 'Khó'] as const;
 const ZERO_WASTE_PRESETS = ['Tận dụng tủ lạnh', 'Cơm nguội', 'Rau củ còn dư', 'Nước hầm xương'];
 
-export function CommunityPage({ initialTab, initialPlaceId, onNavigate }: CommunityPageProps) {
+export function CommunityPage({ initialTab, initialPlaceId, initialPollCode, onNavigate }: CommunityPageProps) {
   const { toast } = useAppUi();
   const [tab, setTab] = useState<CommunityTab>(initialTab || 'kitchen');
 
@@ -190,6 +192,9 @@ export function CommunityPage({ initialTab, initialPlaceId, onNavigate }: Commun
   const [appliedAllergies, setAppliedAllergies] = useState<string[]>([]);
   const [expandedRecipeId, setExpandedRecipeId] = useState<string | null>(null);
   const [detailRecipe, setDetailRecipe] = useState<CommunityRecipe | null>(null);
+  const [recipeComments, setRecipeComments] = useState<Array<{ id: string; author: string; text: string; created_at?: string; is_mine?: boolean }>>([]);
+  const [commentText, setCommentText] = useState('');
+  const [commentBusy, setCommentBusy] = useState(false);
   const [speakingRecipe, setSpeakingRecipe] = useState(false);
   const [mobileFormOpen, setMobileFormOpen] = useState(false);
   const [mobileReviewFormOpen, setMobileReviewFormOpen] = useState(false);
@@ -484,12 +489,26 @@ export function CommunityPage({ initialTab, initialPlaceId, onNavigate }: Commun
     apiGet<{ items?: PollCandidate[]; candidates?: PollCandidate[] }>(`/polls/candidates?meal_slot=${encodeURIComponent(pollSlot)}`)
       .then((r) => {
         const list = r.items || r.candidates || [];
+        const applyCandidates = (cands: PollCandidate[]) => {
+          setPollCandidates(cands);
+          // Refresh draft options when user changes meal_slot before creating a room
+          if (!activePollId && cands.length >= 2) {
+            setOptions(
+              cands.slice(0, 3).map((c) => ({
+                dish_id: c.dish_id || c.id,
+                name: c.name,
+                votes: 0,
+                img_key: c.img_key,
+              }))
+            );
+          }
+        };
         if (list.length) {
-          setPollCandidates(list);
+          applyCandidates(list);
           return;
         }
         return apiGet<{ items?: PollCandidate[]; dishes?: PollCandidate[] }>('/dishes?limit=40').then((d) => {
-          setPollCandidates(d.items || d.dishes || []);
+          applyCandidates(d.items || d.dishes || []);
         });
       })
       .catch(() => {
@@ -497,7 +516,32 @@ export function CommunityPage({ initialTab, initialPlaceId, onNavigate }: Commun
           .then((d) => setPollCandidates(d.items || d.dishes || []))
           .catch(() => {});
       });
-  }, [pollSlot]);
+  }, [pollSlot, activePollId]);
+
+  // Auto-join shared poll invite URL (/v2/community?tab=poll&code=XXXXXX)
+  const autoJoinedCodeRef = React.useRef<string | null>(null);
+  useEffect(() => {
+    const code = (initialPollCode || '').trim().toUpperCase();
+    if (!code || autoJoinedCodeRef.current === code) return;
+    autoJoinedCodeRef.current = code;
+    setTab('poll');
+    apiPost<{
+      id?: string;
+      code?: string;
+      title?: string;
+      status?: string;
+      options?: Array<{ id?: string; dish_id?: string; dish_name?: string; name?: string; votes?: number; img_key?: string }>;
+    }>('/polls/join', { code })
+      .then((joined) => {
+        hydratePoll(joined);
+        setPollNotice(`Đã tự động tham gia phòng mời #${joined.code || code} và gộp Lá Guard dị ứng của bạn.`);
+        toast(`Đã tham gia phòng nhóm #${joined.code || code}!`, 'herb');
+      })
+      .catch(() => {
+        setJoinCode(code);
+        setPollNotice(`Sẵn sàng tham gia mã phòng #${code} — bấm "Vào phòng" bên dưới.`);
+      });
+  }, [initialPollCode]);
 
   const startNewPollDraft = () => {
     setActivePollId(null);
@@ -625,9 +669,20 @@ export function CommunityPage({ initialTab, initialPlaceId, onNavigate }: Commun
       .slice(0, 6);
   }, [pollCandidates, newPollDish, options]);
 
-  const copyPollCode = () => {
-    navigator.clipboard?.writeText(pollCode).catch(() => {});
-    toast(`Đã sao chép mã phòng #${pollCode} để gửi nhóm!`, 'herb');
+  const copyPollCode = async () => {
+    const base = typeof window !== 'undefined' ? window.location.origin : '';
+    const inviteUrl = `${base}/v2/community?tab=poll&code=${encodeURIComponent(pollCode)}`;
+    const shareText = `Mời bạn bình chọn món ăn nhóm "${pollTitle || 'Hôm nay ăn gì?'}" (Mã #${pollCode}):\n${inviteUrl}`;
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function' && window.innerWidth < 768) {
+        await navigator.share({ title: `Bình chọn ăn nhóm #${pollCode}`, text: shareText, url: inviteUrl });
+        return;
+      }
+      await navigator.clipboard.writeText(inviteUrl);
+      toast(`Đã chép link mời phòng #${pollCode} — dán vào Zalo cho cả nhóm bấm vào là bình chọn ngay!`, 'herb');
+    } catch {
+      toast(`Mã phòng #${pollCode} — gửi cho bạn bè để cùng bình chọn!`, 'espresso');
+    }
   };
 
   const joinPollByCode = async (e: React.FormEvent) => {
@@ -726,15 +781,10 @@ export function CommunityPage({ initialTab, initialPlaceId, onNavigate }: Commun
   };
 
   const likeRecipe = async (recipe: CommunityRecipe) => {
-    if (recipe.liked_by_me) {
-      toast('Bạn đã yêu thích công thức này rồi', 'espresso');
-      return;
-    }
     try {
-      const res = await apiPost<{ likes_count: number; liked_by_me: boolean }>(
-        `/community/recipes/${encodeURIComponent(recipe.id)}/like`,
-        {}
-      );
+      const res = recipe.liked_by_me
+        ? await apiDelete<{ likes_count: number; liked_by_me: boolean }>(`/community/recipes/${encodeURIComponent(recipe.id)}/like`)
+        : await apiPost<{ likes_count: number; liked_by_me: boolean }>(`/community/recipes/${encodeURIComponent(recipe.id)}/like`, {});
       setRecipes((prev) =>
         prev.map((item) =>
           item.id === recipe.id
@@ -742,9 +792,9 @@ export function CommunityPage({ initialTab, initialPlaceId, onNavigate }: Commun
             : item
         )
       );
-      toast(`Đã yêu thích "${recipe.title}"`, 'herb');
+      toast(res.liked_by_me ? `Đã yêu thích "${recipe.title}"` : `Đã bỏ thích "${recipe.title}"`, res.liked_by_me ? 'herb' : 'espresso');
     } catch (err) {
-      toast((err as Error).message || 'Không thể lưu lượt thích', 'espresso');
+      toast((err as Error).message || 'Không thể cập nhật lượt thích', 'espresso');
     }
   };
 
@@ -805,11 +855,41 @@ export function CommunityPage({ initialTab, initialPlaceId, onNavigate }: Commun
 
   const openRecipeDetail = async (recipe: CommunityRecipe) => {
     setDetailRecipe(recipe);
+    setRecipeComments([]);
+    setCommentText('');
     try {
-      const full = await apiGet<CommunityRecipe>(`/community/recipes/${encodeURIComponent(recipe.id)}`);
+      const [full, cRes] = await Promise.all([
+        apiGet<CommunityRecipe>(`/community/recipes/${encodeURIComponent(recipe.id)}`).catch(() => null),
+        apiGet<{ items?: Array<{ id: string; author: string; text: string; created_at?: string; is_mine?: boolean }> }>(
+          `/community/recipes/${encodeURIComponent(recipe.id)}/comments`
+        ).catch(() => ({ items: [] })),
+      ]);
       if (full?.id) setDetailRecipe({ ...recipe, ...full });
+      setRecipeComments(cRes.items || []);
     } catch {
       // keep card snapshot
+    }
+  };
+
+  const submitRecipeComment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!detailRecipe || commentText.trim().length < 2 || commentBusy) return;
+    setCommentBusy(true);
+    try {
+      const created = await apiPost<{ id: string; author: string; text: string; created_at?: string; is_mine?: boolean }>(
+        `/community/recipes/${encodeURIComponent(detailRecipe.id)}/comments`,
+        { text: commentText.trim() }
+      );
+      setRecipeComments((prev) => [created, ...prev]);
+      setRecipes((prev) =>
+        prev.map((x) => (x.id === detailRecipe.id ? { ...x, comments_count: (x.comments_count || 0) + 1 } : x))
+      );
+      setCommentText('');
+      toast('Đã đăng bình luận chia sẻ kinh nghiệm nấu!', 'herb');
+    } catch (err) {
+      toast((err as Error).message || 'Không gửi được bình luận lúc này', 'danger');
+    } finally {
+      setCommentBusy(false);
     }
   };
 
@@ -1611,7 +1691,7 @@ export function CommunityPage({ initialTab, initialPlaceId, onNavigate }: Commun
                               onClick={() => openRecipeDetail(r)}
                               className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[11.5px] font-semibold text-[var(--tov-text-primary)] cursor-pointer"
                             >
-                              Chi tiết
+                              Chi tiết{typeof r.comments_count === 'number' && r.comments_count > 0 ? ` · 💬 ${r.comments_count}` : ''}
                             </button>
                             {!r.is_mine && (
                               <button
@@ -1740,6 +1820,51 @@ export function CommunityPage({ initialTab, initialPlaceId, onNavigate }: Commun
                       </ol>
                     </div>
                   )}
+
+                  {/* Community Recipe Comments / Cooking Notes */}
+                  <div className="pt-3 border-t border-[var(--tov-border-hairline)] space-y-3">
+                    <div className="text-[11.5px] font-bold uppercase tracking-[0.09em] text-[var(--tov-text-muted)]">
+                      💬 Ghi chú & Bình luận nấu thử ({recipeComments.length})
+                    </div>
+                    <form onSubmit={submitRecipeComment} className="flex gap-2">
+                      <input
+                        type="text"
+                        maxLength={400}
+                        value={commentText}
+                        onChange={(e) => setCommentText(e.target.value)}
+                        placeholder="Chia sẻ mẹo nêm nếm hoặc thành quả nấu thử của bạn..."
+                        className="flex-1 px-3.5 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                      />
+                      <button
+                        type="submit"
+                        disabled={commentBusy || commentText.trim().length < 2}
+                        className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12.5px] font-semibold cursor-pointer disabled:opacity-45 shrink-0"
+                      >
+                        {commentBusy ? '...' : 'Gửi'}
+                      </button>
+                    </form>
+                    {recipeComments.length === 0 ? (
+                      <div className="text-[12.5px] text-[var(--tov-text-muted)]">
+                        Chưa có bình luận nào — hãy là người đầu tiên chia sẻ cảm nhận!
+                      </div>
+                    ) : (
+                      <div className="space-y-2 max-h-[200px] overflow-y-auto pr-1">
+                        {recipeComments.map((cm) => (
+                          <div key={cm.id} className="p-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]">
+                            <div className="flex items-center justify-between gap-2 text-[11.5px]">
+                              <strong className="text-[var(--tov-text-primary)]">{cm.author}</strong>
+                              {cm.created_at && (
+                                <span className="text-[var(--tov-text-muted)] tabular-nums">
+                                  {new Date(cm.created_at).toLocaleDateString('vi-VN')}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[var(--tov-text-secondary)] mt-1 leading-relaxed">{cm.text}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             )}

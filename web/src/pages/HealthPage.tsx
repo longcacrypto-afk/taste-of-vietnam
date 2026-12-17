@@ -58,7 +58,26 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
   const [fastCarbWarnings, setFastCarbWarnings] = useState<Array<string | { dish_id?: string; name?: string; tip?: string }>>([]);
   const [syncSteps, setSyncSteps] = useState<string>('5000');
   const [syncBurnKcal, setSyncBurnKcal] = useState<string>('220');
+  const [syncSource, setSyncSource] = useState<'manual' | 'apple_health' | 'google_fit'>('manual');
+  const [waterMl, setWaterMl] = useState<number>(0);
+  const [waterTargetMl, setWaterTargetMl] = useState<number>(2000);
+  const [waterBusy, setWaterBusy] = useState(false);
   const [mobileTab, setMobileTab] = useState<'today' | 'log' | 'body'>('today');
+
+  const updateWater = async (deltaMl: number) => {
+    if (waterBusy) return;
+    setWaterBusy(true);
+    try {
+      const res = await apiPost<{ ml: number; target_ml: number }>('/health/water', { delta_ml: deltaMl });
+      setWaterMl(res.ml);
+      setWaterTargetMl(res.target_ml || 2000);
+      toast(deltaMl > 0 ? `💧 +${deltaMl}ml nước (${res.ml}/${res.target_ml}ml hôm nay)` : `Đã điều chỉnh còn ${res.ml}ml`, 'herb');
+    } catch (err) {
+      toast((err as Error).message || 'Không cập nhật được lượng nước', 'danger');
+    } finally {
+      setWaterBusy(false);
+    }
+  };
 
   const loadNutrition = async () => {
     try {
@@ -75,12 +94,16 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
           intake_today_macros_g?: { protein?: number; carbs?: number; fat?: number; protein_g?: number; carbs_g?: number; fat_g?: number } | null;
           macro_targets_g?: { protein?: number; carbs?: number; fat?: number; protein_g?: number; carbs_g?: number; fat_g?: number } | null;
           fast_carb_warnings?: Array<string | { dish_id?: string; name?: string; tip?: string }>;
-          body_profile?: { sex?: 'male' | 'female'; age?: number; height_cm?: number; weight_kg?: number; goal?: 'cut' | 'maintain' | 'bulk'; low_gi?: boolean } | null;
+          water_today_ml?: number;
+          water_target_ml?: number;
+          body_profile?: { sex?: 'male' | 'female'; age?: number; height_cm?: number; weight_kg?: number; goal?: 'cut' | 'maintain' | 'bulk'; low_gi?: boolean; target_calories_daily?: number | null } | null;
         }>('/health/nutrition-profile'),
         apiGet<{ kcal_goal?: number }>('/me/profile').catch((): { kcal_goal?: number } => ({})),
       ]);
       const goalVal = h.target_calories_daily || h.daily_calorie_target || prof.kcal_goal;
       if (goalVal) setTargetKcal(goalVal);
+      if (typeof h.water_today_ml === 'number') setWaterMl(h.water_today_ml);
+      if (typeof h.water_target_ml === 'number') setWaterTargetMl(h.water_target_ml);
       setBmr(h.bmr ?? null);
       setTdee(h.tdee ?? null);
       if (h.recommendation) setRecommendation(h.recommendation);
@@ -212,10 +235,10 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
     try {
       const res = await apiPost<{ source_label?: string; daily_steps?: number; active_calories_burned?: number }>(
         '/health/sync',
-        { source: 'apple_health', daily_steps: stepsNum, active_calories_burned: burnNum }
+        { source: syncSource, daily_steps: stepsNum, active_calories_burned: burnNum }
       );
       setSyncMsg(
-        `Đã đồng bộ ${(res.daily_steps ?? stepsNum).toLocaleString('vi-VN')} bước chân & tiêu hao ${res.active_calories_burned ?? burnNum} kcal (${res.source_label || 'Health Sandbox'}).`
+        `Đã ghi nhận ${(res.daily_steps ?? stepsNum).toLocaleString('vi-VN')} bước chân & tiêu hao ${res.active_calories_burned ?? burnNum} kcal (${res.source_label || 'Nhập tay'}).`
       );
       await loadNutrition();
     } catch (err) {
@@ -230,6 +253,7 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
         apiPatch('/me/profile', { kcal_goal: nextKcal }),
         apiPut('/health/profile', { low_gi: nextLowGi, target_calories_daily: nextKcal }),
       ]);
+      await loadNutrition();
       toast(`Đã lưu mục tiêu ${nextKcal} kcal/ngày (${nextLowGi ? 'Bật Low-GI' : 'Chuẩn'})`, 'herb');
     } catch (err) {
       toast((err as Error).message || `Không lưu được mục tiêu dinh dưỡng lúc này`, 'espresso');
@@ -242,6 +266,7 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
     e.preventDefault();
     const dish = catalog.find((d) => (d.dish_id || d.id) === quickDishId);
     if (!dish) return;
+    const slotCode = /sáng/i.test(quickSlot) ? 'breakfast' : /tối/i.test(quickSlot) ? 'dinner' : /phụ/i.test(quickSlot) ? 'snack' : 'lunch';
     const entry: HistoryEntry = {
       dish_id: dish.dish_id || dish.id,
       dish_name: dish.dish_name || dish.name,
@@ -250,9 +275,10 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
       eaten_at: new Date().toISOString(),
     };
     try {
-      await apiPost('/suggestions/feedback', { dish_id: entry.dish_id, action: 'eaten' });
+      await apiPost('/suggestions/feedback', { dish_id: entry.dish_id, action: 'eaten', meal_slot: slotCode });
       setHistory((prev) => [entry, ...prev]);
-      toast(`Đã ghi nhận "${entry.dish_name}"${entry.calories ? ` (+${entry.calories} kcal)` : ''} vào nhật ký hôm nay`, 'herb');
+      await loadNutrition();
+      toast(`Đã ghi nhận "${entry.dish_name}" (${quickSlot}${entry.calories ? ` · +${entry.calories} kcal` : ''}) vào nhật ký hôm nay`, 'herb');
     } catch (err) {
       toast((err as Error).message || 'Không ghi nhận được bữa ăn lúc này', 'danger');
     }
@@ -390,6 +416,55 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
                 >
                   {savingGoal ? 'Đang lưu...' : 'Lưu mục tiêu'}
                 </button>
+              </div>
+
+              {/* Daily Water Hydration Tracker (M19 /health/water) */}
+              <div className="p-4 rounded-[16px] bg-[#E0F2FE]/60 dark:bg-[#0284C7]/15 border border-[#0284C7]/25 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[11px] font-bold uppercase tracking-[0.09em] text-[#0284C7]">
+                      💧 UỐNG NƯỚC HÔM NAY
+                    </div>
+                    <div className="text-[14px] font-bold text-[var(--tov-text-primary)] tabular-nums mt-0.5">
+                      {waterMl.toLocaleString('vi-VN')} / {waterTargetMl.toLocaleString('vi-VN')} ml{' '}
+                      <span className="text-[12px] font-medium text-[var(--tov-text-muted)]">
+                        ({(waterMl / 250).toFixed(1).replace(/\.0$/, '')} ly)
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={waterBusy || waterMl <= 0}
+                      onClick={() => updateWater(-250)}
+                      className="px-2.5 py-1.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px] font-semibold cursor-pointer disabled:opacity-40"
+                    >
+                      -250ml
+                    </button>
+                    <button
+                      type="button"
+                      disabled={waterBusy}
+                      onClick={() => updateWater(250)}
+                      className="px-3 py-1.5 rounded-full bg-[#0284C7] text-white text-[12px] font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      +1 ly (250ml)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={waterBusy}
+                      onClick={() => updateWater(500)}
+                      className="px-3 py-1.5 rounded-full bg-[#0369A1] text-white text-[12px] font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      +500ml
+                    </button>
+                  </div>
+                </div>
+                <div className="h-2 rounded-full bg-white/70 dark:bg-black/25 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-[#0284C7] transition-all duration-300"
+                    style={{ width: `${Math.min(100, Math.round((waterMl / Math.max(500, waterTargetMl)) * 100))}%` }}
+                  />
+                </div>
               </div>
 
               <form onSubmit={saveBodyProfile} className={`${mobileTab === 'body' ? 'block' : 'hidden lg:block'} p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-3`}>
@@ -550,6 +625,16 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
             )}
             <div className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center gap-2 text-[12px]">
               <span className="font-semibold text-[var(--tov-text-muted)]">Vận động hôm nay:</span>
+              <select
+                value={syncSource}
+                onChange={(e) => setSyncSource(e.target.value as 'manual' | 'apple_health' | 'google_fit')}
+                aria-label="Nguồn số liệu vận động"
+                className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px] font-medium"
+              >
+                <option value="manual">Nhập tay</option>
+                <option value="apple_health">Apple Health (Sandbox)</option>
+                <option value="google_fit">Google Fit (Sandbox)</option>
+              </select>
               <input
                 type="number"
                 min={0}
@@ -570,6 +655,13 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
                 className="w-20 px-2.5 py-1 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px]"
               />
               <span className="text-[var(--tov-text-muted)]">kcal</span>
+              <button
+                type="button"
+                onClick={handleSync}
+                className="ml-auto px-3.5 py-1 rounded-full bg-[var(--tov-herb)] text-white text-[12px] font-semibold cursor-pointer"
+              >
+                Lưu vận động
+              </button>
             </div>
           </div>
         </section>

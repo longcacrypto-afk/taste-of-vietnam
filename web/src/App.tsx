@@ -374,6 +374,7 @@ export function App() {
             onNavigate={handleNavigate}
             initialTab={nav.tab as 'poll' | 'kitchen' | 'reviews' | 'streak' | undefined}
             initialPlaceId={nav.placeId}
+            initialPollCode={nav.voucherCode}
           />
         )}
         {nav.route === 'culture' && <CulturePage key={`culture-${authMe?.id || 'guest'}`} onNavigate={handleNavigate} />}

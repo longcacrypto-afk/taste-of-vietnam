@@ -35,7 +35,7 @@ export function DishDetailPage({
   onBack,
 }: {
   dishId: string;
-  onNavigate: (r: RouteId, extra?: { dishId?: string; tab?: string }) => void;
+  onNavigate: (r: RouteId, extra?: { dishId?: string; placeId?: string; tab?: string }) => void;
   onBack?: () => void;
 }) {
   const { toast } = useAppUi();
@@ -143,12 +143,44 @@ export function DishDetailPage({
   const [cookingStep, setCookingStep] = useState<number | null>(null);
   const [completedSteps, setCompletedSteps] = useState<Record<number, boolean>>({});
   const [checkedIngredients, setCheckedIngredients] = useState<Record<number, boolean>>({});
-  const [timerSec, setTimerSec] = useState<number>(300);
+  const [stepTimers, setStepTimers] = useState<Record<number, { remainingSec: number; running: boolean }>>({});
   const [customMin, setCustomMin] = useState<string>('5');
-  const [timerRunning, setTimerRunning] = useState(false);
+  const audioCtxRef = useRef<AudioContext | null>(null);
   const [askInput, setAskInput] = useState('');
   const [askReply, setAskReply] = useState<string | null>(null);
   const [askBusy, setAskBusy] = useState(false);
+
+  const unlockAudio = useCallback(() => {
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!audioCtxRef.current) audioCtxRef.current = new AudioCtx();
+      if (audioCtxRef.current.state === 'suspended') audioCtxRef.current.resume().catch(() => {});
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const playTimerBeep = useCallback(() => {
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      const ctx = audioCtxRef.current || (AudioCtx ? new AudioCtx() : null);
+      if (!ctx) return;
+      audioCtxRef.current = ctx;
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = 880;
+      gain.gain.value = 0.08;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.28);
+    } catch {
+      // ignore audio restriction
+    }
+  }, []);
   const [similarDishes, setSimilarDishes] = useState<Dish[]>([]);
   const [dishMode, setDishMode] = useState<'cook' | 'dine'>('cook');
   const [dishPlaces, setDishPlaces] = useState<Place[]>([]);
@@ -314,36 +346,45 @@ export function DishDetailPage({
     }
   }
 
+  // Concurrent per-step timer ticker (supports multiple simmering/steaming steps at once)
+  const hasRunningTimer = Object.values(stepTimers).some((t) => t.running);
   useEffect(() => {
-    if (!timerRunning) return;
-    if (timerSec <= 0) {
-      setTimerRunning(false);
-      toast('⏰ Hết giờ bước nấu! Kiểm tra bếp ngay nhé.', 'herb');
-      try {
-        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-        if (AudioCtx) {
-          const ctx = new AudioCtx();
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = 'sine';
-          osc.frequency.value = 880;
-          gain.gain.value = 0.08;
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start();
-          osc.stop(ctx.currentTime + 0.25);
+    if (!hasRunningTimer) return;
+    const t = window.setInterval(() => {
+      const finished: number[] = [];
+      setStepTimers((prev) => {
+        const next: Record<number, { remainingSec: number; running: boolean }> = { ...prev };
+        for (const [k, st] of Object.entries(prev)) {
+          if (!st.running) continue;
+          const idx = Number(k);
+          const rem = Math.max(0, st.remainingSec - 1);
+          if (rem === 0) {
+            next[idx] = { remainingSec: 0, running: false };
+            finished.push(idx);
+          } else {
+            next[idx] = { remainingSec: rem, running: true };
+          }
         }
-      } catch {
-        // ignore audio restriction
+        return next;
+      });
+      if (finished.length > 0) {
+        playTimerBeep();
+        toast(`⏰ Hết giờ bước ${finished.map((i) => i + 1).join(', ')}! Kiểm tra bếp ngay nhé.`, 'herb');
       }
-      return;
-    }
-    const t = setInterval(() => setTimerSec((s) => Math.max(0, s - 1)), 1000);
-    return () => clearInterval(t);
-  }, [timerRunning, timerSec, toast]);
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, [hasRunningTimer, playTimerBeep, toast]);
 
   useEffect(() => {
     const id = dishId || 'DISH-101';
+    // Reset dish-specific cooking & prep state whenever switching to another dish
+    setCookingStep(null);
+    setCompletedSteps({});
+    setCheckedIngredients({});
+    setStepTimers({});
+    setEatAtTime('');
+    setAskReply(null);
+    setLoggedMeal(false);
     trackEvent('dish_view', { dish_id: id, source: 'detail' });
     apiGet<{ items?: Place[]; places?: Place[] }>(
       `/places?dish_id=${encodeURIComponent(id)}&limit=8`
@@ -579,15 +620,20 @@ export function DishDetailPage({
 
   if (cookingStep !== null) {
     const cur = steps[cookingStep] || steps[0];
+    const scaledDurationMin = (idx: number) =>
+      Number(recipeTimeline[idx]?.duration_min) || Number(steps[idx]?.duration_min) || 5;
+    const curDefaultMin = scaledDurationMin(cookingStep);
+    const curTimer = stepTimers[cookingStep] || { remainingSec: curDefaultMin * 60, running: false };
+    const otherRunningTimers = Object.entries(stepTimers)
+      .filter(([k, st]) => Number(k) !== cookingStep && st.running && st.remainingSec > 0)
+      .map(([k, st]) => ({ idx: Number(k), remainingSec: st.remainingSec }));
     const doneCount = Object.values(completedSteps).filter(Boolean).length;
     const pct = Math.round((doneCount / Math.max(1, steps.length)) * 100);
     const goToStep = (nextIdx: number) => {
       const clamped = Math.max(0, Math.min(steps.length - 1, nextIdx));
       setCookingStep(clamped);
-      const mins = steps[clamped]?.duration_min || 5;
-      setTimerSec(mins * 60);
+      const mins = scaledDurationMin(clamped);
       setCustomMin(String(mins));
-      setTimerRunning(false);
     };
     const markStepDone = () => {
       setCompletedSteps((prev) => ({ ...prev, [cookingStep]: true }));
@@ -729,65 +775,106 @@ export function DishDetailPage({
               </div>
             </div>
 
-            {/* Interactive Step Timer Box */}
-            <div className="p-4 lg:p-5 rounded-[18px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <div className="text-[10.5px] font-bold uppercase tracking-[0.1em] text-[var(--tov-herb)]">
-                  ĐỒNG HỒ BƯỚC {cookingStep + 1}
+            {/* Interactive Concurrent Per-Step Timer Box */}
+            <div className="p-4 lg:p-5 rounded-[18px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/20 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <div className="text-[10.5px] font-bold uppercase tracking-[0.1em] text-[var(--tov-herb)]">
+                    ĐỒNG HỒ BƯỚC {cookingStep + 1} · {curDefaultMin} PHÚT ({servings} NGƯỜI)
+                  </div>
+                  <div className="font-editorial font-bold text-[36px] leading-none text-[var(--tov-text-primary)] tabular-nums mt-1">
+                    {String(Math.floor(curTimer.remainingSec / 60)).padStart(2, '0')}:{String(curTimer.remainingSec % 60).padStart(2, '0')}
+                  </div>
+                  <div className="text-[11.5px] text-[var(--tov-text-muted)] mt-1">
+                    Chuyển bước vẫn giữ đồng hồ đang chạy song song; kiểm tra độ chín thực tế khi nấu.
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 mt-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        unlockAudio();
+                        setStepTimers((prev) => {
+                          const existing = prev[cookingStep] || { remainingSec: curDefaultMin * 60, running: false };
+                          const sec = existing.remainingSec <= 0 ? curDefaultMin * 60 : existing.remainingSec;
+                          return { ...prev, [cookingStep]: { remainingSec: sec, running: !existing.running } };
+                        });
+                      }}
+                      className="px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-white text-[12.5px] font-semibold cursor-pointer"
+                    >
+                      {curTimer.running ? '⏸ Tạm dừng' : '▶ Bắt đầu'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        unlockAudio();
+                        setStepTimers((prev) => {
+                          const existing = prev[cookingStep] || { remainingSec: curDefaultMin * 60, running: false };
+                          return { ...prev, [cookingStep]: { ...existing, remainingSec: existing.remainingSec + 60 } };
+                        });
+                      }}
+                      className="px-3 py-2 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] font-semibold text-[var(--tov-herb)] cursor-pointer"
+                    >
+                      +1 phút
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStepTimers((prev) => ({
+                          ...prev,
+                          [cookingStep]: { remainingSec: curDefaultMin * 60, running: false },
+                        }));
+                      }}
+                      className="px-3.5 py-2 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] font-semibold text-[var(--tov-text-primary)] cursor-pointer"
+                    >
+                      ↺ Đặt lại
+                    </button>
+                  </div>
                 </div>
-                <div className="font-editorial font-bold text-[36px] leading-none text-[var(--tov-text-primary)] tabular-nums mt-1">
-                  {String(Math.floor(timerSec / 60)).padStart(2, '0')}:{String(timerSec % 60).padStart(2, '0')}
-                </div>
-                <div className="text-[11.5px] text-[var(--tov-text-muted)] mt-1">
-                  Thời gian gợi ý theo công thức; kiểm tra độ chín thực tế khi nấu.
-                </div>
-                <div className="flex flex-wrap items-center gap-2 mt-3">
-                  <button
-                    type="button"
-                    onClick={() => setTimerRunning((r) => !r)}
-                    className="px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-white text-[12.5px] font-semibold cursor-pointer"
-                  >
-                    {timerRunning ? '⏸ Tạm dừng' : '▶ Bắt đầu'}
-                  </button>
+
+                <div className="flex items-end gap-2 self-start sm:self-center">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[var(--tov-text-muted)] mb-1">
+                      Phút
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={180}
+                      value={customMin}
+                      onChange={(e) => setCustomMin(e.target.value)}
+                      className="w-16 h-[36px] px-2.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] font-bold text-[var(--tov-text-primary)] tabular-nums"
+                    />
+                  </div>
                   <button
                     type="button"
                     onClick={() => {
-                      setTimerRunning(false);
-                      setTimerSec((cur.duration_min || 5) * 60);
+                      const m = Math.max(1, Math.min(180, Number(customMin) || curDefaultMin));
+                      setStepTimers((prev) => ({
+                        ...prev,
+                        [cookingStep]: { remainingSec: m * 60, running: false },
+                      }));
                     }}
-                    className="px-3.5 py-2 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] font-semibold text-[var(--tov-text-primary)] cursor-pointer"
+                    className="h-[36px] px-3.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] font-semibold text-[var(--tov-text-primary)] cursor-pointer"
                   >
-                    ↺ Đặt lại
+                    Đặt
                   </button>
                 </div>
               </div>
-
-              <div className="flex items-end gap-2 self-start sm:self-center">
-                <div>
-                  <label className="block text-[11px] font-semibold text-[var(--tov-text-muted)] mb-1">
-                    Phút
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={180}
-                    value={customMin}
-                    onChange={(e) => setCustomMin(e.target.value)}
-                    className="w-16 h-[36px] px-2.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] font-bold text-[var(--tov-text-primary)] tabular-nums"
-                  />
+              {otherRunningTimers.length > 0 && (
+                <div className="pt-2 border-t border-[var(--tov-herb)]/15 flex flex-wrap items-center gap-1.5 text-[11.5px]">
+                  <span className="font-semibold text-[var(--tov-herb)]">Đang chạy song song:</span>
+                  {otherRunningTimers.map((ot) => (
+                    <button
+                      key={ot.idx}
+                      type="button"
+                      onClick={() => goToStep(ot.idx)}
+                      className="px-2.5 py-0.5 rounded-full bg-[var(--tov-bg-surface)] text-[var(--tov-text-primary)] font-semibold tabular-nums cursor-pointer"
+                    >
+                      ⏱ Bước {ot.idx + 1}: {String(Math.floor(ot.remainingSec / 60)).padStart(2, '0')}:{String(ot.remainingSec % 60).padStart(2, '0')}
+                    </button>
+                  ))}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const m = Math.max(1, Math.min(180, Number(customMin) || 5));
-                    setTimerRunning(false);
-                    setTimerSec(m * 60);
-                  }}
-                  className="h-[36px] px-3.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] font-semibold text-[var(--tov-text-primary)] cursor-pointer"
-                >
-                  Đặt
-                </button>
-              </div>
+              )}
             </div>
 
             {/* Step Navigation */}
@@ -1565,7 +1652,7 @@ export function DishDetailPage({
                           </button>
                           <button
                             type="button"
-                            onClick={() => onNavigate('booking')}
+                            onClick={() => onNavigate('booking', { placeId: pid })}
                             className="px-3 py-1.5 rounded-full border border-[var(--tov-border-hairline)] text-[12px] font-semibold cursor-pointer"
                           >
                             Đặt bàn
@@ -1591,20 +1678,19 @@ export function DishDetailPage({
                       disabled={addingGroceries}
                       onClick={async () => {
                         setAddingGroceries(true);
-                        let added = 0;
-                        for (const ing of ingredients.slice(0, 15)) {
-                          const rawAmt = (ing as { amount?: number }).amount ?? ing.quantity ?? 1;
-                          try {
-                            await apiPost('/groceries/items', {
+                        const targets = ingredients.filter((_, idx) => !checkedIngredients[idx]).slice(0, 15);
+                        const listToAdd = targets.length > 0 ? targets : ingredients.slice(0, 15);
+                        const results = await Promise.allSettled(
+                          listToAdd.map((ing) => {
+                            const rawAmt = (ing as { amount?: number }).amount ?? ing.quantity ?? 1;
+                            return apiPost('/groceries/items', {
                               name: ing.name,
                               amount: Number(rawAmt) > 0 ? Number(rawAmt) : 1,
                               unit: (ing.unit || 'g').trim() || 'g',
                             });
-                            added += 1;
-                          } catch {
-                            // continue
-                          }
-                        }
+                          })
+                        );
+                        const added = results.filter((r) => r.status === 'fulfilled').length;
                         setAddingGroceries(false);
                         if (added > 0) {
                           toast(`Đã thêm ${added} nguyên liệu (${servings} người) vào Giỏ đi chợ tuần!`, 'herb');
@@ -1670,19 +1756,32 @@ export function DishDetailPage({
                     {dish ? 'Chưa có danh sách nguyên liệu cho món này.' : 'Đang tải nguyên liệu...'}
                   </div>
                 ) : (
-                  ingredients.map((ing, idx) => (
-                  <div key={idx} className="py-3 flex items-center justify-between gap-4 text-[14px]">
-                    <span className="text-[var(--tov-text-primary)]">{ing.name}</span>
-                    <span className="font-medium text-[var(--tov-text-secondary)] tabular-nums shrink-0">
-                      {(ing as { display?: string }).display ||
-                        ((ing as { amount?: number }).amount != null
-                          ? `${(ing as { amount?: number }).amount} ${ing.unit || ''}`.trim()
-                          : ing.quantity
-                            ? `${ing.quantity} ${ing.unit || ''}`.trim()
-                            : ing.note || 'Vừa đủ')}
-                    </span>
-                  </div>
-                ))
+                  ingredients.map((ing, idx) => {
+                    const checked = Boolean(checkedIngredients[idx]);
+                    return (
+                      <label key={idx} className="py-3 flex items-center justify-between gap-4 text-[14px] cursor-pointer">
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => setCheckedIngredients((prev) => ({ ...prev, [idx]: !prev[idx] }))}
+                            className="w-4 h-4 rounded accent-[var(--tov-herb)] shrink-0"
+                          />
+                          <span className={checked ? 'line-through text-[var(--tov-text-muted)]' : 'text-[var(--tov-text-primary)]'}>
+                            {ing.name}
+                          </span>
+                        </span>
+                        <span className="font-medium text-[var(--tov-text-secondary)] tabular-nums shrink-0">
+                          {(ing as { display?: string }).display ||
+                            ((ing as { amount?: number }).amount != null
+                              ? `${(ing as { amount?: number }).amount} ${ing.unit || ''}`.trim()
+                              : ing.quantity
+                                ? `${ing.quantity} ${ing.unit || ''}`.trim()
+                                : ing.note || 'Vừa đủ')}
+                        </span>
+                      </label>
+                    );
+                  })
                 )}
               </div>
             </div>
@@ -1734,8 +1833,9 @@ export function DishDetailPage({
               disabled={steps.length === 0}
               onClick={() => {
                 if (steps.length === 0) return;
-                setTimerSec((steps[0]?.duration_min || 5) * 60);
-                setTimerRunning(false);
+                unlockAudio();
+                const dMin = Number(recipeTimeline[0]?.duration_min) || Number(steps[0]?.duration_min) || 5;
+                setCustomMin(String(dMin));
                 setCookingStep(0);
               }}
               className="w-full py-3.5 rounded-full bg-[#0F0F12] dark:bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[14px] font-semibold hover:opacity-90 disabled:opacity-40 transition-opacity cursor-pointer"
@@ -2129,8 +2229,9 @@ export function DishDetailPage({
             disabled={steps.length === 0}
             onClick={() => {
               if (steps.length === 0) return;
-              setTimerSec((steps[0]?.duration_min || 5) * 60);
-              setTimerRunning(false);
+              unlockAudio();
+              const dMin = Number(recipeTimeline[0]?.duration_min) || Number(steps[0]?.duration_min) || 5;
+              setCustomMin(String(dMin));
               setCookingStep(0);
               trackEvent('recipe_view', { dish_id: dish.id || dishId });
             }}

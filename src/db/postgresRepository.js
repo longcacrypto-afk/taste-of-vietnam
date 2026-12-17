@@ -974,6 +974,11 @@ export class PostgresRepository {
     return r ? recipeFromRow(r) : null;
   }
 
+  async unlikeRecipe(id) {
+    const r = (await this.q('UPDATE community_recipes SET likes_count = GREATEST(0, likes_count - 1) WHERE id = $1 RETURNING *', [id])).rows[0];
+    return r ? recipeFromRow(r) : null;
+  }
+
   async tipRecipe(id, amountVnd) {
     const r = (await this.q('UPDATE community_recipes SET total_tips_vnd = total_tips_vnd + $2 WHERE id = $1 RETURNING *', [id, Number(amountVnd)])).rows[0];
     return r ? recipeFromRow(r) : null;

@@ -9,6 +9,7 @@ import crypto from 'node:crypto';
 import { publicPlace } from '../services/dataEntry.js';
 import { getPlaceOpenStatus } from '../services/placeHours.js';
 import { localDate, localTime, addDays, isDate, dayDiff, weekdayLabel, shortDate, vnInstant, money } from './m11m13_shared.js';
+import { qrSvgDataUrl } from './m7-qr.js';
 
 const M = 'M13';
 const DAYS_AHEAD = 14;
@@ -168,8 +169,11 @@ async function bookingRoutes(ctx) {
       slots.push({ time, label: slotLabel(date, time), remaining_tables: remaining, available: remaining > 0 && party <= cfg.max_party });
     }
     const dates = Array.from({ length: 7 }, (_, i) => { const d = addDays(today, i); return { date: d, label: i === 0 ? 'Hôm nay' : i === 1 ? 'Ngày mai' : `${weekdayLabel(d)} ${shortDate(d)}` }; });
+    const blackoutDates = Array.isArray(cfg.blackout_dates) ? cfg.blackout_dates : [];
+    const isBlackout = blackoutDates.includes(date);
     return { status: 200, data: { place_id: place.id, place_name: place.name, date, party_size: party, max_party: cfg.max_party,
-      has_kids_seat: !!place.has_kids_seat, has_ac: !!place.has_ac, slots, dates, now_local: localTime(), is_demo: !!cfg.is_demo } };
+      has_kids_seat: !!place.has_kids_seat, has_ac: !!place.has_ac, auto_confirm: !!cfg.auto_confirm,
+      is_blackout: isBlackout, blackout_dates: blackoutDates, slots, dates, now_local: localTime(), is_demo: !!cfg.is_demo } };
   }
 
   if (pathname === '/api/v1/bookings' && method === 'GET') {
@@ -258,11 +262,12 @@ function discountOf(v, bill) {
 async function presentVoucher(v, w, repo) {
   const names = [];
   for (const id of v.place_ids || []) { const p = await repo.getPlace(id); if (p) names.push(p.name); }
+  const payload = w && w.status === 'saved' ? qrPayload(w, v) : null;
   return { id: v.id, voucher_id: v.id, code: v.code, title: v.title, description: v.description || '', place_ids: v.place_ids || [], place_names: names,
     discount_type: v.discount_type, discount_vnd: v.discount_vnd || 0, percent: v.percent || null, max_discount_vnd: v.max_discount_vnd || null,
     gift: v.gift || null, min_bill_vnd: v.min_bill_vnd || 0, expires_at: v.expires_at, expires_label: expiresLabel(v.expires_at), expired: !!expired(v),
     saved: !!w, wallet_id: w?.id || null, wallet_status: w?.status || null, used_at: w?.used_at || null,
-    qr_payload: w && w.status === 'saved' ? qrPayload(w, v) : null, is_demo: !!v.is_demo };
+    qr_payload: payload, qr_svg_data_url: payload ? qrSvgDataUrl(payload) : null, is_demo: !!v.is_demo };
 }
 
 async function voucherRoutes(ctx) {

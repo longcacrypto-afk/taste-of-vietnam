@@ -226,10 +226,35 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
     });
   }, [places, filter, searchQuery]);
 
-  const selected = useMemo(
-    () => filtered.find((p) => (p.id || p.place_id) === selectedId) || filtered[0] || null,
-    [filtered, selectedId]
-  );
+  const [deepLinkedPlace, setDeepLinkedPlace] = useState<PlaceItem | null>(null);
+
+  useEffect(() => {
+    if (!selectedId) {
+      setDeepLinkedPlace(null);
+      return;
+    }
+    const foundInAll = places.find((p) => (p.id || p.place_id) === selectedId);
+    if (foundInAll) {
+      setDeepLinkedPlace(null);
+      return;
+    }
+    apiGet<PlaceItem>(`/places/${encodeURIComponent(selectedId)}`)
+      .then((res) => {
+        if (res && (res.id || res.place_id)) setDeepLinkedPlace(res);
+      })
+      .catch(() => setDeepLinkedPlace(null));
+  }, [selectedId, places]);
+
+  const selected = useMemo(() => {
+    const inFiltered = filtered.find((p) => (p.id || p.place_id) === selectedId);
+    if (inFiltered) return inFiltered;
+    if (selectedId) {
+      const inAll = places.find((p) => (p.id || p.place_id) === selectedId);
+      if (inAll) return inAll;
+      if (deepLinkedPlace && (deepLinkedPlace.id || deepLinkedPlace.place_id) === selectedId) return deepLinkedPlace;
+    }
+    return filtered[0] || null;
+  }, [filtered, places, selectedId, deepLinkedPlace]);
 
   const loadSelectedReviews = useCallback(async (pid: string) => {
     setReviewsLoading(true);
@@ -800,6 +825,42 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
                 </div>
               )}
 
+              {/* Active Merchant Promotions & Daily Specials (synced from M6 Partner Portal) */}
+              {(() => {
+                const ext = selected as Place & {
+                  active_promotions?: Array<{ id: string; title: string; detail?: string; discount_label?: string | null; valid_until?: string | null }>;
+                  daily_specials?: Array<{ id: string; title: string; detail?: string }>;
+                };
+                const promos = ext.active_promotions || [];
+                const specials = ext.daily_specials || [];
+                if (promos.length === 0 && specials.length === 0) return null;
+                return (
+                  <div className="mt-4 space-y-2">
+                    {specials.map((sp) => (
+                      <div key={sp.id} className="p-3 rounded-[14px] bg-[#FEF3C7] dark:bg-[#D97706]/15 border border-[#D97706]/30 flex items-center justify-between gap-2 text-[12.5px]">
+                        <span className="font-semibold text-[#92400E] dark:text-[#FBBF24]">
+                          ✨ Món đặc biệt hôm nay: <strong>{sp.title}</strong>
+                          {sp.detail ? ` — ${sp.detail}` : ''}
+                        </span>
+                      </div>
+                    ))}
+                    {promos.map((pr) => (
+                      <div key={pr.id} className="p-3 rounded-[14px] bg-[var(--tov-brand-soft)] border border-[var(--tov-brand-primary)]/25 flex items-center justify-between gap-2 text-[12.5px]">
+                        <div className="min-w-0">
+                          <span className="font-bold text-[var(--tov-brand-primary)]">🎁 {pr.title}</span>
+                          {pr.detail && <span className="text-[var(--tov-text-secondary)]"> · {pr.detail}</span>}
+                        </div>
+                        {pr.discount_label && (
+                          <span className="px-2 py-0.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[10.5px] font-bold shrink-0">
+                            {pr.discount_label}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+
               {/* Lá Guard allergy_hidden_count banner (Rule 4) */}
               {typeof selected.allergy_hidden_count === 'number' && selected.allergy_hidden_count > 0 && (
                 <div className="mt-4 p-3 rounded-[14px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/25 text-[12px] font-semibold text-[var(--tov-herb)]">
@@ -825,25 +886,49 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
                     )}
                   </div>
                   <div className="divide-y divide-[var(--tov-border-hairline)]">
-                    {(showAllMenu ? selected.menu : selected.menu.slice(0, 4)).map((m) => (
-                      <div key={m.dish_id + m.name} className="py-2.5 flex items-center justify-between gap-3">
-                        <button
-                          type="button"
-                          onClick={() => onNavigate('dish', { dishId: m.dish_id })}
-                          className="text-left text-[14px] font-medium text-[var(--tov-text-primary)] hover:text-[var(--tov-brand-primary)] transition-colors cursor-pointer flex items-center gap-1.5"
-                        >
-                          <span>{m.name}</span>
-                          {m.is_bestseller && (
-                            <span className="px-1.5 py-0.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[10px] font-bold">
-                              🔥 Bán chạy
-                            </span>
+                    {(showAllMenu ? selected.menu : selected.menu.slice(0, 4)).map((m) => {
+                      const rich = m as typeof m & {
+                        description?: string | null;
+                        prep_minutes?: number | null;
+                        portion_note?: string | null;
+                        addons?: Array<{ name: string; price_vnd?: number }>;
+                      };
+                      return (
+                      <div key={m.dish_id + m.name} className="py-2.5 flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <button
+                            type="button"
+                            onClick={() => onNavigate('dish', { dishId: m.dish_id })}
+                            className="text-left text-[14px] font-medium text-[var(--tov-text-primary)] hover:text-[var(--tov-brand-primary)] transition-colors cursor-pointer flex items-center gap-1.5 flex-wrap"
+                          >
+                            <span>{m.name}</span>
+                            {m.is_bestseller && (
+                              <span className="px-1.5 py-0.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[10px] font-bold">
+                                🔥 Bán chạy
+                              </span>
+                            )}
+                          </button>
+                          {(rich.description || rich.portion_note || rich.prep_minutes) && (
+                            <div className="text-[11.5px] text-[var(--tov-text-muted)] mt-0.5">
+                              {[rich.description, rich.portion_note, rich.prep_minutes ? `~${rich.prep_minutes} phút` : null].filter(Boolean).join(' · ')}
+                            </div>
                           )}
-                        </button>
-                        <span className="text-[13.5px] font-semibold text-[var(--tov-text-secondary)] shrink-0">
+                          {Array.isArray(rich.addons) && rich.addons.length > 0 && (
+                            <div className="flex flex-wrap gap-1 mt-1">
+                              {rich.addons.slice(0, 4).map((ad, idx) => (
+                                <span key={idx} className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px] text-[var(--tov-text-secondary)]">
+                                  + {ad.name}{ad.price_vnd ? ` (${formatVnd(ad.price_vnd)})` : ''}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                        <span className="text-[13.5px] font-semibold text-[var(--tov-text-secondary)] shrink-0 tabular-nums">
                           {formatVnd(m.price)}
                         </span>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}

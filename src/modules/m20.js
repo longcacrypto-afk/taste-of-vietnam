@@ -55,7 +55,7 @@ const pubTip = t => ({ tip_id: t.id, recipe_id: t.recipe_id, recipe_title: t.rec
 
 export default {
   id: M,
-  personalKinds: ['payout', 'tip', 'like'],
+  personalKinds: ['payout', 'tip', 'like', 'recipe_comment'],
   async routeEarly(ctx) {
     const { ms, repo, method, pathname, searchParams, userId, util } = ctx;
     if (pathname === '/api/v1/community/recipes' && method === 'GET') {
@@ -67,6 +67,9 @@ export default {
       if (Number.isFinite(maxMin) && maxMin > 0) recipes = recipes.filter(r => (r.prep_time_minutes || 0) <= maxMin);
       const likes = userId ? new Set((await ms.list(M, 'like', { ownerId: userId })).map(l => l.recipe_id)) : new Set();
       const metas = new Map((await ms.list(M, 'recipe_meta')).map(m => [m.recipe_id, m]));
+      const allComments = await ms.list(M, 'recipe_comment');
+      const commentCounts = new Map();
+      for (const c of allComments) commentCounts.set(c.recipe_id, (commentCounts.get(c.recipe_id) || 0) + 1);
       const authors = [...new Set(recipes.map(r => r.author_id).filter(Boolean))];
       const ready = new Set();
       for (const a of authors) if (await payoutOf(ms, a)) ready.add(a);
@@ -80,6 +83,7 @@ export default {
           steps: Array.isArray(r.steps) && r.steps.length ? r.steps : (Array.isArray(meta?.steps) ? meta.steps : []),
           photo_url: r.photo_url || meta?.photo_url || null,
           calories: r.calories ?? null, allergen_tags: recipeAllergens(r), is_demo: !r.author_id, liked_by_me: likes.has(r.id), payout_ready: !!(r.author_id && ready.has(r.author_id)),
+          comments_count: commentCounts.get(r.id) || 0,
           is_mine: !!(userId && r.author_id === userId)
         };
       });
@@ -139,6 +143,41 @@ export default {
       }
       const upd = await repo.likeRecipe(id);
       return { status: 200, data: { id: upd.id, likes_count: upd.likes_count, liked_by_me: true, already_liked: false } };
+    }
+    if (like && method === 'DELETE') {
+      if (!userId) return util.unauthorized();
+      const id = decodeURIComponent(like[1]);
+      const rec = await repo.getRecipe(id);
+      if (!rec) return util.notFound('Recipe not found');
+      const key = `M20-LIKE-${id}-${userId}`;
+      const existing = await ms.get(key);
+      if (!existing) return { status: 200, data: { id: rec.id, likes_count: rec.likes_count, liked_by_me: false, already_unliked: true } };
+      await ms.remove(key);
+      const upd = typeof repo.unlikeRecipe === 'function' ? await repo.unlikeRecipe(id) : rec;
+      return { status: 200, data: { id: upd.id, likes_count: upd.likes_count, liked_by_me: false, already_unliked: false } };
+    }
+
+    const commentsM = pathname.match(/^\/api\/v1\/community\/recipes\/([^/]+)\/comments$/);
+    if (commentsM && method === 'GET') {
+      const id = decodeURIComponent(commentsM[1]);
+      const rec = await repo.getRecipe(id);
+      if (!rec) return util.notFound('Recipe not found');
+      const items = (await ms.list(M, 'recipe_comment', { where: c => c.recipe_id === id }))
+        .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
+        .slice(0, 60)
+        .map(c => ({ id: c.id, recipe_id: c.recipe_id, author: c.author, text: c.text, is_mine: !!(userId && c.owner_id === userId), created_at: c.created_at }));
+      return { status: 200, data: { recipe_id: id, total: items.length, items } };
+    }
+    if (commentsM && method === 'POST') {
+      if (!userId) return util.unauthorized();
+      const id = decodeURIComponent(commentsM[1]);
+      const rec = await repo.getRecipe(id);
+      if (!rec) return util.notFound('Recipe not found');
+      const text = util.cleanText(ctx.body?.text, 400);
+      if (text.length < 2) return util.bad('Bình luận cần từ 2 đến 400 ký tự');
+      const author = util.cleanText(ctx.profile?.name || ctx.authUser?.display_name || ctx.authUser?.name, 60) || 'Thành viên cộng đồng';
+      const saved = await ms.insert({ module: M, kind: 'recipe_comment', ownerId: userId, data: { recipe_id: id, author, text } });
+      return { status: 201, data: { id: saved.id, recipe_id: id, author, text, is_mine: true, created_at: saved.created_at } };
     }
     return null;
   },

@@ -191,8 +191,8 @@ export function MamAiPage({
     try {
       const qs = before ? `?limit=30&before=${encodeURIComponent(before)}` : '?limit=30';
       const res = await apiGet<{
-        items?: Array<{ id?: string; role?: string; content?: string; text?: string; options?: FlatChatOption[] }>;
-        messages?: Array<{ id?: string; role?: string; content?: string; text?: string; options?: FlatChatOption[] }>;
+        items?: Array<{ id?: string; role?: string; content?: string; text?: string; options?: FlatChatOption[]; suggestions?: Array<{ dish_id: string; name?: string; dish_name?: string; img_key?: string; prep_minutes?: number; ref_price?: number; price_vnd?: number; is_demo?: boolean; matched?: string[]; missing?: string[]; uses_expiring?: boolean }>; quick_replies?: QuickReplyItem[]; dish_ref?: VisionDishRef | null }>;
+        messages?: Array<{ id?: string; role?: string; content?: string; text?: string; options?: FlatChatOption[]; suggestions?: Array<{ dish_id: string; name?: string; dish_name?: string; img_key?: string; prep_minutes?: number; ref_price?: number; price_vnd?: number; is_demo?: boolean; matched?: string[]; missing?: string[]; uses_expiring?: boolean }>; quick_replies?: QuickReplyItem[]; dish_ref?: VisionDishRef | null }>;
         has_more?: boolean;
         next_before?: string | null;
       }>(`/chat/conversations/${encodeURIComponent(id)}/messages${qs}`);
@@ -201,7 +201,9 @@ export function MamAiPage({
         id: m.id || `m-${before || 'top'}-${idx}`,
         role: m.role === 'user' ? 'user' : 'mam',
         text: m.content || m.text || '',
-        options: m.options,
+        options: m.options && m.options.length > 0 ? m.options : m.suggestions?.length ? mapSuggestionsToOptions(m.suggestions) : undefined,
+        quickReplies: m.quick_replies,
+        dishRef: m.dish_ref || null,
       }));
       setMsgs((prev) => (before ? [...mapped, ...prev] : mapped));
       setHasMoreHistory(Boolean(res.has_more));
@@ -512,14 +514,21 @@ export function MamAiPage({
 
   async function sendFeedback(msgId: string, dir: 'up' | 'down', dishId?: string) {
     setMsgs((prev) => prev.map((m) => (m.id === msgId ? { ...m, feedback: dir } : m)));
-    if (!dishId) return;
-    try {
-      await apiPost('/suggestions/feedback', {
-        dish_id: dishId,
-        action: dir === 'up' ? 'liked' : 'skipped',
-      });
-    } catch {
-      // ignore
+    if (dishId) {
+      try {
+        await apiPost('/suggestions/feedback', {
+          dish_id: dishId,
+          action: dir === 'up' ? 'liked' : 'skipped',
+        });
+      } catch {
+        // ignore
+      }
+    }
+    if (dir === 'down') {
+      toast('Đã ghi nhận — Măm đang tìm 3 gợi ý khác cho bạn...', 'espresso');
+      send('Gợi ý 3 món khác hoàn toàn các món vừa rồi giúp mình nhé');
+    } else {
+      toast('Cảm ơn phản hồi của bạn!', 'herb');
     }
   }
 
@@ -751,7 +760,10 @@ export function MamAiPage({
             </button>
             <button
               type="button"
-              onClick={() => { setMsgs([]); setActiveConvId(null); setMobileHistoryOpen(false); }}
+              onClick={() => {
+                startNewConversation();
+                setMobileHistoryOpen(false);
+              }}
               className="px-2.5 h-8 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[11.5px] font-semibold whitespace-nowrap shrink-0 cursor-pointer"
             >
               Mới
@@ -834,6 +846,18 @@ export function MamAiPage({
 
         {/* Messages Scroll Area */}
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3.5 py-3.5 lg:px-2 lg:py-4 space-y-4 lg:space-y-5">
+          {hasMoreHistory && activeConvId && nextBefore && (
+            <div className="flex justify-center">
+              <button
+                type="button"
+                disabled={loadingOlder}
+                onClick={() => openConversation(activeConvId, nextBefore)}
+                className="px-4 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)] cursor-pointer"
+              >
+                {loadingOlder ? 'Đang tải tin cũ hơn...' : '↑ Tải tin nhắn cũ hơn'}
+              </button>
+            </div>
+          )}
           {msgs.length === 0 ? (
             <div className="max-w-[640px] py-1 lg:py-10 space-y-3 lg:space-y-5">
               <div className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
@@ -1080,18 +1104,6 @@ export function MamAiPage({
               </div>
             ))
           )}
-          {hasMoreHistory && activeConvId && nextBefore && (
-            <div className="flex justify-center">
-              <button
-                type="button"
-                disabled={loadingOlder}
-                onClick={() => openConversation(activeConvId, nextBefore)}
-                className="px-4 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)] cursor-pointer"
-              >
-                {loadingOlder ? 'Đang tải tin cũ hơn...' : '↑ Tải tin nhắn cũ hơn'}
-              </button>
-            </div>
-          )}
           {busy && (
             <div className="flex items-center gap-3 text-[13px] text-[var(--tov-text-muted)]">
               <MascotAvatar who="mam" size="w-8 h-8" />
@@ -1149,17 +1161,25 @@ export function MamAiPage({
                   setVisionNotice(null);
                   if (transcript) setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
                 };
-                rec.onerror = () => setVisionNotice(null);
+                rec.onerror = () => {
+                  setVisionNotice(null);
+                  toast('Không nghe rõ hoặc trình duyệt chưa cấp quyền micro', 'danger');
+                };
                 rec.onend = () => setVisionNotice(null);
                 try {
                   rec.start();
                 } catch {
                   setVisionNotice(null);
+                  toast('Không thể khởi chạy micro lúc này', 'danger');
                 }
               }}
-              className="shrink-0 whitespace-nowrap px-3 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)] text-[11.5px] font-semibold cursor-pointer"
+              className={`shrink-0 whitespace-nowrap px-3 py-1 rounded-full text-[11.5px] font-semibold cursor-pointer transition-colors ${
+                visionNotice?.includes('Đang nghe')
+                  ? 'bg-[var(--tov-brand-primary)] text-white animate-pulse'
+                  : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)]'
+              }`}
             >
-              🎙 Nói tiếng Việt
+              {visionNotice?.includes('Đang nghe') ? '🔴 Đang nghe...' : '🎙 Nói tiếng Việt'}
             </button>
           </div>
           <div className="flex items-center gap-2.5 p-2 pl-3 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] focus-within:border-[var(--tov-brand-primary)] shadow-sm">

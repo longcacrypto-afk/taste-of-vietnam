@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { apiDelete, apiGet, apiPost, formatVnd, Place } from '../lib/api';
+import { apiDelete, apiGet, apiPatch, apiPost, formatVnd, Place } from '../lib/api';
 import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
 
@@ -19,8 +19,12 @@ interface VoucherItem {
   place_ids?: string[];
   discount_vnd?: number;
   discount_pct?: number;
+  percent?: number | null;
+  max_discount_vnd?: number | null;
   gift_label?: string;
+  gift?: string | null;
   type?: string;
+  discount_type?: string;
   min_order_vnd?: number;
   min_bill_vnd?: number;
   expires_label?: string;
@@ -29,13 +33,18 @@ interface VoucherItem {
   status?: string;
   wallet_status?: 'saved' | 'used' | null;
   qr_payload?: string | null;
+  qr_svg_data_url?: string | null;
   is_demo?: boolean;
   wallet_id?: string | null;
 }
 
+function localDateOffset(days: number): string {
+  const d = new Date(Date.now() + 7 * 3600000 + days * 24 * 60 * 60 * 1000);
+  return d.toISOString().slice(0, 10);
+}
+
 function defaultBookingDate(): string {
-  const d = new Date(Date.now() + 24 * 60 * 60 * 1000);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return localDateOffset(1);
 }
 
 export function BookingPage({ initialPlaceId, initialTab, initialVoucherCode, onNavigate }: BookingPageProps) {
@@ -48,13 +57,23 @@ export function BookingPage({ initialPlaceId, initialTab, initialVoucherCode, on
   const [timeSlot, setTimeSlot] = useState('12:00');
   const [availableSlots, setAvailableSlots] = useState<Array<{ time: string; remaining?: number; remaining_tables?: number; available?: boolean }>>([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
+  const [slotMeta, setSlotMeta] = useState<{ max_party: number; has_ac: boolean; has_kids_seat: boolean; is_blackout: boolean; auto_confirm: boolean }>({
+    max_party: 12,
+    has_ac: false,
+    has_kids_seat: false,
+    is_blackout: false,
+    auto_confirm: false,
+  });
   const [hasBabyChair, setHasBabyChair] = useState(false);
-  const [acRoom, setAcRoom] = useState(true);
+  const [acRoom, setAcRoom] = useState(false);
   const [note, setNote] = useState('');
   const [bookingMsg, setBookingMsg] = useState<string | null>(null);
   const [myBookings, setMyBookings] = useState<
-    Array<{ id: string; code?: string; place_name: string; guests: number; time: string; date?: string; status?: string; place_status?: string; place_reason?: string }>
+    Array<{ id: string; code?: string; place_id?: string; place_name: string; guests: number; time: string; date?: string; status?: string; place_status?: string; place_reason?: string; note?: string }>
   >([]);
+  const [editingBk, setEditingBk] = useState<{ id: string; date: string; time: string; party_size: number; note: string } | null>(null);
+  const [savingBkEdit, setSavingBkEdit] = useState(false);
+  const [qrModalVoucher, setQrModalVoucher] = useState<VoucherItem | null>(null);
   const [bookingFilter, setBookingFilter] = useState<'active' | 'all'>('active');
   const [voucherCode, setVoucherCode] = useState(initialVoucherCode ? initialVoucherCode.toUpperCase() : '');
   const [voucherMsg, setVoucherMsg] = useState<string | null>(
@@ -158,12 +177,32 @@ export function BookingPage({ initialPlaceId, initialTab, initialVoucherCode, on
   useEffect(() => {
     if (!placeId || !bookingDate) return;
     setSlotsLoading(true);
-    apiGet<{ slots?: Array<{ time: string; remaining?: number; remaining_tables?: number; available?: boolean }> }>(
+    apiGet<{
+      slots?: Array<{ time: string; remaining?: number; remaining_tables?: number; available?: boolean }>;
+      max_party?: number;
+      has_ac?: boolean;
+      has_kids_seat?: boolean;
+      is_blackout?: boolean;
+      auto_confirm?: boolean;
+    }>(
       `/bookings/slots?place_id=${encodeURIComponent(placeId)}&date=${encodeURIComponent(bookingDate)}&party_size=${guests}`
     )
       .then((r) => {
         const slots = r.slots || [];
         setAvailableSlots(slots);
+        const hasAc = Boolean(r.has_ac);
+        const hasKids = Boolean(r.has_kids_seat);
+        const maxP = Number(r.max_party) || 12;
+        setSlotMeta({
+          max_party: maxP,
+          has_ac: hasAc,
+          has_kids_seat: hasKids,
+          is_blackout: Boolean(r.is_blackout),
+          auto_confirm: Boolean(r.auto_confirm),
+        });
+        if (!hasAc) setAcRoom(false);
+        if (!hasKids) setHasBabyChair(false);
+        if (guests > maxP) setGuests(maxP);
         const firstOpen = slots.find((s) => s.available !== false);
         if (firstOpen && !slots.some((s) => s.time === timeSlot && s.available !== false)) {
           setTimeSlot(firstOpen.time);
@@ -294,31 +333,43 @@ export function BookingPage({ initialPlaceId, initialTab, initialVoucherCode, on
 
           <div className="grid grid-cols-2 gap-3">
             <label className="block">
-              <span className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Ngày đến</span>
+              <span className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Ngày đến (trong 14 ngày)</span>
               <input
                 type="date"
+                min={localDateOffset(0)}
+                max={localDateOffset(14)}
                 value={bookingDate}
                 onChange={(e) => setBookingDate(e.target.value)}
                 className="mt-1.5 w-full px-3.5 py-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px] text-[var(--tov-text-primary)]"
               />
             </label>
             <label className="block">
-              <span className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Số khách</span>
+              <span className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Số khách (tối đa {slotMeta.max_party})</span>
               <input
                 type="number"
                 min={1}
-                max={20}
+                max={slotMeta.max_party}
                 value={guests}
-                onChange={(e) => setGuests(Number(e.target.value))}
+                onChange={(e) => setGuests(Math.max(1, Math.min(slotMeta.max_party, Number(e.target.value) || 1)))}
                 className="mt-1.5 w-full px-3.5 py-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px] text-[var(--tov-text-primary)]"
               />
             </label>
           </div>
 
+          {slotMeta.auto_confirm && (
+            <div className="px-3 py-1.5 rounded-[12px] bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold">
+              ⚡ Quán này hỗ trợ xác nhận giữ bàn tự động ngay lập tức
+            </div>
+          )}
+
           <div className="space-y-1.5">
             <span className="text-[12px] font-semibold text-[var(--tov-text-muted)]">Chọn khung giờ đến</span>
             {slotsLoading ? (
               <div className="text-[12.5px] text-[var(--tov-text-muted)] py-2">Đang tải khung giờ trống...</div>
+            ) : slotMeta.is_blackout ? (
+              <div className="p-3 rounded-[12px] bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12.5px] font-medium">
+                Quán tạm khóa nhận đặt bàn ngày {bookingDate} (ngày lễ / kín lịch). Vui lòng chọn ngày khác.
+              </div>
             ) : availableSlots.length === 0 ? (
               <div className="text-[12.5px] text-[var(--tov-danger)] py-2">Quán nghỉ hoặc hết khung giờ ngày này</div>
             ) : (
@@ -353,13 +404,25 @@ export function BookingPage({ initialPlaceId, initialTab, initialVoucherCode, on
           </div>
 
           <div className="flex flex-wrap gap-3 text-[12.5px] text-[var(--tov-text-secondary)]">
-            <label className="inline-flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" checked={acRoom} onChange={(e) => setAcRoom(e.target.checked)} className="accent-[var(--tov-herb)]" />
-              <span>Ưu tiên phòng máy lạnh</span>
+            <label className={`inline-flex items-center gap-2 ${slotMeta.has_ac ? 'cursor-pointer' : 'opacity-45 cursor-not-allowed'}`}>
+              <input
+                type="checkbox"
+                disabled={!slotMeta.has_ac}
+                checked={acRoom}
+                onChange={(e) => setAcRoom(e.target.checked)}
+                className="accent-[var(--tov-herb)]"
+              />
+              <span>Ưu tiên phòng máy lạnh{!slotMeta.has_ac ? ' (quán không có)' : ''}</span>
             </label>
-            <label className="inline-flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" checked={hasBabyChair} onChange={(e) => setHasBabyChair(e.target.checked)} className="accent-[var(--tov-herb)]" />
-              <span>Cần ghế trẻ em</span>
+            <label className={`inline-flex items-center gap-2 ${slotMeta.has_kids_seat ? 'cursor-pointer' : 'opacity-45 cursor-not-allowed'}`}>
+              <input
+                type="checkbox"
+                disabled={!slotMeta.has_kids_seat}
+                checked={hasBabyChair}
+                onChange={(e) => setHasBabyChair(e.target.checked)}
+                className="accent-[var(--tov-herb)]"
+              />
+              <span>Cần ghế trẻ em{!slotMeta.has_kids_seat ? ' (quán không có)' : ''}</span>
             </label>
           </div>
 
@@ -424,43 +487,123 @@ export function BookingPage({ initialPlaceId, initialTab, initialVoucherCode, on
               ) : (
                 visibleBookings.map((b) => {
                   const isCancelled = b.status === 'cancelled';
+                  const isRejected = b.status === 'rejected_by_place' || b.place_status === 'rejected';
+                  const isCheckedIn = b.status === 'checked_in';
+                  const isCompleted = b.status === 'completed';
+                  const isNoShow = b.status === 'no_show';
+                  const canModify = !isCancelled && !isRejected && !isCheckedIn && !isCompleted && !isNoShow;
+                  const statusInfo = isCancelled
+                    ? { cls: 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]', lbl: 'Đã hủy' }
+                    : isRejected
+                      ? { cls: 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]', lbl: 'Quán từ chối' }
+                      : isCheckedIn
+                        ? { cls: 'bg-[#DBEAFE] text-[#1D4ED8] dark:bg-[#1D4ED8]/20 dark:text-[#93C5FD]', lbl: '✓ Đã nhận bàn' }
+                        : isCompleted
+                          ? { cls: 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]', lbl: '✓ Đã hoàn tất' }
+                          : isNoShow
+                            ? { cls: 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]', lbl: 'Không đến' }
+                            : b.place_status === 'confirmed'
+                              ? { cls: 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]', lbl: '✓ Quán đã xác nhận' }
+                              : { cls: 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]', lbl: 'Chờ quán xác nhận' };
+                  const isEditingThis = editingBk?.id === b.id;
                   return (
-                    <div key={b.id} className={`p-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-2 text-[13px] ${isCancelled ? 'opacity-65' : ''}`}>
-                      <div className="min-w-0">
-                        <span>
-                          <strong>{b.place_name}</strong> · {b.guests} khách · {b.time} {b.date ? `(${b.date})` : ''}
-                        </span>
-                        <div className="mt-0.5 flex items-center gap-1.5 text-[11.5px]">
-                          <span
-                            className={`px-2 py-0.5 rounded-full font-semibold ${
-                              isCancelled
-                                ? 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]'
-                                : b.place_status === 'confirmed'
-                                  ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]'
-                                  : b.place_status === 'rejected'
-                                    ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]'
-                                    : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]'
-                            }`}
-                          >
-                            {isCancelled
-                              ? 'Đã hủy'
-                              : b.place_status === 'confirmed'
-                                ? '✓ Quán đã xác nhận'
-                                : b.place_status === 'rejected'
-                                  ? 'Quán từ chối'
-                                  : 'Chờ quán xác nhận'}
+                    <div key={b.id} className={`p-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-2 text-[13px] ${isCancelled ? 'opacity-65' : ''}`}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <span>
+                            <strong>{b.place_name}</strong> · {b.guests} khách · {b.time} {b.date ? `(${b.date})` : ''}
                           </span>
-                          {b.place_reason && <span className="text-[var(--tov-text-muted)]">· {b.place_reason}</span>}
+                          <div className="mt-0.5 flex items-center gap-1.5 text-[11.5px] flex-wrap">
+                            <span className={`px-2 py-0.5 rounded-full font-semibold ${statusInfo.cls}`}>
+                              {statusInfo.lbl}
+                            </span>
+                            {b.code && <span className="font-mono text-[11px] text-[var(--tov-text-muted)]">#{b.code}</span>}
+                            {b.place_reason && <span className="text-[var(--tov-text-muted)]">· {b.place_reason}</span>}
+                          </div>
                         </div>
+                        {canModify && (
+                          <div className="flex items-center gap-2.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditingBk(
+                                  isEditingThis
+                                    ? null
+                                    : { id: b.id, date: b.date || defaultBookingDate(), time: b.time || '12:00', party_size: b.guests || 2, note: b.note || '' }
+                                )
+                              }
+                              className="text-[var(--tov-brand-primary)] font-semibold text-[12px] cursor-pointer hover:underline"
+                            >
+                              {isEditingThis ? 'Đóng' : '✏ Đổi giờ'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => cancelBooking(b.id)}
+                              className="text-[var(--tov-danger)] font-semibold text-[12px] cursor-pointer hover:underline"
+                            >
+                              Hủy bàn
+                            </button>
+                          </div>
+                        )}
                       </div>
-                      {!isCancelled && (
-                        <button
-                          type="button"
-                          onClick={() => cancelBooking(b.id)}
-                          className="text-[var(--tov-danger)] font-semibold text-[12px] shrink-0 cursor-pointer"
-                        >
-                          Hủy bàn
-                        </button>
+                      {isEditingThis && editingBk && (
+                        <div className="pt-2 border-t border-[var(--tov-border-hairline)] grid grid-cols-2 sm:grid-cols-4 gap-2 text-[12px]">
+                          <input
+                            type="date"
+                            min={localDateOffset(0)}
+                            max={localDateOffset(14)}
+                            value={editingBk.date}
+                            onChange={(e) => setEditingBk({ ...editingBk, date: e.target.value })}
+                            className="px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
+                          />
+                          <select
+                            value={editingBk.time}
+                            onChange={(e) => setEditingBk({ ...editingBk, time: e.target.value })}
+                            className="px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
+                          >
+                            {['10:30', '11:00', '11:30', '12:00', '12:30', '13:00', '17:30', '18:00', '18:30', '19:00', '19:30', '20:00'].map((tm) => (
+                              <option key={tm} value={tm}>{tm}</option>
+                            ))}
+                          </select>
+                          <input
+                            type="number"
+                            min={1}
+                            max={20}
+                            value={editingBk.party_size}
+                            onChange={(e) => setEditingBk({ ...editingBk, party_size: Math.max(1, Number(e.target.value) || 1) })}
+                            className="px-2.5 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
+                          />
+                          <button
+                            type="button"
+                            disabled={savingBkEdit}
+                            onClick={async () => {
+                              setSavingBkEdit(true);
+                              try {
+                                const upd = await apiPatch<{ date?: string; time?: string; party_size?: number }>(`/bookings/${encodeURIComponent(b.id)}`, {
+                                  date: editingBk.date,
+                                  time: editingBk.time,
+                                  party_size: editingBk.party_size,
+                                });
+                                setMyBookings((prev) =>
+                                  prev.map((x) =>
+                                    x.id === b.id
+                                      ? { ...x, date: upd.date || editingBk.date, time: upd.time || editingBk.time, guests: upd.party_size || editingBk.party_size }
+                                      : x
+                                  )
+                                );
+                                setEditingBk(null);
+                                toast('Đã đổi giờ đặt bàn thành công!', 'herb');
+                              } catch (err) {
+                                toast((err as Error).message || 'Không thể đổi khung giờ này', 'danger');
+                              } finally {
+                                setSavingBkEdit(false);
+                              }
+                            }}
+                            className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-herb)] text-white font-semibold cursor-pointer disabled:opacity-50"
+                          >
+                            {savingBkEdit ? 'Đang lưu...' : '✓ Lưu đổi'}
+                          </button>
+                        </div>
                       )}
                     </div>
                   );
@@ -536,13 +679,13 @@ export function BookingPage({ initialPlaceId, initialTab, initialVoucherCode, on
                           <span className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold">
                             -{formatVnd(v.discount_vnd)}
                           </span>
-                        ) : v.discount_pct ? (
+                        ) : (v.percent || v.discount_pct) ? (
                           <span className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold">
-                            -{v.discount_pct}%
+                            -{v.percent || v.discount_pct}%
                           </span>
-                        ) : (v.gift_label || v.type === 'gift') ? (
+                        ) : (v.gift || v.gift_label || v.discount_type === 'gift' || v.type === 'gift') ? (
                           <span className="px-3 py-1 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11.5px] font-semibold">
-                            {v.gift_label || 'Quà tặng'}
+                            🎁 {v.gift || v.gift_label || 'Quà tặng'}
                           </span>
                         ) : null}
                         {!isRedeemed && (
@@ -584,21 +727,42 @@ export function BookingPage({ initialPlaceId, initialTab, initialVoucherCode, on
                       </div>
                     </div>
                     {isSaved && v.qr_payload && (
-                      <div className="p-2.5 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-herb)]/30 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
-                        <div className="min-w-0">
-                          <div className="font-semibold text-[var(--tov-herb)]">🎟 Mã QR ký số HMAC đưa thu ngân quét tại quầy:</div>
+                      <div className="p-3 rounded-[14px] bg-[var(--tov-bg-surface)] border border-[var(--tov-herb)]/30 flex items-center gap-3 text-[11.5px]">
+                        {v.qr_svg_data_url && (
+                          <button
+                            type="button"
+                            onClick={() => setQrModalVoucher(v)}
+                            title="Phóng to mã QR cho thu ngân quét"
+                            className="w-[68px] h-[68px] rounded-[10px] bg-white p-1 border border-[var(--tov-border-hairline)] shrink-0 cursor-pointer hover:scale-105 transition-transform"
+                          >
+                            <img src={v.qr_svg_data_url} alt={`QR ${v.code || v.title}`} className="w-full h-full object-contain" />
+                          </button>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="font-semibold text-[var(--tov-herb)]">🎟 Mã QR ký số HMAC đưa thu ngân quét tại quầy</div>
                           <code className="block truncate font-mono text-[11px] text-[var(--tov-text-secondary)] mt-0.5">{v.qr_payload}</code>
+                          <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                            {v.qr_svg_data_url && (
+                              <button
+                                type="button"
+                                onClick={() => setQrModalVoucher(v)}
+                                className="px-2.5 py-1 rounded-full bg-[var(--tov-espresso)] text-white text-[11px] font-semibold cursor-pointer"
+                              >
+                                🔍 Phóng to QR
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(v.qr_payload || '').catch(() => {});
+                                toast('Đã chép chuỗi QR xác thực tại quầy!', 'herb');
+                              }}
+                              className="px-2.5 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11px] font-semibold cursor-pointer"
+                            >
+                              Chép chuỗi QR
+                            </button>
+                          </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            navigator.clipboard?.writeText(v.qr_payload || '').catch(() => {});
-                            toast('Đã chép chuỗi QR xác thực tại quầy!', 'herb');
-                          }}
-                          className="px-2.5 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11px] font-semibold cursor-pointer shrink-0"
-                        >
-                          Chép mã QR
-                        </button>
                       </div>
                     )}
                   </div>
@@ -658,6 +822,36 @@ export function BookingPage({ initialPlaceId, initialTab, initialVoucherCode, on
           </details>
         </div>
       </div>
+      {/* High-Brightness Full-Screen QR Scan Modal for Counter Staff */}
+      {qrModalVoucher && qrModalVoucher.qr_svg_data_url && (
+        <div
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setQrModalVoucher(null)}
+        >
+          <div
+            className="w-full max-w-[360px] p-6 rounded-[28px] bg-white text-[#12100E] shadow-2xl text-center space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#108A4E]">
+              ĐƯA MÀN HÌNH CHO THU NGÂN QUÉT
+            </div>
+            <h3 className="font-editorial font-bold text-[20px] leading-snug">{qrModalVoucher.title}</h3>
+            <div className="mx-auto w-[220px] h-[220px] p-3 rounded-[20px] bg-white border-2 border-[#12100E]/10 shadow-inner">
+              <img src={qrModalVoucher.qr_svg_data_url} alt={qrModalVoucher.code || 'QR'} className="w-full h-full object-contain" />
+            </div>
+            <div className="font-mono text-[11.5px] text-[#57534E] break-all bg-[#F5F5F4] px-3 py-2 rounded-[12px]">
+              {qrModalVoucher.qr_payload}
+            </div>
+            <button
+              type="button"
+              onClick={() => setQrModalVoucher(null)}
+              className="w-full py-2.5 rounded-full bg-[#12100E] text-white text-[13.5px] font-semibold cursor-pointer"
+            >
+              Đóng mã QR
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

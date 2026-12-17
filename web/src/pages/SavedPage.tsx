@@ -26,6 +26,9 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
   const [renameText, setRenameText] = useState('');
   const [creating, setCreating] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [planDish, setPlanDish] = useState<Dish | null>(null);
+  const [planDayOffset, setPlanDayOffset] = useState<number>(0);
+  const [planSlot, setPlanSlot] = useState<'breakfast' | 'lunch' | 'dinner'>('lunch');
 
   const loadAll = async () => {
     setLoading(true);
@@ -65,15 +68,17 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
     return map;
   }, [dishes]);
 
+  const allSavedIds = useMemo(() => {
+    const s = new Set<string>();
+    collections.forEach((c) => (c.dish_ids || []).forEach((id) => s.add(id)));
+    return Array.from(s);
+  }, [collections]);
+
   const savedIds = useMemo(() => {
-    if (activeColId === 'all') {
-      const s = new Set<string>();
-      collections.forEach((c) => (c.dish_ids || []).forEach((id) => s.add(id)));
-      return Array.from(s);
-    }
+    if (activeColId === 'all') return allSavedIds;
     const col = collections.find((c) => c.id === activeColId);
     return col?.dish_ids || [];
-  }, [collections, activeColId]);
+  }, [collections, activeColId, allSavedIds]);
 
   const savedDishes = useMemo(
     () => savedIds.map((id) => dishById.get(id)).filter(Boolean) as Dish[],
@@ -201,7 +206,7 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
               : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)]'
           }`}
         >
-          Tất cả ({savedIds.length})
+          Tất cả ({allSavedIds.length})
         </button>
         {collections.map((c) => {
           const active = activeColId === c.id;
@@ -333,20 +338,47 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
                 </span>
                 <button
                   type="button"
-                  onClick={async () => {
-                    const today = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
-                    try {
-                      await apiPut('/meal-plans/weekly', { days: [{ date: today, meals: { lunch: d.id } }] });
-                      toast(`Đã thêm "${d.name}" vào Bữa trưa hôm nay trong Thực đơn tuần!`, 'herb');
-                    } catch (e) {
-                      toast((e as Error).message || 'Không thêm được vào thực đơn tuần', 'danger');
-                    }
+                  onClick={() => {
+                    setPlanDish(d);
+                    setPlanDayOffset(0);
+                    setPlanSlot('lunch');
                   }}
                   className="px-2.5 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-brand-soft)] hover:text-[var(--tov-brand-primary)] text-[11px] font-semibold text-[var(--tov-text-secondary)] cursor-pointer transition-colors"
                 >
                   + Lịch tuần
                 </button>
               </div>
+              {collections.length > 1 && (
+                <div className="mt-1.5">
+                  <select
+                    defaultValue=""
+                    aria-label={`Thêm ${d.name} vào bộ sưu tập`}
+                    onChange={async (e) => {
+                      const colId = e.target.value;
+                      e.target.value = '';
+                      if (!colId) return;
+                      try {
+                        await apiPost(`/me/collections/${encodeURIComponent(colId)}/dishes`, { dish_id: d.id });
+                        const colName = collections.find((c) => c.id === colId)?.name || 'bộ sưu tập';
+                        toast(`Đã thêm "${d.name}" vào "${colName}"`, 'herb');
+                        await loadAll();
+                      } catch (err) {
+                        toast((err as Error).message || 'Không thêm được vào bộ sưu tập', 'danger');
+                      }
+                    }}
+                    className="w-full px-2.5 py-1 rounded-full bg-[var(--tov-bg-subtle)] border border-[var(--tov-border-hairline)] text-[11px] text-[var(--tov-text-secondary)] cursor-pointer"
+                  >
+                    <option value="">+ Gắn vào bộ sưu tập...</option>
+                    {collections
+                      .filter((c) => !(c.dish_ids || []).includes(d.id))
+                      .map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              )}
             </article>
           ))}
         </div>
@@ -425,6 +457,102 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
             ))}
           </div>
         </section>
+      )}
+
+      {/* Day & Meal-Slot Picker Modal for "+ Lịch tuần" */}
+      {planDish && (
+        <div
+          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setPlanDish(null)}
+        >
+          <div
+            className="w-full max-w-[400px] p-5 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] shadow-xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[var(--tov-brand-primary)]">
+                  THÊM VÀO THỰC ĐƠN TUẦN
+                </div>
+                <h3 className="font-editorial font-semibold text-[20px] text-[var(--tov-text-primary)] mt-0.5">
+                  {planDish.name}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPlanDish(null)}
+                className="w-7 h-7 rounded-full bg-[var(--tov-bg-elevated)] text-[13px] cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="space-y-2">
+              <div className="text-[12px] font-semibold text-[var(--tov-text-secondary)]">Chọn ngày</div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {[
+                  [0, 'Hôm nay'],
+                  [1, 'Ngày mai'],
+                  [2, 'Ngày kia'],
+                ].map(([offset, label]) => (
+                  <button
+                    key={String(offset)}
+                    type="button"
+                    onClick={() => setPlanDayOffset(Number(offset))}
+                    className={`py-2 rounded-full text-[12.5px] font-semibold border cursor-pointer ${
+                      planDayOffset === offset
+                        ? 'bg-[var(--tov-espresso)] text-white border-transparent'
+                        : 'bg-[var(--tov-bg-subtle)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-2">
+              <div className="text-[12px] font-semibold text-[var(--tov-text-secondary)]">Chọn bữa</div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    ['breakfast', '☀ Sáng'],
+                    ['lunch', '🍚 Trưa'],
+                    ['dinner', '🌙 Tối'],
+                  ] as const
+                ).map(([sid, lbl]) => (
+                  <button
+                    key={sid}
+                    type="button"
+                    onClick={() => setPlanSlot(sid)}
+                    className={`py-2 rounded-full text-[12.5px] font-semibold border cursor-pointer ${
+                      planSlot === sid
+                        ? 'bg-[var(--tov-brand-primary)] text-white border-transparent'
+                        : 'bg-[var(--tov-bg-subtle)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)]'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={async () => {
+                const targetDate = new Date(Date.now() + 7 * 3600000 + planDayOffset * 86400000).toISOString().slice(0, 10);
+                const slotVi = planSlot === 'breakfast' ? 'Bữa sáng' : planSlot === 'lunch' ? 'Bữa trưa' : 'Bữa tối';
+                try {
+                  await apiPut('/meal-plans/weekly', { days: [{ date: targetDate, meals: { [planSlot]: planDish.id } }] });
+                  toast(`Đã thêm "${planDish.name}" vào ${slotVi} (${targetDate})!`, 'herb');
+                  setPlanDish(null);
+                } catch (e) {
+                  toast((e as Error).message || 'Không thêm được vào thực đơn tuần', 'danger');
+                }
+              }}
+              className="w-full py-2.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[13.5px] font-semibold cursor-pointer"
+            >
+              ✓ Thêm vào thực đơn tuần
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

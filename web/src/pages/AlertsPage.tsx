@@ -18,7 +18,9 @@ interface NotifItem {
   is_read?: boolean;
   read_at?: string | null;
   created_at?: string;
+  delivered_at?: string;
   scheduled_for?: string;
+  weather_label?: string;
   is_demo?: boolean;
   dish_id?: string;
   dishes?: Array<{ dish_id?: string; id?: string; name?: string }>;
@@ -29,6 +31,13 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
   const [inbox, setInbox] = useState<NotifItem[]>([]);
   const [upcoming, setUpcoming] = useState<NotifItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [sentToday, setSentToday] = useState(0);
+  const [maxPerDay, setMaxPerDay] = useState<0 | 1 | 2>(2);
+  const [lunarToday, setLunarToday] = useState<{
+    date_label?: string;
+    is_vegetarian_day?: boolean;
+    next_vegetarian_day?: { date?: string; label?: string; days_until?: number } | null;
+  } | null>(null);
   const [lunch, setLunch] = useState('10:30');
   const [dinner, setDinner] = useState('17:00');
   const [prefs, setPrefs] = useState({
@@ -49,16 +58,33 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
           items?: NotifItem[];
           notifications?: NotifItem[];
           unread_count?: number;
-        }>('/notifications').catch(() => ({ inbox: [] as NotifItem[], upcoming: [] as NotifItem[], items: [] as NotifItem[], notifications: [] as NotifItem[], unread_count: 0 })),
+          sent_today?: number;
+          max_per_day?: number;
+          lunar_today?: {
+            date_label?: string;
+            is_vegetarian_day?: boolean;
+            next_vegetarian_day?: { date?: string; label?: string; days_until?: number } | null;
+          } | null;
+        }>('/notifications').catch(() => ({
+          inbox: [] as NotifItem[],
+          upcoming: [] as NotifItem[],
+          items: [] as NotifItem[],
+          notifications: [] as NotifItem[],
+          unread_count: 0,
+          sent_today: undefined as number | undefined,
+          max_per_day: undefined as number | undefined,
+          lunar_today: null as { date_label?: string; is_vegetarian_day?: boolean; next_vegetarian_day?: { date?: string; label?: string; days_until?: number } | null } | null,
+        })),
         apiGet<{
           lunch?: string;
           dinner?: string;
+          max_per_day?: number;
           meal_suggestions?: boolean;
           lunch_enabled?: boolean;
           dinner_enabled?: boolean;
           weather_aware?: boolean;
           lunar_vegan_reminder?: boolean;
-          meal_reminders?: { lunch?: string; dinner?: string };
+          meal_reminders?: { lunch?: string; dinner?: string; max_per_day?: number };
         }>('/me/notification-settings').catch(() => ({})),
       ]);
       const allItems = nRes.items || nRes.notifications || [];
@@ -66,12 +92,22 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
       const upcomingList = Array.isArray(nRes.upcoming) ? nRes.upcoming : allItems.filter((n) => n.status === 'scheduled');
       setInbox(inboxList);
       setUpcoming(upcomingList);
+      if (typeof nRes.sent_today === 'number') setSentToday(nRes.sent_today);
+      if (nRes.lunar_today) setLunarToday(nRes.lunar_today);
       setUnreadCount(
         typeof nRes.unread_count === 'number'
           ? nRes.unread_count
           : inboxList.filter((n) => !(n.read || n.is_read || n.read_at)).length
       );
       const s = sRes as Record<string, unknown>;
+      const rawMax = typeof s.max_per_day === 'number'
+        ? s.max_per_day
+        : typeof (s.meal_reminders as { max_per_day?: number } | undefined)?.max_per_day === 'number'
+          ? (s.meal_reminders as { max_per_day: number }).max_per_day
+          : typeof nRes.max_per_day === 'number'
+            ? nRes.max_per_day
+            : null;
+      if (rawMax === 0 || rawMax === 1 || rawMax === 2) setMaxPerDay(rawMax);
       if (typeof s.lunch === 'string') setLunch(s.lunch);
       else if (typeof (s.meal_reminders as { lunch?: string } | undefined)?.lunch === 'string') setLunch((s.meal_reminders as { lunch: string }).lunch);
       if (typeof s.dinner === 'string') setDinner(s.dinner);
@@ -117,7 +153,7 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
     const next = { ...prefs, [k]: !prefs[k] };
     setPrefs(next);
     try {
-      await apiPut('/me/notification-settings', { ...next, lunch, dinner });
+      await apiPut('/me/notification-settings', next);
       setNotice({ ok: true, text: 'Đã lưu tùy chỉnh thông báo của bạn.' });
     } catch (err) {
       setPrefs(prev);
@@ -137,8 +173,13 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
 
   const saveSchedule = async () => {
     try {
-      await apiPut('/me/meal-schedule', { lunch, dinner, max_per_day: 2 });
-      setNotice({ ok: true, text: `Đã lưu lịch nhắc bữa ăn: Trưa ${lunch} · Tối ${dinner}.` });
+      await apiPut('/me/meal-schedule', { lunch, dinner, max_per_day: maxPerDay });
+      setNotice({
+        ok: true,
+        text: maxPerDay === 0
+          ? 'Đã tạm tắt nhắc bữa hằng ngày (0 lần/ngày).'
+          : `Đã lưu lịch nhắc bữa ăn: Trưa ${lunch} · Tối ${dinner} (tối đa ${maxPerDay} lần/ngày).`,
+      });
       await loadAlerts();
     } catch (err) {
       setNotice({ ok: false, text: (err as Error).message || 'Giờ nhắc không hợp lệ — kiểm tra lại giờ trưa phải trước giờ tối.' });
@@ -163,6 +204,20 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
           <p className="text-[14px] text-[var(--tov-text-muted)] mt-1">
             Chỉ gửi tối đa 2 nhắc bữa hữu ích mỗi ngày — thông báo đẩy trình duyệt đang chạy chế độ mô phỏng Sandbox.
           </p>
+          <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[12px]">
+            <span className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] font-semibold tabular-nums">
+              Đã gửi hôm nay: {sentToday}/{maxPerDay} nhắc
+            </span>
+            {lunarToday && (
+              <span className="px-2.5 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] font-semibold">
+                🌙 {lunarToday.is_vegetarian_day
+                  ? `Hôm nay là ngày ăn chay (${lunarToday.date_label || 'Mùng 1 / Rằm'})`
+                  : lunarToday.next_vegetarian_day?.label
+                    ? `Ngày chay tiếp theo: ${lunarToday.next_vegetarian_day.label}${typeof lunarToday.next_vegetarian_day.days_until === 'number' ? ` (còn ${lunarToday.next_vegetarian_day.days_until} ngày)` : ''}`
+                    : lunarToday.date_label || 'Âm lịch Việt Nam'}
+              </span>
+            )}
+          </div>
         </div>
         <div className="flex flex-wrap gap-2 self-start sm:self-auto">
           <button
@@ -220,9 +275,19 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
                           <h3 className="font-semibold text-[15px] text-[var(--tov-text-primary)]">
                             {n.title || 'Thông báo từ Măm AI'}
                           </h3>
+                          {n.weather_label && (
+                            <span className="px-2 py-0.5 rounded-full bg-[#E0F2FE] text-[#0369A1] dark:bg-[#0284C7]/20 dark:text-[#7DD3FC] text-[10px] font-semibold">
+                              ⛅ {n.weather_label}
+                            </span>
+                          )}
                           {n.is_demo && (
                             <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10px] font-semibold text-[var(--tov-text-muted)]">
                               Dữ liệu demo
+                            </span>
+                          )}
+                          {(n.delivered_at || n.created_at) && (
+                            <span className="ml-auto text-[11px] text-[var(--tov-text-muted)] tabular-nums">
+                              {new Date(n.delivered_at || n.created_at || '').toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}
                             </span>
                           )}
                         </div>
@@ -322,6 +387,30 @@ export function AlertsPage({ onNavigate }: AlertsPageProps) {
                   className="mt-1 w-full bg-transparent text-[18px] font-semibold text-[var(--tov-text-primary)] focus:outline-none"
                 />
               </label>
+            </div>
+
+            <div className="mt-3 space-y-1.5">
+              <div className="text-[11.5px] font-semibold text-[var(--tov-text-muted)]">Giới hạn số lần nhắc mỗi ngày</div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {([
+                  [0, 'Tắt (0)'],
+                  [1, '1 lần/ngày'],
+                  [2, '2 lần/ngày'],
+                ] as const).map(([val, lbl]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => setMaxPerDay(val)}
+                    className={`py-2 rounded-full text-[12px] font-semibold border cursor-pointer ${
+                      maxPerDay === val
+                        ? 'bg-[var(--tov-espresso)] text-white border-transparent'
+                        : 'bg-[var(--tov-bg-canvas)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)]'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <button

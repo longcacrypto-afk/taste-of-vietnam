@@ -155,6 +155,8 @@ export function ProfilePage({
     if (typeof p.kcal_goal === 'number') setKcalGoal(p.kcal_goal);
     if (typeof p.gps_consent === 'boolean') setGpsConsent(p.gps_consent);
     if (typeof p.pdpd_consent === 'boolean') setAiConsent(p.pdpd_consent);
+    const sp = (p as Profile & { saved_place?: string }).saved_place;
+    if (sp === 'home' || sp === 'work') setSavedPlace(sp);
   }, [profile]);
 
   useEffect(() => {
@@ -198,22 +200,25 @@ export function ProfilePage({
       .catch(() => {});
   }, []);
 
-  const selfAllergies = profile?.hard_allergies || [];
-  const sharedAllergies = Array.from(
-    new Set([
-      ...selfAllergies,
-      ...household.filter((h) => h.eats_with).flatMap((h) => h.allergies),
-    ])
-  );
+  // Keep personal allergies separate from household union so adding a personal allergen never leaks member flags into self_allergies
+  const householdAllergies = household.filter((h) => h.eats_with).flatMap((h) => h.allergies || []);
+  const selfAllergies: string[] = (() => {
+    const explicit = (profile as Profile & { self_allergies?: string[] })?.self_allergies;
+    if (Array.isArray(explicit)) return explicit;
+    const hSet = new Set(householdAllergies);
+    return (profile?.hard_allergies || []).filter((k) => !hSet.has(k));
+  })();
+  const sharedAllergies = Array.from(new Set([...selfAllergies, ...householdAllergies]));
   const regions = profile?.regions || [];
 
   const handleAddAllergy = async (key: string) => {
     if (selfAllergies.includes(key) || saving) return;
     setSaving(true);
-    const next = [...selfAllergies, key];
+    const nextSelf = [...selfAllergies, key];
+    const nextUnion = Array.from(new Set([...nextSelf, ...householdAllergies]));
     try {
-      const updated = await apiPut<Profile>('/me/profile', { hard_allergies: next });
-      onProfileChange({ ...(profile || {}), ...updated, hard_allergies: next });
+      const updated = await apiPut<Profile>('/me/profile', { self_allergies: nextSelf, hard_allergies: nextSelf });
+      onProfileChange({ ...(profile || {}), ...updated, hard_allergies: updated.hard_allergies || nextUnion });
       setNotice(`Lá Guard đã kích hoạt chặn cứng 100% món chứa ${ALLERGY_LABEL[key]}.`);
     } catch (err) {
       setNotice((err as Error).message || `Chưa lưu được dị ứng ${ALLERGY_LABEL[key]} — vui lòng thử lại.`);
@@ -317,11 +322,23 @@ export function ProfilePage({
       return;
     }
     try {
-      await apiPost('/me/deletion', { confirm: 'XÓA' });
-      setDeletionPending(true);
+      const res = await apiPost<{ deleted?: boolean; deleted_immediately?: boolean; pending?: boolean }>('/me/deletion', { confirm: 'XÓA' });
       setDeleteOpen(false);
       setDeleteWord('');
-      setPdpdMsg('Đã ghi nhận hẹn xóa tài khoản sau 14 ngày (NĐ 356/2025). Bạn có thể hủy bất kỳ lúc nào.');
+      if (res.deleted_immediately || (res.deleted && !res.pending)) {
+        setDeletionPending(false);
+        try {
+          window.localStorage.removeItem('tov_auth_token');
+          window.sessionStorage.clear();
+        } catch {
+          // ignore
+        }
+        setPdpdMsg('Đã xóa ngay phiên khách và toàn bộ dữ liệu tạm. Đang làm mới phiên...');
+        window.setTimeout(() => window.location.reload(), 900);
+      } else {
+        setDeletionPending(true);
+        setPdpdMsg('Đã ghi nhận hẹn xóa tài khoản sau 14 ngày (NĐ 356/2025). Bạn có thể hủy bất kỳ lúc nào.');
+      }
     } catch (e) {
       setPdpdMsg((e as Error).message || 'Không thể tạo yêu cầu xóa tài khoản lúc này.');
     }
@@ -1061,7 +1078,8 @@ export function ProfilePage({
                   const next = !aiConsent;
                   setAiConsent(next);
                   try {
-                    await apiPatch('/me/profile', { pdpd_consent: next });
+                    const updated = await apiPatch<Profile>('/me/profile', { pdpd_consent: next });
+                    onProfileChange({ ...(profile || {}), ...updated });
                     setPdpdMsg(next ? 'Đã bật và ghi nhật ký đồng ý Cá nhân hóa AI (consent_log).' : 'Đã tắt đồng ý Cá nhân hóa AI.');
                   } catch (err) {
                     setAiConsent(prev);
@@ -1082,7 +1100,8 @@ export function ProfilePage({
                   const next = !gpsConsent;
                   setGpsConsent(next);
                   try {
-                    await apiPatch('/me/profile', { gps_consent: next });
+                    const updated = await apiPatch<Profile>('/me/profile', { gps_consent: next });
+                    onProfileChange({ ...(profile || {}), ...updated });
                     setPdpdMsg(next ? 'Đã đồng ý dùng tọa độ GPS tìm quán gần.' : 'Đã tắt GPS và xóa tọa độ GPS đã lưu.');
                   } catch (err) {
                     setGpsConsent(prev);
@@ -1154,7 +1173,14 @@ export function ProfilePage({
             </div>
 
             {consentLogOpen && (() => {
-              const logs = ((profile as Profile & { consent_log?: Array<{ field?: string; value?: unknown; at?: string; version?: string; purpose?: string }> })?.consent_log || []).slice(-12).reverse();
+              const logs = ((profile as Profile & { consent_log?: Array<{ field?: string; value?: unknown; granted?: boolean; at?: string; version?: string; purpose?: string }> })?.consent_log || []).slice(-12).reverse();
+              const PURPOSE_VI: Record<string, string> = {
+                pdpd_consent: 'Cá nhân hóa & Trí nhớ Măm AI',
+                personalization: 'Cá nhân hóa & Trí nhớ Măm AI',
+                gps_consent: 'Vị trí GPS tìm quán gần',
+                location: 'Vị trí GPS tìm quán gần',
+                health: 'Dữ liệu dinh dưỡng & sức khỏe',
+              };
               return (
                 <div className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-1.5 text-[12px]">
                   <div className="font-semibold text-[var(--tov-text-muted)]">
@@ -1163,19 +1189,23 @@ export function ProfilePage({
                   {logs.length === 0 ? (
                     <div className="text-[var(--tov-text-muted)]">Chưa có bản ghi đồng ý nào. Bật/tắt các công tắc phía trên để ghi nhận.</div>
                   ) : (
-                    logs.map((entry, idx) => (
-                      <div key={`${entry.at || idx}-${idx}`} className="flex flex-wrap items-center justify-between gap-2 py-1 border-b last:border-b-0 border-[var(--tov-border-hairline)]">
-                        <span>
-                          <strong>{entry.field || entry.purpose || 'pdpd_consent'}</strong>:{' '}
-                          <span className={entry.value ? 'text-[var(--tov-herb)] font-semibold' : 'text-[var(--tov-text-muted)]'}>
-                            {entry.value === true ? 'Đồng ý' : entry.value === false ? 'Đã rút lại' : String(entry.value ?? '')}
+                    logs.map((entry, idx) => {
+                      const rawKey = entry.purpose || entry.field || 'pdpd_consent';
+                      const grantedVal = entry.granted !== undefined ? entry.granted : entry.value;
+                      return (
+                        <div key={`${entry.at || idx}-${idx}`} className="flex flex-wrap items-center justify-between gap-2 py-1 border-b last:border-b-0 border-[var(--tov-border-hairline)]">
+                          <span>
+                            <strong>{PURPOSE_VI[rawKey] || rawKey}</strong>:{' '}
+                            <span className={grantedVal ? 'text-[var(--tov-herb)] font-semibold' : 'text-[var(--tov-text-muted)]'}>
+                              {grantedVal === true ? 'Đồng ý' : grantedVal === false ? 'Đã rút lại' : String(grantedVal ?? '')}
+                            </span>
                           </span>
-                        </span>
-                        <span className="text-[11px] text-[var(--tov-text-muted)] tabular-nums">
-                          {entry.at ? new Date(entry.at).toLocaleString('vi-VN') : ''}
-                        </span>
-                      </div>
-                    ))
+                          <span className="text-[11px] text-[var(--tov-text-muted)] tabular-nums">
+                            {entry.at ? new Date(entry.at).toLocaleString('vi-VN') : ''}
+                          </span>
+                        </div>
+                      );
+                    })
                   )}
                 </div>
               );

@@ -63,8 +63,9 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
   const [editingItem, setEditingItem] = useState<{ id: string; name: string; quantity: string; unit: string; compartment: string; expires_in_days: string } | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
   const [quickPantry, setQuickPantry] = useState<string[]>([]);
-  const [pantryMatches, setPantryMatches] = useState<Array<{ dish_id?: string; id?: string; name: string; img_key?: string | null; matched_count?: number; missing_count?: number; matched?: string[] }>>([]);
+  const [pantryMatches, setPantryMatches] = useState<Array<{ dish_id?: string; id?: string; name: string; img_key?: string | null; matched_count?: number; missing_count?: number; matched?: string[]; missing?: string[] }>>([]);
   const [pantryBusy, setPantryBusy] = useState(false);
+  const [deductingId, setDeductingId] = useState<string | null>(null);
   const [mobileTab, setMobileTab] = useState<'inventory' | 'cook'>('inventory');
 
   const PANTRY_CHIPS = ['Trứng', 'Thịt heo', 'Thịt gà', 'Thịt bò', 'Đậu hũ', 'Cà chua', 'Rau muống', 'Bún', 'Cơm', 'Nấm'];
@@ -77,14 +78,31 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
     }
     setPantryBusy(true);
     try {
-      const res = await apiPost<{ items?: typeof pantryMatches; dishes?: typeof pantryMatches }>('/dishes/by-ingredients', {
+      const res = await apiPost<{ suggestions?: typeof pantryMatches; items?: typeof pantryMatches; dishes?: typeof pantryMatches }>('/dishes/by-ingredients', {
         ingredients: nextList,
       });
-      setPantryMatches((res.items || res.dishes || []).slice(0, 5));
+      setPantryMatches((res.suggestions || res.items || res.dishes || []).slice(0, 6));
     } catch {
       setPantryMatches([]);
     } finally {
       setPantryBusy(false);
+    }
+  };
+
+  const deductAfterCooking = async (dishId: string, dishName: string, matched?: string[]) => {
+    if (deductingId) return;
+    setDeductingId(dishId);
+    try {
+      const res = await apiPost<{ deducted_count?: number; message?: string }>('/fridge/deduct', {
+        dish_id: dishId,
+        ingredients: matched || [],
+      });
+      toast(res.message || `Đã trừ nguyên liệu nấu "${dishName}" khỏi tủ lạnh!`, 'herb');
+      await loadFridge();
+    } catch (err) {
+      toast((err as Error).message || 'Không trừ được nguyên liệu tủ lạnh', 'danger');
+    } finally {
+      setDeductingId(null);
     }
   };
 
@@ -265,6 +283,7 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
         compartment: comp === 'all' ? 'chill' : comp,
       });
       setNewName('');
+      setNewQty('');
       toast(`Đã thêm "${newName.trim()}" vào tủ lạnh`, 'herb');
       await loadFridge();
     } catch (err) {
@@ -445,8 +464,9 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
                     className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12px]"
                   >
                     <option value="chill">Ngăn mát</option>
-                    <option value="freezer">Ngăn đá</option>
-                    <option value="pantry">Kệ khô</option>
+                    <option value="freeze">Ngăn đá</option>
+                    <option value="vegetable">Ngăn rau củ</option>
+                    <option value="door">Cánh tủ</option>
                   </select>
                   <input
                     type="number"
@@ -481,7 +501,7 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
               e.preventDefault();
               if (!unknownBarcode.name.trim()) return;
               try {
-                await apiPost('/fridge/scan', { barcode: unknownBarcode.code, name: unknownBarcode.name.trim() });
+                await apiPost('/fridge/scan', { barcode: unknownBarcode.code, name: unknownBarcode.name.trim(), expires_in_days: 7 });
                 toast(`Đã lưu "${unknownBarcode.name.trim()}" (${unknownBarcode.code}) vào tủ lạnh!`, 'herb');
                 setUnknownBarcode(null);
                 await loadFridge();
@@ -506,6 +526,13 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
               Đóng
             </button>
           </form>
+        )}
+
+        {scanMsg && (
+          <div className="mt-3 p-3 rounded-[14px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/25 text-[12.5px] font-medium text-[var(--tov-herb)] flex items-center justify-between gap-2">
+            <span>{scanMsg}</span>
+            <button type="button" onClick={() => setScanMsg(null)} className="text-[11px] font-bold shrink-0 cursor-pointer">✕</button>
+          </div>
         )}
 
       {/* Desktop 2-Col (Left Inventory + Right Soft-Rose Rescue & Bếp Suggestions) */}
@@ -773,35 +800,49 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
 
             <div className="space-y-3">
               {suggestions.slice(0, 4).map((s) => (
-                <button
+                <div
                   key={s.dish_id}
-                  type="button"
-                  onClick={() => onNavigate('dish', { dishId: s.dish_id })}
-                  className="w-full text-left p-2.5 rounded-[16px] hover:bg-[var(--tov-bg-elevated)] transition-colors flex items-center gap-3 cursor-pointer"
+                  className="p-2.5 rounded-[16px] hover:bg-[var(--tov-bg-elevated)] transition-colors space-y-2"
                 >
-                  <img
-                    src={getDishImage(s.img_key || undefined, s.dish_id, s.name)}
-                    alt={s.name}
-                    className="w-[64px] h-[64px] rounded-[12px] object-cover shrink-0 bg-[var(--tov-bg-elevated)]"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="font-editorial font-semibold text-[16.5px] leading-[21px] text-[var(--tov-text-primary)] truncate">
-                      {s.name}
-                    </div>
-                    <div className="text-[12px] text-[var(--tov-herb)] font-medium mt-0.5 truncate">
-                      {s.matched?.length ? `Khớp ${s.matched.length} nguyên liệu` : 'Phù hợp tủ lạnh'}
-                      {s.missing_count ? ` · Thiếu ${s.missing_count}` : ' · Đủ nấu ngay'}
-                    </div>
-                    {(s.prep_minutes || s.calories) && (
-                      <div className="text-[11.5px] text-[var(--tov-text-muted)]">
-                        {[s.prep_minutes ? `${s.prep_minutes} phút` : null, s.calories ? `${Math.round(s.calories)} kcal` : null]
-                          .filter(Boolean)
-                          .join(' · ')}
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('dish', { dishId: s.dish_id })}
+                    className="w-full text-left flex items-center gap-3 cursor-pointer"
+                  >
+                    <img
+                      src={getDishImage(s.img_key || undefined, s.dish_id, s.name)}
+                      alt={s.name}
+                      className="w-[64px] h-[64px] rounded-[12px] object-cover shrink-0 bg-[var(--tov-bg-elevated)]"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="font-editorial font-semibold text-[16.5px] leading-[21px] text-[var(--tov-text-primary)] truncate">
+                        {s.name}
                       </div>
-                    )}
+                      <div className="text-[12px] text-[var(--tov-herb)] font-medium mt-0.5 truncate">
+                        {s.matched?.length ? `Khớp ${s.matched.length} nguyên liệu` : 'Phù hợp tủ lạnh'}
+                        {s.missing_count ? ` · Thiếu ${s.missing_count}` : ' · Đủ nấu ngay'}
+                      </div>
+                      {(s.prep_minutes || s.calories) && (
+                        <div className="text-[11.5px] text-[var(--tov-text-muted)]">
+                          {[s.prep_minutes ? `${s.prep_minutes} phút` : null, s.calories ? `${Math.round(s.calories)} kcal` : null]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </div>
+                      )}
+                    </div>
+                    <VnIcon name="chevronRight" className="w-4 h-4 text-[var(--tov-text-muted)] shrink-0" />
+                  </button>
+                  <div className="flex items-center justify-end gap-2 pl-[76px]">
+                    <button
+                      type="button"
+                      disabled={deductingId === s.dish_id}
+                      onClick={() => deductAfterCooking(s.dish_id, s.name, s.matched)}
+                      className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] hover:bg-[var(--tov-herb)] hover:text-white text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      {deductingId === s.dish_id ? 'Đang trừ...' : '🍳 Đã nấu → Trừ đồ tủ lạnh'}
+                    </button>
                   </div>
-                  <VnIcon name="chevronRight" className="w-4 h-4 text-[var(--tov-text-muted)] shrink-0" />
-                </button>
+                </div>
               ))}
             </div>
           </div>
@@ -852,8 +893,11 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
                       <div className="min-w-0">
                         <div className="text-[13px] font-semibold truncate">{m.name}</div>
                         <div className="text-[11.5px] text-[var(--tov-herb)]">
-                          Khớp {m.matched?.length || m.matched_count || quickPantry.length} món
-                          {m.missing_count ? ` · Thiếu ${m.missing_count}` : ' · Nấu ngay'}
+                          Khớp {m.matched?.length || m.matched_count || quickPantry.length} nguyên liệu
+                          {(() => {
+                            const miss = Array.isArray(m.missing) ? m.missing.length : (m.missing_count || 0);
+                            return miss > 0 ? ` · Thiếu ${miss}` : ' · Nấu ngay';
+                          })()}
                         </div>
                       </div>
                       <VnIcon name="chevronRight" className="w-4 h-4 text-[var(--tov-text-muted)] shrink-0" />

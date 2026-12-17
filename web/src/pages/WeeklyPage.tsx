@@ -228,14 +228,51 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
     toast(`Đã đổi ngẫu nhiên sang "${chosen.name}"`, 'herb');
   };
 
+  const aisleLabelVi = (raw?: string | null) => {
+    const k = String(raw || '').trim().toUpperCase();
+    const MAP: Record<string, string> = {
+      PROTEIN: 'Thịt, Cá & Trứng',
+      PRODUCE: 'Rau củ & Trái cây',
+      DRY: 'Đồ khô, Bún & Gạo',
+      CONDIMENT: 'Gia vị & Nước chấm',
+      DAIRY: 'Sữa & Chế phẩm',
+      EXTRA: 'Mục bạn thêm',
+      OTHER: 'Nguyên liệu khác',
+    };
+    return MAP[k] || (raw && raw.trim() ? raw.trim() : 'Nguyên liệu khác');
+  };
+
   const copyGroceryList = async () => {
-    const remaining = groceries.filter((g) => !(g.checked || g.bought));
-    const text = remaining
-      .map((g) => `- ${g.name}: ${g.to_buy_amount ?? g.amount ?? 1} ${g.to_buy_unit ?? g.unit ?? ''}`.trim())
-      .join('\n');
+    const remaining = groceries.filter((g) => !(g.checked || g.bought) && !g.in_fridge && (g.to_buy_amount == null || g.to_buy_amount > 0));
+    if (!remaining.length) {
+      toast('Giỏ đi chợ đã mua đủ hoặc đã có sẵn trong tủ lạnh!', 'herb');
+      return;
+    }
+    const byAisle = new Map<string, GroceryItem[]>();
+    remaining.forEach((g) => {
+      const lbl = aisleLabelVi(g.aisle);
+      byAisle.set(lbl, [...(byAisle.get(lbl) || []), g]);
+    });
+    const sections = Array.from(byAisle.entries()).map(([aisle, list]) => {
+      const lines = list.map((g) => {
+        const amt = g.to_buy_amount ?? g.amount;
+        const unit = (g.to_buy_unit ?? g.unit ?? '').trim();
+        const qtyStr = amt != null && amt > 0 ? `${amt}${unit ? ' ' + unit : ''}` : 'vừa đủ';
+        return `  • ${g.name}: ${qtyStr}`;
+      });
+      return `▸ ${aisle}:\n${lines.join('\n')}`;
+    });
+    const planExt = plan as (WeeklyPlanRes & { estimated_total_vnd?: number; estimated_budget_vnd?: number }) | null;
+    const estVnd = planExt?.estimated_total_vnd ?? planExt?.estimated_budget_vnd ?? null;
+    const budgetLine = estVnd ? `\n💰 Dự trù: ~${formatVnd(estVnd)}` : '';
+    const fullText = `🛒 Danh sách đi chợ tuần (${servings} người · ${remaining.length} món cần mua)${budgetLine}\n\n${sections.join('\n\n')}`;
     try {
-      await navigator.clipboard.writeText(`Danh sách đi chợ tuần (${servings} người):\n${text}`);
-      toast(`Đã sao chép ${remaining.length} nguyên liệu cần mua!`, 'herb');
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function' && window.innerWidth < 768) {
+        await navigator.share({ title: 'Danh sách đi chợ Taste of Vietnam', text: fullText });
+        return;
+      }
+      await navigator.clipboard.writeText(fullText);
+      toast(`Đã chép ${remaining.length} mục cần mua (đã chia nhóm quầy chợ, sẵn gửi Zalo)!`, 'herb');
     } catch {
       toast(`Có ${remaining.length} nguyên liệu cần mua trong danh sách.`, 'espresso');
     }
@@ -338,28 +375,42 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
     const bought = groceries.filter((g) => g.checked || g.bought);
     if (!bought.length || syncingFridge) return;
     setSyncingFridge(true);
-    let added = 0;
-    for (const item of bought.slice(0, 20)) {
-      const { compartment, expires_in_days } = inferFridgePlacement(item);
-      try {
-        await apiPost('/fridge/inventory', {
-          name: item.name,
-          quantity: Number(item.to_buy_amount ?? item.amount ?? 1) || 1,
-          unit: String(item.to_buy_unit ?? item.unit ?? 'g').trim() || 'g',
-          compartment,
-          expires_in_days,
-        });
-        added += 1;
-      } catch {
-        // continue syncing remaining items
+    try {
+      const invRes = await apiGet<{ items?: Array<{ name?: string }> }>('/fridge/inventory').catch(() => ({ items: [] }));
+      const normName = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').trim();
+      const existingNames = new Set((invRes.items || []).map((x) => normName(x.name || '')).filter(Boolean));
+      const freshItems = bought.filter((g) => !existingNames.has(normName(g.name || '')));
+      if (!freshItems.length) {
+        toast('Tất cả nguyên liệu đã mua đều đã có sẵn trong Tủ lạnh AI rồi!', 'espresso');
+        return;
       }
-    }
-    setSyncingFridge(false);
-    if (added > 0) {
-      toast(`Đã cất ${added}/${bought.length} nguyên liệu đã mua vào Tủ lạnh AI!`, 'herb');
-      await loadData();
-    } else {
-      toast('Không thể đồng bộ vào Tủ lạnh AI lúc này', 'danger');
+      const results = await Promise.allSettled(
+        freshItems.map((item) => {
+          const { compartment, expires_in_days } = inferFridgePlacement(item);
+          return apiPost('/fridge/inventory', {
+            name: item.name,
+            quantity: Number(item.to_buy_amount ?? item.amount ?? 1) || 1,
+            unit: String(item.to_buy_unit ?? item.unit ?? 'g').trim() || 'g',
+            compartment,
+            expires_in_days,
+          });
+        })
+      );
+      const added = results.filter((r) => r.status === 'fulfilled').length;
+      const skipped = bought.length - freshItems.length;
+      if (added > 0) {
+        toast(
+          skipped > 0
+            ? `Đã cất ${added} nguyên liệu mới vào Tủ lạnh AI (bỏ qua ${skipped} mục đã có sẵn)!`
+            : `Đã cất ${added}/${bought.length} nguyên liệu đã mua vào Tủ lạnh AI!`,
+          'herb'
+        );
+        await loadData();
+      } else {
+        toast('Không thể đồng bộ vào Tủ lạnh AI lúc này', 'danger');
+      }
+    } finally {
+      setSyncingFridge(false);
     }
   };
 
@@ -1093,7 +1144,7 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
               (() => {
                 const groups = new Map<string, GroceryItem[]>();
                 groceries.forEach((item) => {
-                  const key = (item.aisle || '').trim() || 'Nguyên liệu khác';
+                  const key = aisleLabelVi(item.extra ? 'EXTRA' : item.aisle);
                   const list = groups.get(key) || [];
                   list.push(item);
                   groups.set(key, list);
