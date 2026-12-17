@@ -6,6 +6,8 @@ import { MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
 
+const FRIDGE_UNITS = ['g', 'kg', 'ml', 'lít', 'quả', 'trái', 'củ', 'nhánh', 'lát', 'miếng', 'hộp', 'chai', 'gói', 'lon', 'bó', 'con', 'khay', 'cây', 'tép', 'muỗng', 'chén'];
+
 interface FridgePageProps {
   onNavigate: (r: RouteId, extra?: { dishId?: string; prompt?: string }) => void;
 }
@@ -57,6 +59,7 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
   const [scanMsg, setScanMsg] = useState<string | null>(null);
   const [photoDrafts, setPhotoDrafts] = useState<Array<{ name: string; qty: number; unit: string; compartment: string; expires_in_days?: number; keep: boolean; allergyWarn?: string }>>([]);
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [unknownBarcode, setUnknownBarcode] = useState<{ code: string; name: string } | null>(null);
   const [editingItem, setEditingItem] = useState<{ id: string; name: string; quantity: string; unit: string; compartment: string; expires_in_days: string } | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
 
@@ -153,11 +156,16 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
         message?: string;
       }>('/fridge/scan', { barcode: barcode.trim() });
       const found = res.scanned_item?.name || res.item?.name || res.matched?.name || `Mã GS1 ${barcode.trim()}`;
+      setUnknownBarcode(null);
       setScanMsg(`Đã nhận diện "${found}" và thêm vào tủ lạnh (không lưu ảnh lên máy chủ).`);
       toast(`Đã thêm "${found}" từ mã vạch GS1`, 'herb');
       await loadFridge();
     } catch (err) {
-      setScanMsg((err as Error).message || `Chưa tìm thấy mã GS1 ${barcode.trim()} — bạn có thể thêm nhanh bằng ô phía trên.`);
+      const code = barcode.trim();
+      if (/^\d{8,14}$/.test(code)) {
+        setUnknownBarcode({ code, name: '' });
+      }
+      setScanMsg((err as Error).message || `Chưa tìm thấy mã GS1 ${code} — bạn có thể đặt tên sản phẩm ngay bên dưới để lưu.`);
     }
   };
 
@@ -363,17 +371,48 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
                   <input
                     value={dr.name}
                     onChange={(e) => setPhotoDrafts((p) => p.map((x, xi) => (xi === i ? { ...x, name: e.target.value } : x)))}
-                    className="flex-1 min-w-[150px] px-3 py-1 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]"
+                    placeholder="Tên nguyên liệu"
+                    className="flex-1 min-w-[130px] px-3 py-1 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]"
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    value={dr.qty}
+                    onChange={(e) => setPhotoDrafts((p) => p.map((x, xi) => (xi === i ? { ...x, qty: Math.max(1, Number(e.target.value) || 1) } : x)))}
+                    aria-label="Số lượng"
+                    className="w-16 px-2.5 py-1 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12px]"
                   />
                   <select
                     value={dr.unit}
                     onChange={(e) => setPhotoDrafts((p) => p.map((x, xi) => (xi === i ? { ...x, unit: e.target.value } : x)))}
                     className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12px]"
                   >
-                    {['g', 'kg', 'quả', 'trái', 'lon', 'củ', 'nhánh', 'lát', 'miếng'].map((u) => (
+                    {FRIDGE_UNITS.map((u) => (
                       <option key={u} value={u}>{u}</option>
                     ))}
                   </select>
+                  <select
+                    value={dr.compartment}
+                    onChange={(e) => setPhotoDrafts((p) => p.map((x, xi) => (xi === i ? { ...x, compartment: e.target.value } : x)))}
+                    className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12px]"
+                  >
+                    <option value="chill">Ngăn mát</option>
+                    <option value="freezer">Ngăn đá</option>
+                    <option value="pantry">Kệ khô</option>
+                  </select>
+                  <input
+                    type="number"
+                    min={0}
+                    max={365}
+                    value={dr.expires_in_days ?? ''}
+                    onChange={(e) =>
+                      setPhotoDrafts((p) =>
+                        p.map((x, xi) => (xi === i ? { ...x, expires_in_days: e.target.value === '' ? undefined : Number(e.target.value) } : x))
+                      )
+                    }
+                    placeholder="HSD (ngày)"
+                    className="w-24 px-2.5 py-1 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12px]"
+                  />
                   {dr.allergyWarn && <span className="text-[11.5px] font-semibold text-[var(--tov-danger)]">⚠ {dr.allergyWarn}</span>}
                 </div>
               ))}
@@ -386,6 +425,39 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
               Xác nhận lưu {photoDrafts.filter((x) => x.keep).length} nguyên liệu vào Tủ lạnh
             </button>
           </div>
+        )}
+
+        {unknownBarcode && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!unknownBarcode.name.trim()) return;
+              try {
+                await apiPost('/fridge/scan', { barcode: unknownBarcode.code, name: unknownBarcode.name.trim() });
+                toast(`Đã lưu "${unknownBarcode.name.trim()}" (${unknownBarcode.code}) vào tủ lạnh!`, 'herb');
+                setUnknownBarcode(null);
+                await loadFridge();
+              } catch (err) {
+                toast((err as Error).message || 'Không thể lưu mã vạch này', 'danger');
+              }
+            }}
+            className="mt-4 p-4 rounded-[18px] bg-[var(--tov-bg-surface)] border border-[var(--tov-brand-primary)]/35 flex flex-wrap items-center gap-2 text-[13px]"
+          >
+            <span className="text-[12px] font-semibold text-[var(--tov-text-secondary)]">Mã GS1 {unknownBarcode.code}:</span>
+            <input
+              required
+              value={unknownBarcode.name}
+              onChange={(e) => setUnknownBarcode({ ...unknownBarcode, name: e.target.value })}
+              placeholder="Nhập tên sản phẩm để lưu vào tủ lạnh..."
+              className="flex-1 min-w-[180px] px-3.5 py-1.5 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]"
+            />
+            <button type="submit" className="px-4 py-1.5 rounded-full bg-[var(--tov-herb)] text-white text-[12px] font-semibold cursor-pointer">
+              Lưu vào tủ
+            </button>
+            <button type="button" onClick={() => setUnknownBarcode(null)} className="text-[12px] text-[var(--tov-text-muted)] cursor-pointer">
+              Đóng
+            </button>
+          </form>
         )}
 
       {/* Desktop 2-Col (Left Inventory + Right Soft-Rose Rescue & Bếp Suggestions) */}
@@ -426,7 +498,8 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
             ) : (
               <div className="divide-y divide-[var(--tov-border-hairline)]">
                 {filtered.map((item) => {
-                  const urgent = item.is_expiring_soon || (item.expires_in_days != null && item.expires_in_days <= 2);
+                  const expired = Boolean((item as FridgeItem & { is_expired?: boolean }).is_expired) || (item.expires_in_days != null && item.expires_in_days < 0);
+                  const urgent = expired || item.is_expiring_soon || (item.expires_in_days != null && item.expires_in_days <= 2);
                   return (
                     <div key={item.id} className="px-4 sm:px-5 py-3.5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4">
                       <div className="min-w-0">
@@ -448,15 +521,19 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
                       <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
                         <span
                           className={`px-3 py-1 rounded-full text-[11.5px] font-semibold ${
-                            urgent
-                              ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]'
-                              : 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]'
+                            expired
+                              ? 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]'
+                              : urgent
+                                ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]'
+                                : 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]'
                           }`}
                         >
                           {item.expires_in_days != null
-                            ? item.expires_in_days <= 0
-                              ? 'Dùng hôm nay'
-                              : `Còn ${item.expires_in_days} ngày`
+                            ? item.expires_in_days < 0
+                              ? `Đã quá hạn ${Math.abs(item.expires_in_days)} ngày`
+                              : item.expires_in_days === 0
+                                ? 'Dùng hôm nay'
+                                : `Còn ${item.expires_in_days} ngày`
                             : 'Còn tươi'}
                         </span>
                         <button

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ALLERGY_LABEL, apiDelete, apiGet, apiPatch, apiPost, apiPut, formatVnd, Place } from '../lib/api';
 import { getDishImage } from '../lib/imageMap';
+import { compressImageToDataUrl } from '../lib/imageUpload';
 import { MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
@@ -9,7 +10,8 @@ export type CommunityTab = 'poll' | 'kitchen' | 'reviews' | 'streak';
 
 interface CommunityPageProps {
   initialTab?: CommunityTab;
-  onNavigate: (r: RouteId, extra?: { dishId?: string; tab?: string }) => void;
+  initialPlaceId?: string;
+  onNavigate: (r: RouteId, extra?: { dishId?: string; placeId?: string; tab?: string }) => void;
 }
 
 interface CommunityRecipe {
@@ -27,12 +29,50 @@ interface CommunityRecipe {
   tips_received_vnd?: number;
   zero_waste_tag?: string | null;
   ingredients?: string[];
+  steps?: string[];
+  photo_url?: string | null;
   allergen_tags?: string[];
   img_key?: string;
   is_demo?: boolean;
   liked_by_me?: boolean;
   is_mine?: boolean;
   payout_ready?: boolean;
+  confirmed_tip_count?: number;
+  profile_warning?: string;
+}
+
+interface TipIntentRes {
+  tip_id: string;
+  recipe_id: string;
+  recipe_title?: string;
+  author?: string;
+  amount_vnd: number;
+  status: string;
+  sandbox?: boolean;
+  note?: string;
+  created_at?: string;
+  confirmed_at?: string | null;
+  vietqr?: {
+    sandbox?: boolean;
+    qr_image_url?: string | null;
+    qr_emvco_raw?: string | null;
+    amount_vnd?: number;
+    transfer_memo?: string;
+    bank_name?: string | null;
+    account_name?: string | null;
+    account_number?: string | null;
+    label?: string;
+  } | null;
+}
+
+interface PlaceSuggestionItem {
+  id: string;
+  name: string;
+  address: string;
+  status: string;
+  note?: string;
+  review_reason?: string | null;
+  created_at?: string;
 }
 
 interface GpsReview {
@@ -57,12 +97,39 @@ interface PlaceOption extends Place {
 }
 
 interface PollOption {
+  id?: string;
   dish_id: string;
   name: string;
   votes: number;
   img_key?: string;
+  place_id?: string | null;
+  place_name?: string | null;
+  is_my_vote?: boolean;
   blocked?: boolean;
   blocked_reason?: string;
+}
+
+interface PollRoom {
+  id?: string;
+  code?: string;
+  title?: string;
+  meal_slot?: string;
+  status?: string;
+  is_open?: boolean;
+  deadline_at?: string | null;
+  created_by_me?: boolean;
+  is_member?: boolean;
+  members_count?: number;
+  voted_count?: number;
+  members?: Array<{ name: string; voted: boolean; is_me?: boolean }>;
+  combined_allergies?: Array<{ tag: string; label: string }>;
+  options?: Array<{ id?: string; dish_id?: string; dish_name?: string; name?: string; votes?: number; img_key?: string; place_id?: string | null; place_name?: string | null; is_my_vote?: boolean; blocked?: boolean; blocked_reason?: string }>;
+  total_votes?: number;
+  leader?: { dish_id?: string; name?: string; votes?: number; place_id?: string | null; place_name?: string | null } | null;
+  tie?: boolean;
+  my_vote?: string | null;
+  share_text?: string;
+  is_demo?: boolean;
 }
 
 interface PollCandidate {
@@ -74,16 +141,19 @@ interface PollCandidate {
 
 interface GamificationBadge {
   id?: string;
+  icon?: string;
   name: string;
   rule?: string;
   progress?: number;
   goal?: number;
+  earned_at?: string | null;
   unlocked: boolean;
 }
 
 const DIFFICULTIES = ['Rất dễ', 'Dễ', 'Trung bình', 'Khó'] as const;
+const ZERO_WASTE_PRESETS = ['Tận dụng tủ lạnh', 'Cơm nguội', 'Rau củ còn dư', 'Nước hầm xương'];
 
-export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
+export function CommunityPage({ initialTab, initialPlaceId, onNavigate }: CommunityPageProps) {
   const { toast } = useAppUi();
   const [tab, setTab] = useState<CommunityTab>(initialTab || 'kitchen');
 
@@ -92,8 +162,12 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
   }, [initialTab]);
 
   // --- TAB 1: GROUP POLL STATE (M12 REAL API) ---
+  const [pollsList, setPollsList] = useState<PollRoom[]>([]);
+  const [activePollMeta, setActivePollMeta] = useState<PollRoom | null>(null);
   const [activePollId, setActivePollId] = useState<string | null>(null);
   const [pollTitle, setPollTitle] = useState('Trưa nay team Biên Hòa ăn gì?');
+  const [pollSlot, setPollSlot] = useState<'breakfast' | 'lunch' | 'dinner' | 'snack'>('lunch');
+  const [pollDeadlineMin, setPollDeadlineMin] = useState(180);
   const [pollCode, setPollCode] = useState('');
   const [pollClosed, setPollClosed] = useState(false);
   const [newPollDish, setNewPollDish] = useState('');
@@ -101,9 +175,9 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
   const [joinCode, setJoinCode] = useState('');
   const [pollNotice, setPollNotice] = useState<string | null>(null);
   const [options, setOptions] = useState<PollOption[]>([
-    { dish_id: 'DISH-103', name: 'Bún Bò Huế O Xuân', votes: 0, img_key: '310' },
-    { dish_id: 'DISH-102', name: 'Cơm Tấm Sườn Bì Chả', votes: 0, img_key: '304' },
     { dish_id: 'DISH-101', name: 'Phở Bò Tái Nạm Hà Nội', votes: 0, img_key: '298' },
+    { dish_id: 'DISH-102', name: 'Cơm Tấm Sườn Bì Chả', votes: 0, img_key: '304' },
+    { dish_id: 'DISH-103', name: 'Bún Bò Huế O Xuân', votes: 0, img_key: '310' },
   ]);
 
   // --- TAB 2: CONTRIBUTE RECIPE / CREATIVE KITCHEN STATE (M20) ---
@@ -111,9 +185,12 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
   const [recipesLoading, setRecipesLoading] = useState(true);
   const [recipeSearch, setRecipeSearch] = useState('');
   const [recipeFilter, setRecipeFilter] = useState<'all' | 'fast' | 'zero_waste'>('all');
+  const [recipeSort, setRecipeSort] = useState<'newest' | 'likes' | 'fast' | 'tips'>('newest');
   const [hiddenByProfile, setHiddenByProfile] = useState(0);
   const [appliedAllergies, setAppliedAllergies] = useState<string[]>([]);
   const [expandedRecipeId, setExpandedRecipeId] = useState<string | null>(null);
+  const [detailRecipe, setDetailRecipe] = useState<CommunityRecipe | null>(null);
+  const [speakingRecipe, setSpeakingRecipe] = useState(false);
 
   const [newRecipeTitle, setNewRecipeTitle] = useState('');
   const [newRecipePrep, setNewRecipePrep] = useState('25');
@@ -121,11 +198,26 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
   const [newRecipeCalories, setNewRecipeCalories] = useState('');
   const [newRecipeTag, setNewRecipeTag] = useState('');
   const [newRecipeIngredients, setNewRecipeIngredients] = useState('');
+  const [newRecipeSteps, setNewRecipeSteps] = useState('');
+  const [newRecipePhoto, setNewRecipePhoto] = useState<string | null>(null);
   const [recipeBusy, setRecipeBusy] = useState(false);
   const [recipeNotice, setRecipeNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [tipTarget, setTipTarget] = useState<CommunityRecipe | null>(null);
+  const [activeTipIntent, setActiveTipIntent] = useState<TipIntentRes | null>(null);
+  const [tipBusy, setTipBusy] = useState(false);
   const [tipDone, setTipDone] = useState<string | null>(null);
-  const [editingRecipe, setEditingRecipe] = useState<{ id: string; title: string; prep: string; difficulty: string; ingredients: string } | null>(null);
+  const [myTipsOpen, setMyTipsOpen] = useState(false);
+  const [myTips, setMyTips] = useState<TipIntentRes[]>([]);
+  const [editingRecipe, setEditingRecipe] = useState<{
+    id: string;
+    title: string;
+    prep: string;
+    difficulty: string;
+    calories: string;
+    zero_waste_tag: string;
+    ingredients: string;
+    steps: string;
+  } | null>(null);
 
   // Author VietQR Payout Account (M20)
   const [payoutOpen, setPayoutOpen] = useState(false);
@@ -136,14 +228,16 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
   const [payoutName, setPayoutName] = useState('');
   const [payoutMsg, setPayoutMsg] = useState<string | null>(null);
 
-  // --- TAB 3: GPS-VERIFIED PLACE REVIEWS STATE (M12) ---
+  // --- TAB 3: GPS-VERIFIED PLACE REVIEWS & PLACE SUGGESTION STATE (M12) ---
   const [places, setPlaces] = useState<PlaceOption[]>([]);
-  const [selectedPlaceId, setSelectedPlaceId] = useState<string>('');
+  const [selectedPlaceId, setSelectedPlaceId] = useState<string>(initialPlaceId || '');
   const [placeReviews, setPlaceReviews] = useState<GpsReview[]>([]);
   const [placeAvgRating, setPlaceAvgRating] = useState<number | null>(null);
-  const [maxDistanceM, setMaxDistanceM] = useState<number>(300);
+  const [maxDistanceM, setMaxDistanceM] = useState<number>(500);
+  const [starFilter, setStarFilter] = useState<number>(0);
   const [myReviews, setMyReviews] = useState<GpsReview[]>([]);
   const [reviewsLoading, setReviewsLoading] = useState(false);
+  const [editingReview, setEditingReview] = useState<{ id: string; rating: number; text: string } | null>(null);
 
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewText, setReviewText] = useState('');
@@ -152,18 +246,43 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
   const [reviewBusy, setReviewBusy] = useState(false);
   const [reviewMsg, setReviewMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
+  // Consumer Place Contribution ("Đóng góp quán mới")
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const [sugName, setSugName] = useState('');
+  const [sugAddress, setSugAddress] = useState('');
+  const [sugPhone, setSugPhone] = useState('');
+  const [sugDishes, setSugDishes] = useState('');
+  const [sugPrice, setSugPrice] = useState('');
+  const [sugHours, setSugHours] = useState('');
+  const [sugNote, setSugNote] = useState('');
+  const [sugBusy, setSugBusy] = useState(false);
+  const [sugMsg, setSugMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [mySuggestions, setMySuggestions] = useState<PlaceSuggestionItem[]>([]);
+
   // --- TAB 4: STREAK & BADGES STATE (M12) ---
   const [gamification, setGamification] = useState<{
     streak_days: number;
     longest_streak: number;
+    streak_alive_today: boolean;
     total_meals: number;
+    distinct_dishes: number;
+    level: number;
+    next_level_in: number;
     level_title: string;
+    week: { meals: number; spent_vnd: number };
+    earned_count: number;
     badges: GamificationBadge[];
   }>({
     streak_days: 0,
     longest_streak: 0,
+    streak_alive_today: false,
     total_meals: 0,
+    distinct_dishes: 0,
+    level: 1,
+    next_level_in: 5,
     level_title: 'Thực khách mới cấp 1',
+    week: { meals: 0, spent_vnd: 0 },
+    earned_count: 0,
     badges: [],
   });
 
@@ -230,30 +349,47 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
       })
       .catch(() => {});
 
-    apiGet<{ items?: PlaceOption[]; places?: PlaceOption[] }>('/places?limit=24')
+    apiGet<{ items?: PlaceOption[]; places?: PlaceOption[] }>('/places?limit=40&open_only=false')
       .then((res) => {
         const list = res.items || res.places || [];
         setPlaces(list);
         if (list[0]) {
-          const firstId = list[0].id || list[0].place_id || '';
+          const matched = initialPlaceId && list.find((p) => (p.id || p.place_id) === initialPlaceId);
+          const firstId = matched ? (matched.id || matched.place_id || '') : (list[0].id || list[0].place_id || '');
           setSelectedPlaceId((cur) => cur || firstId);
         }
       })
       .catch(() => {});
 
+    apiGet<{ items?: PlaceSuggestionItem[] }>('/community/place-suggestions/mine')
+      .then((res) => setMySuggestions(res.items || []))
+      .catch(() => {});
+
+    apiGet<{ items?: TipIntentRes[] }>('/community/tips')
+      .then((res) => setMyTips(res.items || []))
+      .catch(() => {});
+
     apiGet<{
       current_streak_days?: number;
       longest_streak_days?: number;
+      streak_alive_today?: boolean;
       total_meals?: number;
+      distinct_dishes?: number;
+      level?: number;
+      next_level_in?: number;
       level_title?: string;
+      week?: { meals?: number; spent_vnd?: number };
+      earned_count?: number;
       badges?: Array<{
         id?: string;
+        icon?: string;
         name?: string;
         title?: string;
         rule?: string;
         progress?: number;
         goal?: number;
         earned?: boolean;
+        earned_at?: string | null;
         unlocked?: boolean;
       }>;
     }>('/me/gamification')
@@ -262,20 +398,28 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
         setGamification({
           streak_days: g.current_streak_days ?? 0,
           longest_streak: g.longest_streak_days ?? 0,
+          streak_alive_today: Boolean(g.streak_alive_today),
           total_meals: g.total_meals ?? 0,
+          distinct_dishes: g.distinct_dishes ?? 0,
+          level: g.level ?? 1,
+          next_level_in: g.next_level_in ?? 5,
           level_title: g.level_title || 'Thực khách mới cấp 1',
+          week: { meals: g.week?.meals ?? 0, spent_vnd: g.week?.spent_vnd ?? 0 },
+          earned_count: g.earned_count ?? 0,
           badges: (g.badges || []).map((b) => ({
             id: b.id,
+            icon: b.icon,
             name: b.title || b.name || 'Huy hiệu',
             rule: b.rule,
             progress: b.progress,
             goal: b.goal,
+            earned_at: b.earned_at || null,
             unlocked: Boolean(b.unlocked ?? b.earned),
           })),
         });
       })
       .catch(() => {});
-  }, []);
+  }, [initialPlaceId]);
 
   useEffect(() => {
     if (selectedPlaceId) {
@@ -289,42 +433,53 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
     [places, selectedPlaceId]
   );
 
-  const hydratePoll = useCallback(
-    (p: {
-      id?: string;
-      code?: string;
-      title?: string;
-      status?: string;
-      options?: Array<{ id?: string; dish_id?: string; dish_name?: string; name?: string; votes?: number; img_key?: string; blocked?: boolean; blocked_reason?: string }>;
-    }) => {
-      if (!p) return;
-      if (p.id) setActivePollId(p.id);
-      if (p.code) setPollCode(p.code);
-      if (p.title) setPollTitle(p.title);
-      setPollClosed(p.status === 'closed');
-      if (Array.isArray(p.options) && p.options.length) {
-        setOptions(
-          p.options.map((o) => ({
-            dish_id: o.dish_id || o.id || '',
-            name: o.dish_name || o.name || 'Món Việt',
-            votes: Number(o.votes || 0),
-            img_key: o.img_key,
-            blocked: Boolean(o.blocked),
-            blocked_reason: o.blocked_reason,
-          }))
-        );
+  const hydratePoll = useCallback((p: PollRoom) => {
+    if (!p) return;
+    setActivePollMeta(p);
+    if (p.id) setActivePollId(p.id);
+    if (p.code) setPollCode(p.code);
+    if (p.title) setPollTitle(p.title);
+    setPollClosed(p.status === 'closed' || p.is_open === false);
+    if (Array.isArray(p.options) && p.options.length) {
+      setOptions(
+        p.options.map((o) => ({
+          id: o.id,
+          dish_id: o.dish_id || o.id || '',
+          name: o.dish_name || o.name || 'Món Việt',
+          votes: Number(o.votes || 0),
+          img_key: o.img_key,
+          place_id: o.place_id || null,
+          place_name: o.place_name || null,
+          is_my_vote: Boolean(o.is_my_vote),
+          blocked: Boolean(o.blocked),
+          blocked_reason: o.blocked_reason,
+        }))
+      );
+    }
+  }, []);
+
+  const refreshPolls = useCallback(async (selectId?: string) => {
+    try {
+      const r = await apiGet<{ items?: PollRoom[] }>('/polls');
+      const items = r.items || [];
+      setPollsList(items);
+      if (selectId) {
+        const picked = items.find((x) => x.id === selectId);
+        if (picked) hydratePoll(picked);
+      } else if (items[0]) {
+        hydratePoll(items[0]);
       }
-    },
-    []
-  );
+    } catch {
+      // ignore
+    }
+  }, [hydratePoll]);
 
   useEffect(() => {
-    apiGet<{ items?: Array<{ id?: string; code?: string; title?: string; status?: string; options?: Array<{ id?: string; dish_id?: string; dish_name?: string; name?: string; votes?: number; img_key?: string; blocked?: boolean; blocked_reason?: string }> }> }>('/polls')
-      .then((r) => {
-        if (r.items?.[0]) hydratePoll(r.items[0]);
-      })
-      .catch(() => {});
-    apiGet<{ items?: PollCandidate[]; candidates?: PollCandidate[] }>('/polls/candidates?meal_slot=lunch')
+    refreshPolls();
+  }, [refreshPolls]);
+
+  useEffect(() => {
+    apiGet<{ items?: PollCandidate[]; candidates?: PollCandidate[] }>(`/polls/candidates?meal_slot=${encodeURIComponent(pollSlot)}`)
       .then((r) => {
         const list = r.items || r.candidates || [];
         if (list.length) {
@@ -340,7 +495,36 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
           .then((d) => setPollCandidates(d.items || d.dishes || []))
           .catch(() => {});
       });
-  }, [hydratePoll]);
+  }, [pollSlot]);
+
+  const startNewPollDraft = () => {
+    setActivePollId(null);
+    setActivePollMeta(null);
+    setPollCode('');
+    setPollClosed(false);
+    setPollTitle('Trưa nay nhóm mình ăn gì?');
+    setPollNotice(null);
+    const seedOpts = pollCandidates.slice(0, 3).map((c) => ({
+      dish_id: c.dish_id || c.id,
+      name: c.name,
+      votes: 0,
+      img_key: c.img_key,
+    }));
+    if (seedOpts.length >= 2) setOptions(seedOpts);
+  };
+
+  const joinCurrentPoll = async () => {
+    if (!pollCode) return;
+    try {
+      const joined = await apiPost<PollRoom>('/polls/join', { code: pollCode });
+      hydratePoll(joined);
+      refreshPolls(joined.id);
+      setPollNotice(`Đã tham gia phòng #${joined.code || pollCode} và tự động gộp Lá Guard dị ứng của bạn!`);
+      toast(`Đã vào phòng #${joined.code || pollCode}`, 'herb');
+    } catch (err) {
+      setPollNotice((err as Error).message || 'Không thể tham gia phòng lúc này.');
+    }
+  };
 
   // --- POLL HANDLERS (M12 REAL API) ---
   const totalVotes = options.reduce((s, o) => s + o.votes, 0);
@@ -370,18 +554,20 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
 
   const createRealPoll = async () => {
     try {
-      const validIds = options.map((o) => o.dish_id).filter((id) => /^DISH-/.test(id));
-      const r = await apiPost<{
-        id?: string;
-        code?: string;
-        title?: string;
-        status?: string;
-        options?: Array<{ id?: string; dish_id?: string; dish_name?: string; name?: string; votes?: number; img_key?: string }>;
-      }>('/polls', {
-        title: pollTitle,
-        dish_ids: validIds.length >= 2 ? validIds : ['DISH-101', 'DISH-102', 'DISH-103'],
-      });
+      const candidateIdSet = new Set(pollCandidates.map((c) => c.dish_id || c.id));
+      const safePicked = options
+        .filter((o) => !o.blocked)
+        .map((o) => o.dish_id)
+        .filter((id) => /^DISH-/.test(id) && (candidateIdSet.size === 0 || candidateIdSet.has(id)));
+      const payload: Record<string, unknown> = {
+        title: pollTitle.trim() || 'Hôm nay nhóm ăn gì?',
+        meal_slot: pollSlot,
+        deadline_minutes: pollDeadlineMin,
+      };
+      if (safePicked.length >= 2) payload.dish_ids = safePicked.slice(0, 6);
+      const r = await apiPost<PollRoom>('/polls', payload);
       hydratePoll(r);
+      refreshPolls(r.id);
       setPollNotice(`Đã tạo phòng bình chọn nhóm thật mã #${r.code || r.id} — chia sẻ cho đồng nghiệp cùng chọn món.`);
       toast(`Đã tạo phòng #${r.code || r.id}`, 'herb');
     } catch (err) {
@@ -489,12 +675,20 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
       return;
     }
 
+    const stepLines = newRecipeSteps
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
     const payload: Record<string, unknown> = {
       title,
       ingredients: lines,
+      steps: stepLines,
       prep_time_minutes: prep,
       difficulty: newRecipeDiff,
     };
+    if (newRecipePhoto) {
+      payload.photo_url = newRecipePhoto;
+    }
     if (newRecipeCalories.trim() !== '') {
       const cal = Math.round(Number(newRecipeCalories));
       if (!Number.isInteger(cal) || cal < 0 || cal > 10000) {
@@ -513,6 +707,8 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
       setRecipes((prev) => [created, ...prev.filter((x) => x.id !== created.id)]);
       setNewRecipeTitle('');
       setNewRecipeIngredients('');
+      setNewRecipeSteps('');
+      setNewRecipePhoto(null);
       setNewRecipeCalories('');
       setNewRecipeTag('');
       setRecipeNotice({
@@ -550,32 +746,179 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
     }
   };
 
-  const sendSandboxTip = async (recipe: CommunityRecipe, amount: number) => {
+  const createTipIntent = async (recipe: CommunityRecipe, amount: number) => {
+    setTipBusy(true);
     setTipDone(null);
+    setActiveTipIntent(null);
     try {
-      const intent = await apiPost<{ tip_id?: string; sandbox?: boolean; note?: string }>(
+      const intent = await apiPost<TipIntentRes>(
         `/community/recipes/${encodeURIComponent(recipe.id)}/tip-intent`,
         { amount_vnd: amount }
       );
-      if (intent.tip_id && !intent.sandbox) {
-        await apiPost(`/community/tips/${encodeURIComponent(intent.tip_id)}/confirm`, {});
-        setRecipes((prev) =>
-          prev.map((item) =>
-            item.id === recipe.id
-              ? { ...item, tips_received_vnd: (item.tips_received_vnd || 0) + amount }
-              : item
-          )
-        );
-      }
-      setTipDone(
-        intent.note ||
-          `Đã mô phỏng tặng ${formatVnd(amount)} qua VietQR Sandbox cho ${recipe.author || 'Tác giả'} (không trừ tiền thật).`
+      setActiveTipIntent(intent);
+      setTipDone(intent.note || null);
+      apiGet<{ items?: TipIntentRes[] }>('/community/tips')
+        .then((res) => setMyTips(res.items || []))
+        .catch(() => {});
+      toast(
+        intent.sandbox
+          ? `Đã tạo mã VietQR Sandbox ${formatVnd(amount)} (chưa chuyển tiền thật)`
+          : `Đã sinh mã VietQR ${formatVnd(amount)} chuyển thẳng cho ${recipe.author || 'tác giả'}`,
+        'herb'
       );
-      toast(`Đã ghi nhận ủng hộ VietQR Sandbox ${formatVnd(amount)}`, 'herb');
     } catch (err) {
-      setTipDone((err as Error).message || 'Không thể mô phỏng tip lúc này.');
+      setTipDone((err as Error).message || 'Không thể tạo mã ủng hộ VietQR lúc này.');
+    } finally {
+      setTipBusy(false);
     }
   };
+
+  const confirmRealTip = async () => {
+    if (!activeTipIntent?.tip_id || activeTipIntent.sandbox) return;
+    setTipBusy(true);
+    try {
+      const confirmed = await apiPost<TipIntentRes & { total_tips_vnd?: number }>(
+        `/community/tips/${encodeURIComponent(activeTipIntent.tip_id)}/confirm`,
+        {}
+      );
+      setActiveTipIntent(confirmed);
+      setTipDone(confirmed.note || 'Đã ghi nhận bạn tự xác nhận chuyển khoản VietQR tới tác giả.');
+      setRecipes((prev) =>
+        prev.map((item) =>
+          item.id === activeTipIntent.recipe_id
+            ? { ...item, tips_received_vnd: confirmed.total_tips_vnd ?? (item.tips_received_vnd || 0) + activeTipIntent.amount_vnd }
+            : item
+        )
+      );
+      apiGet<{ items?: TipIntentRes[] }>('/community/tips')
+        .then((res) => setMyTips(res.items || []))
+        .catch(() => {});
+      toast('Đã xác nhận ủng hộ tác giả!', 'herb');
+    } catch (err) {
+      setTipDone((err as Error).message || 'Không thể xác nhận lượt ủng hộ lúc này.');
+    } finally {
+      setTipBusy(false);
+    }
+  };
+
+  const openRecipeDetail = async (recipe: CommunityRecipe) => {
+    setDetailRecipe(recipe);
+    try {
+      const full = await apiGet<CommunityRecipe>(`/community/recipes/${encodeURIComponent(recipe.id)}`);
+      if (full?.id) setDetailRecipe({ ...recipe, ...full });
+    } catch {
+      // keep card snapshot
+    }
+  };
+
+  const toggleSpeakCommunityRecipe = (r: CommunityRecipe) => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      toast('Trình duyệt không hỗ trợ đọc giọng nói', 'espresso');
+      return;
+    }
+    if (speakingRecipe) {
+      window.speechSynthesis.cancel();
+      setSpeakingRecipe(false);
+      return;
+    }
+    const ingList = (r.ingredients || []).slice(0, 8).join(', ');
+    const stepList = (r.steps || []).map((s, i) => `Bước ${i + 1}: ${s}`).join('. ');
+    const script = `Tóm tắt nhanh món ${r.title}, thời gian ${r.prep_time_minutes ?? 20} phút. Nguyên liệu gồm: ${ingList}. ${stepList || 'Chuẩn bị đầy đủ nguyên liệu và nêm nếm vừa ăn.'}`;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(script);
+    u.lang = 'vi-VN';
+    u.rate = 1.0;
+    u.onend = () => setSpeakingRecipe(false);
+    u.onerror = () => setSpeakingRecipe(false);
+    setSpeakingRecipe(true);
+    window.speechSynthesis.speak(u);
+  };
+
+  const submitPlaceSuggestion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSugMsg(null);
+    if (sugName.trim().length < 2 || sugAddress.trim().length < 5) {
+      setSugMsg({ type: 'err', text: 'Vui lòng nhập tên quán (≥2 ký tự) và địa chỉ rõ ràng (≥5 ký tự).' });
+      return;
+    }
+    setSugBusy(true);
+    try {
+      const res = await apiPost<{ id: string; message?: string; duplicate_warning?: string | null }>(
+        '/community/place-suggestions',
+        {
+          name: sugName.trim(),
+          address: sugAddress.trim(),
+          phone: sugPhone.trim() || undefined,
+          signature_dishes: sugDishes.trim() || undefined,
+          price_range: sugPrice.trim() || undefined,
+          hours: sugHours.trim() || undefined,
+          note: sugNote.trim() || undefined,
+        }
+      );
+      setSugName('');
+      setSugAddress('');
+      setSugPhone('');
+      setSugDishes('');
+      setSugPrice('');
+      setSugHours('');
+      setSugNote('');
+      setSugMsg({
+        type: 'ok',
+        text: `${res.message || 'Đã gửi đóng góp quán mới lên Admin CMS duyệt!'}${res.duplicate_warning ? ` (${res.duplicate_warning})` : ''}`,
+      });
+      toast('Đã gửi đề xuất quán ngon tới Admin kiểm duyệt!', 'herb');
+      apiGet<{ items?: PlaceSuggestionItem[] }>('/community/place-suggestions/mine')
+        .then((r) => setMySuggestions(r.items || []))
+        .catch(() => {});
+    } catch (err) {
+      setSugMsg({ type: 'err', text: (err as Error).message || 'Không gửi được đề xuất quán lúc này.' });
+    } finally {
+      setSugBusy(false);
+    }
+  };
+
+  const saveEditedReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingReview || editingReview.text.trim().length < 3) return;
+    try {
+      await apiPatch(`/reviews/${encodeURIComponent(editingReview.id)}`, {
+        rating: editingReview.rating,
+        text: editingReview.text.trim(),
+      });
+      toast('Đã cập nhật đánh giá của bạn!', 'herb');
+      setEditingReview(null);
+      if (selectedPlaceId) await loadPlaceReviews(selectedPlaceId);
+    } catch (err) {
+      toast((err as Error).message || 'Không cập nhật được đánh giá', 'danger');
+    }
+  };
+
+  const sortedRecipes = useMemo(() => {
+    const list = [...recipes];
+    if (recipeSort === 'likes') return list.sort((a, b) => (b.likes_count ?? b.likes ?? 0) - (a.likes_count ?? a.likes ?? 0));
+    if (recipeSort === 'fast') return list.sort((a, b) => (a.prep_time_minutes ?? a.prep_minutes ?? 999) - (b.prep_time_minutes ?? b.prep_minutes ?? 999));
+    if (recipeSort === 'tips') return list.sort((a, b) => (b.tips_received_vnd ?? 0) - (a.tips_received_vnd ?? 0));
+    return list;
+  }, [recipes, recipeSort]);
+
+  const ratingDistribution = useMemo(() => {
+    const counts = [0, 0, 0, 0, 0, 0];
+    placeReviews.forEach((rv) => {
+      const r = Math.max(1, Math.min(5, Math.round(rv.rating || 5)));
+      counts[r] += 1;
+    });
+    return [5, 4, 3, 2, 1].map((star) => ({
+      star,
+      count: counts[star],
+      pct: placeReviews.length ? Math.round((counts[star] / placeReviews.length) * 100) : 0,
+    }));
+  }, [placeReviews]);
+
+  const filteredPlaceReviews = useMemo(() => {
+    if (starFilter === 0) return placeReviews;
+    if (starFilter === 3) return placeReviews.filter((r) => r.rating <= 3);
+    return placeReviews.filter((r) => r.rating === starFilter);
+  }, [placeReviews, starFilter]);
 
   // --- GPS REVIEW HANDLERS (M12 REAL API) ---
   const resolveCoordinates = async (): Promise<{ lat: number; lng: number }> => {
@@ -799,6 +1142,70 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
               />
             </div>
 
+            <div className="space-y-1.5">
+              <label className="block text-[12px] font-semibold text-[var(--tov-text-secondary)]">
+                Các bước thực hiện (mỗi dòng 1 bước — tùy chọn)
+              </label>
+              <textarea
+                rows={3}
+                value={newRecipeSteps}
+                onChange={(e) => setNewRecipeSteps(e.target.value)}
+                placeholder={'1. Rửa sạch cá với muối, cắt lát vừa ăn\n2. Phi thơm tỏi, cho cà chua và thơm vào xào\n3. Đổ 1 lít nước sôi, thả cá và rau, nêm vừa miệng'}
+                className="w-full p-3.5 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] focus:border-[var(--tov-brand-primary)] focus:outline-none text-[13px] leading-relaxed"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="text-[11.5px] font-semibold text-[var(--tov-text-muted)]">Chọn nhanh nhãn Zero-Waste:</div>
+              <div className="flex flex-wrap gap-1.5">
+                {ZERO_WASTE_PRESETS.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => setNewRecipeTag((prev) => (prev === tag ? '' : tag))}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border cursor-pointer ${
+                      newRecipeTag === tag
+                        ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] border-[var(--tov-herb)]'
+                        : 'bg-[var(--tov-bg-canvas)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)]'
+                    }`}
+                  >
+                    {newRecipeTag === tag ? '✓ ' : '+ '}{tag}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <label className="px-3.5 py-2 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[12px] font-semibold text-[var(--tov-text-primary)] cursor-pointer">
+                📷 {newRecipePhoto ? 'Đổi ảnh thành phẩm' : 'Thêm ảnh thành phẩm (tùy chọn)'}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!f) return;
+                    try {
+                      const dataUrl = await compressImageToDataUrl(f, { maxDim: 900, quality: 0.8, maxBytes: 420_000 });
+                      setNewRecipePhoto(dataUrl);
+                      toast('Đã đính kèm ảnh thành phẩm!', 'herb');
+                    } catch (err) {
+                      toast((err as Error).message || 'Không nén được ảnh', 'danger');
+                    }
+                  }}
+                />
+              </label>
+              {newRecipePhoto && (
+                <div className="flex items-center gap-2">
+                  <img src={newRecipePhoto} alt="Xem trước món" className="w-10 h-10 rounded-[10px] object-cover border border-[var(--tov-border-hairline)]" />
+                  <button type="button" onClick={() => setNewRecipePhoto(null)} className="text-[11.5px] font-semibold text-[var(--tov-danger)] cursor-pointer">
+                    Gỡ ảnh
+                  </button>
+                </div>
+              )}
+            </div>
+
             <button
               type="submit"
               disabled={recipeBusy}
@@ -926,7 +1333,7 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
                   className="w-full h-[40px] pl-10 pr-4 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13.5px] focus:border-[var(--tov-brand-primary)] focus:outline-none"
                 />
               </div>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {(
                   [
                     ['all', `Tất cả (${recipes.length})`],
@@ -947,8 +1354,57 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
                     {label}
                   </button>
                 ))}
+                <select
+                  value={recipeSort}
+                  onChange={(e) => setRecipeSort(e.target.value as 'newest' | 'likes' | 'fast' | 'tips')}
+                  aria-label="Sắp xếp công thức"
+                  className="px-3 py-2 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px] font-semibold text-[var(--tov-text-secondary)]"
+                >
+                  <option value="newest">Sắp xếp: Mới nhất</option>
+                  <option value="likes">Nhiều lượt thích nhất</option>
+                  <option value="fast">Nấu nhanh nhất</option>
+                  <option value="tips">Ủng hộ nhiều nhất</option>
+                </select>
+                {myTips.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setMyTipsOpen((v) => !v)}
+                    className="px-3 py-2 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold cursor-pointer"
+                  >
+                    Lịch sử ủng hộ ({myTips.length})
+                  </button>
+                )}
               </div>
             </div>
+
+            {myTipsOpen && (
+              <div className="p-4 rounded-[20px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="text-[11.5px] font-bold uppercase tracking-[0.09em] text-[var(--tov-herb)]">
+                    LỊCH SỬ ỦNG HỘ VIETQR CỦA BẠN ({myTips.length})
+                  </div>
+                  <button type="button" onClick={() => setMyTipsOpen(false)} className="text-[12px] text-[var(--tov-text-muted)] cursor-pointer">
+                    Đóng ✕
+                  </button>
+                </div>
+                <div className="divide-y divide-[var(--tov-border-hairline)] text-[12.5px]">
+                  {myTips.slice(0, 10).map((tp) => (
+                    <div key={tp.tip_id} className="py-2 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="font-semibold">{tp.recipe_title || tp.recipe_id}</span>
+                        <span className="text-[var(--tov-text-muted)] ml-1.5">· {tp.author}</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <strong className="tabular-nums text-[var(--tov-brand-primary)]">{formatVnd(tp.amount_vnd)}</strong>
+                        <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px] font-semibold">
+                          {tp.sandbox ? 'Sandbox' : tp.status === 'CONFIRMED_BY_TIPPER' ? 'Đã tự xác nhận' : 'Chờ chuyển'}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {hiddenByProfile > 0 && (
               <div className="p-3.5 rounded-[16px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/20 text-[12.5px] text-[var(--tov-herb)] font-medium">
@@ -976,25 +1432,38 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                {recipes.map((r) => {
+                {sortedRecipes.map((r) => {
                   const expanded = expandedRecipeId === r.id;
                   const prepMin = r.prep_time_minutes ?? r.prep_minutes;
                   const likeCount = r.likes_count ?? r.likes ?? 0;
                   const ingredients = Array.isArray(r.ingredients) ? r.ingredients : [];
+                  const steps = Array.isArray(r.steps) ? r.steps : [];
                   return (
                     <article
                       key={r.id}
                       className="rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] overflow-hidden flex flex-col"
                     >
+                      {r.photo_url && (
+                        <img
+                          src={r.photo_url}
+                          alt={r.title}
+                          className="w-full h-40 object-cover bg-[var(--tov-bg-elevated)]"
+                        />
+                      )}
                       <div className="p-5 flex-1 flex flex-col">
                         <div className="flex items-center justify-between gap-2 flex-wrap">
                           <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--tov-brand-primary)]">
                             {r.author || r.author_name || 'Đầu bếp cộng đồng'}
                           </span>
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1.5 flex-wrap">
                             {r.is_mine && (
                               <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10px] font-bold">
                                 Của bạn
+                              </span>
+                            )}
+                            {r.payout_ready && (
+                              <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10px] font-semibold">
+                                VietQR trực tiếp
                               </span>
                             )}
                             {r.is_demo && (
@@ -1010,14 +1479,22 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
                           </div>
                         </div>
 
-                        <h3 className="font-editorial font-semibold text-[19px] leading-[25px] text-[var(--tov-text-primary)] mt-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openRecipeDetail(r)}
+                          className="text-left font-editorial font-semibold text-[19px] leading-[25px] text-[var(--tov-text-primary)] hover:text-[var(--tov-brand-primary)] transition-colors mt-1.5 cursor-pointer"
+                        >
                           {r.title}
-                        </h3>
+                        </button>
 
                         <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-[var(--tov-text-muted)]">
                           {prepMin != null && <span>⏱ {prepMin} phút</span>}
                           {r.difficulty && <span>· {r.difficulty}</span>}
                           {r.calories != null && <span>· {r.calories} kcal</span>}
+                          {steps.length > 0 && <span>· {steps.length} bước</span>}
+                          {(r.tips_received_vnd ?? 0) > 0 && (
+                            <span className="text-[var(--tov-herb)] font-semibold">· Ủng hộ {formatVnd(r.tips_received_vnd)}</span>
+                          )}
                         </div>
 
                         {r.allergen_tags && r.allergen_tags.length > 0 && (
@@ -1081,7 +1558,10 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
                                       title: r.title,
                                       prep: String(prepMin ?? 20),
                                       difficulty: r.difficulty || 'Dễ',
+                                      calories: r.calories != null ? String(r.calories) : '',
+                                      zero_waste_tag: r.zero_waste_tag || '',
                                       ingredients: ingredients.join('\n'),
+                                      steps: steps.join('\n'),
                                     })
                                   }
                                   className="px-2.5 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[11.5px] font-semibold text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)] cursor-pointer"
@@ -1107,21 +1587,142 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
                             )}
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setTipTarget(r);
-                              setTipDone(null);
-                            }}
-                            className="px-3.5 py-1.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[12px] font-semibold hover:bg-[var(--tov-brand-primary)] hover:text-white transition-colors cursor-pointer"
-                          >
-                            Tặng thưởng (Sandbox)
-                          </button>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openRecipeDetail(r)}
+                              className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[11.5px] font-semibold text-[var(--tov-text-primary)] cursor-pointer"
+                            >
+                              Chi tiết
+                            </button>
+                            {!r.is_mine && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setTipTarget(r);
+                                  setActiveTipIntent(null);
+                                  setTipDone(null);
+                                }}
+                                className="px-3.5 py-1.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[12px] font-semibold hover:bg-[var(--tov-brand-primary)] hover:text-white transition-colors cursor-pointer"
+                              >
+                                {r.payout_ready ? 'Ủng hộ VietQR' : 'Tặng thưởng (Sandbox)'}
+                              </button>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </article>
                   );
                 })}
+              </div>
+            )}
+
+            {detailRecipe && (
+              <div
+                className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+                onClick={() => {
+                  window.speechSynthesis?.cancel();
+                  setSpeakingRecipe(false);
+                  setDetailRecipe(null);
+                }}
+              >
+                <div
+                  className="w-full sm:max-w-[620px] max-h-[86dvh] overflow-y-auto rounded-t-[26px] sm:rounded-[26px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] p-6 shadow-2xl space-y-4"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="text-[11px] font-bold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
+                        CÔNG THỨC CỘNG ĐỒNG · {detailRecipe.author || detailRecipe.author_name || 'Đầu bếp cộng đồng'}
+                      </div>
+                      <h3 className="font-editorial font-semibold text-[24px] text-[var(--tov-text-primary)] mt-0.5">
+                        {detailRecipe.title}
+                      </h3>
+                      <div className="text-[12.5px] text-[var(--tov-text-muted)] mt-1 flex flex-wrap gap-2">
+                        {detailRecipe.prep_time_minutes != null && <span>⏱ {detailRecipe.prep_time_minutes} phút</span>}
+                        {detailRecipe.difficulty && <span>· {detailRecipe.difficulty}</span>}
+                        {detailRecipe.calories != null && <span>· {detailRecipe.calories} kcal</span>}
+                        {(detailRecipe.confirmed_tip_count ?? 0) > 0 && <span>· {detailRecipe.confirmed_tip_count} lượt ủng hộ</span>}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        window.speechSynthesis?.cancel();
+                        setSpeakingRecipe(false);
+                        setDetailRecipe(null);
+                      }}
+                      className="w-9 h-9 rounded-full bg-[var(--tov-bg-elevated)] font-bold text-[18px] cursor-pointer shrink-0"
+                    >
+                      ×
+                    </button>
+                  </div>
+
+                  {detailRecipe.photo_url && (
+                    <img src={detailRecipe.photo_url} alt={detailRecipe.title} className="w-full max-h-[240px] object-cover rounded-[16px]" />
+                  )}
+
+                  {detailRecipe.profile_warning && (
+                    <div className="p-3.5 rounded-[14px] bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12.5px] font-semibold">
+                      ⚠ {detailRecipe.profile_warning}
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => toggleSpeakCommunityRecipe(detailRecipe)}
+                      className="px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-white text-[12.5px] font-semibold cursor-pointer"
+                    >
+                      {speakingRecipe ? '⏹ Dừng đọc tóm tắt' : '🔊 Nghe tóm tắt giọng đọc Việt'}
+                    </button>
+                    {!detailRecipe.is_mine && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTipTarget(detailRecipe);
+                          setActiveTipIntent(null);
+                          setTipDone(null);
+                          setDetailRecipe(null);
+                        }}
+                        className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12.5px] font-semibold cursor-pointer"
+                      >
+                        {detailRecipe.payout_ready ? 'Ủng hộ tác giả (VietQR)' : 'Tặng thưởng (Sandbox)'}
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="text-[11.5px] font-bold uppercase tracking-[0.09em] text-[var(--tov-text-muted)]">
+                      Nguyên liệu ({(detailRecipe.ingredients || []).length})
+                    </div>
+                    <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[13px] text-[var(--tov-text-secondary)]">
+                      {(detailRecipe.ingredients || []).map((ing, i) => (
+                        <li key={i} className="px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)]">
+                          • {ing}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  {Array.isArray(detailRecipe.steps) && detailRecipe.steps.length > 0 && (
+                    <div className="space-y-2">
+                      <div className="text-[11.5px] font-bold uppercase tracking-[0.09em] text-[var(--tov-text-muted)]">
+                        Các bước thực hiện ({detailRecipe.steps.length})
+                      </div>
+                      <ol className="space-y-2 text-[13.5px] text-[var(--tov-text-secondary)]">
+                        {detailRecipe.steps.map((st, idx) => (
+                          <li key={idx} className="p-3 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex gap-2.5">
+                            <span className="w-6 h-6 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[12px] font-bold flex items-center justify-center shrink-0">
+                              {idx + 1}
+                            </span>
+                            <span>{st}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 
@@ -1131,11 +1732,15 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
                   e.preventDefault();
                   try {
                     const ings = editingRecipe.ingredients.split('\n').map((s) => s.trim()).filter(Boolean);
+                    const stepsList = editingRecipe.steps.split('\n').map((s) => s.trim()).filter(Boolean);
                     await apiPatch(`/community/recipes/${encodeURIComponent(editingRecipe.id)}`, {
                       title: editingRecipe.title.trim(),
                       prep_time_minutes: Math.max(1, Number(editingRecipe.prep) || 20),
                       difficulty: editingRecipe.difficulty,
+                      calories: editingRecipe.calories.trim() === '' ? null : Math.max(0, Math.round(Number(editingRecipe.calories) || 0)),
+                      zero_waste_tag: editingRecipe.zero_waste_tag.trim() || null,
                       ingredients: ings,
+                      steps: stepsList,
                     });
                     toast('Đã cập nhật công thức cộng đồng!', 'herb');
                     setEditingRecipe(null);
@@ -1171,11 +1776,42 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
                     className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
                   />
                 </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <select
+                    value={editingRecipe.difficulty}
+                    onChange={(e) => setEditingRecipe({ ...editingRecipe, difficulty: e.target.value })}
+                    className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                  >
+                    {DIFFICULTIES.map((d) => <option key={d} value={d}>{d}</option>)}
+                  </select>
+                  <input
+                    type="number"
+                    min={0}
+                    max={10000}
+                    value={editingRecipe.calories}
+                    onChange={(e) => setEditingRecipe({ ...editingRecipe, calories: e.target.value })}
+                    placeholder="Calo / phần (tùy chọn)"
+                    className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                  />
+                  <input
+                    value={editingRecipe.zero_waste_tag}
+                    onChange={(e) => setEditingRecipe({ ...editingRecipe, zero_waste_tag: e.target.value })}
+                    placeholder="Nhãn mẹo bếp"
+                    className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                  />
+                </div>
                 <textarea
                   rows={3}
                   value={editingRecipe.ingredients}
                   onChange={(e) => setEditingRecipe({ ...editingRecipe, ingredients: e.target.value })}
                   placeholder="Nguyên liệu (mỗi dòng 1 mục)"
+                  className="w-full p-3 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                />
+                <textarea
+                  rows={3}
+                  value={editingRecipe.steps}
+                  onChange={(e) => setEditingRecipe({ ...editingRecipe, steps: e.target.value })}
+                  placeholder="Các bước thực hiện (mỗi dòng 1 bước)"
                   className="w-full p-3 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
                 />
                 <button type="submit" className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12.5px] font-semibold cursor-pointer">
@@ -1185,35 +1821,92 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
             )}
 
             {tipTarget && (
-              <div className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-brand-primary)]/40 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div>
-                  <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-herb)]">
-                    VIETQR TIPPING · CHẾ ĐỘ SANDBOX (KHÔNG TRỪ TIỀN THẬT)
+              <div className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-brand-primary)]/40 space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-herb)]">
+                      {tipTarget.payout_ready ? 'VIETQR CHUYỂN THẲNG TÁC GIẢ · KHÔNG QUA ỨNG DỤNG' : 'VIETQR TIPPING · CHẾ ĐỘ SANDBOX (KHÔNG TRỪ TIỀN THẬT)'}
+                    </div>
+                    <h3 className="font-editorial font-semibold text-[20px] text-[var(--tov-text-primary)] mt-0.5">
+                      Cảm ơn {tipTarget.author || 'Tác giả'} — {tipTarget.title}
+                    </h3>
                   </div>
-                  <h3 className="font-editorial font-semibold text-[20px] text-[var(--tov-text-primary)] mt-0.5">
-                    Cảm ơn {tipTarget.author || 'Tác giả'} — {tipTarget.title}
-                  </h3>
-                  {tipDone && <p className="text-[13px] font-medium text-[var(--tov-herb)] mt-1.5">{tipDone}</p>}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTipTarget(null);
+                      setActiveTipIntent(null);
+                      setTipDone(null);
+                    }}
+                    className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold text-[var(--tov-text-muted)] cursor-pointer"
+                  >
+                    Đóng ✕
+                  </button>
                 </div>
-                <div className="flex flex-wrap gap-2 shrink-0">
-                  {[10000, 20000, 50000].map((amt) => (
+
+                <div className="flex flex-wrap gap-2">
+                  {[10000, 20000, 50000, 100000].map((amt) => (
                     <button
                       key={amt}
                       type="button"
-                      onClick={() => sendSandboxTip(tipTarget, amt)}
-                      className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12.5px] font-semibold cursor-pointer"
+                      disabled={tipBusy}
+                      onClick={() => createTipIntent(tipTarget, amt)}
+                      className={`px-4 py-2 rounded-full text-[12.5px] font-semibold cursor-pointer disabled:opacity-50 ${
+                        activeTipIntent?.amount_vnd === amt
+                          ? 'bg-[var(--tov-espresso)] text-white'
+                          : 'bg-[var(--tov-brand-primary)] text-white'
+                      }`}
                     >
-                      Tặng {formatVnd(amt)}
+                      Tạo QR {formatVnd(amt)}
                     </button>
                   ))}
-                  <button
-                    type="button"
-                    onClick={() => setTipTarget(null)}
-                    className="px-3 py-2 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold text-[var(--tov-text-muted)] cursor-pointer"
-                  >
-                    Đóng
-                  </button>
                 </div>
+
+                {activeTipIntent && (
+                  <div className="p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] grid grid-cols-1 sm:grid-cols-[170px_1fr] gap-4 items-center">
+                    <div className={`p-2.5 rounded-[14px] border flex flex-col items-center gap-1.5 mx-auto ${activeTipIntent.vietqr?.qr_image_url ? 'bg-white border-[#EBEBED]' : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'}`}>
+                      {activeTipIntent.vietqr?.qr_image_url ? (
+                        <img src={activeTipIntent.vietqr.qr_image_url} alt="Mã VietQR ủng hộ tác giả" className="w-[146px] h-[146px] object-contain" />
+                      ) : (
+                        <div className="w-[146px] h-[146px] rounded-[10px] bg-[var(--tov-bg-elevated)] flex items-center justify-center text-center text-[11.5px] text-[var(--tov-text-muted)] px-2">
+                          Mã mô phỏng Sandbox (tác giả chưa gắn STK nhận thưởng)
+                        </div>
+                      )}
+                      <span className="text-[10.5px] font-bold text-[#E8452C]">{formatVnd(activeTipIntent.amount_vnd)}</span>
+                    </div>
+                    <div className="space-y-2 text-[12.5px]">
+                      {activeTipIntent.vietqr?.bank_name && (
+                        <div><strong>Ngân hàng:</strong> {activeTipIntent.vietqr.bank_name} · {activeTipIntent.vietqr.account_name}</div>
+                      )}
+                      {activeTipIntent.vietqr?.transfer_memo && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span><strong>Nội dung CK:</strong> <code>{activeTipIntent.vietqr.transfer_memo}</code></span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(activeTipIntent.vietqr?.transfer_memo || '').catch(() => {});
+                              toast('Đã chép nội dung chuyển khoản!', 'herb');
+                            }}
+                            className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[11px] font-semibold cursor-pointer"
+                          >
+                            Chép
+                          </button>
+                        </div>
+                      )}
+                      {tipDone && <p className="text-[var(--tov-herb)] font-medium">{tipDone}</p>}
+                      {!activeTipIntent.sandbox && activeTipIntent.status !== 'CONFIRMED_BY_TIPPER' && (
+                        <button
+                          type="button"
+                          disabled={tipBusy}
+                          onClick={confirmRealTip}
+                          className="px-4 py-2 rounded-full bg-[var(--tov-herb)] text-white text-[12.5px] font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          ✓ Tôi đã chuyển khoản (Tự xác nhận)
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -1366,8 +2059,121 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
             )}
           </form>
 
-          {/* Right Feed: Selected Place Live Reviews + My Reviews */}
+          {/* Right Feed: Selected Place Live Reviews + Place Contribution + My Reviews */}
           <div className="space-y-5">
+            {/* Consumer Place Contribution Drawer ("Đóng góp quán mới" -> M9 Admin Queue) */}
+            <div className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-[11px] font-bold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
+                    ĐÓNG GÓP ĐỊA ĐIỂM ẨM THỰC MỚI
+                  </div>
+                  <div className="text-[13.5px] font-semibold text-[var(--tov-text-primary)]">
+                    Biết quán ngon chưa có trên bản đồ? Đề xuất để Admin xác minh!
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSuggestOpen((v) => !v)}
+                  className="px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-white text-[12px] font-semibold cursor-pointer"
+                >
+                  {suggestOpen ? 'Thu gọn' : '+ Đóng góp quán mới'}
+                </button>
+              </div>
+              {suggestOpen && (
+                <form onSubmit={submitPlaceSuggestion} className="pt-3 border-t border-[var(--tov-border-hairline)] space-y-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <input
+                      required
+                      value={sugName}
+                      onChange={(e) => setSugName(e.target.value)}
+                      placeholder="Tên quán ăn *"
+                      className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                    />
+                    <input
+                      required
+                      value={sugAddress}
+                      onChange={(e) => setSugAddress(e.target.value)}
+                      placeholder="Địa chỉ cụ thể (Số nhà, Đường, Phường...) *"
+                      className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                    />
+                    <input
+                      value={sugDishes}
+                      onChange={(e) => setSugDishes(e.target.value)}
+                      placeholder="Món ngon đặc trưng (vd: Bún bò gân, chả cua)"
+                      className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        value={sugPrice}
+                        onChange={(e) => setSugPrice(e.target.value)}
+                        placeholder="Giá (vd: 35k-50k)"
+                        className="px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                      />
+                      <input
+                        value={sugHours}
+                        onChange={(e) => setSugHours(e.target.value)}
+                        placeholder="Giờ (vd: 06:00-21:00)"
+                        className="px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-[180px_1fr] gap-2.5">
+                    <input
+                      value={sugPhone}
+                      onChange={(e) => setSugPhone(e.target.value)}
+                      placeholder="SĐT quán (nếu biết)"
+                      className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                    />
+                    <input
+                      value={sugNote}
+                      onChange={(e) => setSugNote(e.target.value)}
+                      placeholder="Ghi chú thêm (chỗ đậu xe, máy lạnh, trải nghiệm thực tế...)"
+                      className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={sugBusy}
+                    className="px-5 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12.5px] font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    {sugBusy ? 'Đang gửi đề xuất...' : 'Gửi Admin xác minh & xuất bản'}
+                  </button>
+                  {sugMsg && (
+                    <div className={`text-[12.5px] font-medium ${sugMsg.type === 'ok' ? 'text-[var(--tov-herb)]' : 'text-[var(--tov-danger)]'}`}>
+                      {sugMsg.text}
+                    </div>
+                  )}
+                </form>
+              )}
+              {mySuggestions.length > 0 && (
+                <div className="pt-2 border-t border-[var(--tov-border-hairline)] space-y-1.5">
+                  <div className="text-[11px] font-semibold uppercase text-[var(--tov-text-muted)]">
+                    Đóng góp quán của bạn ({mySuggestions.length})
+                  </div>
+                  {mySuggestions.slice(0, 5).map((s) => (
+                    <div key={s.id} className="px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                      <div className="min-w-0">
+                        <span className="font-semibold">{s.name}</span>
+                        <span className="text-[var(--tov-text-muted)]"> · {s.address}</span>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold ${
+                          s.status === 'approved'
+                            ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]'
+                            : s.status === 'rejected'
+                              ? 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]'
+                              : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]'
+                        }`}
+                      >
+                        {s.status === 'approved' ? 'Đã duyệt lên bản đồ' : s.status === 'rejected' ? 'Chưa đạt xác minh' : 'Chờ Admin duyệt'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-[var(--tov-border-hairline)]">
                 <div>
@@ -1386,7 +2192,7 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
                   )}
                   <button
                     type="button"
-                    onClick={() => onNavigate('nearby')}
+                    onClick={() => onNavigate('nearby', { placeId: selectedPlaceId || undefined })}
                     className="px-3.5 py-1.5 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold text-[var(--tov-text-primary)] cursor-pointer"
                   >
                     Xem bản đồ →
@@ -1394,19 +2200,63 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
                 </div>
               </div>
 
+              {/* Star Rating Distribution + Filter Pills */}
+              {placeReviews.length > 0 && (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-5 gap-2">
+                    {ratingDistribution.map((row) => (
+                      <div key={row.star} className="space-y-1 text-center">
+                        <div className="text-[11px] font-semibold text-[var(--tov-text-secondary)]">{row.star} ★</div>
+                        <div className="h-1.5 rounded-full bg-[var(--tov-bg-elevated)] overflow-hidden">
+                          <div className="h-full rounded-full bg-[var(--tov-brand-primary)]" style={{ width: `${row.pct}%` }} />
+                        </div>
+                        <div className="text-[10.5px] text-[var(--tov-text-muted)] tabular-nums">{row.count}</div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 text-[11.5px] font-semibold">
+                    {([
+                      [0, `Tất cả (${placeReviews.length})`],
+                      [5, '5 ★'],
+                      [4, '4 ★'],
+                      [3, '≤ 3 ★'],
+                    ] as const).map(([val, lbl]) => (
+                      <button
+                        key={val}
+                        type="button"
+                        onClick={() => setStarFilter(val)}
+                        className={`px-3 py-1 rounded-full border cursor-pointer ${
+                          starFilter === val
+                            ? 'bg-[var(--tov-espresso)] text-white border-transparent'
+                            : 'bg-[var(--tov-bg-canvas)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)]'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {reviewsLoading ? (
                 <div className="space-y-3">
                   {[0, 1].map((i) => (
                     <div key={i} className="h-[104px] rounded-[16px] bg-[var(--tov-bg-elevated)] animate-pulse" />
                   ))}
                 </div>
-              ) : placeReviews.length === 0 ? (
+              ) : filteredPlaceReviews.length === 0 ? (
                 <div className="p-6 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-center text-[13.5px] text-[var(--tov-text-muted)]">
-                  Chưa có đánh giá nào cho quán này — hãy viết đánh giá xác thực GPS đầu tiên!
+                  {placeReviews.length === 0
+                    ? 'Chưa có đánh giá nào cho quán này — hãy viết đánh giá xác thực GPS đầu tiên!'
+                    : 'Không có đánh giá khớp bộ lọc số sao này.'}
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {placeReviews.map((rv) => (
+                  {filteredPlaceReviews.map((rv) => {
+                    const dishName = rv.dish_id
+                      ? selectedPlace?.menu?.find((m) => m.dish_id === rv.dish_id)?.name || rv.dish_id
+                      : null;
+                    return (
                     <div
                       key={rv.id}
                       className="p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-2"
@@ -1420,8 +2270,18 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
                             {rv.rating} ★
                           </span>
                           <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10.5px] font-semibold">
-                            {rv.badge || '✔ Đã ghé quán (GPS)'}
+                            {rv.badge || '✔ Đã ghé quán (GPS)'}{typeof rv.distance_m === 'number' ? ` · ${Math.round(rv.distance_m)}m` : ''}
                           </span>
+                          {dishName && (
+                            <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] text-[10.5px] font-semibold">
+                              🍜 {dishName}
+                            </span>
+                          )}
+                          {rv.visited_at && (
+                            <span className="text-[11px] text-[var(--tov-text-muted)]">
+                              {new Date(rv.visited_at).toLocaleDateString('vi-VN')}
+                            </span>
+                          )}
                           {rv.is_demo && (
                             <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)] text-[10px] font-semibold">
                               Dữ liệu demo
@@ -1429,16 +2289,58 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
                           )}
                         </div>
                         {rv.is_mine && (
-                          <button
-                            type="button"
-                            onClick={() => deleteMyReview(rv.id)}
-                            className="text-[11.5px] font-semibold text-[var(--tov-brand-primary)] hover:underline cursor-pointer"
-                          >
-                            Xóa
-                          </button>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setEditingReview({ id: rv.id, rating: rv.rating, text: rv.text })}
+                              className="text-[11.5px] font-semibold text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)] cursor-pointer"
+                            >
+                              Sửa
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => deleteMyReview(rv.id)}
+                              className="text-[11.5px] font-semibold text-[var(--tov-danger)] hover:underline cursor-pointer"
+                            >
+                              Xóa
+                            </button>
+                          </div>
                         )}
                       </div>
-                      <p className="text-[13.5px] text-[var(--tov-text-secondary)] leading-relaxed">{rv.text}</p>
+                      {editingReview && editingReview.id === rv.id ? (
+                        <form onSubmit={saveEditedReview} className="space-y-2 pt-1">
+                          <div className="flex gap-1.5">
+                            {[1, 2, 3, 4, 5].map((s) => (
+                              <button
+                                key={s}
+                                type="button"
+                                onClick={() => setEditingReview({ ...editingReview, rating: s })}
+                                className={`px-2.5 py-1 rounded-full text-[11.5px] font-semibold cursor-pointer ${
+                                  editingReview.rating === s ? 'bg-[var(--tov-brand-primary)] text-white' : 'bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]'
+                                }`}
+                              >
+                                {s} ★
+                              </button>
+                            ))}
+                          </div>
+                          <textarea
+                            rows={2}
+                            value={editingReview.text}
+                            onChange={(e) => setEditingReview({ ...editingReview, text: e.target.value })}
+                            className="w-full p-2.5 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px]"
+                          />
+                          <div className="flex gap-2">
+                            <button type="submit" className="px-3.5 py-1 rounded-full bg-[var(--tov-herb)] text-white text-[12px] font-semibold cursor-pointer">
+                              Lưu sửa
+                            </button>
+                            <button type="button" onClick={() => setEditingReview(null)} className="px-3 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] cursor-pointer">
+                              Hủy
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <p className="text-[13.5px] text-[var(--tov-text-secondary)] leading-relaxed">{rv.text}</p>
+                      )}
                       {rv.reply && (
                         <div className="p-3 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]">
                           <span className="font-semibold text-[var(--tov-herb)]">{rv.reply.label || 'Phản hồi của quán'}: </span>
@@ -1446,7 +2348,8 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
                         </div>
                       )}
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -1486,14 +2389,48 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
 
       {/* TAB 3: GROUP POLL (M12-S01) */}
       {tab === 'poll' && (
-        <div className="mt-6 grid grid-cols-1 lg:grid-cols-[1.1fr_0.9fr] gap-6 lg:gap-[32px] items-start">
+        <div className="mt-6 grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-6 lg:gap-[32px] items-start">
           <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-2">
+            {/* Multi-poll room switcher + New Draft button */}
+            <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-[var(--tov-border-hairline)]">
+              <button
+                type="button"
+                onClick={startNewPollDraft}
+                className={`px-3.5 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer ${
+                  !activePollId
+                    ? 'bg-[var(--tov-brand-primary)] text-white'
+                    : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)]'
+                }`}
+              >
+                + Soạn phòng mới
+              </button>
+              {pollsList.map((room) => (
+                <button
+                  key={room.id}
+                  type="button"
+                  onClick={() => hydratePoll(room)}
+                  className={`px-3 py-1.5 rounded-full text-[12px] font-semibold border cursor-pointer ${
+                    activePollId === room.id
+                      ? 'bg-[var(--tov-espresso)] text-white border-transparent'
+                      : 'bg-[var(--tov-bg-canvas)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)]'
+                  }`}
+                >
+                  #{room.code} · {(room.title || '').slice(0, 18)}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
                   <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-herb)]">
-                    {activePollId && pollCode ? `PHÒNG #${pollCode} · ĐÃ GỘP LÁ GUARD CẢ NHÓM` : 'BẢN NHÁP PHÒNG BÌNH CHỌN · BẤM TẠO PHÒNG ĐỂ LẤY MÃ MỜI'}
+                    {activePollId && pollCode ? `PHÒNG #${pollCode} · ĐÃ GỘP LÁ GUARD CẢ NHÓM` : 'SOẠN PHÒNG BÌNH CHỌN MỚI · CHỌN 2–6 MÓN'}
                   </div>
+                  {activePollMeta?.is_demo && (
+                    <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)] text-[10px] font-semibold">
+                      Dữ liệu demo
+                    </span>
+                  )}
                   {activePollId && pollCode && (
                     <button
                       type="button"
@@ -1507,27 +2444,107 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
                 <input
                   type="text"
                   value={pollTitle}
+                  disabled={Boolean(activePollId)}
                   onChange={(e) => setPollTitle(e.target.value)}
                   className="font-editorial font-semibold text-[24px] text-[var(--tov-text-primary)] bg-transparent focus:outline-none w-full mt-0.5"
                 />
+                {activePollMeta?.deadline_at && (
+                  <div className="text-[11.5px] text-[var(--tov-text-muted)] mt-0.5">
+                    Hạn chốt: {new Date(activePollMeta.deadline_at).toLocaleString('vi-VN')} · {activePollMeta.voted_count ?? totalVotes}/{activePollMeta.members_count ?? 0} thành viên đã vote
+                  </div>
+                )}
               </div>
               <span className="px-3 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold text-[var(--tov-text-secondary)] shrink-0">
                 {totalVotes} phiếu
               </span>
             </div>
 
+            {/* Draft controls: meal_slot & deadline when composing a new room */}
+            {!activePollId && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px]">
+                <label className="space-y-1">
+                  <span className="text-[11px] font-semibold text-[var(--tov-text-muted)]">Khung bữa ăn</span>
+                  <select
+                    value={pollSlot}
+                    onChange={(e) => setPollSlot(e.target.value as 'breakfast' | 'lunch' | 'dinner' | 'snack')}
+                    className="w-full px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
+                  >
+                    <option value="breakfast">Bữa sáng</option>
+                    <option value="lunch">Bữa trưa</option>
+                    <option value="dinner">Bữa tối</option>
+                    <option value="snack">Ăn vặt / xế chiều</option>
+                  </select>
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[11px] font-semibold text-[var(--tov-text-muted)]">Thời hạn bình chọn</span>
+                  <select
+                    value={pollDeadlineMin}
+                    onChange={(e) => setPollDeadlineMin(Number(e.target.value))}
+                    className="w-full px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]"
+                  >
+                    <option value={30}>30 phút</option>
+                    <option value={60}>1 giờ</option>
+                    <option value={180}>3 giờ</option>
+                    <option value={720}>12 giờ</option>
+                    <option value={1440}>24 giờ</option>
+                  </select>
+                </label>
+              </div>
+            )}
+
+            {/* 1-click Join Banner when viewing a room the user hasn't joined yet */}
+            {activePollId && activePollMeta && activePollMeta.is_member === false && !pollClosed && (
+              <div className="p-3.5 rounded-[16px] bg-[var(--tov-brand-soft)] border border-[var(--tov-brand-primary)]/30 flex flex-wrap items-center justify-between gap-2.5">
+                <div className="text-[12.5px] font-medium text-[var(--tov-text-primary)]">
+                  Bạn đang xem phòng <strong>#{pollCode}</strong>. Tham gia phòng để gộp dị ứng Lá Guard của bạn và bỏ phiếu!
+                </div>
+                <button
+                  type="button"
+                  onClick={joinCurrentPoll}
+                  className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12.5px] font-semibold shrink-0 cursor-pointer"
+                >
+                  Tham gia phòng #{pollCode}
+                </button>
+              </div>
+            )}
+
+            {/* Leader / Tie Winner Banner */}
+            {activePollMeta?.leader && (
+              <div className="p-3.5 rounded-[16px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/25 flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
+                <div className="text-[var(--tov-herb)] font-semibold">
+                  🏆 Đang dẫn đầu: <strong>{activePollMeta.leader.name}</strong> ({activePollMeta.leader.votes} phiếu)
+                  {activePollMeta.leader.place_name ? ` · ${activePollMeta.leader.place_name}` : ''}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('booking', { placeId: activePollMeta.leader?.place_id || undefined })}
+                  className="px-3 py-1 rounded-full bg-[var(--tov-herb)] text-white text-[11.5px] font-semibold cursor-pointer"
+                >
+                  Đặt bàn quán này →
+                </button>
+              </div>
+            )}
+            {activePollMeta?.tie && (
+              <div className="p-3 rounded-[14px] bg-[var(--tov-bg-elevated)] text-[12px] font-semibold text-[var(--tov-text-secondary)]">
+                ⚖ Hiện đang hòa phiếu — mời thêm thành viên bình chọn để phân thắng bại!
+              </div>
+            )}
+
             <div className="space-y-3">
               {options.map((o) => {
                 const pct = totalVotes > 0 ? Math.round((o.votes / totalVotes) * 100) : 0;
+                const cantVote = Boolean(o.blocked) || (Boolean(activePollId) && activePollMeta?.is_member === false);
                 return (
                   <div key={o.dish_id} className="relative flex items-center gap-2">
                     <button
                       type="button"
-                      disabled={Boolean(o.blocked)}
+                      disabled={cantVote}
                       onClick={() => voteFor(o.dish_id)}
-                      className={`flex-1 text-left p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] transition-colors flex items-center gap-4 ${
-                        o.blocked ? 'opacity-55 cursor-not-allowed' : 'hover:border-[var(--tov-brand-primary)] cursor-pointer'
-                      }`}
+                      className={`flex-1 text-left p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border transition-colors flex items-center gap-4 ${
+                        o.is_my_vote
+                          ? 'border-[var(--tov-herb)] ring-1 ring-[var(--tov-herb)]/30'
+                          : 'border-[var(--tov-border-hairline)]'
+                      } ${cantVote ? 'opacity-60 cursor-not-allowed' : 'hover:border-[var(--tov-brand-primary)] cursor-pointer'}`}
                     >
                       <img
                         src={getDishImage(o.img_key, o.dish_id)}
@@ -1542,6 +2559,14 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
                           <span className="text-[13px] font-semibold text-[var(--tov-brand-primary)] shrink-0">
                             {o.votes} phiếu ({pct}%)
                           </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[11.5px]">
+                          {o.place_name && <span className="text-[var(--tov-text-muted)]">📍 {o.place_name}</span>}
+                          {o.is_my_vote && (
+                            <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] font-semibold">
+                              ✓ Phiếu của bạn
+                            </span>
+                          )}
                         </div>
                         {o.blocked && (
                           <div className="mt-1 text-[11.5px] font-semibold text-[var(--tov-danger)]">
@@ -1596,29 +2621,34 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
             )}
 
             <div className="pt-2 flex flex-wrap gap-2.5">
-              <button
-                type="button"
-                onClick={createRealPoll}
-                className="px-5 py-3 rounded-full bg-[var(--tov-espresso)] text-[#FFFFFF] text-[13.5px] font-semibold cursor-pointer"
-              >
-                Tạo phòng mới & Lấy mã mời
-              </button>
-              {activePollId && !pollClosed && (
+              {!activePollId ? (
                 <button
                   type="button"
-                  onClick={closeRealPoll}
-                  className="px-4 py-3 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[13px] font-semibold cursor-pointer"
+                  onClick={createRealPoll}
+                  className="px-5 py-3 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13.5px] font-semibold cursor-pointer"
                 >
-                  Chốt kết quả phòng
+                  Tạo phòng bình chọn & Lấy mã mời
                 </button>
+              ) : (
+                <>
+                  {activePollMeta?.created_by_me && !pollClosed && (
+                    <button
+                      type="button"
+                      onClick={closeRealPoll}
+                      className="px-4 py-3 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[13px] font-semibold cursor-pointer"
+                    >
+                      Chốt kết quả phòng
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('booking', { placeId: activePollMeta?.leader?.place_id || undefined })}
+                    className="px-5 py-3 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13.5px] font-semibold cursor-pointer"
+                  >
+                    Đặt bàn cho món dẫn đầu
+                  </button>
+                </>
               )}
-              <button
-                type="button"
-                onClick={() => onNavigate('booking')}
-                className="px-5 py-3 rounded-full bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[13.5px] font-semibold cursor-pointer"
-              >
-                Đặt bàn cho món dẫn đầu
-              </button>
             </div>
 
             <form onSubmit={joinPollByCode} className="pt-3 border-t border-[var(--tov-border-hairline)] flex gap-2">
@@ -1626,7 +2656,7 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
                 type="text"
                 value={joinCode}
                 onChange={(e) => setJoinCode(e.target.value)}
-                placeholder="Nhập mã phòng bạn bè chia sẻ (vd: BH-204)..."
+                placeholder="Nhập mã phòng bạn bè chia sẻ (vd: BH2611)..."
                 className="flex-1 px-4 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
               />
               <button
@@ -1643,21 +2673,59 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
             )}
           </div>
 
-          <div className="p-6 rounded-[24px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/20 space-y-4">
-            <div className="flex items-center gap-3">
-              <MascotAvatar who="la" size="w-[52px] h-[52px]" />
-              <div>
-                <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-herb)]">
-                  BẢO VỆ DỊ ỨNG NHÓM
+          <div className="space-y-5">
+            <div className="p-6 rounded-[24px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/20 space-y-4">
+              <div className="flex items-center gap-3">
+                <MascotAvatar who="la" size="w-[52px] h-[52px]" />
+                <div>
+                  <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-herb)]">
+                    BẢO VỆ DỊ ỨNG NHÓM
+                  </div>
+                  <h3 className="font-editorial font-semibold text-[21px] text-[var(--tov-text-primary)]">
+                    Không ai bị bỏ quên trên bàn ăn
+                  </h3>
                 </div>
-                <h3 className="font-editorial font-semibold text-[21px] text-[var(--tov-text-primary)]">
-                  Không ai bị bỏ quên trên bàn ăn
-                </h3>
               </div>
+              <p className="text-[13.5px] text-[var(--tov-text-secondary)] leading-relaxed">
+                Khi tạo hoặc tham gia phòng ăn nhóm, Taste of Vietnam tự động gộp danh sách dị ứng Lá Guard của mọi thành viên để chặn món không an toàn trước khi bình chọn.
+              </p>
+              {activePollMeta?.combined_allergies && activePollMeta.combined_allergies.length > 0 && (
+                <div className="space-y-1.5 pt-2 border-t border-[var(--tov-herb)]/20">
+                  <div className="text-[11px] font-bold uppercase text-[var(--tov-herb)]">
+                    Lá Guard đang lọc cho cả nhóm ({activePollMeta.combined_allergies.length}):
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {activePollMeta.combined_allergies.map((a) => (
+                      <span key={a.tag} className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-surface)] text-[var(--tov-danger)] text-[11.5px] font-semibold">
+                        🛡 {a.label}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
-            <p className="text-[13.5px] text-[var(--tov-text-secondary)] leading-relaxed">
-              Khi tạo phòng ăn nhóm, Taste of Vietnam tự động gộp danh sách dị ứng Lá Guard của mọi thành viên tham gia để ẩn toàn bộ món không an toàn trước khi bình chọn.
-            </p>
+
+            {activePollMeta?.members && activePollMeta.members.length > 0 && (
+              <div className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
+                <div className="text-[11px] font-bold uppercase tracking-[0.11em] text-[var(--tov-text-muted)]">
+                  THÀNH VIÊN PHÒNG ({activePollMeta.members.length})
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {activePollMeta.members.map((m, idx) => (
+                    <span
+                      key={`${m.name}-${idx}`}
+                      className={`px-3 py-1.5 rounded-full text-[12px] font-semibold border ${
+                        m.voted
+                          ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] border-[var(--tov-herb)]/30'
+                          : 'bg-[var(--tov-bg-canvas)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)]'
+                      }`}
+                    >
+                      {m.name}{m.is_me ? ' (Bạn)' : ''} {m.voted ? '✓' : '· chờ vote'}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -1675,10 +2743,44 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
                 <div className="font-editorial font-semibold text-[32px] leading-tight">
                   {gamification.streak_days} ngày liên tiếp
                 </div>
+                <div className="text-[11.5px] mt-1">
+                  {gamification.streak_alive_today ? (
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold">✓ Đã giữ chuỗi hôm nay</span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 font-semibold">Ghi nhận 1 bữa hôm nay để giữ chuỗi</span>
+                  )}
+                </div>
               </div>
             </div>
-            <p className="text-[13.5px] text-[#CFC5BA]">
-              Tổng số bữa đã ghi nhận: <strong className="text-white">{gamification.total_meals} bữa</strong> (Kỷ lục chuỗi dài nhất: <strong className="text-white">{gamification.longest_streak} ngày</strong>). Tiếp tục nấu ăn hoặc check-in quán xác minh để mở khóa thêm huy hiệu.
+
+            <div className="space-y-1.5">
+              <div className="flex justify-between text-[11.5px] text-[#CFC5BA]">
+                <span>Cấp {gamification.level} · {gamification.distinct_dishes} món khác nhau</span>
+                <span>Còn {gamification.next_level_in} bữa lên cấp</span>
+              </div>
+              <div className="h-2 rounded-full bg-white/15 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-[#E86F3E]"
+                  style={{ width: `${Math.min(100, Math.round(((5 - gamification.next_level_in) / 5) * 100))}%` }}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-white/10 text-[12px]">
+              <div className="p-3 rounded-[14px] bg-white/8">
+                <div className="text-[#CFC5BA]">7 ngày qua</div>
+                <div className="font-editorial font-bold text-[18px] mt-0.5 tabular-nums">{gamification.week.meals} bữa</div>
+              </div>
+              <div className="p-3 rounded-[14px] bg-white/8">
+                <div className="text-[#CFC5BA]">Chi tiêu 7 ngày</div>
+                <div className="font-editorial font-bold text-[18px] mt-0.5 tabular-nums">
+                  {gamification.week.spent_vnd > 0 ? formatVnd(gamification.week.spent_vnd) : '0đ'}
+                </div>
+              </div>
+            </div>
+
+            <p className="text-[13px] text-[#CFC5BA]">
+              Tổng số bữa đã ghi nhận: <strong className="text-white">{gamification.total_meals} bữa</strong> (Kỷ lục dài nhất: <strong className="text-white">{gamification.longest_streak} ngày</strong> · Đạt <strong className="text-white">{gamification.earned_count}/{gamification.badges.length || 5}</strong> huy hiệu).
             </p>
           </div>
 
@@ -1686,31 +2788,47 @@ export function CommunityPage({ initialTab, onNavigate }: CommunityPageProps) {
             {(gamification.badges.length > 0
               ? gamification.badges
               : [
-                  { name: 'Vua Phở Bắc', rule: 'Ăn 3 bữa phở miền Bắc', progress: 0, goal: 3, unlocked: false },
-                  { name: 'Thổ Địa Biên Hòa', rule: 'Ăn tại 5 quán khác nhau ở Biên Hòa', progress: 0, goal: 5, unlocked: false },
-                  { name: 'Chuỗi 7 ngày', rule: 'Ghi bữa ăn 7 ngày liên tiếp', progress: 0, goal: 7, unlocked: false },
-                  { name: 'Đủ vị 3 miền', rule: 'Ăn món của cả 3 miền Bắc – Trung – Nam', progress: 0, goal: 3, unlocked: false },
+                  { icon: '🏆', name: 'Vua Phở Bắc', rule: 'Ăn 3 bữa phở miền Bắc', progress: 0, goal: 3, unlocked: false },
+                  { icon: '🗺️', name: 'Thổ Địa Biên Hòa', rule: 'Ăn tại 5 quán khác nhau ở Biên Hòa', progress: 0, goal: 5, unlocked: false },
+                  { icon: '🔥', name: 'Chuỗi 7 ngày', rule: 'Ghi bữa ăn 7 ngày liên tiếp', progress: 0, goal: 7, unlocked: false },
+                  { icon: '🍲', name: 'Đủ vị 3 miền', rule: 'Ăn món của cả 3 miền Bắc – Trung – Nam', progress: 0, goal: 3, unlocked: false },
                 ]
-            ).map((b) => (
-              <div key={b.name} className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
-                <div className="flex items-center justify-between">
-                  <span
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-                      b.unlocked
-                        ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]'
-                        : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]'
-                    }`}
-                  >
-                    {b.unlocked ? 'Đã mở khóa' : `${b.progress ?? 0}/${b.goal ?? 1}`}
-                  </span>
-                  <VnIcon name="sparkles" className="w-4 h-4 text-[var(--tov-brand-primary)]" />
+            ).map((b) => {
+              const goal = Math.max(1, b.goal ?? 1);
+              const prog = Math.min(goal, b.progress ?? 0);
+              const barPct = b.unlocked ? 100 : Math.round((prog / goal) * 100);
+              return (
+                <div key={b.name} className="p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                        b.unlocked
+                          ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]'
+                          : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]'
+                      }`}
+                    >
+                      {b.unlocked ? '✓ Đã mở khóa' : `${prog}/${goal}`}
+                    </span>
+                    <span className="text-[20px]">{b.icon || '🏅'}</span>
+                  </div>
+                  <h3 className="font-editorial font-semibold text-[20px] text-[var(--tov-text-primary)]">
+                    {b.name}
+                  </h3>
+                  {b.rule && <p className="text-[13px] text-[var(--tov-text-muted)]">{b.rule}</p>}
+                  <div className="h-1.5 rounded-full bg-[var(--tov-bg-elevated)] overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${b.unlocked ? 'bg-[var(--tov-herb)]' : 'bg-[var(--tov-brand-primary)]'}`}
+                      style={{ width: `${barPct}%` }}
+                    />
+                  </div>
+                  {b.earned_at && (
+                    <div className="text-[11px] text-[var(--tov-herb)] font-medium">
+                      Đạt ngày {new Date(b.earned_at).toLocaleDateString('vi-VN')}
+                    </div>
+                  )}
                 </div>
-                <h3 className="font-editorial font-semibold text-[20px] text-[var(--tov-text-primary)] mt-3">
-                  {b.name}
-                </h3>
-                {b.rule && <p className="text-[13px] text-[var(--tov-text-muted)] mt-1">{b.rule}</p>}
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

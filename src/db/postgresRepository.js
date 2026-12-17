@@ -164,7 +164,8 @@ function recipeFromRow(r) {
     likes_count: r.likes_count,
     tips_received_vnd: Number(r.total_tips_vnd),
     zero_waste_tag: r.zero_waste_tag,
-    ingredients: r.ingredients
+    ingredients: r.ingredients,
+    steps: Array.isArray(r.steps) ? r.steps : []
   });
 }
 
@@ -911,20 +912,20 @@ export class PostgresRepository {
 
   async createRecipe(rec) {
     const r = await this.q(
-      `INSERT INTO community_recipes (id, author_id, author_name, author_avatar, title, prep_time_minutes, difficulty, calories, ingredients, zero_waste_tag, likes_count, total_tips_vnd)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
+      `INSERT INTO community_recipes (id, author_id, author_name, author_avatar, title, prep_time_minutes, difficulty, calories, ingredients, steps, zero_waste_tag, likes_count, total_tips_vnd)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING *`,
       [rec.id, rec.author_id || null, rec.author, rec.author_avatar || null, rec.title, rec.prep_time_minutes, rec.difficulty, rec.calories,
-        JSON.stringify(rec.ingredients || []), rec.zero_waste_tag, rec.likes_count || 0, rec.tips_received_vnd || 0]);
+        JSON.stringify(rec.ingredients || []), JSON.stringify(rec.steps || []), rec.zero_waste_tag, rec.likes_count || 0, rec.tips_received_vnd || 0]);
     return recipeFromRow(r.rows[0]);
   }
 
   async updateRecipe(id, patch) {
-    const map = { title: 'title', prep_time_minutes: 'prep_time_minutes', difficulty: 'difficulty', calories: 'calories', ingredients: 'ingredients', zero_waste_tag: 'zero_waste_tag' };
+    const map = { title: 'title', prep_time_minutes: 'prep_time_minutes', difficulty: 'difficulty', calories: 'calories', ingredients: 'ingredients', steps: 'steps', zero_waste_tag: 'zero_waste_tag' };
     const keys = Object.keys(map).filter(k => patch[k] !== undefined);
     if (!keys.length) return this.getRecipe(id);
     const r = await this.q(
       `UPDATE community_recipes SET ${keys.map((k, i) => `${map[k]} = $${i + 2}`).join(', ')} WHERE id = $1 RETURNING *`,
-      [id, ...keys.map(k => (k === 'ingredients' ? JSON.stringify(patch[k] || []) : patch[k]))]);
+      [id, ...keys.map(k => (k === 'ingredients' || k === 'steps' ? JSON.stringify(patch[k] || []) : patch[k]))]);
     return r.rows[0] ? recipeFromRow(r.rows[0]) : null;
   }
 

@@ -52,10 +52,10 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
   const [recommendation, setRecommendation] = useState<string | null>(null);
   const [lowGiDishes, setLowGiDishes] = useState<Array<{ dish_id: string; name: string; calories?: number; gi_estimate?: number; gi_note?: string; is_demo?: boolean; tip?: string }>>([]);
   const [serverMacros, setServerMacros] = useState<{
-    intake?: { protein_g?: number; carbs_g?: number; fat_g?: number } | null;
-    targets?: { protein_g?: number; carbs_g?: number; fat_g?: number } | null;
+    intake?: { protein?: number; carbs?: number; fat?: number; protein_g?: number; carbs_g?: number; fat_g?: number } | null;
+    targets?: { protein?: number; carbs?: number; fat?: number; protein_g?: number; carbs_g?: number; fat_g?: number } | null;
   } | null>(null);
-  const [fastCarbWarnings, setFastCarbWarnings] = useState<string[]>([]);
+  const [fastCarbWarnings, setFastCarbWarnings] = useState<Array<string | { dish_id?: string; name?: string; tip?: string }>>([]);
   const [syncSteps, setSyncSteps] = useState<string>('5000');
   const [syncBurnKcal, setSyncBurnKcal] = useState<string>('220');
 
@@ -71,9 +71,9 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
           low_gi?: boolean;
           blood_sugar_support?: boolean;
           low_gi_dishes?: Array<{ dish_id: string; name: string; calories?: number; gi_estimate?: number; gi_note?: string; is_demo?: boolean; tip?: string }>;
-          intake_today_macros_g?: { protein_g?: number; carbs_g?: number; fat_g?: number } | null;
-          macro_targets_g?: { protein_g?: number; carbs_g?: number; fat_g?: number } | null;
-          fast_carb_warnings?: string[];
+          intake_today_macros_g?: { protein?: number; carbs?: number; fat?: number; protein_g?: number; carbs_g?: number; fat_g?: number } | null;
+          macro_targets_g?: { protein?: number; carbs?: number; fat?: number; protein_g?: number; carbs_g?: number; fat_g?: number } | null;
+          fast_carb_warnings?: Array<string | { dish_id?: string; name?: string; tip?: string }>;
           body_profile?: { sex?: 'male' | 'female'; age?: number; height_cm?: number; weight_kg?: number; goal?: 'cut' | 'maintain' | 'bulk'; low_gi?: boolean } | null;
         }>('/health/nutrition-profile'),
         apiGet<{ kcal_goal?: number }>('/me/profile').catch((): { kcal_goal?: number } => ({})),
@@ -162,24 +162,25 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
 
   const pct = Math.min(100, Math.round((consumed / Math.max(1000, targetKcal)) * 100));
 
-  // Prefer real M19 backend macro_targets_g & intake_today_macros_g (30% Protein, 50% Carbs, 20% Fat)
+  // Prefer real M19 backend macro_targets_g & intake_today_macros_g ({ protein, carbs, fat })
   const macros = useMemo(() => {
-    const pGoal = serverMacros?.targets?.protein_g || Math.round((targetKcal * 0.3) / 4);
-    const cGoal = serverMacros?.targets?.carbs_g || Math.round((targetKcal * 0.5) / 4);
-    const fGoal = serverMacros?.targets?.fat_g || Math.round((targetKcal * 0.2) / 9);
-    const hasServerIntake =
-      serverMacros?.intake &&
-      (typeof serverMacros.intake.protein_g === 'number' ||
-        typeof serverMacros.intake.carbs_g === 'number' ||
-        typeof serverMacros.intake.fat_g === 'number');
+    const tObj = serverMacros?.targets;
+    const iObj = serverMacros?.intake;
+    const pGoal = tObj?.protein ?? tObj?.protein_g ?? Math.round((targetKcal * 0.3) / 4);
+    const cGoal = tObj?.carbs ?? tObj?.carbs_g ?? Math.round((targetKcal * 0.5) / 4);
+    const fGoal = tObj?.fat ?? tObj?.fat_g ?? Math.round((targetKcal * 0.2) / 9);
+    const iP = iObj?.protein ?? iObj?.protein_g;
+    const iC = iObj?.carbs ?? iObj?.carbs_g;
+    const iF = iObj?.fat ?? iObj?.fat_g;
+    const hasServerIntake = typeof iP === 'number' || typeof iC === 'number' || typeof iF === 'number';
     const ratio = consumed > 0 ? Math.min(1.15, consumed / Math.max(1000, targetKcal)) : 0;
-    const pCur = hasServerIntake ? Math.round(serverMacros!.intake!.protein_g || 0) : Math.round(pGoal * ratio);
-    const cCur = hasServerIntake ? Math.round(serverMacros!.intake!.carbs_g || 0) : Math.round(cGoal * ratio);
-    const fCur = hasServerIntake ? Math.round(serverMacros!.intake!.fat_g || 0) : Math.round(fGoal * ratio);
+    const pCur = hasServerIntake ? Math.round(iP || 0) : Math.round(pGoal * ratio);
+    const cCur = hasServerIntake ? Math.round(iC || 0) : Math.round(cGoal * ratio);
+    const fCur = hasServerIntake ? Math.round(iF || 0) : Math.round(fGoal * ratio);
     return [
       { lbl: 'Đạm (Protein) · 30%', val: `${pCur}g / ${pGoal}g`, w: Math.min(100, Math.round((pCur / Math.max(1, pGoal)) * 100)), bar: 'bg-[var(--tov-herb)]' },
       { lbl: lowGi ? 'Tinh bột chậm (Low-GI) · 50%' : 'Tinh bột (Carbs) · 50%', val: `${cCur}g / ${cGoal}g`, w: Math.min(100, Math.round((cCur / Math.max(1, cGoal)) * 100)), bar: 'bg-[var(--tov-brand-primary)]' },
-      { lbl: 'Chất béo lành mạnh · 20%', val: `${fCur}g / ${fGoal}g`, w: Math.min(100, Math.round((fCur / Math.max(1, fGoal)) * 100)), bar: 'bg-[var(--tov-espresso)]' },
+      { lbl: 'Chất béo lành mạnh · 20%', val: `${fCur}g / ${fGoal}g`, w: Math.min(100, Math.round((fCur / Math.max(1, fGoal)) * 100)), bar: 'bg-amber-500 dark:bg-amber-400' },
     ];
   }, [targetKcal, consumed, lowGi, serverMacros]);
 
@@ -471,37 +472,42 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
           </div>
 
           {/* Low-GI Smart Mode Card */}
-          <div className="p-5 lg:p-6 rounded-[24px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/20 flex items-center justify-between gap-4">
-            <div>
-              <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--tov-herb)]">
-                CHẾ ĐỘ LOW-GI THÔNG MINH
+          <div className="p-5 lg:p-6 rounded-[24px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/20 flex flex-col gap-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--tov-herb)]">
+                  CHẾ ĐỘ LOW-GI THÔNG MINH
+                </div>
+                <h2 className="font-editorial text-[20px] text-[var(--tov-text-primary)] mt-0.5">
+                  Ưu tiên gạo lứt, cá đồng, đậu hũ & rau luộc
+                </h2>
+                <p className="text-[13px] text-[var(--tov-text-secondary)] mt-1">
+                  Tự động gợi ý thay cơm trắng bằng bún gạo lứt / khoai lang trong Thực đơn tuần.
+                </p>
               </div>
-              <h2 className="font-editorial text-[20px] text-[var(--tov-text-primary)] mt-0.5">
-                Ưu tiên gạo lứt, cá đồng, đậu hũ & rau luộc
-              </h2>
-              <p className="text-[13px] text-[var(--tov-text-secondary)] mt-1">
-                Tự động gợi ý thay cơm trắng bằng bún gạo lứt / khoai lang trong Thực đơn tuần.
-              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !lowGi;
+                  setLowGi(next);
+                  saveNutritionGoal(targetKcal, next);
+                }}
+                className={`self-start sm:self-center px-4 py-2 rounded-full text-[12.5px] font-semibold shrink-0 cursor-pointer ${
+                  lowGi ? 'bg-[var(--tov-herb)] text-white' : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)]'
+                }`}
+              >
+                {lowGi ? 'Đang bật' : 'Đã tắt'}
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                const next = !lowGi;
-                setLowGi(next);
-                saveNutritionGoal(targetKcal, next);
-              }}
-              className={`px-4 py-2 rounded-full text-[12.5px] font-semibold shrink-0 cursor-pointer ${
-                lowGi ? 'bg-[var(--tov-herb)] text-white' : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)]'
-              }`}
-            >
-              {lowGi ? 'Đang bật' : 'Đã tắt'}
-            </button>
             {fastCarbWarnings.length > 0 && (
               <div className="p-3.5 rounded-[14px] bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] space-y-1">
                 <div className="font-bold">Lưu ý tinh bột nhanh hôm nay:</div>
-                {fastCarbWarnings.map((w, i) => (
-                  <div key={i}>• {w}</div>
-                ))}
+                {fastCarbWarnings.map((w, i) => {
+                  const text = typeof w === 'string'
+                    ? w
+                    : [w?.name, w?.tip].filter(Boolean).join(' — ') || 'Món có chỉ số đường huyết nhanh';
+                  return <div key={(typeof w === 'object' && w?.dish_id) || i}>• {text}</div>;
+                })}
               </div>
             )}
             <div className="p-3.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center gap-2 text-[12px]">

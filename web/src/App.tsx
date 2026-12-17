@@ -316,7 +316,7 @@ export function App() {
       {nav.route === 'explore' && <ExplorePage key={`explore-${authMe?.id || 'guest'}`} onNavigate={handleNavigate} initialRegion={nav.region} />}
       {nav.route === 'dish' && (
         <DishDetailPage
-          key={`dish-${authMe?.id || 'guest'}`}
+          key={`dish-${nav.dishId || 'DISH-101'}-${authMe?.id || 'guest'}`}
           dishId={nav.dishId || 'DISH-101'}
           onNavigate={handleNavigate}
           onBack={handleBack}
@@ -356,22 +356,25 @@ export function App() {
       >
         {nav.route === 'onboarding' && (
           <OnboardingPage
+            key={`onboarding-${authMe?.id || 'guest'}`}
             profile={profile}
             onProfileChange={setProfile}
             onNavigate={handleNavigate}
           />
         )}
-        {nav.route === 'alerts' && <AlertsPage onNavigate={handleNavigate} />}
+        {nav.route === 'alerts' && <AlertsPage key={`alerts-${authMe?.id || 'guest'}`} onNavigate={handleNavigate} />}
         {nav.route === 'community' && (
           <CommunityPage
+            key={`community-${authMe?.id || 'guest'}`}
             onNavigate={handleNavigate}
             initialTab={nav.tab as 'poll' | 'kitchen' | 'reviews' | 'streak' | undefined}
+            initialPlaceId={nav.placeId}
           />
         )}
-        {nav.route === 'culture' && <CulturePage onNavigate={handleNavigate} />}
-        {nav.route === 'booking' && <BookingPage onNavigate={handleNavigate} />}
-        {nav.route === 'health' && <HealthPage onNavigate={handleNavigate} />}
-        {nav.route === 'workspaces' && <WorkspacesPage />}
+        {nav.route === 'culture' && <CulturePage key={`culture-${authMe?.id || 'guest'}`} onNavigate={handleNavigate} />}
+        {nav.route === 'booking' && <BookingPage key={`booking-${authMe?.id || 'guest'}`} initialPlaceId={nav.placeId} onNavigate={handleNavigate} />}
+        {nav.route === 'health' && <HealthPage key={`health-${authMe?.id || 'guest'}`} onNavigate={handleNavigate} />}
+        {nav.route === 'workspaces' && <WorkspacesPage key={`workspaces-${authMe?.id || 'guest'}`} />}
       </Suspense>
         </Shell>
         <AuthModal

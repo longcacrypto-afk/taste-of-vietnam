@@ -4,6 +4,7 @@ import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
 
 interface BookingPageProps {
+  initialPlaceId?: string;
   onNavigate: (r: RouteId) => void;
 }
 
@@ -33,7 +34,7 @@ function defaultBookingDate(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-export function BookingPage({ onNavigate }: BookingPageProps) {
+export function BookingPage({ initialPlaceId, onNavigate }: BookingPageProps) {
   const { toast } = useAppUi();
   const [places, setPlaces] = useState<Place[]>([]);
   const [vouchers, setVouchers] = useState<VoucherItem[]>([]);
@@ -103,7 +104,8 @@ export function BookingPage({ onNavigate }: BookingPageProps) {
         const list = r.items || r.places || [];
         if (list.length) {
           setPlaces(list);
-          setPlaceId(list[0].id || list[0].place_id || '');
+          const matched = initialPlaceId && list.find((x) => (x.id || x.place_id) === initialPlaceId);
+          setPlaceId(matched ? (matched.id || matched.place_id || '') : (list[0].id || list[0].place_id || ''));
           return;
         }
         return apiGet<{ items?: Place[] }>('/places?limit=10').then((p) => {

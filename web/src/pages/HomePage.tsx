@@ -73,7 +73,7 @@ export function HomePage({
   dark,
   onToggleTheme,
 }: {
-  onNavigate: (r: RouteId, extra?: { dishId?: string; prompt?: string; region?: string; tab?: string }) => void;
+  onNavigate: (r: RouteId, extra?: { dishId?: string; placeId?: string; prompt?: string; region?: string; tab?: string }) => void;
   userName: string;
   dark: boolean;
   onToggleTheme: () => void;
@@ -286,7 +286,7 @@ export function HomePage({
             </button>
           </div>
 
-          {/* Mobile compact theme & profile buttons */}
+          {/* Mobile compact theme button (Profile button is already in sticky Shell header) */}
           <button
             type="button"
             onClick={onToggleTheme}
@@ -294,14 +294,6 @@ export function HomePage({
             className="lg:hidden w-9 h-9 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] flex items-center justify-center"
           >
             <VnIcon name={dark ? 'sun' : 'moon'} className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('profile')}
-            aria-label="Hồ sơ cá nhân"
-            className="lg:hidden w-9 h-9 rounded-full bg-[var(--tov-espresso)] text-white text-[11px] font-bold flex items-center justify-center"
-          >
-            {(userName || 'VN').slice(0, 2).toUpperCase()}
           </button>
         </div>
       </div>
@@ -485,15 +477,17 @@ export function HomePage({
               <button
                 type="button"
                 onClick={() =>
-                  mode === 'eat_out' ? onNavigate('nearby') : onNavigate('dish', { dishId: heroId })
+                  mode === 'eat_out'
+                    ? onNavigate('nearby', { placeId: (heroDish as Dish & { nearest_place?: { place_id?: string } })?.nearest_place?.place_id })
+                    : onNavigate('dish', { dishId: heroId })
                 }
                 className="flex-1 min-w-[160px] h-[44px] px-5 rounded-[12px] bg-[var(--tov-brand-primary)] hover:bg-[var(--tov-brand-hover)] text-white text-[14px] font-semibold transition-colors cursor-pointer"
               >
                 {mode === 'eat_out'
                   ? t('home.dineOutCta')
                   : lang === 'en'
-                    ? `Start cooking · ${heroPrep} min`
-                    : `Bắt đầu nấu · ${heroPrep} phút`}
+                    ? `Start cooking${heroPrep ? ` · ${heroPrep} min` : ''}`
+                    : `Bắt đầu nấu${heroPrep ? ` · ${heroPrep} phút` : ''}`}
               </button>
               <button
                 type="button"

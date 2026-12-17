@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { apiDelete, apiGet, apiPatch, apiPost, Dish, formatVnd, REGION_LABEL } from '../lib/api';
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut, Dish, formatVnd, REGION_LABEL } from '../lib/api';
 import { getDishImage } from '../lib/imageMap';
 import { VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
@@ -333,7 +333,15 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
                 </span>
                 <button
                   type="button"
-                  onClick={() => onNavigate('weekly')}
+                  onClick={async () => {
+                    const today = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+                    try {
+                      await apiPut('/meal-plans/weekly', { days: [{ date: today, meals: { lunch: d.id } }] });
+                      toast(`Đã thêm "${d.name}" vào Bữa trưa hôm nay trong Thực đơn tuần!`, 'herb');
+                    } catch (e) {
+                      toast((e as Error).message || 'Không thêm được vào thực đơn tuần', 'danger');
+                    }
+                  }}
                   className="px-2.5 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-brand-soft)] hover:text-[var(--tov-brand-primary)] text-[11px] font-semibold text-[var(--tov-text-secondary)] cursor-pointer transition-colors"
                 >
                   + Lịch tuần

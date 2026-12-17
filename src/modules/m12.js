@@ -334,13 +334,118 @@ export default {
       return { status: 200, data: { total: items.length, items } };
     }
     const del = pathname.match(/^\/api\/v1\/reviews\/([^/]+)$/);
+    if (del && method === 'PATCH') {
+      if (!userId) return util.unauthorized();
+      const r = await ms.get(decodeURIComponent(del[1]));
+      if (!r || r.module !== M || r.kind !== 'review') return util.notFound('Không tìm thấy đánh giá');
+      if (r.owner_id !== userId) return util.forbidden('Chỉ sửa được đánh giá của bạn');
+      const patch = {};
+      if (body.rating !== undefined) {
+        const rating = Number(body.rating);
+        if (!Number.isInteger(rating) || rating < 1 || rating > 5) return util.bad('rating phải là số nguyên 1–5');
+        patch.rating = rating;
+      }
+      if (body.text !== undefined) {
+        const text = util.cleanText(body.text, 500);
+        if (text.length < 3) return util.bad('Nội dung đánh giá ít nhất 3 ký tự');
+        patch.text = text;
+      }
+      if (body.dish_id !== undefined) {
+        const dishId = util.cleanText(body.dish_id, 32) || null;
+        if (dishId) {
+          const place = await ctx.repo.getPlace(r.place_id);
+          if (place && !(place.menu || []).some(m => m.dish_id === dishId)) return util.bad('Món không có trong thực đơn của quán');
+        }
+        patch.dish_id = dishId;
+      }
+      const next = await ms.update(r.id, cur => ({ ...cur, ...patch, updated_at: new Date().toISOString() }));
+      return { status: 200, data: pubReview(next, userId) };
+    }
     if (del && method === 'DELETE') {
       if (!userId) return util.unauthorized();
-      const r = await ms.get(del[1]);
+      const r = await ms.get(decodeURIComponent(del[1]));
       if (!r || r.module !== M || r.kind !== 'review') return util.notFound('Không tìm thấy đánh giá');
       if (r.owner_id !== userId) return util.forbidden('Chỉ xoá được đánh giá của bạn');
       await ms.remove(r.id);
       return { status: 200, data: { deleted: true, id: r.id } };
+    }
+
+    // Consumer Place Contribution -> enters M9 ai_proposal queue (pending_review only, Rule 5)
+    if (pathname === '/api/v1/community/place-suggestions' && method === 'POST') {
+      if (!userId) return util.unauthorized();
+      const name = util.cleanText(body.name, 120);
+      const address = util.cleanText(body.address, 240);
+      if (name.length < 2) return util.bad('Tên quán cần từ 2 đến 120 ký tự');
+      if (address.length < 5) return util.bad('Vui lòng ghi rõ địa chỉ quán (tối thiểu 5 ký tự)');
+      const phone = util.cleanText(body.phone, 24) || null;
+      const signatureDishes = util.cleanText(body.signature_dishes, 200) || null;
+      const priceRange = util.cleanText(body.price_range, 60) || null;
+      const hoursNote = util.cleanText(body.hours, 80) || null;
+      const note = util.cleanText(body.note, 400) || null;
+      const lat = body.lat !== undefined && body.lat !== null && body.lat !== '' ? Number(body.lat) : 10.9574;
+      const lng = body.lng !== undefined && body.lng !== null && body.lng !== '' ? Number(body.lng) : 106.8426;
+      const safeLat = Number.isFinite(lat) && Math.abs(lat) <= 90 ? lat : 10.9574;
+      const safeLng = Number.isFinite(lng) && Math.abs(lng) <= 180 ? lng : 106.8426;
+      const contributor = memberName(ctx.authUser, 1);
+      const existingPlaces = await ctx.repo.listPlaces();
+      const duplicate = existingPlaces.find(p => String(p.name || '').trim().toLowerCase() === name.toLowerCase());
+      const propId = `PROP-USR-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`;
+      const rec = await ms.insert({
+        module: 'M9',
+        kind: 'ai_proposal',
+        id: propId,
+        ownerId: userId,
+        data: {
+          entity_type: 'place',
+          status: 'pending_review',
+          source: 'community_user',
+          source_agent: `Đóng góp cộng đồng (${contributor})`,
+          submitted_by: userId,
+          submitted_by_name: contributor,
+          prompt: [signatureDishes && `Món đặc trưng: ${signatureDishes}`, priceRange && `Mức giá: ${priceRange}`, hoursNote && `Giờ mở cửa: ${hoursNote}`, note].filter(Boolean).join(' · ') || 'Người dùng đề xuất quán mới',
+          duplicate_warning: duplicate ? `Có thể trùng với quán "${duplicate.name}" (${duplicate.id})` : null,
+          allergen_warnings: [],
+          draft: {
+            name,
+            address,
+            lat: safeLat,
+            lng: safeLng,
+            phone: phone || undefined,
+            source_author: contributor,
+            source_license: 'Community user contribution',
+            evidence: [signatureDishes && `Món gợi ý: ${signatureDishes}`, priceRange && `Giá: ${priceRange}`, hoursNote && `Giờ: ${hoursNote}`, note].filter(Boolean).join(' | ') || 'Đề xuất trực tiếp từ người dùng ứng dụng'
+          }
+        }
+      });
+      return {
+        status: 201,
+        data: {
+          id: rec.id,
+          status: rec.status,
+          name,
+          address,
+          duplicate_warning: rec.duplicate_warning || null,
+          message: 'Đã gửi đề xuất quán mới vào hàng đợi Admin kiểm duyệt! Quán sẽ hiển thị công khai sau khi xác minh.'
+        }
+      };
+    }
+
+    if (pathname === '/api/v1/community/place-suggestions/mine' && method === 'GET') {
+      if (!userId) return util.unauthorized();
+      const rows = (await ms.list('M9', 'ai_proposal', { ownerId: userId }))
+        .filter(r => r.source === 'community_user' && r.entity_type === 'place')
+        .reverse()
+        .slice(0, 30)
+        .map(r => ({
+          id: r.id,
+          name: r.draft?.name || 'Quán đề xuất',
+          address: r.draft?.address || '',
+          status: r.status || 'pending_review',
+          note: r.prompt || '',
+          review_reason: r.review_reason || null,
+          created_at: r.created_at
+        }));
+      return { status: 200, data: { total: rows.length, items: rows } };
     }
     return null;
   }

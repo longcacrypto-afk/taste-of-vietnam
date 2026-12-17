@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 /* Mobbin-Grade Modern Consumer App Design System (iOS + Web Crisp Sans) */
 :root {
@@ -43,7 +44,7 @@ html.dark {
   --tov-text-primary: #FAFAFA;
   --tov-text-secondary: #A1A1AA;
   --tov-text-muted: #71717A;
-  --tov-espresso: #232329;
+  --tov-espresso: #2D2D36;
   --tov-glass-nav: rgba(11, 11, 13, 0.90);
   --tov-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35);
   --tov-shadow-float: 0 12px 36px rgba(0, 0, 0, 0.55);

@@ -303,13 +303,17 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
                 <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[var(--tov-brand-primary)]" />
               )}
             </button>
-            <button
-              type="button"
-              onClick={() => { setUtilOpen(false); onNavigate('workspaces'); }}
-              className="px-3.5 h-9 rounded-full bg-[var(--tov-espresso)] text-white text-[12.5px] font-semibold hover:opacity-90 transition-opacity cursor-pointer"
-            >
-              {lang === 'en' ? 'Admin' : 'Quản trị'}
-            </button>
+            {isLoggedIn && ['merchant', 'merchant_owner', 'merchant_staff', 'admin', 'super_admin', 'ops_admin', 'content_moderator'].includes(authMe?.role || '') && (
+              <button
+                type="button"
+                onClick={() => { setUtilOpen(false); onNavigate('workspaces'); }}
+                className="px-3.5 h-9 rounded-full bg-[var(--tov-espresso)] text-white text-[12.5px] font-semibold hover:opacity-90 transition-opacity cursor-pointer"
+              >
+                {['admin', 'super_admin', 'ops_admin', 'content_moderator'].includes(authMe?.role || '')
+                  ? (lang === 'en' ? 'Admin' : 'Quản trị')
+                  : (lang === 'en' ? 'Partner' : 'Cổng Quán')}
+              </button>
+            )}
             {isLoggedIn ? (
               <div className="relative">
                 <button
@@ -408,6 +412,14 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
               className="w-8 h-8 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] flex items-center justify-center cursor-pointer"
             >
               <VnIcon name="search" className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Mở tất cả tiện ích"
+              className="w-8 h-8 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] flex items-center justify-center cursor-pointer"
+            >
+              <VnIcon name="sliders" className="w-4 h-4" />
             </button>
             {isLoggedIn ? (
               <button

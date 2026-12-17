@@ -666,9 +666,18 @@ export function ExplorePage({
               >
                 ×
               </button>
-              <span className="absolute bottom-3 left-3 px-2.5 py-1 rounded-full bg-[var(--tov-herb)] text-white text-[11px] font-semibold">
-                An toàn Lá Guard
-              </span>
+              {(() => {
+                const tags = ((quickViewDish as Dish & { allergen_tags?: string[] }).allergen_tags || []).filter(Boolean);
+                return tags.length > 0 ? (
+                  <span className="absolute bottom-3 left-3 px-2.5 py-1 rounded-full bg-black/75 text-white text-[11px] font-semibold">
+                    Chứa: {tags.map((t) => ALLERGY_LABEL[t] || t).join(', ')}
+                  </span>
+                ) : (
+                  <span className="absolute bottom-3 left-3 px-2.5 py-1 rounded-full bg-[var(--tov-herb)] text-white text-[11px] font-semibold">
+                    Không có 9 dị nguyên phổ biến ✓
+                  </span>
+                );
+              })()}
             </div>
             <div className="p-5 space-y-4">
               <div>

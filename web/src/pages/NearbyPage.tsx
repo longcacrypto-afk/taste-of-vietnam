@@ -7,7 +7,7 @@ import { RouteId } from '../components/Shell';
 
 interface NearbyPageProps {
   initialPlaceId?: string;
-  onNavigate: (r: RouteId, extra?: { dishId?: string; prompt?: string; tab?: string }) => void;
+  onNavigate: (r: RouteId, extra?: { dishId?: string; placeId?: string; prompt?: string; tab?: string }) => void;
 }
 
 interface PlaceReview {
@@ -16,6 +16,8 @@ interface PlaceReview {
   rating: number;
   text: string;
   badge?: string;
+  distance_m?: number;
+  visited_at?: string;
   is_demo?: boolean;
   is_mine?: boolean;
   reply?: { text: string; label?: string } | null;
@@ -325,7 +327,7 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
             Quán ngon quanh bạn
           </h1>
           <p className="text-[14px] text-[var(--tov-text-muted)] mt-1.5">
-            Chỉ hiển thị quán đã xác minh, không tạm dừng và có thực đơn minh bạch trong bán kính 3km.
+            Chỉ hiển thị quán đã xác minh, không tạm dừng và có thực đơn minh bạch trong bán kính {(radiusM / 1000).toFixed(radiusM % 1000 === 0 ? 0 : 1)}km.
           </p>
         </div>
 
@@ -337,6 +339,13 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
           >
             <VnIcon name="pin" className="w-3.5 h-3.5" />
             <span>{geoLabel ? `GPS: ${geoLabel}` : 'Vị trí của tôi'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('community', { tab: 'reviews' })}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[var(--tov-text-primary)] text-[12.5px] font-semibold cursor-pointer hover:border-[var(--tov-brand-primary)] transition-colors"
+          >
+            <span>+ Đóng góp quán mới</span>
           </button>
           <button
             type="button"
@@ -622,7 +631,7 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
                   })()}
                   <button
                     type="button"
-                    onClick={() => onNavigate('booking')}
+                    onClick={() => onNavigate('booking', { placeId: selected.id || selected.place_id })}
                     className="px-4 py-2.5 rounded-full bg-[var(--tov-herb)] text-[#FFFFFF] text-[13px] font-semibold cursor-pointer"
                   >
                     Đặt bàn
@@ -775,9 +784,9 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
                       Đánh giá xác thực GPS
                     </span>
                     <span className="px-2 py-0.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11.5px] font-bold tabular-nums">
-                      {placeAvgRating ?? selected.rating
+                      {placeReviews.length > 0 && (placeAvgRating ?? selected.rating)
                         ? `★ ${(placeAvgRating ?? selected.rating)!.toFixed(1)} (${placeReviews.length})`
-                        : `Chưa có đánh giá (${placeReviews.length})`}
+                        : 'Chưa có đánh giá (0)'}
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
@@ -790,7 +799,7 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
                     </button>
                     <button
                       type="button"
-                      onClick={() => onNavigate('community', { tab: 'reviews' })}
+                      onClick={() => onNavigate('community', { tab: 'reviews', placeId: selected.id || selected.place_id })}
                       className="text-[12px] font-semibold text-[var(--tov-brand-primary)] hover:underline cursor-pointer"
                     >
                       Tất cả →
@@ -871,8 +880,13 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
                           <span className="font-semibold text-[var(--tov-text-primary)]">{rv.author_name}</span>
                           <span className="font-bold text-[var(--tov-brand-primary)]">{rv.rating} ★</span>
                           <span className="text-[var(--tov-herb)] font-medium">
-                            {rv.badge || '✔ Đã ghé quán (GPS)'}
+                            {rv.badge || '✔ Đã ghé quán (GPS)'}{typeof rv.distance_m === 'number' ? ` · ${Math.round(rv.distance_m)}m` : ''}
                           </span>
+                          {rv.visited_at && (
+                            <span className="text-[var(--tov-text-muted)]">
+                              {new Date(rv.visited_at).toLocaleDateString('vi-VN')}
+                            </span>
+                          )}
                           {rv.is_demo && (
                             <span className="px-1.5 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)] text-[10px]">
                               Dữ liệu demo

@@ -224,11 +224,11 @@ export function AuthPanel({
               setInfo(null);
               setBusy(true);
               try {
-                const res = await apiPost<{ message?: string; email_delivery?: boolean }>('/auth/forgot-password', {
+                const res = await apiPost<{ message?: string; email_delivery?: boolean; ok?: boolean }>('/auth/forgot-password', {
                   email: resetEmail.trim(),
                 });
                 setInfo(res.message || 'Đã gửi yêu cầu khôi phục mật khẩu.');
-                if (res.email_delivery) setResetRequested(true);
+                if (res.email_delivery || res.ok) setResetRequested(true);
               } catch (err) {
                 setError((err as Error).message || 'Không thể gửi yêu cầu khôi phục mật khẩu');
               } finally {

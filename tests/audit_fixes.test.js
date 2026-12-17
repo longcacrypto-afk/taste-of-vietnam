@@ -320,3 +320,87 @@ test('M6 Merchant OCR & Staff: OCR auto-infers allergens on unmatched items and 
   assert.equal(patchRes.status, 200);
   assert.equal(patchRes.data.title || patchRes.data.staff?.title, 'Bếp trưởng ca tối');
 });
+
+test('M20 Community: POST & PATCH /api/v1/community/recipes persists steps and photo_url', async () => {
+  const store = createInitialStore();
+  const userAuth = await login(store, '0900000095');
+
+  const created = await handleApiRequest(store, 'POST', '/api/v1/community/recipes', q(), {
+    title: 'Canh chua cá lóc nấu nhanh',
+    ingredients: ['Cá lóc 300g', 'Cà chua 2 quả', 'Me chua'],
+    steps: ['Sơ chế cá với muối', 'Đun sôi nước me và thả cá vào nấu 10 phút'],
+    prep_time_minutes: 20,
+    difficulty: 'Dễ',
+    photo_url: '/api/v1/media/MED-TEST-01',
+  }, userAuth.headers);
+  assert.equal(created.status, 201);
+  assert.deepEqual(created.data.steps, ['Sơ chế cá với muối', 'Đun sôi nước me và thả cá vào nấu 10 phút']);
+  assert.equal(created.data.photo_url, '/api/v1/media/MED-TEST-01');
+
+  const detail = await handleApiRequest(store, 'GET', `/api/v1/community/recipes/${encodeURIComponent(created.data.id)}`, q(), {}, userAuth.headers);
+  assert.equal(detail.status, 200);
+  assert.equal(detail.data.steps.length, 2);
+  assert.equal(detail.data.photo_url, '/api/v1/media/MED-TEST-01');
+
+  const patched = await handleApiRequest(store, 'PATCH', `/api/v1/community/recipes/${encodeURIComponent(created.data.id)}`, q(), {
+    steps: ['Rửa cá thật sạch', 'Nấu nước dùng me', 'Nêm rau om ngò gai'],
+  }, userAuth.headers);
+  assert.equal(patched.status, 200);
+  assert.equal(patched.data.steps.length, 3);
+});
+
+test('M12 Reviews: PATCH /api/v1/reviews/:id allows owner edit and forbids other users', async () => {
+  const store = createInitialStore();
+  const author = await login(store, '0900000096');
+  const other = await login(store, '0900000097');
+  const place = store.places[0];
+
+  const posted = await handleApiRequest(store, 'POST', `/api/v1/places/${encodeURIComponent(place.id)}/reviews`, q(), {
+    lat: place.lat,
+    lng: place.lng,
+    rating: 4,
+    text: 'Nước dùng ổn áp, phục vụ nhanh.',
+  }, author.headers);
+  assert.equal(posted.status, 200);
+  const revId = posted.data.id;
+
+  const forbidden = await handleApiRequest(store, 'PATCH', `/api/v1/reviews/${encodeURIComponent(revId)}`, q(), {
+    rating: 1,
+    text: 'Sửa hộ người khác',
+  }, other.headers);
+  assert.equal(forbidden.status, 403);
+
+  const edited = await handleApiRequest(store, 'PATCH', `/api/v1/reviews/${encodeURIComponent(revId)}`, q(), {
+    rating: 5,
+    text: 'Quay lại lần 2 thấy nước dùng còn đậm đà hơn nữa!',
+  }, author.headers);
+  assert.equal(edited.status, 200);
+  assert.equal(edited.data.rating, 5);
+  assert.match(edited.data.text, /đậm đà/);
+});
+
+test('M12 Consumer Place Contribution: POST /community/place-suggestions enters Admin pending_review queue only (Rule 5)', async () => {
+  const store = createInitialStore();
+  const userAuth = await login(store, '0900000098');
+  const adminAuth = await loginAdmin(store);
+  const publicBefore = store.places.length;
+
+  const created = await handleApiRequest(store, 'POST', '/api/v1/community/place-suggestions', q(), {
+    name: 'Quán Bánh Canh Cô Ba Biên Hòa',
+    address: '45 Đồng Khởi, P. Tân Hiệp, Biên Hòa',
+    signature_dishes: 'Bánh canh chả cá, bánh canh giò heo',
+    price_range: '35k-45k',
+    hours: '06:00-14:00',
+  }, userAuth.headers);
+  assert.equal(created.status, 201);
+  assert.equal(created.data.status, 'pending_review');
+  assert.equal(store.places.length, publicBefore, 'Unverified suggestion must NOT appear in public places before Admin approval');
+
+  const mine = await handleApiRequest(store, 'GET', '/api/v1/community/place-suggestions/mine', q(), {}, userAuth.headers);
+  assert.equal(mine.status, 200);
+  assert.ok(mine.data.items.some(x => x.id === created.data.id && x.status === 'pending_review'));
+
+  const queue = await handleApiRequest(store, 'GET', '/api/v1/admin/ai-proposals', q(), {}, adminAuth.headers);
+  assert.equal(queue.status, 200);
+  assert.ok((queue.data.items || []).some(p => p.id === created.data.id && p.source === 'community_user'));
+});

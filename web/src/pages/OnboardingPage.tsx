@@ -62,7 +62,7 @@ export function OnboardingPage({ profile, onProfileChange, onNavigate }: Onboard
         const list = (res.items || []).filter((a) => Number.isFinite(a.lat) && Number.isFinite(a.lng));
         if (list.length > 0) {
           setAreaOptions(list);
-          setSelectedArea((prev) => prev || list[0]);
+          setSelectedArea((prev) => list.find((a) => a.id === prev?.id) || list[0]);
         }
       })
       .catch(() => {});

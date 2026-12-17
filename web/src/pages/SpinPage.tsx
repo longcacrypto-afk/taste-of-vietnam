@@ -6,7 +6,7 @@ import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
 
 interface SpinPageProps {
-  onNavigate: (r: RouteId, extra?: { dishId?: string; prompt?: string }) => void;
+  onNavigate: (r: RouteId, extra?: { dishId?: string; placeId?: string; prompt?: string }) => void;
 }
 
 const SLICE_COLORS = [
@@ -241,10 +241,11 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
     if (!picked) return;
     const id = picked.dish_id || picked.id;
     try {
+      const pid = nearestPlace?.place_id || nearestPlace?.id;
       await apiPost('/suggestions/feedback', {
         dish_id: id,
         action: 'eaten',
-        ...(nearestPlace?.id ? { place_id: nearestPlace.id } : {}),
+        ...(pid ? { place_id: pid } : {}),
       });
       setLoggedEatenId(id);
       toast(`Đã ghi nhận "${picked.name || picked.dish_name}" vào lịch sử ăn uống!`, 'herb');
@@ -477,7 +478,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
                   </div>
                   <button
                     type="button"
-                    onClick={() => onNavigate('nearby')}
+                    onClick={() => onNavigate('nearby', { placeId: nearestPlace.place_id || nearestPlace.id })}
                     className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-surface)] text-[var(--tov-herb)] text-[11.5px] font-semibold shrink-0 cursor-pointer"
                   >
                     Xem quán

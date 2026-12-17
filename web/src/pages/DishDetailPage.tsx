@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ALLERGY_LABEL, apiDelete, apiGet, apiPost, Dish, formatDistance, formatVnd, Place, REGION_LABEL, trackEvent } from '../lib/api';
+import { ALLERGY_LABEL, apiDelete, apiGet, apiPost, apiPut, Dish, formatDistance, formatVnd, Place, REGION_LABEL, trackEvent } from '../lib/api';
 import { dishImageUrl } from '../lib/imageMap';
 import { MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
@@ -155,6 +155,8 @@ export function DishDetailPage({
     stopVoice();
   }, [dishId, stopVoice]);
 
+  const [weeklySlotsAvail, setWeeklySlotsAvail] = useState<Array<'breakfast' | 'lunch' | 'dinner'>>(['lunch', 'dinner']);
+
   async function openWeeklyScheduler() {
     if (weeklyOpen) {
       setWeeklyOpen(false);
@@ -163,11 +165,16 @@ export function DishDetailPage({
     setWeeklyOpen(true);
     if (weeklyDays.length > 0) return;
     try {
-      const p = await apiGet<{ days?: Array<{ date: string; weekday?: string; label?: string }> }>('/meal-plans/weekly');
+      const p = await apiGet<{ meals_per_day?: number; days?: Array<{ date: string; day?: string; date_label?: string; weekday?: string; slots?: Array<{ slot?: string }> }> }>('/meal-plans/weekly');
       const list = (p.days || []).map((d, i) => ({
         date: d.date,
-        label: i === 0 ? `Hôm nay (${d.date.slice(5)})` : i === 1 ? `Ngày mai (${d.date.slice(5)})` : `${d.weekday || 'Ngày'} (${d.date.slice(5)})`,
+        label: i === 0 ? `Hôm nay (${d.date_label || d.date.slice(5)})` : i === 1 ? `Ngày mai (${d.date_label || d.date.slice(5)})` : `${d.day || d.weekday || 'Ngày'} (${d.date_label || d.date.slice(5)})`,
       }));
+      const slots: Array<'breakfast' | 'lunch' | 'dinner'> = p.meals_per_day === 3 || (p.days?.[0]?.slots || []).some((s) => s.slot === 'breakfast')
+        ? ['breakfast', 'lunch', 'dinner']
+        : ['lunch', 'dinner'];
+      setWeeklySlotsAvail(slots);
+      if (!slots.includes(weeklySlot)) setWeeklySlot(slots[0]);
       setWeeklyDays(list);
       if (list[0]?.date) setWeeklyDate(list[0].date);
     } catch {
@@ -182,12 +189,9 @@ export function DishDetailPage({
     setWeeklyBusy(true);
     try {
       const id = dish?.id || dishId;
-      const payload = {
-        action: 'set',
-        pos: weeklySlot === 'breakfast' ? 'single' : 'main',
-        dish_id: id,
-      };
-      await apiPost(`/meal-plans/weekly/days/${encodeURIComponent(weeklyDate)}/meals/${encodeURIComponent(weeklySlot)}`, payload);
+      await apiPut('/meal-plans/weekly', {
+        days: [{ date: weeklyDate, meals: { [weeklySlot]: id } }],
+      });
       const slotVi = weeklySlot === 'breakfast' ? 'Bữa sáng' : weeklySlot === 'lunch' ? 'Bữa trưa' : 'Bữa tối';
       toast(`Đã thêm "${dish?.name || 'món này'}" vào ${slotVi} ngày ${weeklyDate} & cập nhật giỏ đi chợ!`, 'herb');
       setWeeklyOpen(false);
@@ -1528,9 +1532,9 @@ export function DishDetailPage({
                   onChange={(e) => setWeeklySlot(e.target.value as 'breakfast' | 'lunch' | 'dinner')}
                   className="px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
                 >
-                  <option value="breakfast">Bữa sáng</option>
-                  <option value="lunch">Bữa trưa</option>
-                  <option value="dinner">Bữa tối</option>
+                  {weeklySlotsAvail.includes('breakfast') && <option value="breakfast">Bữa sáng</option>}
+                  {weeklySlotsAvail.includes('lunch') && <option value="lunch">Bữa trưa</option>}
+                  {weeklySlotsAvail.includes('dinner') && <option value="dinner">Bữa tối</option>}
                 </select>
                 <button
                   type="button"

@@ -66,14 +66,23 @@ export default {
       const maxMin = Number(searchParams.get('max_minutes'));
       if (Number.isFinite(maxMin) && maxMin > 0) recipes = recipes.filter(r => (r.prep_time_minutes || 0) <= maxMin);
       const likes = userId ? new Set((await ms.list(M, 'like', { ownerId: userId })).map(l => l.recipe_id)) : new Set();
+      const metas = new Map((await ms.list(M, 'recipe_meta')).map(m => [m.recipe_id, m]));
       const authors = [...new Set(recipes.map(r => r.author_id).filter(Boolean))];
       const ready = new Set();
       for (const a of authors) if (await payoutOf(ms, a)) ready.add(a);
       const profile = ctx.profile || {};
       const before = recipes.length;
       recipes = recipes.filter(r => !recipeBlocked(r, profile));
-      recipes = recipes.map(r => ({ ...r, calories: r.calories ?? null, allergen_tags: recipeAllergens(r), is_demo: !r.author_id, liked_by_me: likes.has(r.id), payout_ready: !!(r.author_id && ready.has(r.author_id)),
-        is_mine: !!(userId && r.author_id === userId) }));
+      recipes = recipes.map(r => {
+        const meta = metas.get(r.id);
+        return {
+          ...r,
+          steps: Array.isArray(r.steps) && r.steps.length ? r.steps : (Array.isArray(meta?.steps) ? meta.steps : []),
+          photo_url: r.photo_url || meta?.photo_url || null,
+          calories: r.calories ?? null, allergen_tags: recipeAllergens(r), is_demo: !r.author_id, liked_by_me: likes.has(r.id), payout_ready: !!(r.author_id && ready.has(r.author_id)),
+          is_mine: !!(userId && r.author_id === userId)
+        };
+      });
       return { status: 200, data: { total: recipes.length, recipes, tip_presets_vnd: PRESETS, hidden_by_profile: before - recipes.length,
         applied_allergies: [...(profile.hard_allergies || [])], applied_diet: ['vegetarian', 'vegan'].includes(profile.diet_mode) ? profile.diet_mode : null } };
     }
@@ -95,12 +104,26 @@ export default {
         if (!Number.isInteger(calories) || calories < 0 || calories > 10000) return util.bad('Calo mỗi phần từ 0 đến 10000 kcal (để trống nếu chưa biết)');
       }
       const difficulty = DIFFICULTY.includes(body.difficulty) ? body.difficulty : 'Dễ';
+      const steps = (Array.isArray(body.steps) ? body.steps : typeof body.steps === 'string' ? body.steps.split('\n') : [])
+        .map(s => util.cleanText(typeof s === 'string' ? s : s?.text || s?.title || '', 300)).filter(Boolean).slice(0, 20);
+      let photoUrl = null;
+      if (typeof body.photo_url === 'string' && body.photo_url.trim()) {
+        const raw = body.photo_url.trim();
+        if (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(raw) && raw.length <= 650000) {
+          photoUrl = raw;
+        } else if (/^\/api\/v1\/media\/[A-Za-z0-9_-]+$/.test(raw)) {
+          photoUrl = raw;
+        }
+      }
       const author = util.cleanText(ctx.profile?.name || ctx.authUser?.display_name || ctx.authUser?.name, 60) || 'Thành viên cộng đồng';
       const rec = await repo.createRecipe({
         id: `CREC-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, title, author, author_id: userId, author_avatar: '👨‍🍳',
         prep_time_minutes: prep, difficulty, calories, likes_count: 0, tips_received_vnd: 0,
-        zero_waste_tag: util.cleanText(body.zero_waste_tag, 40) || null, ingredients });
-      return { status: 201, data: { ...rec, calories: rec.calories ?? null, allergen_tags: recipeAllergens(rec), is_mine: true, is_demo: false } };
+        zero_waste_tag: util.cleanText(body.zero_waste_tag, 40) || null, ingredients, steps });
+      if (photoUrl || steps.length) {
+        await ms.insert({ module: M, kind: 'recipe_meta', ownerId: userId, data: { recipe_id: rec.id, photo_url: photoUrl, steps } }).catch(() => {});
+      }
+      return { status: 201, data: { ...rec, steps, photo_url: photoUrl, calories: rec.calories ?? null, allergen_tags: recipeAllergens(rec), is_mine: true, is_demo: false } };
     }
     const like = pathname.match(/^\/api\/v1\/community\/recipes\/([^/]+)\/like$/);
     if (like && method === 'POST') {
@@ -128,8 +151,10 @@ export default {
       const r = await repo.getRecipe(decodeURIComponent(one[1]));
       if (!r) return util.notFound('Recipe not found');
       const tips = (await ms.list(M, 'tip', { where: t => t.recipe_id === r.id && t.status === 'CONFIRMED_BY_TIPPER' }));
+      const meta = (await ms.list(M, 'recipe_meta', { where: m => m.recipe_id === r.id }))[0] || null;
       const blocked = recipeBlocked(r, ctx.profile || {});
-      return { status: 200, data: { ...r, calories: r.calories ?? null, allergen_tags: recipeAllergens(r), is_demo: !r.author_id, payout_ready: !!(await payoutOf(ms, r.author_id)), confirmed_tip_count: tips.length, tip_presets_vnd: PRESETS,
+      const steps = Array.isArray(r.steps) && r.steps.length ? r.steps : (Array.isArray(meta?.steps) ? meta.steps : []);
+      return { status: 200, data: { ...r, steps, photo_url: r.photo_url || meta?.photo_url || null, calories: r.calories ?? null, allergen_tags: recipeAllergens(r), is_demo: !r.author_id, payout_ready: !!(await payoutOf(ms, r.author_id)), confirmed_tip_count: tips.length, tip_presets_vnd: PRESETS,
         ...(blocked ? { profile_warning: blocked === 'diet' ? 'Công thức có nguyên liệu không hợp chế độ ăn của bạn.' : 'Công thức có nguyên liệu bạn khai báo dị ứng (hoặc chưa ghi nguyên liệu) — đừng nấu theo.' } : {}) } };
     }
 

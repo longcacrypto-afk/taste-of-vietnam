@@ -876,6 +876,10 @@ async function routeApiRequest(store, method, pathname, searchParams, body = {},
       if (cleanedIngs.length < 1) return { status: 400, data: { error: 'Công thức cần ít nhất 1 nguyên liệu' } };
       patch.ingredients = cleanedIngs;
     }
+    if (body.steps !== undefined) {
+      const rawSteps = Array.isArray(body.steps) ? body.steps : typeof body.steps === 'string' ? body.steps.split('\n') : [];
+      patch.steps = rawSteps.map(x => cleanText(typeof x === 'string' ? x : x?.text || x?.title || '', 300)).filter(Boolean).slice(0, 20);
+    }
     if (body.zero_waste_tag !== undefined) patch.zero_waste_tag = cleanText(body.zero_waste_tag, 40) || null;
     const updated=await mutate(patch);
     if (!updated) return {status:403,data:{error:'Quyền quản trị đã thay đổi'}};

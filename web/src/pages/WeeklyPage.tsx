@@ -134,7 +134,8 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
       if (g?.items) setGroceries(g.items);
       if (successMsg) toast(successMsg, 'herb');
       return true;
-    } catch {
+    } catch (e) {
+      toast((e as Error).message || 'Không cập nhật được vị trí món trong mâm cơm', 'danger');
       return false;
     }
   };
@@ -292,16 +293,28 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
   const activeMeals: Array<{ key: string; label: string; dishes: PlanDish[]; cost?: number }> = [];
   if (activeDay?.slots && activeDay.slots.length > 0) {
     activeDay.slots.forEach((slot, idx) => {
-      const list = (slot.positions || [])
-        .filter((p) => p.meal)
-        .map((p) => ({
-          ...(p.meal as PlanDish),
+      const list = (slot.positions || []).map((p) => {
+        if (p.meal) {
+          return {
+            ...(p.meal as PlanDish),
+            pos: p.pos,
+            off: Boolean(p.off),
+            locked: Boolean((p.meal as PlanDish)?.locked),
+            role: p.role || p.meal?.role,
+            role_label: p.role_label || p.meal?.role_label,
+          };
+        }
+        return {
+          id: '',
+          dish_id: '',
+          name: p.off ? 'Đã tắt vị trí này' : 'Chưa chọn món',
           pos: p.pos,
           off: Boolean(p.off),
-          locked: Boolean((p.meal as PlanDish)?.locked),
-          role: p.role || p.meal?.role,
-          role_label: p.role_label || p.meal?.role_label,
-        }));
+          locked: false,
+          role: p.role,
+          role_label: p.role_label,
+        };
+      });
       activeMeals.push({
         key: slot.slot || String(idx),
         label: SLOT_LABEL[slot.slot || ''] || slot.slot_label || `Bữa ${idx + 1}`,
@@ -490,14 +503,21 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                       {meal.label}
                     </h2>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => mutateTray(meal.key, { action: 'add', role: 'veg' }, 'Đã thêm 1 món phụ vào mâm cơm!')}
-                      className="px-3 py-1 rounded-full text-[11.5px] font-semibold bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] cursor-pointer hover:opacity-90"
-                    >
-                      + Thêm món
-                    </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {([
+                      ['rau', '+ Rau'],
+                      ['canh', '+ Canh'],
+                      ['man', '+ Mặn'],
+                    ] as const).map(([roleCode, roleLbl]) => (
+                      <button
+                        key={roleCode}
+                        type="button"
+                        onClick={() => mutateTray(meal.key, { action: 'add', role: roleCode }, `Đã thêm vị trí ${roleLbl.replace('+ ', '')} vào mâm cơm!`)}
+                        className="px-2.5 py-1 rounded-full text-[11.5px] font-semibold bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] cursor-pointer hover:opacity-90"
+                      >
+                        {roleLbl}
+                      </button>
+                    ))}
                     <button
                       type="button"
                       disabled={regenerating}
@@ -522,7 +542,39 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                     const isOff = origDish.off !== undefined ? origDish.off : Boolean(disabledPos[posKey]);
                     const isPinned = origDish.locked !== undefined ? origDish.locked : Boolean(lockedSlots[posKey]);
                     return (
-                      <div key={posKey} className={`flex flex-col ${isOff ? 'opacity-45' : ''}`}>
+                      <div key={posKey} className={`flex flex-col ${isOff ? 'opacity-65' : ''}`}>
+                        {!did ? (
+                          <div className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-dashed border-[var(--tov-border-hairline)] flex-1 flex flex-col justify-between gap-2 min-h-[150px]">
+                            <div>
+                              <div className="text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[var(--tov-text-muted)]">
+                                {d.role_label || d.role || 'Vị trí món'}
+                              </div>
+                              <div className="font-semibold text-[14px] text-[var(--tov-text-secondary)] mt-1">
+                                {isOff ? 'Đã tạm tắt vị trí này' : 'Chưa có món cho vị trí này'}
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5 text-[11.5px] font-semibold">
+                              {isOff ? (
+                                <button
+                                  type="button"
+                                  onClick={() => mutateTray(meal.key, { action: 'on', pos: origDish.pos }, 'Đã bật lại vị trí món!')}
+                                  className="px-3 py-1.5 rounded-full bg-[var(--tov-herb)] text-white cursor-pointer"
+                                >
+                                  Bật lại
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => openDishPicker(posKey, meal.key, origDish.pos)}
+                                  className="px-3 py-1.5 rounded-full bg-[var(--tov-brand-primary)] text-white cursor-pointer"
+                                >
+                                  + Chọn món
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ) : (
+                        <>
                         <button
                           type="button"
                           onClick={() => did && onNavigate('dish', { dishId: did })}
@@ -596,6 +648,8 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                             {isOff ? 'Bật' : 'Bỏ'}
                           </button>
                         </div>
+                        </>
+                        )}
                       </div>
                     );
                   })}
