@@ -168,7 +168,20 @@ export const ADMIN_ROUTES = [
   ['GET', /^\/api\/v1\/admin\/tickets$/, 'reports'],
   ['POST', /^\/api\/v1\/admin\/tickets$/, 'reports'],
   ['PATCH', /^\/api\/v1\/admin\/tickets\/[^/]+$/, 'reports'],
-  ['DELETE', /^\/api\/v1\/admin\/tickets\/[^/]+$/, 'reports']
+  ['DELETE', /^\/api\/v1\/admin\/tickets\/[^/]+$/, 'reports'],
+  // Enterprise Admin Ops Đợt 14 (Areas CMS, Custom Allergen Rules, Recommender Simulator, LLM Test/Reset, Bulk Users, Executive Report)
+  ['GET', /^\/api\/v1\/admin\/areas$/, 'places'],
+  ['POST', /^\/api\/v1\/admin\/areas$/, 'places'],
+  ['PATCH', /^\/api\/v1\/admin\/areas\/[^/]+$/, 'places'],
+  ['DELETE', /^\/api\/v1\/admin\/areas\/[^/]+$/, 'places'],
+  ['GET', /^\/api\/v1\/admin\/allergen-rules$/, 'dishes'],
+  ['POST', /^\/api\/v1\/admin\/allergen-rules$/, 'dishes'],
+  ['DELETE', /^\/api\/v1\/admin\/allergen-rules\/[^/]+$/, 'dishes'],
+  ['POST', /^\/api\/v1\/admin\/recommender\/simulate$/, 'dashboard'],
+  ['POST', /^\/api\/v1\/admin\/system\/test-llm$/, 'audit'],
+  ['POST', /^\/api\/v1\/admin\/system\/llm-reset$/, 'rbac'],
+  ['POST', /^\/api\/v1\/admin\/users\/bulk$/, 'rbac'],
+  ['GET', /^\/api\/v1\/admin\/reports\/executive-summary$/, 'dashboard']
 ];
 export function adminAllowed(method, path, role) {
   const rule = ADMIN_ROUTES.find(([m, re]) => m === method && re.test(path));

@@ -10,67 +10,117 @@ import { AdminCommandSearchModal } from './admin/AdminCommandSearchModal';
 import { AdminUserDetailDrawer } from './admin/AdminUserDetailDrawer';
 import { AdminOpsConsole } from './admin/AdminOpsConsole';
 import { AdminGrowthTicketsPanel } from './admin/AdminGrowthTicketsPanel';
+import { AdminToolsPanel } from './admin/AdminToolsPanel';
 
 type AdminView =
   | 'overview'
   | 'ai_copilot'
   | 'mam_ops'
+  | 'simulator'
   | 'dishes'
   | 'scaler'
+  | 'collections'
   | 'reference'
+  | 'allergen_rules'
   | 'places'
   | 'ocr'
+  | 'vouchers'
+  | 'areas'
   | 'redirects'
   | 'community'
-  | 'vouchers'
   | 'heritage'
   | 'reports'
   | 'tickets'
   | 'ads'
   | 'growth'
   | 'rbac'
+  | 'system'
   | 'audit';
 
-const NAV_GROUPS: Array<{
-  group: string;
-  items: Array<{ id: AdminView; label: string; perm: string }>;
-}> = [
+interface AdminHubDef {
+  id: string;
+  icon: string;
+  label: string;
+  shortLabel: string;
+  tabs: Array<{ id: AdminView; label: string; perm: string }>;
+}
+
+const ADMIN_HUBS: AdminHubDef[] = [
   {
-    group: 'TỔNG QUAN & AI',
-    items: [
-      { id: 'overview', label: 'Tổng quan Admin CMS', perm: 'dashboard' },
-      { id: 'ai_copilot', label: '✨ Agent AI Bổ sung & Duyệt', perm: 'dashboard' },
-      { id: 'mam_ops', label: '🤖 Vận hành Măm AI & Vision', perm: 'dashboard' },
+    id: 'home',
+    icon: '📊',
+    label: 'Tổng quan',
+    shortLabel: 'Tổng quan',
+    tabs: [{ id: 'overview', label: 'Bảng điều hành', perm: 'dashboard' }],
+  },
+  {
+    id: 'catalog',
+    icon: '🍜',
+    label: 'Kho Món ăn',
+    shortLabel: 'Món ăn',
+    tabs: [
+      { id: 'dishes', label: 'Danh mục món', perm: 'dishes' },
+      { id: 'scaler', label: 'Duyệt an toàn', perm: 'dishes' },
+      { id: 'collections', label: 'Bộ sưu tập', perm: 'dishes' },
+      { id: 'reference', label: 'Dữ liệu chuẩn', perm: 'dishes' },
+      { id: 'allergen_rules', label: 'Từ điển Lá Guard', perm: 'dishes' },
     ],
   },
   {
-    group: 'DỮ LIỆU & NỘI DUNG',
-    items: [
-      { id: 'dishes', label: 'Kho món, CSV & Bộ sưu tập', perm: 'dishes' },
-      { id: 'scaler', label: 'Duyệt Công thức & An toàn', perm: 'dishes' },
-      { id: 'reference', label: '📚 Dữ liệu Chuẩn (M11/M16/M18/M19)', perm: 'dishes' },
-      { id: 'heritage', label: 'Di sản, Food Trail & Thông báo', perm: 'dishes' },
+    id: 'places_hub',
+    icon: '🏪',
+    label: 'Quán & Đặt bàn',
+    shortLabel: 'Quán ăn',
+    tabs: [
+      { id: 'places', label: 'Quán ăn & Duyệt', perm: 'places' },
+      { id: 'ocr', label: 'AI Menu OCR', perm: 'ocr' },
+      { id: 'vouchers', label: 'Đặt bàn & Voucher', perm: 'places' },
+      { id: 'areas', label: 'Khu vực phủ sóng', perm: 'places' },
     ],
   },
   {
-    group: 'QUÁN ĂN & THƯƠNG MẠI',
-    items: [
-      { id: 'places', label: 'Quán ăn, Thực đơn & Claim', perm: 'places' },
-      { id: 'ocr', label: 'Duyệt AI Menu OCR', perm: 'ocr' },
-      { id: 'vouchers', label: 'Đặt bàn & Ví Voucher M13', perm: 'places' },
-      { id: 'redirects', label: '🚀 Chuyển đổi Đối tác (M5)', perm: 'places' },
-      { id: 'ads', label: 'Kiểm duyệt Quảng cáo M7', perm: 'ads' },
-      { id: 'growth', label: '🧪 A/B Test, NLU & FMCG (M10/M17)', perm: 'dashboard' },
+    id: 'ai_content',
+    icon: '✨',
+    label: 'AI & Nội dung',
+    shortLabel: 'AI & Nội dung',
+    tabs: [
+      { id: 'ai_copilot', label: 'Agent AI Đề xuất', perm: 'dashboard' },
+      { id: 'mam_ops', label: 'Vận hành Măm AI', perm: 'dashboard' },
+      { id: 'simulator', label: 'Giả lập Gợi ý', perm: 'dashboard' },
+      { id: 'community', label: 'Cộng đồng & Đánh giá', perm: 'reports' },
+      { id: 'heritage', label: 'Di sản & Thông báo', perm: 'dishes' },
     ],
   },
   {
-    group: 'KIỂM DUYỆT & HỆ THỐNG',
-    items: [
-      { id: 'community', label: 'Cộng đồng M20 & Đánh giá M12', perm: 'reports' },
-      { id: 'reports', label: 'Báo cáo Sai dữ liệu Quán', perm: 'reports' },
-      { id: 'tickets', label: '🎫 Phiếu Hỗ trợ Vận hành', perm: 'reports' },
-      { id: 'rbac', label: 'Tài khoản RBAC & Dọn Demo', perm: 'rbac' },
-      { id: 'audit', label: 'Cài đặt, Audit Log & Hạ tầng', perm: 'audit' },
+    id: 'growth_hub',
+    icon: '📢',
+    label: 'Quảng cáo & Tăng trưởng',
+    shortLabel: 'Quảng cáo',
+    tabs: [
+      { id: 'ads', label: 'Quảng cáo Quán', perm: 'ads' },
+      { id: 'redirects', label: 'Chuyển đổi Đối tác', perm: 'places' },
+      { id: 'growth', label: 'A/B Test & FMCG', perm: 'dashboard' },
+    ],
+  },
+  {
+    id: 'trust_hub',
+    icon: '🛡',
+    label: 'Kiểm duyệt & Hỗ trợ',
+    shortLabel: 'Hỗ trợ',
+    tabs: [
+      { id: 'reports', label: 'Báo cáo Quán', perm: 'reports' },
+      { id: 'tickets', label: 'Phiếu Hỗ trợ', perm: 'reports' },
+    ],
+  },
+  {
+    id: 'system_hub',
+    icon: '⚙️',
+    label: 'Hệ thống & Quyền',
+    shortLabel: 'Hệ thống',
+    tabs: [
+      { id: 'rbac', label: 'Tài khoản & RBAC', perm: 'rbac' },
+      { id: 'system', label: 'Cài đặt & Hạ tầng', perm: 'audit' },
+      { id: 'audit', label: 'Nhật ký Kiểm toán', perm: 'audit' },
     ],
   },
 ];
@@ -235,6 +285,8 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
   const [versionsPlaceId, setVersionsPlaceId] = useState<string | null>(null);
   const [placeVersions, setPlaceVersions] = useState<Array<{ version: number; created_at?: string; snapshot?: { name?: string; address?: string } }>>([]);
   const [users, setUsers] = useState<any[]>([]);
+  const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
+  const [llmTestResult, setLlmTestResult] = useState<any>(null);
   const [userSearch, setUserSearch] = useState('');
   const [userRoleFilter, setUserRoleFilter] = useState('');
   const [userStatusFilter, setUserStatusFilter] = useState('');
@@ -1523,72 +1575,161 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
     return 0;
   };
 
+  const visibleHubs = ADMIN_HUBS.map((hub) => ({
+    ...hub,
+    tabs: hub.tabs.filter((t) => myPerms.has(t.perm)),
+  })).filter((hub) => hub.tabs.length > 0);
+  const activeHub = visibleHubs.find((hub) => hub.tabs.some((t) => t.id === view)) || visibleHubs[0];
+  const activeTabDef = activeHub?.tabs.find((t) => t.id === view) || activeHub?.tabs[0];
+  const hubBadge = (hub: AdminHubDef) => hub.tabs.reduce((sum, t) => sum + badgeFor(t.id), 0);
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[268px_1fr] gap-5 lg:gap-6 items-start">
-      {/* Mobile Quick Section Switcher (< lg) */}
-      <div className="lg:hidden p-3 rounded-[18px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex items-center gap-2.5">
-        <span className="px-2.5 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10.5px] font-bold shrink-0">
-          CMS
-        </span>
-        <select
-          aria-label="Chọn phân hệ Admin CMS"
-          value={view}
-          onChange={(e) => setView(e.target.value as AdminView)}
-          className="flex-1 min-w-0 px-3 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px] font-semibold"
-        >
-          {NAV_GROUPS.map((grp) => {
-            const allowed = grp.items.filter((it) => myPerms.has(it.perm));
-            if (!allowed.length) return null;
+    <div className="grid grid-cols-1 lg:grid-cols-[248px_1fr] gap-4 lg:gap-6 items-start">
+      {/* Mobile Clean 7-Hub Horizontal Pill Strip (< lg) */}
+      <div className="lg:hidden space-y-2.5">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          {visibleHubs.map((hub) => {
+            const isActive = hub.id === activeHub?.id;
+            const count = hubBadge(hub);
             return (
-              <optgroup key={grp.group} label={grp.group}>
-                {allowed.map((n) => {
-                  const count = badgeFor(n.id);
-                  return (
-                    <option key={n.id} value={n.id}>
-                      {n.label}
-                      {count > 0 ? ` (${count})` : ''}
-                    </option>
-                  );
-                })}
-              </optgroup>
+              <button
+                key={hub.id}
+                type="button"
+                onClick={() => setView(hub.tabs[0].id)}
+                className={`px-3 py-1.5 rounded-full text-[12.5px] whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5 border transition-colors ${
+                  isActive
+                    ? 'bg-[var(--tov-espresso)] text-white border-[var(--tov-espresso)] font-semibold'
+                    : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] font-medium'
+                }`}
+              >
+                <span>{hub.icon}</span>
+                <span>{hub.shortLabel}</span>
+                {count > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[10px] font-bold">
+                    {count}
+                  </span>
+                )}
+              </button>
             );
           })}
-        </select>
+        </div>
       </div>
 
-      <aside className="hidden lg:flex p-3 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] lg:flex-col gap-2">
-        <div className="hidden lg:flex items-center justify-between px-3 py-2 border-b border-[var(--tov-border-hairline)] mb-1">
-          <span className="text-[10.5px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-herb)]">
-            ADMIN CMS · LIVE API
+      {/* Desktop Ultra-Clean 7-Hub Sticky Sidebar */}
+      <aside className="hidden lg:flex lg:sticky lg:top-4 p-2.5 rounded-[20px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex-col gap-1">
+        <div className="flex items-center justify-between px-3 py-2 mb-1 border-b border-[var(--tov-border-hairline)]">
+          <span className="text-[10.5px] font-bold uppercase tracking-[0.1em] text-[var(--tov-text-muted)]">
+            PHÂN HỆ QUẢN TRỊ
           </span>
           <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10px] font-bold">
-            {authMe?.role}
+            {visibleHubs.length} mục
           </span>
         </div>
-        {NAV_GROUPS.map((grp) => {
-          const allowed = grp.items.filter((it) => myPerms.has(it.perm));
-          if (!allowed.length) return null;
+        {visibleHubs.map((hub) => {
+          const isActive = hub.id === activeHub?.id;
+          const count = hubBadge(hub);
           return (
-            <div key={grp.group} className="flex lg:flex-col gap-1 shrink-0">
-              <div className="hidden lg:block px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--tov-text-muted)]">
-                {grp.group}
-              </div>
-              {allowed.map((n) => {
-                const count = badgeFor(n.id);
+            <button
+              key={hub.id}
+              type="button"
+              onClick={() => setView(hub.tabs[0].id)}
+              className={`px-3 py-2.5 rounded-[12px] text-[13px] text-left cursor-pointer flex items-center justify-between gap-2 transition-all ${
+                isActive
+                  ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] font-semibold shadow-2xs'
+                  : 'text-[var(--tov-text-secondary)] hover:bg-[var(--tov-bg-canvas)] hover:text-[var(--tov-text-primary)] font-medium'
+              }`}
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                <span className="text-[15px] leading-none shrink-0">{hub.icon}</span>
+                <span className="leading-snug">{hub.label}</span>
+              </span>
+              {count > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[10px] font-bold shrink-0">
+                  {count}
+                </span>
+              )}
+            </button>
+          );
+        })}
+        <div className="mt-2 pt-2.5 px-3 border-t border-[var(--tov-border-hairline)] flex items-center justify-between text-[11px] text-[var(--tov-text-muted)]">
+          <span>Quyền: <strong className="text-[var(--tov-text-primary)]">{authMe?.role}</strong></span>
+          <button
+            type="button"
+            onClick={() => setCmdSearchOpen(true)}
+            className="px-2 py-0.5 rounded bg-[var(--tov-bg-elevated)] text-[10px] font-bold hover:text-[var(--tov-text-primary)] cursor-pointer"
+          >
+            Tìm nhanh
+          </button>
+        </div>
+      </aside>
+
+      <div className="space-y-4 min-w-0">
+        {/* Clean Context Breadcrumb + Command Bar + Sub-Tab Strip */}
+        <div className="p-3.5 rounded-[20px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-1.5 text-[12.5px] min-w-0">
+              <span className="text-[var(--tov-text-muted)] font-medium hidden sm:inline">Quản trị</span>
+              <span className="text-[var(--tov-text-muted)] hidden sm:inline">›</span>
+              <span className="font-semibold text-[var(--tov-text-primary)]">{activeHub?.icon} {activeHub?.label}</span>
+              {activeHub && activeHub.tabs.length > 1 && activeTabDef && (
+                <>
+                  <span className="text-[var(--tov-text-muted)]">›</span>
+                  <span className="text-[var(--tov-brand-primary)] font-semibold truncate">{activeTabDef.label}</span>
+                </>
+              )}
+            </div>
+            <div className="flex items-center gap-2 flex-1 sm:flex-initial justify-end">
+              <button
+                type="button"
+                onClick={() => setCmdSearchOpen(true)}
+                className="flex-1 sm:flex-initial sm:w-[270px] px-3.5 py-1.5 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)]/50 text-left text-[12px] text-[var(--tov-text-muted)] flex items-center justify-between gap-2 cursor-pointer"
+              >
+                <span className="truncate">🔍 Tìm Món, Quán, User, Đặt bàn...</span>
+                <span className="hidden sm:inline px-1.5 py-0.5 rounded bg-[var(--tov-bg-elevated)] text-[10px] font-bold">Tìm</span>
+              </button>
+              {(actionInbox?.total_pending ?? 0) > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setView('overview')}
+                  className="px-3 py-1.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11.5px] font-bold cursor-pointer shrink-0"
+                >
+                  📥 {actionInbox?.total_pending}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={loadAdminData}
+                title="Làm mới dữ liệu"
+                className="px-3 py-1.5 rounded-full border border-[var(--tov-border-hairline)] hover:bg-[var(--tov-bg-canvas)] text-[11.5px] font-semibold cursor-pointer shrink-0"
+              >
+                ↻
+              </button>
+            </div>
+          </div>
+
+          {activeHub && activeHub.tabs.length > 1 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-2 border-t border-[var(--tov-border-hairline)]">
+              {activeHub.tabs.map((tab) => {
+                const isSubActive = view === tab.id;
+                const count = badgeFor(tab.id);
                 return (
                   <button
-                    key={n.id}
+                    key={tab.id}
                     type="button"
-                    onClick={() => setView(n.id)}
-                    className={`px-3.5 py-2 rounded-[12px] text-[12.5px] text-left shrink-0 cursor-pointer flex items-center justify-between gap-2 transition-colors ${
-                      view === n.id
-                        ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] font-semibold'
-                        : 'text-[var(--tov-text-secondary)] hover:bg-[var(--tov-bg-canvas)]'
+                    onClick={() => setView(tab.id)}
+                    className={`px-3.5 py-1.5 rounded-full text-[12.5px] whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5 transition-all ${
+                      isSubActive
+                        ? 'bg-[var(--tov-espresso)] text-white font-semibold'
+                        : 'bg-[var(--tov-bg-canvas)] text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)] font-medium border border-[var(--tov-border-hairline)]'
                     }`}
                   >
-                    <span className="truncate">{n.label}</span>
+                    <span>{tab.label}</span>
                     {count > 0 && (
-                      <span className="px-2 py-0.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[10px] font-bold shrink-0">
+                      <span
+                        className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                          isSubActive ? 'bg-[var(--tov-brand-primary)] text-white' : 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]'
+                        }`}
+                      >
                         {count}
                       </span>
                     )}
@@ -1596,39 +1737,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
                 );
               })}
             </div>
-          );
-        })}
-      </aside>
-
-      <div className="space-y-5 min-w-0">
-        {/* Global Admin Quick Command Bar */}
-        <div className="p-3 rounded-[18px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-2.5">
-          <button
-            type="button"
-            onClick={() => setCmdSearchOpen(true)}
-            className="flex-1 min-w-[200px] px-3.5 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)]/50 text-left text-[12.5px] text-[var(--tov-text-muted)] flex items-center justify-between gap-2 cursor-pointer"
-          >
-            <span className="truncate">🔍 Tìm nhanh toàn hệ thống Admin (Món, Quán, User, Đặt bàn, Voucher...)</span>
-            <span className="hidden sm:inline px-2 py-0.5 rounded bg-[var(--tov-bg-elevated)] text-[10.5px] font-bold">Tìm kiếm</span>
-          </button>
-          <div className="flex items-center gap-1.5 shrink-0">
-            {(actionInbox?.total_pending ?? 0) > 0 && (
-              <button
-                type="button"
-                onClick={() => setView('overview')}
-                className="px-3 py-1.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11.5px] font-bold cursor-pointer"
-              >
-                📥 {actionInbox?.total_pending} việc chờ duyệt
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={loadAdminData}
-              className="px-3 py-1.5 rounded-full border border-[var(--tov-border-hairline)] text-[11.5px] font-semibold cursor-pointer"
-            >
-              ↻ Làm mới
-            </button>
-          </div>
+          )}
         </div>
 
         {view === 'overview' && (
@@ -1774,6 +1883,33 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
                 >
                   🛡 Kiểm tra Lá Guard toàn kho
                 </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    try {
+                      const rep = await apiGet<any>('/admin/reports/executive-summary');
+                      const blob = new Blob([JSON.stringify(rep, null, 2)], { type: 'application/json;charset=utf-8' });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `taste-of-vietnam-executive-report-${new Date().toISOString().slice(0, 10)}.json`;
+                      document.body.appendChild(a);
+                      a.click();
+                      a.remove();
+                      URL.revokeObjectURL(url);
+                      toast(`Đã xuất Báo cáo Điều hành (${rep.catalog?.recipe_coverage_pct ?? 0}% phủ công thức)`, 'herb');
+                    } catch (err) {
+                      toast((err as Error).message || 'Không xuất được báo cáo', 'danger');
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                  className="px-4 py-2 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] text-[12.5px] font-semibold cursor-pointer"
+                >
+                  📊 Xuất Báo cáo Điều hành
+                </button>
                 <button type="button" onClick={() => setView('ai_copilot')} className="px-4 py-2 rounded-full bg-[var(--tov-herb)] text-white text-[12.5px] font-semibold cursor-pointer">
                   ✨ Agent AI ({aiCounts.pending_review})
                 </button>
@@ -1833,6 +1969,10 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
             dishes={dishes.map((d) => ({ id: d.id, name: d.name }))}
             onMutated={loadAdminData}
           />
+        )}
+
+        {(view === 'areas' || view === 'allergen_rules' || view === 'simulator') && (
+          <AdminToolsPanel mode={view} onMutated={loadAdminData} />
         )}
 
         {view === 'ai_copilot' && (
@@ -2898,7 +3038,11 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                 </div>
               )}
             </div>
+          </div>
+        )}
 
+        {view === 'collections' && (
+          <div className="space-y-5">
             {/* Editorial Public Collections Manager (Module W CRUD) */}
             <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -5122,21 +5266,87 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                   </div>
                 </div>
               )}
+              {selectedUserIds.length > 0 && (
+                <div className="p-3 rounded-[14px] bg-[var(--tov-brand-soft)] border border-[var(--tov-brand-primary)]/25 flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
+                  <span className="font-semibold text-[var(--tov-brand-primary)]">
+                    Đã chọn {selectedUserIds.length} tài khoản
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        ['lock', 'Khóa hàng loạt'],
+                        ['unlock', 'Mở khóa'],
+                        ['revoke_sessions', 'Đăng xuất mọi thiết bị'],
+                      ] as const
+                    ).map(([act, lbl]) => (
+                      <button
+                        key={act}
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          setBusy(true);
+                          try {
+                            const res = await apiPost<{ updated_count: number; skipped?: any[] }>('/admin/users/bulk', {
+                              action: act,
+                              ids: selectedUserIds,
+                              reason: lockReasonInput.trim() || `Thao tác hàng loạt (${lbl}) từ Admin CMS`,
+                            });
+                            toast(
+                              `Đã xử lý ${res.updated_count} tài khoản${res.skipped?.length ? ` (bỏ qua ${res.skipped.length})` : ''}`,
+                              'herb'
+                            );
+                            setSelectedUserIds([]);
+                            await loadAdminData();
+                          } catch (err) {
+                            toast((err as Error).message || 'Không thực hiện được', 'danger');
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                        className="px-3 py-1 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[11.5px] font-semibold cursor-pointer"
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setSelectedUserIds([])}
+                      className="px-2.5 py-1 rounded-full text-[11.5px] text-[var(--tov-text-muted)] cursor-pointer"
+                    >
+                      Bỏ chọn
+                    </button>
+                  </div>
+                </div>
+              )}
               <div className="divide-y divide-[var(--tov-border-hairline)]">
                 {users.slice(0, userVisible).map((u) => (
                   <div key={u.id} className="py-3 flex flex-wrap items-center justify-between gap-2 text-[13px]">
-                    <div>
-                      <div className="font-semibold flex flex-wrap items-center gap-1.5">
-                        <span>{u.name || u.id}</span>
-                        <span className="text-[11.5px] font-normal text-[var(--tov-text-muted)]">{u.email || u.phone_masked || (u.guest ? 'Khách' : '')}</span>
-                      </div>
-                      <div className="text-[12px] text-[var(--tov-text-muted)]">
-                        Vai trò: <strong>{u.role}</strong> · {u.locked ? 'Đã khóa' : 'Đang hoạt động'}
-                        {u.created_at ? ` · Tạo: ${new Date(u.created_at).toLocaleDateString('vi-VN')}` : ''}
-                      </div>
-                      {u.locked && u.locked_reason && (
-                        <div className="text-[11.5px] text-[var(--tov-danger)] mt-0.5">Lý do khóa: {u.locked_reason}</div>
+                    <div className="flex items-start gap-2.5">
+                      {!u.guest && (
+                        <input
+                          type="checkbox"
+                          checked={selectedUserIds.includes(u.id)}
+                          onChange={(e) =>
+                            setSelectedUserIds((prev) =>
+                              e.target.checked ? [...prev, u.id] : prev.filter((x) => x !== u.id)
+                            )
+                          }
+                          className="mt-1 cursor-pointer"
+                        />
                       )}
+                      <div>
+                        <div className="font-semibold flex flex-wrap items-center gap-1.5">
+                          <span>{u.name || u.id}</span>
+                          <span className="text-[11.5px] font-normal text-[var(--tov-text-muted)]">{u.email || u.phone_masked || (u.guest ? 'Khách' : '')}</span>
+                        </div>
+                        <div className="text-[12px] text-[var(--tov-text-muted)]">
+                          Vai trò: <strong>{u.role}</strong> · {u.locked ? 'Đã khóa' : 'Đang hoạt động'}
+                          {u.created_at ? ` · Tạo: ${new Date(u.created_at).toLocaleDateString('vi-VN')}` : ''}
+                        </div>
+                        {u.locked && u.locked_reason && (
+                          <div className="text-[11.5px] text-[var(--tov-danger)] mt-0.5">Lý do khóa: {u.locked_reason}</div>
+                        )}
+                      </div>
                     </div>
                     {!u.guest && (
                       <div className="flex flex-wrap items-center gap-2">
@@ -5283,9 +5493,9 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
           </div>
         )}
 
-        {view === 'audit' && (
+        {view === 'system' && (
           <div className="space-y-5">
-            {/* Real Infrastructure & PostgreSQL Diagnostics + JSON Backup */}
+            {/* Real Infrastructure & PostgreSQL Diagnostics + JSON Backup + LLM Ping */}
             {sysHealth && (
               <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -5375,6 +5585,59 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                     Duyệt an toàn món: {sysHealth.security?.require_safety_approval ? 'Bắt buộc' : 'Linh hoạt'}
                   </span>
                 </div>
+
+                {/* Live LLM Ping & Circuit Breaker Control */}
+                <div className="pt-3 border-t border-[var(--tov-border-hairline)] flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[12px] text-[var(--tov-text-secondary)]">
+                    Kiểm tra kết nối trực tiếp tới nhà cung cấp LLM hoặc mở khóa Circuit Breaker khi vừa nạp quota mới.
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={async () => {
+                        setBusy(true);
+                        try {
+                          const res = await apiPost<any>('/admin/system/test-llm', {});
+                          setLlmTestResult(res);
+                          toast(res.ok ? `LLM kết nối OK (${res.latency_ms}ms)` : res.message || `LLM chưa sẵn sàng (${res.error_code})`, res.ok ? 'herb' : 'espresso');
+                        } catch (err) {
+                          toast((err as Error).message || 'Không kiểm thử được LLM', 'danger');
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                      className="px-3.5 py-1.5 rounded-full bg-[var(--tov-espresso)] text-white text-[12px] font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      🔌 Kiểm thử LLM
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={async () => {
+                        setBusy(true);
+                        try {
+                          await apiPost('/admin/system/llm-reset', { reason: 'Admin mở khóa Circuit Breaker LLM' });
+                          toast('Đã mở khóa Circuit Breaker & đặt lại bộ đếm LLM!', 'herb');
+                          await loadAdminData();
+                        } catch (err) {
+                          toast((err as Error).message || 'Không reset được LLM', 'danger');
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                      className="px-3.5 py-1.5 rounded-full border border-[var(--tov-border-hairline)] text-[12px] font-semibold cursor-pointer"
+                    >
+                      ↻ Mở khóa Breaker
+                    </button>
+                  </div>
+                </div>
+                {llmTestResult && (
+                  <div className={`p-3 rounded-[14px] text-[12px] ${llmTestResult.ok ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]' : 'bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'}`}>
+                    <strong>{llmTestResult.ok ? `✓ ${llmTestResult.provider} · ${llmTestResult.model} (${llmTestResult.latency_ms}ms)` : `ℹ ${llmTestResult.error_code}`}</strong>
+                    {llmTestResult.reply_preview ? ` — Phản hồi: "${llmTestResult.reply_preview}"` : llmTestResult.message ? ` — ${llmTestResult.message}` : ''}
+                  </div>
+                )}
               </div>
             )}
 
@@ -5567,7 +5830,11 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                 Xóa bộ đệm Cache
               </button>
             </div>
+          </div>
+        )}
 
+        {view === 'audit' && (
+          <div className="space-y-5">
             <div className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-editorial font-semibold text-[24px]">Nhật ký Audit thật ({auditLogs.length}/{auditTotal})</h2>

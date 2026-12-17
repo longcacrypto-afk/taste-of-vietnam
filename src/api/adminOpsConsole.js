@@ -9,7 +9,11 @@ import { dishInput, verifyDish, verifyPlace } from '../services/dataEntry.js';
 import { cleanText } from './router.js';
 import { moduleStore } from '../modules/moduleStore.js';
 import { releaseBookingSlot } from '../modules/m13.js';
-import { effectiveAllergens, inferredDishAllergens } from '../services/allergenLexicon.js';
+import { ALLERGEN_RULES, allergensForIngredient, effectiveAllergens, inferredDishAllergens } from '../services/allergenLexicon.js';
+import { areasFromPlaces } from '../services/areas.js';
+import { buildCandidates } from '../services/candidatePipeline.js';
+import { getTodaySuggestions } from '../services/recommender.js';
+import { chatCompletion, llmHealth, resetLlmStatus } from '../services/llmClient.js';
 import { parseMenuOcrText } from '../services/ocrEngine.js';
 import { vnDay } from '../services/mamVision.js';
 import { removeVietnameseTones } from '../services/textUtils.js';
@@ -1335,6 +1339,298 @@ export async function updateOrDeleteAdminTicket(repo, actor, id, method, body = 
   return changed(after, 'UPDATE_OPS_TICKET', id, before, after, reasonOf(body, `Cập nhật phiếu hỗ trợ ${id}`));
 }
 
+// ── 18. Đợt 14: Areas CMS (SYS/area) ─────────────────────────────────────────
+const ALLERGEN_VOCAB_14 = ['shrimp', 'shellfish', 'shrimp_paste', 'fish', 'egg', 'soy', 'peanut', 'gluten', 'dairy'];
+const areaSlug = s => fold(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'area';
+
+export async function listAdminAreas(repo) {
+  const ms = moduleStore(repo);
+  const [places, custom] = await Promise.all([repo.listPlaces(), ms.list('SYS', 'area')]);
+  const derived = areasFromPlaces(places).map(a => ({ ...a, source: 'verified_places', active: true }));
+  const customItems = custom.map(c => ({
+    id: c.id,
+    slug: c.slug || areaSlug(c.name),
+    name: c.name,
+    lat: Number(c.lat),
+    lng: Number(c.lng),
+    radius_m: Number(c.radius_m) || 3000,
+    active: c.active !== false,
+    note: c.note || '',
+    source: 'admin_custom',
+    created_at: c.created_at || null
+  }));
+  return ok({ derived_count: derived.length, custom_count: customItems.length, derived, custom: customItems });
+}
+
+export async function createAdminArea(repo, actor, body = {}) {
+  const name = cleanText(body.name || '', 120);
+  const lat = Number(body.lat);
+  const lng = Number(body.lng);
+  if (name.length < 3) throw new PolicyError(400, 'Tên khu vực (vd: P. Thảo Điền, TP. Thủ Đức) tối thiểu 3 ký tự');
+  if (!Number.isFinite(lat) || lat < 8 || lat > 24 || !Number.isFinite(lng) || lng < 102 || lng > 110) {
+    throw new PolicyError(400, 'Tọa độ phải nằm trong phạm vi Việt Nam (lat 8–24, lng 102–110)');
+  }
+  const radiusM = Math.max(500, Math.min(25000, Math.round(Number(body.radius_m) || 3000)));
+  const ms = moduleStore(repo);
+  const slug = areaSlug(name);
+  const id = `AREA-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  const created = await ms.insert({
+    module: 'SYS', kind: 'area', id, ownerId: actor.id, isDemo: false,
+    data: {
+      slug, name, lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)),
+      radius_m: radiusM, active: body.active !== false, note: cleanText(body.note || '', 240),
+      created_by: actor.email || actor.id, created_at: new Date().toISOString()
+    }
+  });
+  return changed(created, 'CREATE_AREA', id, null, created, reasonOf(body, `Thêm khu vực phủ sóng "${name}"`), 201);
+}
+
+export async function updateOrDeleteAdminArea(repo, id, method, body = {}) {
+  const ms = moduleStore(repo);
+  const before = await ms.get(id);
+  if (!before || before.module !== 'SYS' || before.kind !== 'area') throw new PolicyError(404, 'Không tìm thấy khu vực tùy chỉnh');
+  if (method === 'DELETE') {
+    await ms.remove(id);
+    return changed({ deleted: true, id }, 'DELETE_AREA', id, before, null, reasonOf(body, `Xóa khu vực "${before.name}"`));
+  }
+  const patch = {};
+  if (body.name !== undefined) { const n = cleanText(body.name, 120); if (n.length >= 3) { patch.name = n; patch.slug = areaSlug(n); } }
+  if (body.lat !== undefined && Number.isFinite(Number(body.lat))) patch.lat = Number(Number(body.lat).toFixed(6));
+  if (body.lng !== undefined && Number.isFinite(Number(body.lng))) patch.lng = Number(Number(body.lng).toFixed(6));
+  if (body.radius_m !== undefined && Number.isFinite(Number(body.radius_m))) patch.radius_m = Math.max(500, Math.min(25000, Math.round(Number(body.radius_m))));
+  if (typeof body.active === 'boolean') patch.active = body.active;
+  if (body.note !== undefined) patch.note = cleanText(body.note, 240);
+  const after = await ms.update(id, patch);
+  return changed(after, 'UPDATE_AREA', id, before, after, reasonOf(body, `Cập nhật khu vực "${after.name}"`));
+}
+
+// ── 19. Đợt 14: Custom Lá Guard Allergen Lexicon Rules (SYS/allergen_rule) ───
+export async function listAdminAllergenRules(repo, q) {
+  const ms = moduleStore(repo);
+  const custom = await ms.list('SYS', 'allergen_rule');
+  const builtin = ALLERGEN_RULES.map(([re, tags, except], idx) => ({
+    id: `BUILTIN-${idx + 1}`,
+    pattern: re.source,
+    allergen_tags: tags,
+    exception: except ? except.source : null,
+    builtin: true
+  }));
+  const testInput = cleanText(q.get('test') || '', 200);
+  let testResult = null;
+  if (testInput) {
+    const matched = new Set(allergensForIngredient(testInput));
+    const norm = testInput.normalize('NFC').toLowerCase();
+    const customHits = [];
+    for (const r of custom) {
+      if (r.keyword && norm.includes(String(r.keyword).normalize('NFC').toLowerCase())) {
+        (r.allergen_tags || []).forEach(t => matched.add(t));
+        customHits.push(r.keyword);
+      }
+    }
+    testResult = { input: testInput, allergen_tags: [...matched].sort(), custom_hits: customHits };
+  }
+  return ok({ builtin_count: builtin.length, custom_count: custom.length, builtin, custom, test_result: testResult });
+}
+
+export async function createAdminAllergenRule(repo, actor, body = {}) {
+  const keyword = cleanText(body.keyword || '', 80).normalize('NFC').toLowerCase();
+  if (keyword.length < 2) throw new PolicyError(400, 'Từ khóa nguyên liệu tối thiểu 2 ký tự');
+  const tags = (Array.isArray(body.allergen_tags) ? body.allergen_tags : []).filter(t => ALLERGEN_VOCAB_14.includes(t));
+  if (!tags.length) throw new PolicyError(400, 'Cần chọn ít nhất 1 nhãn dị ứng Lá Guard hợp lệ');
+  const ms = moduleStore(repo);
+  const existing = (await ms.list('SYS', 'allergen_rule')).find(r => r.keyword === keyword);
+  if (existing) throw new PolicyError(409, `Từ khóa "${keyword}" đã có trong từ điển tùy chỉnh`);
+  const id = `ALR-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  const created = await ms.insert({
+    module: 'SYS', kind: 'allergen_rule', id, ownerId: actor.id, isDemo: false,
+    data: { keyword, allergen_tags: [...new Set(tags)], note: cleanText(body.note || '', 200), created_by: actor.email || actor.id, created_at: new Date().toISOString() }
+  });
+  return changed(created, 'CREATE_ALLERGEN_RULE', id, null, created, reasonOf(body, `Bổ sung từ khóa Lá Guard "${keyword}" -> ${tags.join(', ')}`), 201);
+}
+
+export async function deleteAdminAllergenRule(repo, id, body = {}) {
+  const ms = moduleStore(repo);
+  const before = await ms.get(id);
+  if (!before || before.module !== 'SYS' || before.kind !== 'allergen_rule') throw new PolicyError(404, 'Không tìm thấy quy tắc dị ứng tùy chỉnh');
+  await ms.remove(id);
+  return changed({ deleted: true, id }, 'DELETE_ALLERGEN_RULE', id, before, null, reasonOf(body, `Xóa quy tắc Lá Guard tùy chỉnh "${before.keyword}"`));
+}
+
+// ── 20. Đợt 14: Live Recommendation & Lá Guard Simulator ─────────────────────
+export async function simulateAdminRecommender(repo, body = {}) {
+  const [dishes, places, campaigns] = await Promise.all([repo.listDishes(), repo.listPlaces(), repo.listCampaigns()]);
+  const mode = body.mode === 'cook' ? 'cook' : 'eat_out';
+  const mealSlot = ['breakfast', 'lunch', 'snack', 'dinner'].includes(body.meal_slot) ? body.meal_slot : 'lunch';
+  const weatherCond = ['rain', 'hot', 'cool', 'any'].includes(body.weather) ? body.weather : 'any';
+  const budgetVnd = Math.max(15000, Math.min(5000000, Math.round(Number(body.budget_vnd) || 100000)));
+  const radiusM = Math.max(500, Math.min(20000, Math.round(Number(body.radius_m) || 5000)));
+  const lat = Number.isFinite(Number(body.lat)) ? Number(body.lat) : 10.9574;
+  const lng = Number.isFinite(Number(body.lng)) ? Number(body.lng) : 106.8427;
+  const hardAllergies = (Array.isArray(body.hard_allergies) ? body.hard_allergies : []).filter(t => ALLERGEN_VOCAB_14.includes(t));
+  const region = ['bac', 'trung', 'nam'].includes(body.region) ? body.region : null;
+  const simStore = {
+    dishes,
+    places,
+    campaigns,
+    suggestionHistory: [],
+    weather: weatherCond === 'any' ? null : { condition: weatherCond, label: weatherCond === 'rain' ? 'Trời mưa' : weatherCond === 'hot' ? 'Nắng nóng' : 'Mát mẻ' },
+    userProfile: {
+      lat, lng, radius_m: radiusM, budget_vnd: budgetVnd,
+      hard_allergies: hardAllergies, disliked_dish_ids: [], disliked_ingredients: [],
+      preferred_region: region
+    }
+  };
+  const opts = { mode, meal_slot: mealSlot, budget_vnd: budgetVnd, radius_m: radiusM, lat, lng, ...(region ? { region } : {}) };
+  const built = buildCandidates(simStore, opts);
+  const today = getTodaySuggestions(simStore, opts);
+  const allergenLeaks = built.candidates.filter(c => effectiveAllergens(c.dish).some(t => hardAllergies.includes(t))).length;
+  const drinkLeaks = built.candidates.filter(c => c.dish.category === 'drink').length;
+  return ok({
+    params: { mode, meal_slot: mealSlot, weather: weatherCond, budget_vnd: budgetVnd, radius_m: radiusM, lat, lng, hard_allergies: hardAllergies, region },
+    total_dishes_in_db: dishes.length,
+    eligible_count: built.candidates.length,
+    sponsored_ratio: today.sponsored_ratio,
+    latency_ms: today.latency_ms,
+    safety_checks: {
+      allergen_leaks: allergenLeaks,
+      drink_leaks: drinkLeaks,
+      sponsored_within_limit: today.sponsored_ratio <= 0.34,
+      passed_all: allergenLeaks === 0 && drinkLeaks === 0 && today.sponsored_ratio <= 0.34
+    },
+    reasons: built.reasons || [],
+    top3: today.items,
+    top10: built.candidates.slice(0, 10).map((c, idx) => ({
+      rank: idx + 1,
+      dish_id: c.dish_id,
+      name: c.dish.name,
+      region: c.dish.region || null,
+      price_vnd: c.price_vnd,
+      score: c.score,
+      allergen_tags: effectiveAllergens(c.dish),
+      open_places_count: c.open_places.length,
+      nearest_place_name: c.nearest_place?.name || null
+    }))
+  });
+}
+
+// ── 21. Đợt 14: LLM Live Ping & Circuit Breaker Reset ────────────────────────
+export async function testAdminLlm() {
+  const healthBefore = llmHealth();
+  if (!healthBefore.configured) {
+    return ok({ ok: false, configured: false, error_code: 'not_configured', message: 'Chưa cấu hình LLM_API_KEY hoặc GEMINI_API_KEY trên server — hệ thống đang chạy bộ xử lý cục bộ an toàn.', health: healthBefore });
+  }
+  const res = await chatCompletion({
+    messages: [{ role: 'user', content: 'Trả lời đúng 1 từ: OK' }],
+    maxTokens: 16,
+    temperature: 0,
+    timeoutMs: 8000
+  });
+  return ok({
+    ok: Boolean(res.ok),
+    configured: true,
+    latency_ms: res.latency_ms ?? null,
+    model: res.model || healthBefore.model,
+    provider: healthBefore.provider,
+    reply_preview: res.ok ? cleanText(res.content || '', 80) : null,
+    error_code: res.ok ? null : (res.error_code || 'unknown_error'),
+    health: llmHealth()
+  });
+}
+
+export async function resetAdminLlmBreaker(body = {}) {
+  const before = llmHealth();
+  resetLlmStatus();
+  const after = llmHealth();
+  return changed({ reset: true, health: after }, 'RESET_LLM_BREAKER', 'LLM_CLIENT', { failed_calls: before.failed_calls, paused_until: before.paused_until }, { failed_calls: 0, paused_until: null }, reasonOf(body, 'Mở khóa Circuit Breaker & đặt lại bộ đếm LLM'));
+}
+
+// ── 22. Đợt 14: Bulk Users Action + Executive Operations Summary ─────────────
+export async function bulkUsersAction(repo, actor, body = {}) {
+  const action = cleanText(body.action || '', 24);
+  if (!['lock', 'unlock', 'revoke_sessions'].includes(action)) {
+    throw new PolicyError(400, 'action phải là lock | unlock | revoke_sessions');
+  }
+  const ids = [...new Set((Array.isArray(body.ids) ? body.ids : []).map(x => cleanText(x, 64)).filter(Boolean))].slice(0, 50);
+  if (!ids.length) throw new PolicyError(400, 'Cần chọn ít nhất 1 tài khoản');
+  const reason = reasonOf(body, `Thao tác hàng loạt (${action}) trên ${ids.length} tài khoản`);
+  const ms = moduleStore(repo);
+  const allSessions = action === 'revoke_sessions' ? await ms.list('M1', 'session') : [];
+  const updated = [];
+  const skipped = [];
+  for (const id of ids) {
+    if (id === actor.id && action === 'lock') { skipped.push({ id, reason: 'Không thể tự khóa tài khoản đang đăng nhập' }); continue; }
+    const u = await repo.getUser(id);
+    if (!u) { skipped.push({ id, reason: 'Không tìm thấy' }); continue; }
+    if (u.role === 'super_admin' && action === 'lock') { skipped.push({ id, reason: 'Không thể khóa Super Admin hàng loạt' }); continue; }
+    if (action === 'lock') {
+      await repo.setUserLock(id, true, reason);
+      updated.push(id);
+    } else if (action === 'unlock') {
+      await repo.setUserLock(id, false, '');
+      updated.push(id);
+    } else if (action === 'revoke_sessions') {
+      await repo.bumpTokenVersion(id);
+      for (const s of allSessions.filter(x => x.owner_id === id && !x.revoked_at)) {
+        await ms.update(s.id, { revoked_at: new Date().toISOString(), revoked_by_admin: actor.id });
+      }
+      updated.push(id);
+    }
+  }
+  return changed({ action, updated_count: updated.length, updated, skipped }, `BULK_USERS_${action.toUpperCase()}`, `BULK:${updated.length}`, null, { action, ids: updated }, reason);
+}
+
+export async function getExecutiveSummary(repo, store = null) {
+  const ms = moduleStore(repo);
+  const [users, dishes, places, bookings, invoices, tickets, reports, redirects] = await Promise.all([
+    repo.listUsersForAdmin(), repo.listDishes(), repo.listPlaces(),
+    ms.list('M13', 'booking'), ms.list('M7', 'invoice'), ms.list('SYS', 'ticket'),
+    repo.listUserReports(),
+    repo.listOrderRedirects ? repo.listOrderRedirects(500) : Promise.resolve(store?.orderRedirects || [])
+  ]);
+  const realUsers = users.filter(u => !u.guest);
+  const foodDishes = dishes.filter(d => d.category !== 'drink');
+  const withRecipe = foodDishes.filter(d => Array.isArray(d.ingredients) && d.ingredients.length > 0 && Array.isArray(d.steps) && d.steps.length > 0).length;
+  const verifiedPlaces = places.filter(p => p.is_verified && p.cms?.status !== 'archived').length;
+  const realBookings = bookings.filter(b => !b.is_demo);
+  const completedBookings = realBookings.filter(b => b.status === 'completed').length;
+  const noShowBookings = realBookings.filter(b => b.status === 'no_show').length;
+  const confirmedEats = redirects.filter(r => r.confirmed_eaten).length;
+  let realRevenueVnd = 0;
+  let sandboxRevenueVnd = 0;
+  for (const inv of invoices) {
+    const st = String(inv.status || '').toUpperCase();
+    const amt = Number(inv.amount_vnd) || 0;
+    if (st === 'PAID' || st === 'CONFIRMED') realRevenueVnd += amt;
+    else if (st === 'SANDBOX_PAID' || st === 'DEMO_PAID') sandboxRevenueVnd += amt;
+  }
+  return ok({
+    generated_at: new Date().toISOString(),
+    users: { total: realUsers.length, locked: realUsers.filter(u => u.locked).length },
+    catalog: {
+      total_food_dishes: foodDishes.length,
+      with_recipe: withRecipe,
+      recipe_coverage_pct: foodDishes.length ? Math.round((withRecipe / foodDishes.length) * 100) : 0,
+      verified_places: verifiedPlaces,
+      total_places: places.length,
+      verified_place_pct: places.length ? Math.round((verifiedPlaces / places.length) * 100) : 0
+    },
+    commerce: {
+      bookings_total: realBookings.length,
+      bookings_completed: completedBookings,
+      bookings_no_show: noShowBookings,
+      redirects_total: redirects.length,
+      redirects_confirmed_eaten: confirmedEats,
+      ads_real_revenue_vnd: realRevenueVnd,
+      ads_sandbox_revenue_vnd: sandboxRevenueVnd
+    },
+    operations: {
+      open_reports: reports.filter(r => ['pending_review', 'auto_paused'].includes(r.status)).length,
+      open_tickets: tickets.filter(t => (t.status || 'open') !== 'resolved').length,
+      total_tickets: tickets.length
+    }
+  });
+}
+
 // ── Dispatcher for handleAdminConsole() ──────────────────────────────────────
 export async function handleAdminOpsConsole(repo, actor, method, p, q, body, store) {
   if (p === '/action-inbox' && method === 'GET') return getActionInbox(repo);
@@ -1418,5 +1714,19 @@ export async function handleAdminOpsConsole(repo, actor, method, p, q, body, sto
   if (p === '/tickets' && method === 'POST') return createAdminTicket(repo, actor, body);
   m = p.match(/^\/tickets\/([^/]+)$/);
   if (m && (method === 'PATCH' || method === 'DELETE')) return updateOrDeleteAdminTicket(repo, actor, decodeURIComponent(m[1]), method, body);
+  // Đợt 14 routes
+  if (p === '/areas' && method === 'GET') return listAdminAreas(repo);
+  if (p === '/areas' && method === 'POST') return createAdminArea(repo, actor, body);
+  m = p.match(/^\/areas\/([^/]+)$/);
+  if (m && (method === 'PATCH' || method === 'DELETE')) return updateOrDeleteAdminArea(repo, decodeURIComponent(m[1]), method, body);
+  if (p === '/allergen-rules' && method === 'GET') return listAdminAllergenRules(repo, q);
+  if (p === '/allergen-rules' && method === 'POST') return createAdminAllergenRule(repo, actor, body);
+  m = p.match(/^\/allergen-rules\/([^/]+)$/);
+  if (m && method === 'DELETE') return deleteAdminAllergenRule(repo, decodeURIComponent(m[1]), body);
+  if (p === '/recommender/simulate' && method === 'POST') return simulateAdminRecommender(repo, body);
+  if (p === '/system/test-llm' && method === 'POST') return testAdminLlm();
+  if (p === '/system/llm-reset' && method === 'POST') return resetAdminLlmBreaker(body);
+  if (p === '/users/bulk' && method === 'POST') return bulkUsersAction(repo, actor, body);
+  if (p === '/reports/executive-summary' && method === 'GET') return getExecutiveSummary(repo, store);
   return null;
 }

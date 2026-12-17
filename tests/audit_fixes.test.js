@@ -1284,3 +1284,91 @@ test('Pass 13 Admin CMS Complete: Place links, Ads CRUD/wallets, OCR tester, Boo
   assert.equal(tkPatch.status, 200);
   assert.equal(tkPatch.data.status, 'resolved');
 });
+
+test('Pass 14 Admin Tools: Areas CMS (+ /areas merge), Custom Lá Guard Rules, Recommender Simulator, LLM Test/Reset, Bulk Users & Executive Summary', async () => {
+  const store = createInitialStore();
+  const adminAuth = await loginAdmin(store);
+  const dinerA = await login(store, '0900000061');
+  const dinerB = await login(store, '0900000062');
+
+  // 1. Areas CMS + public /api/v1/areas merge
+  const areaPost = await handleApiRequest(store, 'POST', '/api/v1/admin/areas', q(), {
+    name: 'P. Thảo Điền, TP. Thủ Đức',
+    lat: 10.8038,
+    lng: 106.7336,
+    radius_m: 4000,
+    note: 'Khu vực mở rộng đợt 2',
+  }, adminAuth.headers);
+  assert.equal(areaPost.status, 201);
+  const pubAreas = await handleApiRequest(store, 'GET', '/api/v1/areas', q(), {}, {});
+  assert.equal(pubAreas.status, 200);
+  assert.ok(pubAreas.data.items.some(a => a.name === 'P. Thảo Điền, TP. Thủ Đức'));
+
+  const areaPatch = await handleApiRequest(store, 'PATCH', `/api/v1/admin/areas/${encodeURIComponent(areaPost.data.id)}`, q(), {
+    active: false,
+  }, adminAuth.headers);
+  assert.equal(areaPatch.status, 200);
+  assert.equal(areaPatch.data.active, false);
+
+  // 2. Custom Lá Guard Allergen Lexicon Rules + live test evaluator
+  const rulePost = await handleApiRequest(store, 'POST', '/api/v1/admin/allergen-rules', q(), {
+    keyword: 'mắm cáy hải dương',
+    allergen_tags: ['shellfish', 'fish'],
+    note: 'Đặc sản mắm cua đồng miền Bắc',
+  }, adminAuth.headers);
+  assert.equal(rulePost.status, 201);
+  const ruleTest = await handleApiRequest(store, 'GET', '/api/v1/admin/allergen-rules', q('test=Rau muống chấm mắm cáy hải dương'), {}, adminAuth.headers);
+  assert.equal(ruleTest.status, 200);
+  assert.ok(ruleTest.data.test_result.allergen_tags.includes('shellfish'));
+  assert.ok(ruleTest.data.test_result.custom_hits.includes('mắm cáy hải dương'));
+
+  // 3. Live Recommender & Lá Guard Simulator (0 allergen leaks, 0 drink leaks, <= 1/3 sponsored)
+  const simRes = await handleApiRequest(store, 'POST', '/api/v1/admin/recommender/simulate', q(), {
+    mode: 'cook',
+    meal_slot: 'lunch',
+    weather: 'rain',
+    budget_vnd: 80000,
+    hard_allergies: ['shrimp', 'peanut'],
+  }, adminAuth.headers);
+  assert.equal(simRes.status, 200);
+  assert.equal(simRes.data.safety_checks.allergen_leaks, 0);
+  assert.equal(simRes.data.safety_checks.drink_leaks, 0);
+  assert.equal(simRes.data.safety_checks.passed_all, true);
+
+  // 4. LLM Health Test & Circuit Breaker Reset
+  const llmPing = await handleApiRequest(store, 'POST', '/api/v1/admin/system/test-llm', q(), {}, adminAuth.headers);
+  assert.equal(llmPing.status, 200);
+  assert.ok(llmPing.data.health);
+  const llmReset = await handleApiRequest(store, 'POST', '/api/v1/admin/system/llm-reset', q(), { reason: 'Kiểm tra mở khóa LLM' }, adminAuth.headers);
+  assert.equal(llmReset.status, 200);
+  assert.equal(llmReset.data.reset, true);
+
+  // 5. Bulk Users Action (locks diners, skips self/super_admin safely)
+  const uList = await handleApiRequest(store, 'GET', '/api/v1/admin/users', q(), {}, adminAuth.headers);
+  const uA = uList.data.users.find(u => u.phone_masked?.endsWith('061'));
+  const uB = uList.data.users.find(u => u.phone_masked?.endsWith('062'));
+  const admU = uList.data.users.find(u => u.role === 'super_admin');
+  assert.ok(uA && uB && admU);
+  const bulkLock = await handleApiRequest(store, 'POST', '/api/v1/admin/users/bulk', q(), {
+    action: 'lock',
+    ids: [uA.id, uB.id, admU.id],
+    reason: 'Khóa thử nghiệm hàng loạt',
+  }, adminAuth.headers);
+  assert.equal(bulkLock.status, 200);
+  assert.equal(bulkLock.data.updated_count, 2);
+  assert.equal(bulkLock.data.skipped.length, 1);
+
+  const bulkUnlock = await handleApiRequest(store, 'POST', '/api/v1/admin/users/bulk', q(), {
+    action: 'unlock',
+    ids: [uA.id, uB.id],
+    reason: 'Mở khóa lại sau kiểm tra',
+  }, adminAuth.headers);
+  assert.equal(bulkUnlock.status, 200);
+  assert.equal(bulkUnlock.data.updated_count, 2);
+
+  // 6. Executive Operations Summary Report
+  const execRes = await handleApiRequest(store, 'GET', '/api/v1/admin/reports/executive-summary', q(), {}, adminAuth.headers);
+  assert.equal(execRes.status, 200);
+  assert.equal(typeof execRes.data.catalog.recipe_coverage_pct, 'number');
+  assert.equal(typeof execRes.data.commerce.ads_real_revenue_vnd, 'number');
+});

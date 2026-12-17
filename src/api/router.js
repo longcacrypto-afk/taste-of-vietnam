@@ -37,6 +37,7 @@ import { handleFrozenRoute } from './frozenRoutes.js';
 import { handleDishRoutes } from './dishRoutes.js';
 import { weatherForProfile } from '../services/weatherProvider.js';
 import { areasFromPlaces } from '../services/areas.js';
+import { moduleStore } from '../modules/moduleStore.js';
 import { handleModuleRoute, exportModuleData, deleteModuleData } from '../modules/index.js';
 import { recordPlaceEvents } from '../services/placeStats.js';
 
@@ -482,7 +483,17 @@ async function routeApiRequest(store, method, pathname, searchParams, body = {},
   // MODULE M4: PLACES, POSTGIS 3KM SEARCH & CROWDSOURCED REPORTS (M4-S01 .. M4-S06)
   // ====================================================================
   if (pathname === '/api/v1/areas' && method === 'GET') {
-    const items = areasFromPlaces(await repo.listPlaces());
+    const derived = areasFromPlaces(await repo.listPlaces());
+    const ms = moduleStore(repo);
+    const customRows = (await ms.list('SYS', 'area')).filter(a => a.active !== false);
+    const byId = new Map(derived.map(a => [a.id, a]));
+    for (const c of customRows) {
+      const key = c.slug || c.id;
+      if (!byId.has(key)) {
+        byId.set(key, { id: key, name: c.name, lat: Number(c.lat), lng: Number(c.lng), place_count: 0, custom: true, radius_m: Number(c.radius_m) || 3000 });
+      }
+    }
+    const items = [...byId.values()];
     return { status: 200, data: { total: items.length, items } };
   }
 
