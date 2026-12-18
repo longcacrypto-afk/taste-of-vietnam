@@ -385,3 +385,39 @@ test('User can report wrong dish image via /api/v1/dishes/:id/suggest-edit', asy
   assert.equal(r.status, 201);
   assert.equal(r.data.status, 'pending_review');
 });
+
+test('Măm AI consult-first: casual openers & consultation chat first (0 dish cards), then carry context into suggestions', async () => {
+  // 1. Casual opener / mood / consultation MUST NOT dump 3 dish cards immediately
+  for (const opener of [
+    'Chào em, nay trời mưa anh hơi ngán cơm quá',
+    'Anh muốn trao đổi tư vấn bữa tối chút em ơi',
+    'Nhà anh có 2 bé nhỏ, tối nay chưa biết ăn kiểu gì',
+    'Đói bụng quá em ơi',
+  ]) {
+    const res = await runMamChat(mockView, opener, { llmBudget: 0 });
+    assert.equal(res.kind, 'consult', `opener "${opener}" should consult first, got ${res.kind}`);
+    assert.equal(res.options.length, 0, `opener "${opener}" must not dump dish cards prematurely`);
+    assert.ok(res.quick_replies.length >= 2);
+  }
+
+  // 2. Follow-up after consult carries kids/no-spice context straight into real recommendations
+  const t1 = await runMamChat(mockView, 'Nhà anh có 2 bé nhỏ, tối nay chưa biết ăn kiểu gì', { llmBudget: 0 });
+  assert.equal(t1.kind, 'consult');
+  assert.equal(t1.options.length, 0);
+  const session = { turns: [t1.turn] };
+  const t2 = await runMamChat(mockView, 'Tự nấu tại nhà tầm 150k nhé', { session, llmBudget: 0 });
+  assert.equal(t2.kind, 'food_request');
+  assert.ok(t2.options.length > 0);
+  assert.equal(t2.intent.has_kids, true, 'must carry has_kids from consult turn');
+  assert.equal(t2.intent.spice_max, 0, 'must carry spice_max=0 for kids from consult turn');
+
+  // 3. Casual ingredient mention without asking "làm món gì" consults first, then carries ingredient on Turn 2
+  const ing1 = await runMamChat(mockView, 'Nhà anh đang có thịt heo với trứng gà', { llmBudget: 0 });
+  assert.equal(ing1.kind, 'consult');
+  assert.equal(ing1.options.length, 0);
+  assert.ok((ing1.turn.intent?.detected_ingredients || []).some(x => /thịt heo/i.test(x)));
+  const ing2 = await runMamChat(mockView, 'Gợi ý món tự nấu tầm 100k nhé', { session: { turns: [ing1.turn] }, llmBudget: 0 });
+  assert.equal(ing2.kind, 'food_request');
+  assert.ok((ing2.intent.detected_ingredients || []).some(x => /thịt heo/i.test(x)));
+  assert.equal(ing2.intent.is_ingredient_query, true);
+});

@@ -1937,7 +1937,7 @@ export function MamAiPage({
               placeholder={
                 activeModifiers.length > 0
                   ? `Đã bật ${activeModifiers.length} lọc · Bấm Gửi hoặc gõ thêm...`
-                  : 'Hỏi Măm món ngon, ngân sách...'
+                  : 'Trò chuyện hoặc hỏi Măm món ngon, nguyên liệu...'
               }
               className="flex-1 bg-transparent text-[13.5px] sm:text-[14px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] outline-none min-w-0"
             />
