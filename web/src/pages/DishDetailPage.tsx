@@ -1621,8 +1621,161 @@ export function DishDetailPage({
     else if (res === 'failed') toast('Không thể sao chép liên kết lúc này', 'danger');
   };
 
+  const handlePrintRecipe = () => {
+    const prevTitle = document.title;
+    if (dish?.name) {
+      document.title = `${dish.name} (${servings} người) - Taste of Vietnam`;
+    }
+    try {
+      window.print();
+    } finally {
+      setTimeout(() => {
+        document.title = prevTitle;
+      }, 600);
+    }
+  };
+
+  const printAllergens = ((dish as (Dish & { allergen_tags?: string[] }) | null)?.allergen_tags || []).filter(Boolean);
+  const printCookCost = Number((dish as (Dish & { market_cost_base?: number }) | null)?.market_cost_base || 0);
+  const printPrice = Number(dish?.ref_price || 0);
+
   return (
-    <div className="max-w-[1440px] mx-auto pb-[calc(132px+env(safe-area-inset-bottom,0px))] lg:px-12 lg:py-8 space-y-0 lg:space-y-4">
+    <>
+    {/* Dedicated Magazine-Grade A4 Print Sheet (100% uncollapsed ingredients, full steps, Lá Guard box, Dark-mode safe) */}
+    <article className="print-recipe-sheet hidden text-[#111827] bg-white space-y-5">
+      <div className="flex items-start justify-between gap-5 pb-4 border-b-2 border-[#111827]">
+        <div className="space-y-1.5 flex-1">
+          <div className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#C2410C]">
+            TASTE OF VIETNAM · {(REGION_LABEL[dish?.region || 'bac'] || 'ẨM THỰC VIỆT').toUpperCase()}
+          </div>
+          <h1 className="font-editorial font-bold text-[28px] leading-[1.15] text-[#111827]">
+            {dish?.name}
+          </h1>
+          {dish?.description && (
+            <p className="text-[12.5px] leading-[1.5] text-[#374151]">{dish.description}</p>
+          )}
+          <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-[11.5px] font-semibold text-[#111827]">
+            <span>👥 Khẩu phần: {servings} người</span>
+            {dish?.prep_minutes ? <span>⏱ Thời gian: {dish.prep_minutes} phút</span> : null}
+            {dish?.calories ? <span>🔥 {dish.calories} kcal/phần</span> : null}
+            {printCookCost > 0 ? (
+              <span>🥬 Chi phí nấu ước tính: {formatVnd(Math.round((printCookCost * servings) / (Number((dish as Dish & { base_servings?: number })?.base_servings) || 2)))}</span>
+            ) : printPrice > 0 ? (
+              <span>💰 Giá tham khảo: {formatVnd(printPrice)}</span>
+            ) : null}
+          </div>
+        </div>
+        <img
+          src={dishImageUrl(dish?.img_key, dish?.id || dishId, dish?.name)}
+          alt={dish?.name || 'Món Việt'}
+          className="w-[120px] h-[96px] rounded-[10px] object-cover border border-[#D1D5DB] shrink-0"
+        />
+      </div>
+
+      {/* Lá Guard Allergen Safety Box */}
+      <div className="print-avoid-break px-3.5 py-2.5 rounded-[10px] border border-[#D1D5DB] bg-[#F9FAFB] text-[11.5px]">
+        <strong className="text-[#111827]">🛡 Cảnh báo dị ứng Lá Guard: </strong>
+        {printAllergens.length > 0 ? (
+          <span className="font-semibold text-[#B91C1C]">
+            Có chứa {printAllergens.map((a) => ALLERGY_LABEL[a] || a).join(', ')}.
+          </span>
+        ) : (
+          <span className="font-semibold text-[#15803D]">
+            Không phát hiện 9 nhóm dị nguyên phổ biến.
+          </span>
+        )}
+      </div>
+
+      {/* Full Uncollapsed Ingredients Checklist (Grouped) */}
+      <section className="space-y-2.5">
+        <h2 className="font-editorial font-bold text-[17px] text-[#111827] pb-1 border-b border-[#D1D5DB]">
+          Nguyên liệu chuẩn bị ({ingredients.length} mục · {servings} người)
+        </h2>
+        <div className="space-y-3">
+          {ingredientGroups.map((grp) => (
+            <div key={grp.id} className="print-avoid-break space-y-1.5">
+              {ingredientGroups.length > 1 && (
+                <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#4B5563]">
+                  {grp.label}
+                </div>
+              )}
+              <ul className="grid grid-cols-2 gap-x-6 gap-y-1 text-[12px]">
+                {grp.items.map((ing) => (
+                  <li key={`${grp.id}-${ing.idx}`} className="flex items-baseline justify-between gap-2 py-0.5 border-b border-dotted border-[#D1D5DB]">
+                    <span className="text-[#111827]">☐ {ing.displayName}</span>
+                    <span className="font-semibold text-[#374151] shrink-0 tabular-nums">
+                      {ing.qtyText}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Full Numbered Cooking Steps */}
+      <section className="space-y-2.5">
+        <h2 className="font-editorial font-bold text-[17px] text-[#111827] pb-1 border-b border-[#D1D5DB]">
+          Các bước thực hiện ({steps.length} bước)
+        </h2>
+        <ol className="space-y-2.5">
+          {steps.map((st, idx) => {
+            const distinct = hasDistinctStepTitle(st);
+            const cleanTitle = buildCleanStepTitle(st, idx);
+            return (
+              <li key={idx} className="print-avoid-break flex items-start gap-3 text-[12.5px] leading-[1.55]">
+                <span className="w-6 h-6 rounded-full border border-[#111827] text-[#111827] font-bold text-[11.5px] flex items-center justify-center shrink-0 mt-0.5">
+                  {idx + 1}
+                </span>
+                <div className="flex-1 space-y-0.5">
+                  {distinct && (
+                    <div className="font-bold text-[#111827]">
+                      {cleanTitle}
+                      {st.duration_min ? <span className="font-normal text-[#4B5563]"> · {st.duration_min} phút</span> : null}
+                    </div>
+                  )}
+                  <div className="text-[#1F2937]">
+                    {st.text}
+                    {!distinct && st.duration_min ? <span className="text-[#4B5563]"> ({st.duration_min} phút)</span> : null}
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+
+      {/* Chef Tips & Personal Kitchen Note */}
+      {recipeTips.length > 0 && (
+        <section className="print-avoid-break p-3 rounded-[10px] border border-[#D1D5DB] space-y-1">
+          <div className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-[#C2410C]">
+            💡 Mẹo nấu ngon
+          </div>
+          <ul className="list-disc pl-5 text-[12px] text-[#374151] space-y-0.5">
+            {recipeTips.map((tip, i) => (
+              <li key={i}>{tip}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {savedPersonalNote && (
+        <section className="print-avoid-break p-3 rounded-[10px] border border-[#D1D5DB] space-y-1">
+          <div className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-[#15803D]">
+            📝 Ghi chú bếp riêng của bạn
+          </div>
+          <p className="text-[12px] text-[#1F2937] whitespace-pre-line">{savedPersonalNote}</p>
+        </section>
+      )}
+
+      <footer className="pt-3 border-t border-[#D1D5DB] flex items-center justify-between text-[10.5px] text-[#6B7280]">
+        <span>Taste of Vietnam · Hôm nay ăn gì (Công thức chuẩn vị)</span>
+        <span>In ngày {new Date().toLocaleDateString('vi-VN')}</span>
+      </footer>
+    </article>
+
+    <div className="print-screen-only max-w-[1440px] mx-auto pb-[calc(132px+env(safe-area-inset-bottom,0px))] lg:px-12 lg:py-8 space-y-0 lg:space-y-4">
       <div className="no-print hidden lg:flex items-center justify-between">
         <button
           type="button"
@@ -1635,7 +1788,7 @@ export function DishDetailPage({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={handlePrintRecipe}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[12.5px] font-semibold text-[var(--tov-text-primary)] cursor-pointer transition-colors"
           >
             <span>🖨 In công thức</span>
@@ -1660,6 +1813,15 @@ export function DishDetailPage({
               className="w-full h-full object-cover"
             />
             <div className="no-print lg:hidden absolute top-3.5 right-3.5 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handlePrintRecipe}
+                aria-label="In công thức"
+                title="In công thức"
+                className="w-9 h-9 rounded-full bg-[#0F0F12]/65 backdrop-blur-md text-white text-[13px] font-semibold inline-flex items-center justify-center"
+              >
+                🖨
+              </button>
               <button
                 type="button"
                 onClick={handleShareDish}
@@ -3274,5 +3436,6 @@ export function DishDetailPage({
         </div>
       )}
     </div>
+    </>
   );
 }

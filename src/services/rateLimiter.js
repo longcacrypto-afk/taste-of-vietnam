@@ -35,6 +35,7 @@ const RULES = [
         /^\/api\/v1\/community\/recipes\/[^/]+\/comments$/.test(p) ||
         /^\/api\/v1\/dishes\/[^/]+\/(ratings|suggest-edit)$/.test(p) ||
         p === '/api/v1/community/flag' ||
+        p === '/api/v1/community/feedback' ||
         p === '/api/v1/polls'),
     limit: 20,
     windowMs: 15 * 60_000,

@@ -263,3 +263,23 @@ test('Phase 3 & 4 AI Data Agent: SSRF guard, VN hours parser, Maps URL parser, U
   assert.equal(runsRes.status, 200);
   assert.ok(runsRes.data.total >= 3);
 });
+
+test('Desktop Floating Măm AI Feedback: POST /api/v1/community/feedback stores SYS/ticket for Admin', async () => {
+  const store = createInitialStore();
+  const user = await login(store, '0900000188');
+  const admin = await loginAdmin(store);
+
+  const fb = await handleApiRequest(store, 'POST', '/api/v1/community/feedback', q(), {
+    category: 'idea',
+    rating: 5,
+    page_route: '/explore',
+    message: 'Nút Măm AI động trên desktop rất tiện, thêm gợi ý quán mở khuya nhé!'
+  }, user.headers);
+  assert.equal(fb.status, 201);
+  assert.equal(fb.data.saved, true);
+  assert.match(fb.data.id, /^TKT-FB-/);
+
+  const tickets = await handleApiRequest(store, 'GET', '/api/v1/admin/tickets', q(), {}, admin.headers);
+  assert.equal(tickets.status, 200);
+  assert.ok((tickets.data.items || []).some(t => t.id === fb.data.id && t.category === 'user_feedback'));
+});

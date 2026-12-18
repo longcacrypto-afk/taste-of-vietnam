@@ -3,6 +3,7 @@ import { apiGet } from '../lib/api';
 import { IconName, MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
 import { QuickSearchModal } from './QuickSearchModal';
+import { FloatingMamWidget } from './FloatingMamWidget';
 import { useBodyScrollLock } from './MobileSheet';
 import type { AuthMe } from './AuthModal';
 
@@ -736,18 +737,21 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
         </div>
       )}
 
-      {/* Subtle Back-to-Top Floating Button on Long Pages */}
+      {/* Subtle Back-to-Top Floating Button on Long Pages (stacked cleanly above Desktop Măm AI button) */}
       {showTopBtn && route !== 'mam' && (
         <button
           type="button"
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
           aria-label="Lên đầu trang"
           title="Lên đầu trang"
-          className="no-print fixed right-4 bottom-[calc(var(--tov-mob-nav-h)+72px)] lg:bottom-6 lg:right-6 z-30 w-10 h-10 rounded-full bg-[var(--tov-bg-surface)]/95 border border-[var(--tov-border-hairline)] text-[var(--tov-text-primary)] shadow-md hover:border-[var(--tov-brand-primary)] flex items-center justify-center text-[16px] font-bold cursor-pointer backdrop-blur-md transition-all"
+          className="no-print fixed right-4 bottom-[calc(var(--tov-mob-nav-h)+72px)] lg:bottom-[96px] lg:right-[34px] z-30 w-10 h-10 rounded-full bg-[var(--tov-bg-surface)]/95 border border-[var(--tov-border-hairline)] text-[var(--tov-text-primary)] shadow-md hover:border-[var(--tov-brand-primary)] flex items-center justify-center text-[16px] font-bold cursor-pointer backdrop-blur-md transition-all"
         >
           ↑
         </button>
       )}
+
+      {/* Animated Floating Desktop Măm AI + Quick Feedback Widget */}
+      <FloatingMamWidget route={route} onNavigate={onNavigate} />
 
       <QuickSearchModal
         open={searchOpen}

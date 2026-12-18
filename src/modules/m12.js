@@ -681,6 +681,52 @@ export default {
       return { status: 200, data: { id: rec.id, helpful_count: nextList.length, helpful_by_me: !had } };
     }
 
+    // Quick App / UX Feedback from Desktop Măm AI Widget -> SYS/ticket (category: user_feedback)
+    if (pathname === '/api/v1/community/feedback' && method === 'POST') {
+      if (!userId) return util.unauthorized();
+      const cat = util.cleanText(body.category, 32) || 'idea';
+      const allowedCats = ['idea', 'bug', 'dish_place', 'praise', 'other'];
+      const category = allowedCats.includes(cat) ? cat : 'other';
+      const message = util.cleanText(body.message ?? body.text, 1000);
+      if (message.length < 3) return util.bad('Vui lòng nhập nội dung góp ý (tối thiểu 3 ký tự)');
+      const pageRoute = util.cleanText(body.page_route, 100) || '/';
+      const rating = body.rating !== undefined && body.rating !== null && body.rating !== '' ? Number(body.rating) : null;
+      const safeRating = rating !== null && Number.isInteger(rating) && rating >= 1 && rating <= 5 ? rating : null;
+      const sender = memberName(ctx.authUser, 1);
+      const CAT_LABEL = { idea: 'Đề xuất tính năng', bug: 'Báo lỗi ứng dụng', dish_place: 'Thiếu món / quán', praise: 'Khen ngợi', other: 'Góp ý khác' };
+      const tId = `TKT-FB-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+      await ms.insert({
+        module: 'SYS',
+        kind: 'ticket',
+        id: tId,
+        ownerId: userId,
+        isDemo: false,
+        data: {
+          subject: `[Góp ý · ${CAT_LABEL[category]}] từ ${sender}`,
+          detail: `${message}${safeRating ? ` (Đánh giá: ${safeRating}★)` : ''} · Trang: ${pageRoute}`,
+          category: 'user_feedback',
+          feedback_type: category,
+          rating: safeRating,
+          page_route: pageRoute,
+          priority: category === 'bug' ? 'high' : 'low',
+          status: 'open',
+          created_by: userId,
+          created_by_name: sender,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        }
+      });
+      return {
+        status: 201,
+        data: {
+          id: tId,
+          saved: true,
+          category,
+          message: 'Cảm ơn bạn đã góp ý! Đội ngũ Taste of Vietnam đã ghi nhận vào hệ thống.'
+        }
+      };
+    }
+
     // User Flagging / Report Abuse on Community UGC -> SYS/ticket for Admin moderation
     if (pathname === '/api/v1/community/flag' && method === 'POST') {
       if (!userId) return util.unauthorized();
