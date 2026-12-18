@@ -59,11 +59,13 @@ export function extractVietnameseIntent(queryText = '', userProfile = {}) {
   const hasKids = kidsCount > 0 || /\b(co|cho|em|be) be\b|\bbe nho\b/.test(norm) || norm.includes('tre nho') || norm.includes('tre em') || norm.includes('em be') || norm.includes('con nho') || norm.includes('cho be');
   const noSpice = hasKids || norm.includes('khong cay') || norm.includes('it cay');
 
-  // 4. Meal slot
+  // 4. Meal slot (avoid false positives on "chuyển sang"/"đổi sang" -> breakfast and "tôi" -> dinner!)
+  const rawLow = String(queryText || '').toLowerCase();
   let mealSlot = userProfile.meal_slot || 'lunch';
-  if (norm.includes('sang') || norm.includes('an sang')) mealSlot = 'breakfast';
-  else if (norm.includes('toi') || norm.includes('an toi')) mealSlot = 'dinner';
-  else if (norm.includes('an vat') || norm.includes('xe chieu')) mealSlot = 'snack';
+  if (/\b(buoi sang|an sang|bua sang|sang nay|sang som|diem tam)\b/.test(norm) || /(?:^|[\s,.!?])sáng(?=$|[\s,.!?])/u.test(rawLow)) mealSlot = 'breakfast';
+  else if (/\b(buoi toi|an toi|bua toi|toi nay|chieu toi|com toi)\b/.test(norm) || /(?:^|[\s,.!?])tối(?=$|[\s,.!?])/u.test(rawLow)) mealSlot = 'dinner';
+  else if (/\b(buoi trua|an trua|bua trua|trua nay|com trua)\b/.test(norm)) mealSlot = 'lunch';
+  else if (/\b(an vat|xe chieu|bua xe|an khuya)\b/.test(norm)) mealSlot = 'snack';
 
   // 5. Mode: cook vs eat_out vs fridge ingredients
   const isFridgeQuery = norm.includes('tu lanh') || norm.includes('nguyen lieu') || norm.includes('nau gi') || norm.includes('lam mon gi') || norm.includes('nau mon gi') || norm.includes('trung') || norm.includes('ca chua');
@@ -71,11 +73,16 @@ export function extractVietnameseIntent(queryText = '', userProfile = {}) {
   if (isFridgeQuery || norm.includes('tu nau') || norm.includes('vao bep')) mode = 'cook';
   else if (norm.includes('gan nha') || norm.includes('quan') || norm.includes('di an')) mode = 'eat_out';
 
-  // 6. Mentioned ingredients
+  // 6. Mentioned ingredients (strip allergy / exclusion clauses first so "dị ứng tôm" or "không ăn thịt bò" is NEVER treated as an available ingredient!)
+  const ingScanText = norm
+    .replace(/\bdi ung(?: voi)?\s+[^,.;!?]{1,45}/g, ' ')
+    .replace(/\b(?:khong an|khong muon|khong thich|kieng|tru|tranh|bo|khong dung)\s+[^,.;!?]{1,35}/g, ' ');
   const detectedIngredients = [];
   const commonIngs = [
     ['thit heo', 'Thịt heo'],
     ['thit lon', 'Thịt heo'],
+    ['thit bam', 'Thịt heo'],
+    ['thit xay', 'Thịt heo'],
     ['ba chi', 'Thịt ba chỉ'],
     ['ba roi', 'Thịt ba chỉ'],
     ['thit ga', 'Thịt gà'],
@@ -84,6 +91,7 @@ export function extractVietnameseIntent(queryText = '', userProfile = {}) {
     ['trung', 'Trứng'],
     ['ca chua', 'Cà chua'],
     ['ca loc', 'Cá lóc'],
+    ['ca hoi', 'Cá hồi'],
     ['tom', 'Tôm'],
     ['muc', 'Mực'],
     ['dau hu', 'Đậu hũ'],
@@ -93,7 +101,7 @@ export function extractVietnameseIntent(queryText = '', userProfile = {}) {
     ['rau muong', 'Rau muống']
   ];
   for (const [token, label] of commonIngs) {
-    if (norm.includes(token) && !detectedIngredients.includes(label)) detectedIngredients.push(label);
+    if (new RegExp(`\\b${token}\\b`).test(ingScanText) && !detectedIngredients.includes(label)) detectedIngredients.push(label);
   }
 
   return {

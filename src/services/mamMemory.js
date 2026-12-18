@@ -130,7 +130,7 @@ export function extractLocalFacts(query, { kind = 'food_request', intent = null,
       else { v = cleanWord(v); if (v) add(`like:${norm(v)}`, v, `Thích: ${v}`); }
     }
   }
-  const dislike = piiMsg ? null : t.match(/(?:không thích|ghét|không ưa|kỵ|không ăn được|ngán|sợ|dị ứng mùi)\s+(?:ăn\s+|món\s+|vị\s+|mùi\s+|con\s+)?([^,.!?;]{2,30})/u);
+  const dislike = piiMsg ? null : t.match(/(?:không thích|ghét|không ưa|kỵ|không ăn được|sợ|dị ứng mùi)\s+(?:ăn\s+|món\s+|vị\s+|mùi\s+|con\s+)?([^,.!?;]{2,30})/u);
   if (dislike && !/^\s*(cay|ăn cay)/u.test(dislike[1]) && (SELF.test(n) || /^(không thích|ghét|kỵ)/u.test(t.trim()))) {
     const v = cleanWord(cutFact(dislike[1]));
     if (v) add(`dislike:${norm(v)}`, v, `Không thích: ${v}`);
@@ -147,10 +147,12 @@ export function extractLocalFacts(query, { kind = 'food_request', intent = null,
     if (/\b(het|khong con|het bi)\s+di ung\b/.test(n)) break; // "hết dị ứng" never relaxes anything
     add(`allergy_note:${m[1]}`, m[1], `Đã nhắc dị ứng: ${m[1]}`);
   }
-  // Usual party / budget / region / mode: only values the user stated in a food request.
+  // Usual party / budget / region / mode: only values the user stated in a food request with valid options.
   if (kind === 'food_request' && intent) {
     if (explicit.party_size) add('party', intent.party_size, `Thường ăn ${intent.party_size} người`);
-    if (explicit.budget && Number.isFinite(intent.per_person_budget_vnd)) add('budget', intent.per_person_budget_vnd, `Ngân sách quen thuộc ~${Math.round(intent.per_person_budget_vnd).toLocaleString('vi-VN')}đ/người`);
+    if (explicit.budget && Number.isFinite(intent.per_person_budget_vnd) && intent.per_person_budget_vnd >= 15000 && !intent.wants_drink) {
+      add('budget', intent.per_person_budget_vnd, `Ngân sách quen thuộc ~${Math.round(intent.per_person_budget_vnd).toLocaleString('vi-VN')}đ/người`);
+    }
     if (intent.region && !out.some(f => f.k === 'region')) add('region', intent.region, `Hay hỏi món miền ${{ bac: 'Bắc', trung: 'Trung', nam: 'Nam' }[intent.region]}`);
     if (explicit.mode && (intent.mode === 'cook' || intent.mode === 'eat_out') && !out.some(f => f.k === 'habit')) add('habit', intent.mode, intent.mode === 'cook' ? 'Hay chọn tự nấu' : 'Hay chọn ăn ngoài');
   }

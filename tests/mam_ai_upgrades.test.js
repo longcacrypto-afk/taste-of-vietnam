@@ -421,3 +421,68 @@ test('Măm AI consult-first: casual openers & consultation chat first (0 dish ca
   assert.ok((ing2.intent.detected_ingredients || []).some(x => /thịt heo/i.test(x)));
   assert.equal(ing2.intent.is_ingredient_query, true);
 });
+
+test('Măm AI long-conversation stress fixes: meat exclusions, allergy-not-ingredient, prep-time priority, no stale leak, smart talk validation', async () => {
+  const { validateTalkReply } = await import('../src/services/mamTalk.js');
+  const { extractVietnameseIntent } = await import('../src/services/intentParser.js');
+
+  // 1. "dị ứng tôm" & "không ăn thịt bò" must NEVER be parsed as available ingredients
+  const pAllergy = extractVietnameseIntent('Nhóm anh 6 người có 1 bạn dị ứng tôm và không ăn thịt bò');
+  assert.equal(pAllergy.detected_ingredients.includes('Tôm'), false, 'allergy shrimp must not be an available ingredient');
+  assert.equal(pAllergy.detected_ingredients.includes('Thịt bò'), false, 'excluded beef must not be an available ingredient');
+
+  // 2. "không ăn thịt bò" must exclude Bún Bò & Phở Bò dishes
+  const beefView = {
+    ...mockView,
+    dishes: [
+      { id: 'D-BUNBO', name: 'Bún Bò Huế O Xuân', category: 'dish', safety_status: 'approved', allergen_tags: [], meal_slots: ['lunch', 'dinner'], spice_level: 1, prep_minutes: 30, region: 'trung', is_soup: true, base_servings: 2, market_cost_base: 80000, ingredients: [{ name: 'Bò bắp' }], steps: [{ text: 'Nấu' }] },
+      { id: 'D-GA', name: 'Mì Quảng Gà Ta', category: 'dish', safety_status: 'approved', allergen_tags: [], meal_slots: ['lunch', 'dinner'], spice_level: 0, prep_minutes: 25, region: 'trung', is_soup: true, base_servings: 2, market_cost_base: 70000, ingredients: [{ name: 'Thịt gà ta' }], steps: [{ text: 'Nấu' }] },
+      { id: 'D-CHAY', name: 'Chả Giò Nấm Hạt Sen Chay', category: 'dish', safety_status: 'approved', allergen_tags: [], meal_slots: ['lunch', 'dinner'], spice_level: 0, prep_minutes: 20, region: 'nam', is_soup: false, base_servings: 2, market_cost_base: 50000, ingredients: [{ name: 'Nấm hương' }], steps: [{ text: 'Chiên' }] },
+    ],
+  };
+  const noBeef = await runMamChat(beefView, 'Tối nay ăn chính cho 2 người 150k, không ăn thịt bò nhé', { llmBudget: 0 });
+  assert.ok(noBeef.options.length >= 1);
+  assert.equal(noBeef.options.some(o => o.dish_id === 'D-BUNBO'), false, 'Bún Bò Huế must be excluded when user says không ăn thịt bò');
+
+  // 3. "chưa biết nấu gì" with stressed mom mood enters consult first (0 cards)
+  const mom1 = await runMamChat(mockView, 'Chào em, nay bé nhỏ nhà chị hơi biếng ăn, chị đau đầu quá chưa biết nấu gì', { llmBudget: 0 });
+  assert.equal(mom1.kind, 'consult');
+  assert.equal(mom1.options.length, 0);
+
+  // 4. max_prep_min <= 20 ranks quick 15p dish STRICTLY above 120p dish even with shared ingredient, and switching to eat_out drops stale ingredients
+  const speedView = {
+    ...mockView,
+    dishes: [
+      { id: 'D-SLOW', name: 'Thịt kho trứng', category: 'dish', safety_status: 'approved', allergen_tags: [], meal_slots: ['lunch', 'dinner'], spice_level: 0, prep_minutes: 120, region: 'bac', is_soup: false, base_servings: 2, market_cost_base: null, ingredients: [{ name: 'Thịt heo ba chỉ' }, { name: 'Trứng cút' }], steps: [{ text: 'Kho' }] },
+      { id: 'D-FAST', name: 'Bánh Mì Thịt Nướng Sài Gòn', category: 'dish', safety_status: 'approved', allergen_tags: [], meal_slots: ['lunch', 'dinner'], spice_level: 0, prep_minutes: 15, region: 'nam', is_soup: false, base_servings: 1, market_cost_base: 16000, ingredients: [{ name: 'Thịt heo nướng' }, { name: 'Bánh mì' }], steps: [{ text: 'Nướng' }] },
+      { id: 'D-SOUP-FAST', name: 'Canh Cải Nấu Nấm', category: 'dish', safety_status: 'approved', allergen_tags: [], meal_slots: ['lunch', 'dinner'], spice_level: 0, prep_minutes: 15, region: 'bac', is_soup: true, base_servings: 2, market_cost_base: 30000, ingredients: [{ name: 'Cải ngọt' }, { name: 'Nấm' }], steps: [{ text: 'Nấu' }] },
+    ],
+    places: [
+      { id: 'P-1', name: 'Quán Cơm Nhà Xanh', is_verified: true, is_open_override: true, open_hour: 6, close_hour: 23, closed_report_count: 0, lat: 10.9574, lng: 106.8426, menu: [{ dish_id: 'D-SOUP-FAST', name: 'Canh Cải Nấu Nấm', price: 35000, available: true }] },
+    ],
+  };
+  const fastCook = await runMamChat(speedView, 'Anh có thịt heo, làm món gì nhanh tầm 20 phút thôi em', { llmBudget: 0 });
+  assert.equal(fastCook.options[0]?.dish_id, 'D-FAST', '15-min dish must rank #1 over 120-min dish for <=20 min request');
+  const switchOut = await runMamChat(speedView, 'Thôi chuyển sang tìm quán gần đang mở dưới 50k cho gọn', { session: { turns: [fastCook.turn] }, llmBudget: 0 });
+  assert.equal(switchOut.intent.detected_ingredients.length, 0, 'switching to eat_out must clear stale pork ingredient');
+  assert.equal(switchOut.options[0]?.dish_id, 'D-SOUP-FAST');
+
+  // 5. validateTalkReply accepts user/session/profile numbers & longer 3-dish comparison, still rejects invented price
+  const recapOk = validateTalkReply(
+    'Dạ anh, nhóm mình có 6 người, ngân sách tổng 600k (100k/người), ăn chay và dị ứng tôm ạ!',
+    {
+      view: mockView,
+      userMessage: 'nhắc lại giúp anh nhóm mình mấy người',
+      previousIntent: { party_size: 6, total_budget_vnd: 600000, per_person_budget_vnd: 100000 },
+    }
+  );
+  assert.equal(recapOk.ok, true, `recap with real session budget must pass, got ${recapOk.reason}`);
+  const fakePrice = validateTalkReply('Món này ngoài quán bán giá 99.000đ rẻ lắm!', { view: mockView, userMessage: 'chào em' });
+  assert.equal(fakePrice.ok, false);
+  assert.equal(fakePrice.reason, 'price');
+
+  // 6. "Măm nhớ rồi:" does NOT repeat facts already stored in memory
+  const existingMem = { v: 1, facts: [{ k: 'habit', v: 'cook', t: 'Thường tự nấu ở nhà', src: 'chat', n: 1 }] };
+  const repeatTurn = await runMamChat(mockView, 'Mình thường tự nấu ở nhà, gợi ý bữa tối 2 người 150k', { memory: existingMem, llmBudget: 0 });
+  assert.doesNotMatch(repeatTurn.reply, /^Măm nhớ rồi:.*tự nấu/, 'must not repeat already-known memory fact');
+});
