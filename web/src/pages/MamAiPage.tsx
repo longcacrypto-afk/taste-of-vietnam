@@ -1003,23 +1003,22 @@ export function MamAiPage({
 
       {/* Main Chat Column */}
       <div className="flex flex-col flex-1 h-full min-h-0 overflow-hidden">
-        {/* Mobile Compact Sub-Header */}
+        {/* Mobile Compact Sub-Header (Clean, single-row, zero duplicate mascot/Lá Guard on empty state) */}
         <div className="lg:hidden px-3.5 py-2 border-b border-[var(--tov-border-hairline)] flex items-center justify-between gap-2 shrink-0 bg-[var(--tov-bg-surface)]">
           <div className="flex items-center gap-2 min-w-0">
-            <MascotAvatar who="mam" size="w-8 h-8" />
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="font-editorial font-semibold text-[15px] leading-tight truncate">Măm AI</span>
-                <span className="px-1.5 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[9.5px] font-bold shrink-0">
-                  Lá Guard{profileAllergies.length > 0 ? ` (${profileAllergies.length})` : ''}
-                </span>
-              </div>
-              <div className="text-[10.5px] text-[var(--tov-text-muted)] truncate">
+            {msgs.length > 0 && <MascotAvatar who="mam" size="w-7 h-7" />}
+            <button
+              type="button"
+              onClick={() => onNavigate('profile')}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11px] font-semibold truncate cursor-pointer"
+            >
+              <span>🛡</span>
+              <span className="truncate">
                 {profileAllergies.length > 0
-                  ? `Đang chặn: ${profileAllergies.map((a) => ALLERGY_LABEL[a] || a).join(', ')}`
-                  : '3 gợi ý thật · Quán đang mở'}
-              </div>
-            </div>
+                  ? `Lá Guard · Chặn ${profileAllergies.length} dị ứng`
+                  : 'Lá Guard đang bật'}
+              </span>
+            </button>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             <button
@@ -1029,17 +1028,18 @@ export function MamAiPage({
                 mobileHistoryOpen ? 'bg-[var(--tov-espresso)] text-white border-transparent' : 'bg-[var(--tov-bg-elevated)] border-[var(--tov-border-hairline)]'
               }`}
             >
-              Lịch sử
+              Lịch sử{convs.length > 0 ? ` (${convs.length})` : ''}
             </button>
             <button
               type="button"
               onClick={() => setVoiceOn((v) => !v)}
-              aria-label="Bật tắt giọng nói"
-              className={`w-8 h-8 rounded-full border flex items-center justify-center shrink-0 cursor-pointer ${
-                voiceOn ? 'bg-[var(--tov-brand-primary)] text-white border-transparent' : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'
+              aria-label="Bật tắt tự đọc câu trả lời"
+              title={voiceOn ? 'Tắt tự đọc' : 'Tự đọc câu trả lời'}
+              className={`w-8 h-8 rounded-full border flex items-center justify-center shrink-0 cursor-pointer text-[13px] ${
+                voiceOn ? 'bg-[var(--tov-brand-primary)] text-white border-transparent' : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'
               }`}
             >
-              <VnIcon name="mic" className="w-3.5 h-3.5" />
+              🔊
             </button>
             <button
               type="button"
@@ -1049,7 +1049,7 @@ export function MamAiPage({
               }}
               className="px-2.5 h-8 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[11.5px] font-semibold whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Mới
+              + Mới
             </button>
           </div>
         </div>
@@ -1175,21 +1175,22 @@ export function MamAiPage({
           )}
 
           {msgs.length === 0 ? (
-            <div className="max-w-[680px] mx-auto py-2 lg:py-6 space-y-4 lg:space-y-5">
-              <div className="flex items-center gap-3">
-                <MascotAvatar who="mam" size="w-12 h-12 sm:w-14 sm:h-14" />
-                <div>
-                  <div className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[var(--tov-brand-primary)]">
+            <div className="max-w-[680px] mx-auto pt-4 pb-2 sm:py-6 space-y-5 flex flex-col justify-center min-h-full lg:min-h-0">
+              {/* Airy Centered Greeting on Mobile, Editorial Left-Aligned on Desktop */}
+              <div className="flex flex-col items-center text-center sm:flex-row sm:items-center sm:text-left gap-2.5 sm:gap-3.5">
+                <MascotAvatar who="mam" size="w-14 h-14 sm:w-14 sm:h-14" />
+                <div className="space-y-0.5 max-w-[300px] sm:max-w-none">
+                  <div className="text-[10px] sm:text-[10.5px] font-bold uppercase tracking-[0.12em] text-[var(--tov-brand-primary)]">
                     {greeting.eyebrow}
                   </div>
-                  <h1 className="font-editorial font-semibold text-[21px] sm:text-[28px] lg:text-[34px] leading-[1.18] text-[var(--tov-text-primary)] mt-0.5">
+                  <h1 className="font-editorial font-semibold text-[21px] sm:text-[28px] lg:text-[34px] leading-[1.2] text-[var(--tov-text-primary)]">
                     {greeting.title}
                   </h1>
                 </div>
               </div>
 
-              {/* Active Safety & Context Strip */}
-              <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+              {/* Active Safety & Context Strip — Desktop/Tablet only (Mobile already has clean sub-header + composer pills) */}
+              <div className="hidden sm:flex flex-wrap items-center gap-1.5 text-[11.5px]">
                 <button
                   type="button"
                   onClick={() => onNavigate('profile')}
@@ -1214,29 +1215,45 @@ export function MamAiPage({
                 </span>
               </div>
 
-              {/* 6 Scenario Starter Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {STARTER_CARDS.map((card) => (
+              {/* Compact 2x2 Card Grid on Mobile (4 hero cards fit 1 screen cleanly without scrolling!), 2x3 on sm+ */}
+              <div className="grid grid-cols-2 gap-2.5">
+                {STARTER_CARDS.map((card, cIdx) => (
                   <button
                     key={card.title}
                     type="button"
                     onClick={() => send(card.prompt, card.intent ? { intent: card.intent } : undefined)}
-                    className="group p-3.5 rounded-[18px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] hover:shadow-xs text-left transition-all cursor-pointer flex items-start gap-3"
+                    className={`group p-3 sm:p-3.5 rounded-[16px] sm:rounded-[18px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] hover:shadow-xs text-left transition-all cursor-pointer flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-3 ${
+                      cIdx >= 4 ? 'hidden sm:flex' : 'flex'
+                    }`}
                   >
-                    <span className="w-10 h-10 rounded-[12px] bg-[var(--tov-bg-subtle)] group-hover:bg-[var(--tov-brand-soft)] flex items-center justify-center text-[19px] shrink-0 transition-colors">
+                    <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-[11px] bg-[var(--tov-bg-subtle)] group-hover:bg-[var(--tov-brand-soft)] flex items-center justify-center text-[18px] shrink-0 transition-colors">
                       {card.icon}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <div className="text-[13.5px] font-semibold text-[var(--tov-text-primary)] group-hover:text-[var(--tov-brand-primary)] transition-colors truncate">
+                      <div className="text-[13px] sm:text-[13.5px] font-semibold text-[var(--tov-text-primary)] group-hover:text-[var(--tov-brand-primary)] transition-colors leading-snug line-clamp-1">
                         {card.title}
                       </div>
-                      <div className="text-[12px] text-[var(--tov-text-muted)] mt-0.5 line-clamp-1">
+                      <div className="text-[11px] sm:text-[12px] text-[var(--tov-text-muted)] mt-0.5 line-clamp-2 sm:line-clamp-1 leading-snug">
                         {card.subtitle}
                       </div>
                     </div>
-                    <span className="text-[var(--tov-text-muted)] group-hover:text-[var(--tov-brand-primary)] text-[13px] self-center shrink-0">
+                    <span className="hidden sm:inline text-[var(--tov-text-muted)] group-hover:text-[var(--tov-brand-primary)] text-[13px] self-center shrink-0">
                       →
                     </span>
+                  </button>
+                ))}
+              </div>
+
+              {/* Mobile subtle 1-line trust note + quick extra chips */}
+              <div className="sm:hidden flex flex-wrap items-center justify-center gap-1.5 pt-0.5">
+                {STARTER_CARDS.slice(4).map((card) => (
+                  <button
+                    key={card.title}
+                    type="button"
+                    onClick={() => send(card.prompt, card.intent ? { intent: card.intent } : undefined)}
+                    className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[11.5px] font-medium text-[var(--tov-text-secondary)] cursor-pointer"
+                  >
+                    {card.icon} {card.title}
                   </button>
                 ))}
               </div>
@@ -1625,33 +1642,58 @@ export function MamAiPage({
           className="px-3 pt-2 pb-2.5 lg:px-2 lg:pt-2.5 lg:pb-2 shrink-0 bg-[var(--tov-bg-surface)] lg:bg-transparent border-t border-[var(--tov-border-hairline)] lg:border-t-0 shadow-[0_-4px_16px_rgba(15,15,18,0.04)] dark:shadow-none"
         >
           <input ref={fileRef} type="file" accept="image/*" onChange={handleImagePick} className="hidden" />
-          <div className="flex items-center gap-1.5 mb-2 overflow-x-auto no-scrollbar">
+          <div className="relative mb-2">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pr-6">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => send('Dùng đồ đang có trong tủ lạnh của tôi gợi ý 3 món nấu nhanh', { intent: 'use_fridge' })}
+                className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11px] font-semibold hover:opacity-90 cursor-pointer transition-opacity"
+              >
+                🧊 Tủ lạnh ({fridgeCount})
+              </button>
+              {COMPOSER_MODIFIERS.map((mod) => {
+                const on = activeModifiers.includes(mod.id);
+                return (
+                  <button
+                    key={mod.id}
+                    type="button"
+                    onClick={() => toggleModifier(mod.id)}
+                    className={`shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full text-[11px] font-semibold border cursor-pointer transition-colors ${
+                      on
+                        ? 'bg-[var(--tov-brand-primary)] text-white border-transparent'
+                        : 'bg-[var(--tov-bg-surface)] lg:bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)]'
+                    }`}
+                  >
+                    {on ? '✓ ' : ''}
+                    {mod.label}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="pointer-events-none absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-[var(--tov-bg-surface)] lg:from-[var(--tov-bg-canvas)] to-transparent" />
+          </div>
+          <div className="flex items-center gap-1.5 sm:gap-2 p-1.5 pl-2 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] focus-within:border-[var(--tov-brand-primary)] shadow-sm">
             <button
               type="button"
-              disabled={busy}
-              onClick={() => send('Dùng đồ đang có trong tủ lạnh của tôi gợi ý 3 món nấu nhanh', { intent: 'use_fridge' })}
-              className="shrink-0 whitespace-nowrap px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11.5px] font-semibold hover:opacity-90 cursor-pointer transition-opacity"
+              onClick={() => fileRef.current?.click()}
+              aria-label="Chụp hoặc tải ảnh món ăn để Măm nhận diện"
+              title="Nhận diện ảnh món ăn (không lưu ảnh)"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)] flex items-center justify-center shrink-0 cursor-pointer"
             >
-              🧊 Tủ lạnh ({fridgeCount})
+              <VnIcon name="scan" className="w-4 h-4" />
             </button>
-            {COMPOSER_MODIFIERS.map((mod) => {
-              const on = activeModifiers.includes(mod.id);
-              return (
-                <button
-                  key={mod.id}
-                  type="button"
-                  onClick={() => toggleModifier(mod.id)}
-                  className={`shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full text-[11.5px] font-semibold border cursor-pointer transition-colors ${
-                    on
-                      ? 'bg-[var(--tov-brand-primary)] text-white border-transparent'
-                      : 'bg-[var(--tov-bg-surface)] lg:bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)]'
-                  }`}
-                >
-                  {on ? '✓ ' : ''}
-                  {mod.label}
-                </button>
-              );
-            })}
+            <input
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder={
+                activeModifiers.length > 0
+                  ? `Đã bật ${activeModifiers.length} lọc · Bấm Gửi hoặc gõ thêm...`
+                  : 'Hỏi Măm món ngon, ngân sách...'
+              }
+              className="flex-1 bg-transparent text-[13.5px] sm:text-[14px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] outline-none min-w-0"
+            />
             <button
               type="button"
               onClick={() => {
@@ -1688,41 +1730,21 @@ export function MamAiPage({
                   toast('Không thể khởi chạy micro lúc này', 'danger');
                 }
               }}
-              className={`shrink-0 whitespace-nowrap px-3 py-1 rounded-full text-[11.5px] font-semibold cursor-pointer transition-colors ${
+              aria-label="Nói tiếng Việt để nhập câu hỏi"
+              title="Nói tiếng Việt"
+              className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
                 visionNotice?.includes('Đang nghe')
                   ? 'bg-[var(--tov-brand-primary)] text-white animate-pulse'
                   : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)]'
               }`}
             >
-              {visionNotice?.includes('Đang nghe') ? '🔴 Đang nghe...' : '🎙 Nói'}
+              <VnIcon name="mic" className="w-4 h-4" />
             </button>
-          </div>
-          <div className="flex items-center gap-2.5 p-1.5 pl-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] focus-within:border-[var(--tov-brand-primary)] shadow-sm">
-            <button
-              type="button"
-              onClick={() => fileRef.current?.click()}
-              aria-label="Chụp hoặc tải ảnh món ăn để Măm nhận diện"
-              title="Nhận diện ảnh món ăn (không lưu ảnh)"
-              className="w-9 h-9 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)] flex items-center justify-center shrink-0 cursor-pointer"
-            >
-              <VnIcon name="scan" className="w-4 h-4" />
-            </button>
-            <input
-              type="text"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder={
-                activeModifiers.length > 0
-                  ? `Đang bật ${activeModifiers.length} bộ lọc · Gõ thêm hoặc bấm Gửi ngay...`
-                  : 'Hỏi Măm (vd: 4 người 300k, món nước miền Trung, tủ lạnh...)'
-              }
-              className="flex-1 bg-transparent text-[14px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] outline-none min-w-0"
-            />
             <button
               type="submit"
               disabled={(!input.trim() && activeModifiers.length === 0) || busy}
               aria-label="Gửi tin nhắn"
-              className="w-9 h-9 rounded-full bg-[var(--tov-brand-primary)] hover:bg-[var(--tov-brand-hover)] disabled:opacity-40 text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[var(--tov-brand-primary)] hover:bg-[var(--tov-brand-hover)] disabled:opacity-40 text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
             >
               <VnIcon name="send" className="w-4 h-4" />
             </button>
