@@ -232,7 +232,7 @@ export function MamAiPage({
   const [activeModifiers, setActiveModifiers] = useState<ModifierId[]>([]);
   const [busy, setBusy] = useState(false);
   const [busyStage, setBusyStage] = useState(0);
-  const [railTab, setRailTab] = useState<'starters' | 'history' | 'memory'>('starters');
+  const [railTab, setRailTab] = useState<'history' | 'memory'>('history');
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
   const [convs, setConvs] = useState<ConvSummary[]>([]);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
@@ -851,11 +851,10 @@ export function MamAiPage({
           + Cuộc trò chuyện mới
         </button>
 
-        {/* Rail Tabs: Gợi ý | Lịch sử | Trí nhớ Măm */}
-        <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-[var(--tov-bg-elevated)] text-[11.5px] font-semibold">
+        {/* Rail Tabs: Lịch sử | Trí nhớ Măm (No duplicate starter cards — starters live front-and-center in main canvas) */}
+        <div className="grid grid-cols-2 gap-1 p-1 rounded-full bg-[var(--tov-bg-elevated)] text-[12px] font-semibold">
           {(
             [
-              ['starters', 'Gợi ý'],
               ['history', `Lịch sử (${convs.length})`],
               ['memory', `Trí nhớ (${memories.length})`],
             ] as const
@@ -876,29 +875,14 @@ export function MamAiPage({
         </div>
 
         <div className="flex-1 overflow-y-auto space-y-2 pr-1">
-          {railTab === 'starters' &&
-            STARTER_CARDS.map((card) => (
-              <button
-                key={card.title}
-                type="button"
-                onClick={() => send(card.prompt, card.intent ? { intent: card.intent } : undefined)}
-                className="w-full p-2.5 rounded-[14px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-left hover:border-[var(--tov-brand-primary)] transition-colors cursor-pointer flex items-start gap-2.5"
-              >
-                <span className="text-[16px] shrink-0 mt-0.5">{card.icon}</span>
-                <div className="min-w-0">
-                  <div className="text-[12.5px] font-semibold text-[var(--tov-text-primary)] truncate">
-                    {card.title}
-                  </div>
-                  <div className="text-[11px] text-[var(--tov-text-muted)] truncate">{card.subtitle}</div>
-                </div>
-              </button>
-            ))}
-
           {railTab === 'history' &&
             (convs.length === 0 ? (
-              <p className="text-[12.5px] text-[var(--tov-text-muted)] px-1 py-4">
-                Chưa có cuộc trò chuyện cũ nào.
-              </p>
+              <div className="p-3.5 rounded-[16px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-1.5 text-[12px] text-[var(--tov-text-muted)]">
+                <div className="font-semibold text-[var(--tov-text-primary)]">Chưa có hội thoại nào</div>
+                <p className="leading-relaxed">
+                  Chọn 1 gợi ý ở khung giữa hoặc gõ câu hỏi bên dưới — Măm sẽ tự động lưu lịch sử tại đây để bạn mở lại bất cứ lúc nào.
+                </p>
+              </div>
             ) : (
               convs.map((c) => (
                 <div
@@ -1189,12 +1173,12 @@ export function MamAiPage({
                 </div>
               </div>
 
-              {/* Active Safety & Context Strip — Desktop/Tablet only (Mobile already has clean sub-header + composer pills) */}
+              {/* Active Safety & Context Strip — hidden on xl+ where right sidebar already shows Lá Guard & Tủ lạnh */}
               <div className="hidden sm:flex flex-wrap items-center gap-1.5 text-[11.5px]">
                 <button
                   type="button"
                   onClick={() => onNavigate('profile')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] font-semibold hover:opacity-90 cursor-pointer"
+                  className="xl:hidden inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] font-semibold hover:opacity-90 cursor-pointer"
                 >
                   <span>🛡 Lá Guard:</span>
                   <span>
@@ -1206,13 +1190,17 @@ export function MamAiPage({
                 <button
                   type="button"
                   onClick={() => onNavigate('fridge')}
-                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)] font-medium hover:border-[var(--tov-brand-primary)] cursor-pointer"
+                  className="xl:hidden inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)] font-medium hover:border-[var(--tov-brand-primary)] cursor-pointer"
                 >
                   <span>🧊 Tủ lạnh: {fridgeCount} món</span>
                 </button>
-                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[var(--tov-text-muted)] font-medium">
-                  📷 Quét ảnh món (không lưu server)
-                </span>
+                <button
+                  type="button"
+                  onClick={() => fileRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-[var(--tov-text-secondary)] font-medium cursor-pointer transition-colors"
+                >
+                  <span>📷 Quét ảnh món hoặc tủ lạnh (không lưu server)</span>
+                </button>
               </div>
 
               {/* Compact 2x2 Card Grid on Mobile (4 hero cards fit 1 screen cleanly without scrolling!), 2x3 on sm+ */}
