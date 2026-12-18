@@ -105,6 +105,77 @@ export async function computeDishPopularity(repo, ms) {
   return map;
 }
 
+import { removeVietnameseTones } from './textUtils.js';
+
+const normName = (s) => removeVietnameseTones(String(s || '')).replace(/\s+/g, ' ').trim();
+
+/** True when Admin has verified & approved the dish (or AI image audit passed + approved). */
+export function isDishVerifiedBadge(dish) {
+  if (!dish || typeof dish !== 'object') return false;
+  if (dish.safety_status !== 'approved') return false;
+  if (dish.verified_badge === true || dish.cms?.verified_badge === true) return true;
+  if (dish.cms?.image_verified === true) return true;
+  return Boolean(dish.cms && dish.cms.status === 'published' && dish.cms.verified_at && dish.cms.verified_by);
+}
+
+/** Real Bayesian quality score for a dish (used to prioritize higher-rated duplicate dishes). */
+export function dishQualityScore(pop, dish = null) {
+  const ratingsCount = Number(pop?.ratings_count) || 0;
+  const avgRating = Number.isFinite(Number(pop?.avg_rating)) ? Number(pop.avg_rating) : 0;
+  const picksCount = Number(pop?.picks_count) || 0;
+  // Bayesian average anchored at 3.5 with prior weight 2:
+  // 5.0★×5 (4.57) > 5.0★×1 (4.00) > unrated (0) > 2.0★×3 (2.60)
+  const ratingScore = ratingsCount > 0 ? (avgRating * ratingsCount + 3.5 * 2) / (ratingsCount + 2) : 0;
+  const picksBonus = picksCount > 0 ? Math.min(0.8, Math.log2(1 + picksCount) * 0.2) : 0;
+  const verifiedBonus = isDishVerifiedBadge(dish) ? 0.35 : 0;
+  return Math.round((ratingScore + picksBonus + verifiedBonus) * 1000) / 1000;
+}
+
+/**
+ * When multiple dishes share the same normalized name (e.g. catalog vs community duplicate),
+ * keep the highest-rated version first based on real ratings, picks, and verified status.
+ */
+export function dedupeCandidatesByName(candidates, popularityMap = null) {
+  const bestByName = new Map();
+  const counts = new Map();
+  const order = [];
+  for (const c of Array.isArray(candidates) ? candidates : []) {
+    const dish = c?.dish || c;
+    const key = normName(dish?.name);
+    if (!key) { order.push(c); continue; }
+    counts.set(key, (counts.get(key) || 0) + 1);
+    const pop = popularityMap instanceof Map ? popularityMap.get(c.dish_id || dish.id) : (c.popularity || null);
+    const qScore = dishQualityScore(pop, dish);
+    const hasRating = (pop?.ratings_count || 0) > 0;
+    const prev = bestByName.get(key);
+    if (!prev) {
+      bestByName.set(key, { item: c, qScore, hasRating, avg: pop?.avg_rating ?? 0, ratingsCount: pop?.ratings_count || 0 });
+      order.push(key);
+    } else {
+      // Compare strictly: real rating quality score wins first; ties fall back to chat_score / score
+      const curRank = Number(c.chat_score ?? c.score ?? 0);
+      const prevRank = Number(prev.item.chat_score ?? prev.item.score ?? 0);
+      const curWins =
+        (hasRating !== prev.hasRating ? hasRating : false) ||
+        (hasRating && prev.hasRating && qScore !== prev.qScore ? qScore > prev.qScore : false) ||
+        (!hasRating && !prev.hasRating && qScore !== prev.qScore ? qScore > prev.qScore : false) ||
+        (qScore === prev.qScore && curRank > prevRank);
+      if (curWins) {
+        bestByName.set(key, { item: c, qScore, hasRating, avg: pop?.avg_rating ?? 0, ratingsCount: pop?.ratings_count || 0 });
+      }
+    }
+  }
+  const out = [];
+  for (const k of order) {
+    if (typeof k !== 'string') { out.push(k); continue; }
+    const entry = bestByName.get(k);
+    if (!entry) continue;
+    const n = counts.get(k) || 1;
+    out.push(n > 1 ? { ...entry.item, duplicate_variants_count: n } : entry.item);
+  }
+  return out;
+}
+
 /** Compact public popularity payload attached to a Măm AI option card (null if no real signal). */
 export function publicPopularity(pop) {
   if (!pop || (pop.picks_count <= 0 && pop.ratings_count <= 0)) return null;

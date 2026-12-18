@@ -1,10 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { localExtras, runMamChat, profileContextSummary } from '../src/services/mamAi.js';
-import { computeDishPopularity } from '../src/services/mamPopularity.js';
+import { computeDishPopularity, dedupeCandidatesByName, isDishVerifiedBadge } from '../src/services/mamPopularity.js';
 import { validateTalkReply } from '../src/services/mamTalk.js';
 import { suggestFromIngredients, visionReply } from '../src/services/mamVision.js';
 import { LLM_PROVIDER_PRESETS } from '../src/services/llmClient.js';
+import { runDishImageAccuracyAudit } from '../src/services/agentIngestion.js';
+import { createInitialStore } from '../src/data/seed.js';
+import { getRepository } from '../src/db/repository.js';
+import { handleApiRequest } from '../src/api/router.js';
+import { guest } from './helpers/auth.js';
 
 const mockView = {
   userProfile: {
@@ -250,4 +255,133 @@ test('River AI preset exists in LLM_PROVIDER_PRESETS with zero hardcoded secrets
   assert.equal(river.base_url, 'https://api.river.ai/v1');
   assert.equal(river.api_format, 'openai');
   assert.equal('api_key' in river, false, 'preset must never contain an API key');
+});
+
+test('Măm AI ingredient query ("có thịt heo làm món gì") strictly prioritizes pork main dishes over snacks/unrelated meats', async () => {
+  const porkView = {
+    ...mockView,
+    dishes: [
+      ...mockView.dishes,
+      {
+        id: 'MCP-M036', name: 'Thịt kho trứng', region: 'nam', category: 'dish', is_soup: false,
+        meal_slots: ['lunch', 'dinner'], ref_price: 0, market_cost_base: 0, base_servings: 2, prep_minutes: 45, spice_level: 0,
+        allergen_tags: ['egg', 'fish'], diet_flags: ['balanced'], safety_status: 'approved',
+        ingredients: [{ name: 'Thịt ba chỉ', amount: 400, unit: 'g' }, { name: 'Trứng cút', amount: 10, unit: 'quả' }],
+        steps: [{ step: 1, title: 'Kho thịt', text: 'Kho thịt ba chỉ với trứng', duration_min: 40 }],
+      },
+      {
+        id: 'MCP-M005', name: 'Bún chả', region: 'bac', category: 'dish', is_soup: false,
+        meal_slots: ['lunch', 'dinner'], ref_price: 0, market_cost_base: 0, base_servings: 2, prep_minutes: 40, spice_level: 0,
+        allergen_tags: ['fish'], diet_flags: ['balanced'], safety_status: 'approved',
+        ingredients: [{ name: 'Thịt ba rọi thái mỏng', amount: 300, unit: 'g' }, { name: 'Thịt xay', amount: 200, unit: 'g' }],
+        steps: [{ step: 1, title: 'Nướng thịt', text: 'Nướng thịt chả', duration_min: 30 }],
+      },
+      {
+        id: 'MCP-A001', name: 'Nem chua rán', region: 'bac', category: 'dish', is_soup: false,
+        meal_slots: ['snack'], ref_price: 0, market_cost_base: 0, base_servings: 2, prep_minutes: 60, spice_level: 0,
+        allergen_tags: [], diet_flags: ['balanced'], safety_status: 'approved',
+        ingredients: [{ name: 'Thịt nạc vai xay', amount: 200, unit: 'g' }, { name: 'Bì heo', amount: 100, unit: 'g' }],
+        steps: [{ step: 1, title: 'Rán nem', text: 'Rán giòn', duration_min: 15 }],
+      },
+    ],
+  };
+  // Even with a stale previous session wanting soup+popular, asking "có thịt heo làm món gì" must start fresh and pick pork main dishes!
+  const staleSession = {
+    turns: [{
+      query: 'Món nước nhiều người chọn nhất',
+      intent: { party_size: 1, per_person_budget_vnd: 50000, meal_slot: 'breakfast', mode: 'both', soup: true, wants_popular: true },
+      option_dish_ids: ['MCP-M002'], exclude_dish_ids: [], talk: { kind: 'food_request' }, at: new Date().toISOString()
+    }]
+  };
+  const res = await runMamChat(porkView, 'anh đang có thịt heo khổ làm món gì đây em', { session: staleSession, llmBudget: 0 });
+  assert.ok(res.options.length >= 2);
+  assert.equal(res.options[0].dish_id, 'MCP-M036', 'Thịt kho trứng must rank #1 for raw pork');
+  assert.equal(res.options.some((o) => o.dish_id === 'MCP-M002'), false, 'must NOT suggest chicken Phở gà for pork query');
+  assert.ok(res.understood_filters.some((f) => f.includes('Thịt heo')));
+});
+
+test('Duplicate same-name dishes prioritize the highest-rated version first', async () => {
+  const dupView = {
+    ...mockView,
+    dishes: [
+      {
+        id: 'DISH-DUP-LOW', name: 'Thịt kho tàu', region: 'nam', category: 'dish', is_soup: false,
+        meal_slots: ['lunch', 'dinner'], ref_price: 45000, market_cost_base: 80000, base_servings: 2, prep_minutes: 45, spice_level: 0,
+        allergen_tags: ['egg', 'fish'], diet_flags: ['balanced'], safety_status: 'approved',
+        ingredients: [{ name: 'Thịt ba chỉ', amount: 400, unit: 'g' }],
+        steps: [{ step: 1, title: 'Kho', text: 'Kho thịt', duration_min: 40 }],
+      },
+      {
+        id: 'DISH-DUP-HIGH', name: 'Thịt kho tàu', region: 'nam', category: 'dish', is_soup: false,
+        meal_slots: ['lunch', 'dinner'], ref_price: 45000, market_cost_base: 80000, base_servings: 2, prep_minutes: 45, spice_level: 0,
+        allergen_tags: ['egg', 'fish'], diet_flags: ['balanced'], safety_status: 'approved',
+        cms: { status: 'published', verified_badge: true, image_verified: true, verified_at: '2026-12-18T00:00:00Z', verified_by: 'admin-1' },
+        ingredients: [{ name: 'Thịt ba chỉ', amount: 400, unit: 'g' }],
+        steps: [{ step: 1, title: 'Kho', text: 'Kho thịt ngon', duration_min: 40 }],
+      },
+    ],
+  };
+  const pop = new Map([
+    ['DISH-DUP-LOW', { dish_id: 'DISH-DUP-LOW', avg_rating: 2.5, ratings_count: 4, picks_count: 1, popularity_score: 3 }],
+    ['DISH-DUP-HIGH', { dish_id: 'DISH-DUP-HIGH', avg_rating: 4.9, ratings_count: 8, picks_count: 6, popularity_score: 20, is_popular: true }],
+  ]);
+  const res = await runMamChat(dupView, 'Gợi ý món thịt kho tàu tự nấu', { llmBudget: 0, popularity: pop });
+  assert.equal(res.options.length, 1, 'duplicate name is deduplicated to 1 winning variant');
+  assert.equal(res.options[0].dish_id, 'DISH-DUP-HIGH', 'highest-rated version wins');
+  assert.equal(res.options[0].verified_badge, true);
+  assert.equal(isDishVerifiedBadge(dupView.dishes[1]), true);
+});
+
+test('Admin AI Image Accuracy Audit verifies matching images, grants verified badge, & catches mismatches', async () => {
+  const store = createInitialStore();
+  const repo = getRepository(store);
+  const actor = { id: 'admin-1', role: 'super_admin' };
+  const fakeFetch = async () => ({
+    ok: true,
+    status: 200,
+    text: async () => JSON.stringify({
+      model: 'mock-vision',
+      choices: [{
+        message: {
+          content: JSON.stringify({
+            matches_dish: true,
+            accuracy_score: 94,
+            detected_subject_vi: 'Tô phở bò tái nạm hành lá',
+            issue_vi: null,
+            recommendation: 'approve',
+          }),
+        },
+      }],
+    }),
+  });
+  const savedKey = process.env.LLM_API_KEY;
+  process.env.LLM_API_KEY = 'test-key-mock';
+  try {
+    const out = await runDishImageAccuracyAudit(repo, actor, { dish_id: 'DISH-101', apply_verified: true, _fetch: fakeFetch });
+    assert.equal(out.summary.matched, 1);
+    assert.equal(out.summary.verified_badge_granted, 1);
+    assert.equal(out.items[0].accuracy_score, 94);
+    assert.equal(out.items[0].verified_badge, true);
+    const updated = await repo.getDish('DISH-101');
+    assert.equal(updated.cms.verified_badge, true);
+    assert.equal(updated.cms.image_verified, true);
+  } finally {
+    if (savedKey === undefined) delete process.env.LLM_API_KEY;
+    else process.env.LLM_API_KEY = savedKey;
+  }
+});
+
+test('User can report wrong dish image via /api/v1/dishes/:id/suggest-edit', async () => {
+  const store = createInitialStore();
+  const g = await guest(store);
+  const r = await handleApiRequest(
+    store,
+    'POST',
+    '/api/v1/dishes/DISH-101/suggest-edit',
+    new URLSearchParams(),
+    { feedback_type: 'wrong_image', wrong_image: true, note: 'Ảnh đang hiển thị không khớp món' },
+    g.headers
+  );
+  assert.equal(r.status, 201);
+  assert.equal(r.data.status, 'pending_review');
 });

@@ -41,6 +41,7 @@ import { moduleStore } from '../modules/moduleStore.js';
 import { handleModuleRoute, exportModuleData, deleteModuleData } from '../modules/index.js';
 import { roleOf } from '../modules/m11_mam.js';
 import { recordPlaceEvents } from '../services/placeStats.js';
+import { computeDishPopularity } from '../services/mamPopularity.js';
 
 // User-supplied text: drop HTML tags and stray angle brackets / control chars, trim, cap length.
 // (The UI also escapes on output; this keeps stored data clean for other clients like Flutter.)
@@ -446,8 +447,12 @@ async function routeApiRequest(store, method, pathname, searchParams, body = {},
     // live_weather: real Open-Meteo reading (null when there is none) at the location the
     // user chose/shared, else at the default area Biên Hòa (live_weather.location says which).
     // It is also the only weather the ranking sees; no seeded weather.
-    const live_weather = await weatherForProfile(profile, { chosen: locationChosen(profile) });
+    const [live_weather, popularity] = await Promise.all([
+      weatherForProfile(profile, { chosen: locationChosen(profile) }),
+      computeDishPopularity(repo, moduleStore(repo)).catch(() => new Map())
+    ]);
     const view = await buildView(repo, store, authUser, { weather: live_weather });
+    view.popularity = popularity;
     const opts = Object.fromEntries(['radius_m', 'mode', 'meal_slot', 'diet_mode', 'budget_min', 'budget_max', 'spice_max'].filter(k => searchParams.has(k)).map(k => [k, searchParams.get(k)]));
     // Hash every gate input, catalogue and history so approval/menu/profile changes
     // cannot replay an old unsafe result. Retain per-user cache invalidation prefix.

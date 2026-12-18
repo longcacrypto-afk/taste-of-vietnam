@@ -14,6 +14,11 @@ export interface Dish {
   img_key?: string;
   is_sponsored?: boolean;
   is_demo?: boolean;
+  verified_badge?: boolean;
+  image_verified?: boolean;
+  avg_rating?: number | null;
+  ratings_count?: number;
+  picks_count?: number;
   reason?: string;
   meal_slots?: string[];
   tags?: string[];
@@ -74,6 +79,8 @@ export interface ChatOption {
   estimated_group_cost_vnd?: number;
   price_vnd?: number;
   is_sponsored?: boolean;
+  verified_badge?: boolean;
+  image_verified?: boolean;
   place?: { place_id: string; place_name: string; distance_m?: number };
 }
 

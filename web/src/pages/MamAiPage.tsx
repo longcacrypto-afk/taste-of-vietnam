@@ -1742,6 +1742,11 @@ export function MamAiPage({
                                         Tài trợ
                                       </span>
                                     )}
+                                    {opt.verified_badge && (
+                                      <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb)]/92 text-white text-[9.5px] font-bold">
+                                        ✓ Đã kiểm duyệt
+                                      </span>
+                                    )}
                                     {opt.popularity && opt.popularity.picks_count > 0 && (
                                       <span className="px-2 py-0.5 rounded-full bg-[var(--tov-brand-primary)]/90 text-white text-[9.5px] font-semibold">
                                         🔥 {opt.popularity.is_popular ? 'Hot' : `${opt.popularity.picks_count} chọn`}

@@ -71,6 +71,7 @@ export function DishDetailPage({
   const [suggestEditOpen, setSuggestEditOpen] = useState(false);
   const [suggestEditNote, setSuggestEditNote] = useState('');
   const [suggestEditAllergens, setSuggestEditAllergens] = useState<string[]>([]);
+  const [suggestEditType, setSuggestEditType] = useState<'recipe_improve' | 'wrong_image' | 'price_update' | 'allergy_note'>('recipe_improve');
   const [suggestEditBusy, setSuggestEditBusy] = useState(false);
   const [dishRated, setDishRated] = useState(false);
   const [ratingBusy, setRatingBusy] = useState(false);
@@ -147,21 +148,24 @@ export function DishDetailPage({
 
   async function submitSuggestDishEdit() {
     if (suggestEditBusy) return;
-    if (suggestEditNote.trim().length < 4 && suggestEditAllergens.length === 0) {
-      toast('Hãy nhập góp ý hoặc chọn cảnh báo dị ứng cần bổ sung', 'danger');
+    if (suggestEditNote.trim().length < 4 && suggestEditAllergens.length === 0 && suggestEditType !== 'wrong_image') {
+      toast('Hãy nhập góp ý hoặc chọn cảnh báo dị ứng / báo ảnh sai', 'danger');
       return;
     }
     setSuggestEditBusy(true);
     const id = dish?.id || dishId;
     try {
       const res = await apiPost<{ message?: string }>(`/dishes/${encodeURIComponent(id)}/suggest-edit`, {
-        note: suggestEditNote.trim(),
+        note: suggestEditNote.trim() || (suggestEditType === 'wrong_image' ? 'Báo ảnh minh họa món chưa đúng với tên món' : ''),
+        feedback_type: suggestEditType,
+        wrong_image: suggestEditType === 'wrong_image',
         extra_allergens: suggestEditAllergens,
       });
       setSuggestEditNote('');
       setSuggestEditAllergens([]);
+      setSuggestEditType('recipe_improve');
       setSuggestEditOpen(false);
-      toast(res.message || 'Đã gửi góp ý chỉnh sửa món ăn tới Admin duyệt!', 'herb');
+      toast(res.message || 'Đã gửi góp ý món ăn tới Admin kiểm duyệt!', 'herb');
     } catch (err) {
       toast((err as Error).message || 'Không gửi được góp ý lúc này', 'danger');
     } finally {
@@ -1878,6 +1882,14 @@ export function DishDetailPage({
             </p>
             {/* Aggregated Dish Rating Jump Pill */}
             <div className="flex flex-wrap items-center gap-2 pt-0.5">
+              {dish?.verified_badge && (
+                <span
+                  title={dish.image_verified ? 'Công thức & ảnh minh họa đã được kiểm duyệt' : 'Món ăn đã được kiểm duyệt an toàn'}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--tov-herb)] text-white text-[11.5px] font-bold"
+                >
+                  ✓ Đã kiểm duyệt
+                </span>
+              )}
               <button
                 type="button"
                 onClick={() => ratingsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
@@ -3253,7 +3265,7 @@ export function DishDetailPage({
                   onClick={() => setSuggestEditOpen((v) => !v)}
                   className="px-3.5 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)] text-[12px] font-semibold cursor-pointer"
                 >
-                  🛡 Góp ý sửa công thức / dị ứng
+                  🛡 Góp ý món / Báo ảnh sai
                 </button>
                 <button
                   type="button"
@@ -3263,11 +3275,37 @@ export function DishDetailPage({
                   Đánh giá quán →
                 </button>
               </div>
+              <div className="text-[11.5px] text-[var(--tov-text-muted)]">
+                ⭐ Điểm đánh giá của bạn giúp Măm AI ưu tiên gợi ý phiên bản ngon nhất khi có nhiều món trùng tên.
+              </div>
 
               {suggestEditOpen && (
                 <div className="p-3.5 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-2.5">
                   <div className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-[var(--tov-brand-primary)]">
-                    GÓP Ý CHỈNH SỬA CÔNG THỨC HOẶC BỔ SUNG DỊ ỨNG (LÁ GUARD ADD-ONLY)
+                    GÓP Ý MÓN ĂN · BÁO ẢNH SAI HOẶC BỔ SUNG DỊ ỨNG (LÁ GUARD ADD-ONLY)
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        ['recipe_improve', '📝 Sửa công thức'],
+                        ['wrong_image', '🖼 Báo ảnh chưa đúng'],
+                        ['price_update', '💰 Cập nhật giá / nguyên liệu'],
+                        ['allergy_note', '🛡 Bổ sung dị ứng'],
+                      ] as const
+                    ).map(([k, lbl]) => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => setSuggestEditType(k)}
+                        className={`px-2.5 py-1 rounded-full text-[11.5px] font-semibold border cursor-pointer ${
+                          suggestEditType === k
+                            ? 'bg-[var(--tov-espresso)] text-white border-transparent'
+                            : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {(['shrimp', 'shellfish', 'shrimp_paste', 'fish', 'egg', 'soy', 'peanut', 'gluten', 'dairy'] as const).map((ag) => {

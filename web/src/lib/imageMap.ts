@@ -120,7 +120,7 @@ export function inferDishArchetype(name?: string | null): string | null {
   }
 
   // 4. Crispy fried rolls & cakes
-  if (/(nem ran|cha gio|banh goi|banh tom|ram cuon|cha ram|hoanh thanh chien|banh cong)/.test(s)) {
+  if (/(nem ran|nem chua ran|cha gio|banh ran|banh goi|banh tom|ram cuon|cha ram|hoanh thanh chien|banh cong)/.test(s)) {
     return "nem_ran_cha_gio";
   }
 

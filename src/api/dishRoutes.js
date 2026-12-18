@@ -2,6 +2,23 @@
 import { randomUUID } from 'node:crypto';
 import { parseDishQuery, filterDishes, scaleDish, fail, notFound } from '../services/dishContract.js';
 import { effectiveAllergens } from '../services/allergenLexicon.js';
+import { moduleStore } from '../modules/moduleStore.js';
+import { computeDishPopularity, isDishVerifiedBadge, dishQualityScore } from '../services/mamPopularity.js';
+import { removeVietnameseTones } from '../services/textUtils.js';
+
+function enrichDishTrust(dish, pop) {
+  const verifiedBadge = isDishVerifiedBadge(dish);
+  const imageVerified = Boolean(dish.cms?.image_verified);
+  const imageAudit = dish.cms?.image_audit || null;
+  return {
+    ...dish,
+    verified_badge: verifiedBadge,
+    image_verified: imageVerified,
+    ...(imageAudit ? { image_audit: imageAudit } : {}),
+    ...(pop && pop.ratings_count > 0 ? { avg_rating: pop.avg_rating, ratings_count: pop.ratings_count } : {}),
+    ...(pop && pop.picks_count > 0 ? { picks_count: pop.picks_count } : {}),
+  };
+}
 
 export async function handleDishRoutes({ repo, method, pathname, searchParams, body, userId, profile, openPlaces, bump, cleanText }) {
   if (pathname === '/api/v1/dishes/categories' && method === 'GET') {
@@ -21,7 +38,27 @@ export async function handleDishRoutes({ repo, method, pathname, searchParams, b
   if (pathname === '/api/v1/dishes' && method === 'GET') {
     const f = parseDishQuery(searchParams);
     if (!f) return fail(400, 'Bộ lọc không hợp lệ');
-    const items = filterDishes(await repo.listDishes(), f, profile);
+    const [rawDishes, popularity] = await Promise.all([
+      repo.listDishes(),
+      computeDishPopularity(repo, moduleStore(repo)).catch(() => new Map())
+    ]);
+    const filtered = filterDishes(rawDishes, f, profile).map(d => enrichDishTrust(d, popularity.get(d.id)));
+    // For duplicate dish names, ensure highest-rated version appears first
+    const byNameCount = new Map();
+    for (const d of filtered) {
+      const k = removeVietnameseTones(d.name || '').trim();
+      byNameCount.set(k, (byNameCount.get(k) || 0) + 1);
+    }
+    const items = filtered.sort((a, b) => {
+      const ka = removeVietnameseTones(a.name || '').trim();
+      const kb = removeVietnameseTones(b.name || '').trim();
+      if (ka === kb && (byNameCount.get(ka) || 0) > 1) {
+        const qa = dishQualityScore(popularity.get(a.id), a);
+        const qb = dishQualityScore(popularity.get(b.id), b);
+        if (qb !== qa) return qb - qa;
+      }
+      return 0;
+    });
     const offset = (f.page - 1) * f.limit;
     return { status: 200, data: { total: items.length, page: f.page, limit: f.limit,
       total_pages: Math.ceil(items.length / f.limit), items: items.slice(offset, offset + f.limit) } };
@@ -34,7 +71,17 @@ export async function handleDishRoutes({ repo, method, pathname, searchParams, b
     if (!dish) return notFound();
     const data = scaleDish(dish, searchParams.get('servings'));
     if (!data) return fail(400, 'Khẩu phần phải là số nguyên từ 1 đến 10');
-    data.open_places = await openPlaces(dish.id);
+    const [placesList, popularity] = await Promise.all([
+      openPlaces(dish.id),
+      computeDishPopularity(repo, moduleStore(repo)).catch(() => new Map())
+    ]);
+    data.open_places = placesList;
+    const pop = popularity.get(dish.id);
+    data.verified_badge = isDishVerifiedBadge(dish);
+    data.image_verified = Boolean(dish.cms?.image_verified);
+    if (dish.cms?.image_audit) data.image_audit = dish.cms.image_audit;
+    if (pop && pop.ratings_count > 0) { data.avg_rating = pop.avg_rating; data.ratings_count = pop.ratings_count; }
+    if (pop && pop.picks_count > 0) data.picks_count = pop.picks_count;
     // sweep-core: a dish opened directly (link, saved, history) is not filtered out, so the
     // caller's declared allergens it carries are named; allergy_unknown = no allergen data recorded.
     const mine = profile?.hard_allergies || [];

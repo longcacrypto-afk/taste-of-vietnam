@@ -18,7 +18,7 @@ import { classifyLocal, mergeKind, dayPart, addressee, pickTemplate, quickReplie
   foodQuestionReply, TALK_SYSTEM, validateTalkReply, TALK_KINDS } from './mamTalk.js';
 import { extractLocalFacts, validateLlmMemory, mergeFacts, memoryPrefs, memorySummary, redactName, extractName, emptyMemory, PERSONAL_KEY, factPhrase } from './mamMemory.js';
 import { effectiveHardAllergies, eatingMembers } from './profileService.js';
-import { publicPopularity } from './mamPopularity.js';
+import { publicPopularity, isDishVerifiedBadge, dishQualityScore, dedupeCandidatesByName } from './mamPopularity.js';
 
 export const MAX_QUERY_CHARS = 500;
 export const MAX_TURNS = 6;
@@ -304,6 +304,7 @@ export function mergeIntent({ local, llm: rawLlm = null, previous = null, follow
     radius_m: radius,
     wants_drink: wantsDrink,
     detected_ingredients: local.detected_ingredients,
+    is_ingredient_query: Boolean(Array.isArray(local.detected_ingredients) && local.detected_ingredients.length > 0 && /\b(co|dang co|con|du|tu lanh|lam mon gi|nau mon gi|nau gi|che bien)\b/.test(norm(local.raw_query))),
     hard_allergies_applied: uniq([...effectiveHardAllergies(profile), ...queryAllergies]),
     follow_up: Boolean(prev),
     exclude_dish_ids: prev && local.refine.other ? uniq([...(prev.exclude_dish_ids || []), ...(prev.option_dish_ids || [])]) : (prev?.exclude_dish_ids || [])
@@ -366,6 +367,58 @@ function isBaseIngredientRecipe(d) {
   return Array.isArray(d.tags) && d.tags.includes('Nguyên liệu cơ bản');
 }
 
+const ING_SYNONYMS = {
+  'thit heo': /\b(thit heo|thit lon|thit ba chi|ba chi|ba roi|thit ba roi|suon heo|suon cot let|suon non|thit nac|chan gio|thit bam|thit xay|thit kho|thit nuong|thit luoc)\b/,
+  'thit ba chi': /\b(thit ba chi|ba chi|ba roi|thit ba roi|thit heo|thit kho)\b/,
+  'suon heo': /\b(suon heo|suon non|suon cot let|suon xao|suon rim|suon nuong|suon)\b/,
+  'thit bo': /\b(thit bo|bo tai|bo nam|than bo|bap bo|bo kho|bo ham|bo xao|bo luc lac|bo nuong|pho bo|bun bo)\b/,
+  'thit ga': /\b(thit ga|ga ta|dui ga|canh ga|uc ga|ga luoc|ga kho|ga chien|ga rang|pho ga|com ga|mi quang ga)\b/,
+  'ca loc': /\b(ca loc|ca qua|ca kho|canh chua ca|banh canh ca)\b/,
+  'tom': /\b(tom|tom su|tom the|tom tuoi|tom rim|canh chua tom)\b/,
+  'trung': /\b(trung|trung ga|trung vit|trung cut|trung chien|trung op|thit kho trung)\b/,
+  'dau hu': /\b(dau hu|dau phu|tau hu)\b/,
+};
+
+/** Evaluates how well a dish centers on the user's stated ingredients (primary vs secondary). */
+function ingredientFocusScore(dish, detectedIngredients = []) {
+  if (!Array.isArray(detectedIngredients) || !detectedIngredients.length) return { matched: false, score: 0 };
+  const dName = ` ${norm(dish?.name || '')} `;
+  const ings = Array.isArray(dish?.ingredients) ? dish.ingredients : [];
+  const primaryText = ` ${norm(ings.slice(0, 3).map(i => i?.name || '').join(' '))} `;
+  const fullText = dishText(dish);
+  let total = 0;
+  let matchedAny = false;
+  const askedNorms = detectedIngredients.map(norm);
+
+  for (const ing of askedNorms) {
+    const re = ING_SYNONYMS[ing] || new RegExp(`\\b${ing.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`);
+    const inName = re.test(dName);
+    const inPrimary = re.test(primaryText);
+    const inFull = inName || inPrimary || re.test(fullText);
+    if (!inFull) continue;
+    matchedAny = true;
+    if (inName) total += 95;
+    else if (inPrimary) total += 75;
+    else total += 30;
+  }
+  if (!matchedAny) return { matched: false, score: 0 };
+
+  // Prefer real savory home-cooked main dishes (lunch/dinner) over deep-fried street snacks when cooking raw meats
+  const slots = Array.isArray(dish?.meal_slots) ? dish.meal_slots : [];
+  const isMainMeal = slots.includes('lunch') || slots.includes('dinner');
+  const isSnackOnly = !isMainMeal && slots.includes('snack');
+  if (isMainMeal) total += 28;
+  else if (isSnackOnly) total -= 20;
+
+  // If user asked ONLY for pork (thịt heo / ba chỉ / sườn), penalize dishes led by fish/shrimp/beef/chicken in title
+  const porkOnly = askedNorms.every(k => ['thit heo', 'thit ba chi', 'suon heo'].includes(k));
+  if (porkOnly) {
+    if (/\b(ca |tom |bo |ga |vit |muc |cua |oc )\b/.test(dName)) total -= 35;
+    if (/\b(nem chua|banh ran)\b/.test(dName)) total -= 25;
+  }
+  return { matched: true, score: total };
+}
+
 export function chatCandidates(view, intent, prefs = null, { popularity = null, explicitMealSlot = false } = {}) {
   const profile = { ...(view.userProfile || {}) };
   // Allergies stated in chat + profile + eating-together household members are ALL hard-filtered.
@@ -374,7 +427,7 @@ export function chatCandidates(view, intent, prefs = null, { popularity = null, 
   const opts = { mode: intent.mode, meal_slot: intent.wants_snack ? 'snack' : intent.meal_slot, diet_mode: intent.diet_mode, spice_max: intent.spice_max,
     party_size: intent.party_size, drinks: intent.wants_drink ? 'only' : undefined,
     budget_max: Math.min(Number(profile.budget_max ?? Infinity), intent.per_person_budget_vnd),
-    ...(intent.mode === 'cook' ? { allow_unpriced_recipe: true } : {}) };
+    ...(intent.mode === 'cook' || intent.is_ingredient_query ? { allow_unpriced_recipe: true } : {}) };
   if (Number.isFinite(intent.radius_m)) opts.radius_m = intent.radius_m;
   // A stated ceiling below the profile floor (or a drink) must not be blocked by that floor.
   if (intent.wants_drink || opts.budget_max < Number(profile.budget_min ?? 0)) opts.budget_min = 0;
@@ -397,9 +450,9 @@ export function chatCandidates(view, intent, prefs = null, { popularity = null, 
     return { kept, exCount };
   };
   let { kept: pool, exCount: extra } = filterPool(result.candidates);
-  // When user asks for most popular/hot dishes without naming a specific meal slot,
-  // pool across all meal slots so the top community picks aren't hidden by the clock.
-  if (intent.wants_popular && !explicitMealSlot && !intent.wants_drink && !intent.wants_snack) {
+  // When user asks for popular dishes OR asks what to cook with specific ingredients (without naming a meal slot),
+  // pool across ALL meal slots so lunch/dinner classics (Thịt kho trứng, Bún chả, Cao lầu...) aren't hidden by the clock.
+  if ((intent.wants_popular || intent.is_ingredient_query) && !explicitMealSlot && !intent.wants_drink && !intent.wants_snack) {
     const seenIds = new Set(pool.map(c => c.dish_id));
     for (const slot of ['lunch', 'dinner', 'breakfast', 'snack']) {
       if (slot === opts.meal_slot) continue;
@@ -421,6 +474,11 @@ export function chatCandidates(view, intent, prefs = null, { popularity = null, 
       }
     }
   }
+  // Strict relevance gate for ingredient queries: if at least 1 dish matches the stated ingredient, drop unrelated dishes!
+  if (intent.is_ingredient_query && Array.isArray(intent.detected_ingredients) && intent.detected_ingredients.length) {
+    const matchedOnly = pool.filter(c => ingredientFocusScore(c.dish, intent.detected_ingredients).matched);
+    if (matchedOnly.length > 0) pool = matchedOnly;
+  }
   const members = eatingMembers(profile);
   const hhHasKids = members.some(m => m.age_group === 'infant' || m.age_group === 'child');
   const hhHasSenior = members.some(m => m.age_group === 'senior');
@@ -429,12 +487,8 @@ export function chatCandidates(view, intent, prefs = null, { popularity = null, 
     let s = c.score;
     if (intent.cravings.some(k => name.includes(` ${k} `) || name.includes(` ${k}`))) s += 40;
     if (Array.isArray(intent.detected_ingredients) && intent.detected_ingredients.length) {
-      const t = dishText(c.dish);
-      const ingHits = intent.detected_ingredients.filter(ing => {
-        const k = norm(ing);
-        return k.length >= 2 && (t.includes(` ${k} `) || (k === 'thit heo' && /\b(thit heo|thit lon|suon|ba chi|ba roi|thit nac|chan gio|thit xay|thit bam)\b/.test(t)));
-      }).length;
-      if (ingHits > 0) s += ingHits * 45;
+      const ingFit = ingredientFocusScore(c.dish, intent.detected_ingredients);
+      if (ingFit.matched) s += ingFit.score;
     }
     if (intent.region && c.dish.region === intent.region) s += 18;
     if (intent.soup !== null && c.dish.is_soup === intent.soup) s += 15;
@@ -444,13 +498,18 @@ export function chatCandidates(view, intent, prefs = null, { popularity = null, 
     if (hhHasKids && Number(c.dish.spice_level) === 0) s += 10;
     if (hhHasSenior && (c.dish.is_soup || Number(c.dish.spice_level) === 0)) s += 6;
     if (Number.isInteger(profile.cook_max_minutes) && c.option_type === 'home_recipe' && c.dish.prep_minutes > 0 && c.dish.prep_minutes <= profile.cook_max_minutes) s += 6;
-    // Real community popularity signal (never fabricated)
+    // Real community popularity & rating quality boost (never fabricated)
     const pop = popularity instanceof Map ? popularity.get(c.dish_id) : null;
     if (pop && pop.popularity_score > 0) {
       s += intent.wants_popular
         ? Math.min(65, Math.round(pop.popularity_score * 8 + (pop.avg_rating >= 4 ? 10 : 0)))
         : Math.min(18, Math.round(Math.log2(1 + pop.popularity_score) * 5));
     }
+    if (pop && pop.ratings_count > 0 && pop.avg_rating !== null) {
+      // Real community rating boosts well-rated dishes & slightly demotes poorly rated ones
+      s += Math.round((dishQualityScore(pop, c.dish) - 3.5) * 10);
+    }
+    if (isDishVerifiedBadge(c.dish)) s += 5;
     // Long-term memory = soft preferences only (never a filter, never touches allergies).
     if (prefs) {
       const t = dishText(c.dish);
@@ -466,6 +525,9 @@ export function chatCandidates(view, intent, prefs = null, { popularity = null, 
   };
   pool = pool.map(c => ({ ...c, popularity: popularity instanceof Map ? (popularity.get(c.dish_id) || null) : null, chat_score: bonus(c) }))
     .sort((a, b) => b.chat_score - a.chat_score || a.dish_id.localeCompare(b.dish_id));
+  // Duplicate dish names: prioritize highest-rated variant first & remove lower-rated duplicates
+  pool = dedupeCandidatesByName(pool, popularity)
+    .sort((a, b) => b.chat_score - a.chat_score || a.dish_id.localeCompare(b.dish_id));
   const reasons = [...result.reasons];
   if (extra.exclusion) reasons.unshift({ code: 'exclusion', count: extra.exclusion, message: 'Có thành phần bạn không muốn ăn.' });
   if (extra.changed) reasons.unshift({ code: 'changed', count: extra.changed, message: 'Đã bỏ các món vừa gợi ý.' });
@@ -478,6 +540,7 @@ export function optionFrom(c, intent, sponsored = null) {
   const unit = Number(rawUnit) > 0 ? Number(rawUnit) : 0;
   const total = unit > 0 ? Math.round(unit * intent.party_size) : 0;
   const pop = publicPopularity(c.popularity);
+  const verifiedBadge = isDishVerifiedBadge(c.dish);
   return {
     option_type: c.option_type, dish_id: c.dish_id, dish_name: c.dish.name,
     img_key: c.dish.img_key, tags: c.dish.tags, prep_minutes: c.dish.prep_minutes,
@@ -485,7 +548,10 @@ export function optionFrom(c, intent, sponsored = null) {
     category: c.dish.category === 'drink' ? 'drink' : 'dish',
     price_per_person_vnd: unit, estimated_group_cost_vnd: total, place,
     is_sponsored: Boolean(sponsored), badge_label: sponsored ? 'Tài trợ' : (pop?.is_popular ? 'Được chọn nhiều' : 'Gợi ý tự nhiên'),
+    verified_badge: verifiedBadge,
+    image_verified: Boolean(c.dish.cms?.image_verified),
     ...(pop ? { popularity: pop } : {}),
+    ...(c.duplicate_variants_count > 1 ? { duplicate_variants_count: c.duplicate_variants_count } : {}),
     ...(sponsored ? { campaign_id: sponsored.campaign_id } : {}),
     ...(c.dish.is_demo === true ? { is_demo: true } : {}),
     explanation: total > 0
@@ -795,9 +861,12 @@ export async function runMamChat(view, rawQuery, { session = null, llmBudget = 2
   }
 
   // ── food request: the candidate pipeline ──────────────────────────────────
-  const freshRequest = local.explicit.party_size && local.explicit.budget;
+  const isFreshIngredientCook = Array.isArray(local.detected_ingredients) && local.detected_ingredients.length > 0
+    && /\b(co|dang co|con|du|tu lanh|lam mon gi|nau mon gi|nau gi|che bien)\b/.test(norm(query))
+    && Object.keys(local.refine).length === 0;
+  const freshRequest = (local.explicit.party_size && local.explicit.budget) || isFreshIngredientCook;
   const hasPrevIntent = Boolean(lastReq);
-  const followUp = hasPrevIntent && (Object.keys(local.refine).length > 0
+  const followUp = hasPrevIntent && !isFreshIngredientCook && (Object.keys(local.refine).length > 0
     || (!freshRequest && (llm ? llm.is_follow_up : local.follow_marker)));
   const intent = mergeIntent({ local, llm, previous: hasPrevIntent ? previous : null, followUp, profile });
   intent.off_topic = Boolean(llm?.off_topic);
@@ -850,6 +919,7 @@ export async function runMamChat(view, rawQuery, { session = null, llmBudget = 2
   const understoodFilters = [
     `👥 ${intent.party_size} người${intent.kids_count > 0 ? ` (${intent.kids_count} bé)` : ''}`,
     !assumed.budget && intent.per_person_budget_vnd ? `💰 ~${Math.round(intent.per_person_budget_vnd / 1000)}k/người` : null,
+    intent.is_ingredient_query && intent.detected_ingredients?.length ? `🥕 Nguyên liệu: ${intent.detected_ingredients.join(', ')}` : null,
     intent.wants_popular ? '🔥 Món nhiều người chọn' : null,
     hasProfileTaste ? '👤 Theo hồ sơ khẩu vị' : null,
     intent.mode === 'cook' ? '🍳 Tự nấu' : intent.mode === 'eat_out' ? '📍 Đi ăn quán' : null,

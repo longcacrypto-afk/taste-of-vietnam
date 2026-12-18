@@ -1058,7 +1058,17 @@ export function ExplorePage({
                       loading="lazy"
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />
-                    <div className="absolute top-2.5 left-2.5 flex items-center gap-1">
+                    <div className="absolute top-2.5 left-2.5 flex items-center gap-1 flex-wrap max-w-[78%]">
+                      {d.verified_badge && (
+                        <span className="px-2 py-0.5 rounded-[7px] bg-[var(--tov-herb)]/92 backdrop-blur-md text-white text-[10px] font-bold">
+                          ✓ Đã kiểm duyệt
+                        </span>
+                      )}
+                      {d.avg_rating && d.ratings_count ? (
+                        <span className="px-2 py-0.5 rounded-[7px] bg-black/68 backdrop-blur-md text-[#FFD166] text-[10px] font-bold">
+                          ★ {d.avg_rating}
+                        </span>
+                      ) : null}
                       {(isCrossGroupSearch || itemKind !== 'main') && (
                         <span
                           className={`px-2 py-0.5 rounded-[7px] backdrop-blur-md text-white text-[10px] font-semibold ${

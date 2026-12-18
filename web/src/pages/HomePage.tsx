@@ -590,7 +590,12 @@ export function HomePage({
                   Tài trợ
                 </span>
               )}
-              <span className="px-2.5 py-1 rounded-full bg-[var(--tov-herb)] text-white text-[11px] font-semibold">
+              {heroDish?.verified_badge && (
+                <span className="px-2.5 py-1 rounded-full bg-[var(--tov-herb)] text-white text-[11px] font-bold">
+                  ✓ Đã kiểm duyệt
+                </span>
+              )}
+              <span className="px-2.5 py-1 rounded-full bg-[var(--tov-herb)]/90 text-white text-[11px] font-semibold">
                 An toàn dị ứng
               </span>
             </div>

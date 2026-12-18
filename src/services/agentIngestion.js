@@ -10,9 +10,12 @@
 // =============================================================================
 
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { PolicyError, roleHasPermission } from './adminPolicy.js';
 import { chatCompletion, llmAvailable, llmConfig } from './llmClient.js';
 const visionModel = () => llmConfig().visionModel || llmConfig().model;
+import { parseVisionJson } from './mamVision.js';
 import { detectImageMime } from './mediaStore.js';
 import { inferredDishAllergens, dietConflict } from './allergenLexicon.js';
 import { normaliseUnit, estimateCost } from './recipeScaler.js';
@@ -1237,4 +1240,278 @@ export async function syncDishesFromMcp(repo, actor, body = {}) {
   });
 
   return { source: 'mcp_gbrain', fetched: hits.length, staged: staged.length, skipped_duplicates: skippedDup, items: staged };
+}
+
+// ── 13. AI AGENT: DISH IMAGE ACCURACY AUDIT (Vision LLM + Asset Check) ──────
+const LEGACY_IMG_FILES = {
+  '298': 'img/uid_298.b43988b130d9.jpg',
+  '304': 'img/uid_304.e0c9aa7b9f06.jpg',
+  '310': 'img/uid_310.8e9342078dbf.jpg',
+  '470': 'img/uid_470.a96d3b52a3eb.jpg',
+  '034': 'img/uid_034.6adb56742c7b.jpg',
+};
+
+async function resolveDishImageToDataUrl(repo, dish, fetchImpl = globalThis.fetch) {
+  const raw = String(dish?.img_key || '').trim();
+  const assetsRoot = path.resolve(process.cwd(), 'ui-design', 'assets');
+  const tryReadLocal = (relPath) => {
+    const cleanRel = String(relPath || '').replace(/^\/?assets\//i, '').replace(/^\/+/, '');
+    const full = path.resolve(assetsRoot, cleanRel);
+    if (!full.startsWith(assetsRoot) || !fs.existsSync(full)) return null;
+    const buf = fs.readFileSync(full);
+    if (buf.length < 64 || buf.length > 3 * 1024 * 1024) return null;
+    const ext = path.extname(full).toLowerCase();
+    const mime = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+    return { dataUrl: `data:${mime};base64,${buf.toString('base64')}`, source: `/assets/${cleanRel.replace(/\\/g, '/')}`, has_custom_image: Boolean(raw) };
+  };
+
+  if (raw.startsWith('/api/v1/media/')) {
+    const id = raw.slice('/api/v1/media/'.length);
+    const m = await moduleStore(repo).get(id).catch(() => null);
+    if (m?.base64) {
+      return { dataUrl: `data:${m.mime_type || 'image/jpeg'};base64,${m.base64}`, source: raw, has_custom_image: true };
+    }
+    return { dataUrl: null, source: raw, has_custom_image: true, missing_file: true };
+  }
+  if (raw.startsWith('/assets/')) {
+    const hit = tryReadLocal(raw);
+    return hit || { dataUrl: null, source: raw, has_custom_image: true, missing_file: true };
+  }
+  if (/^https?:\/\//i.test(raw)) {
+    try {
+      const safe = assertSafeExternalUrl(raw);
+      const ac = new AbortController();
+      const t = setTimeout(() => ac.abort(), 8000);
+      const r = await fetchImpl(safe.toString(), { signal: ac.signal });
+      clearTimeout(t);
+      if (r.ok) {
+        const mime = (r.headers.get('content-type') || 'image/jpeg').split(';')[0].trim();
+        if (/^image\/(jpeg|png|webp)$/.test(mime)) {
+          const ab = await r.arrayBuffer();
+          const buf = Buffer.from(ab);
+          if (buf.length >= 64 && buf.length <= 3 * 1024 * 1024) {
+            return { dataUrl: `data:${mime};base64,${buf.toString('base64')}`, source: raw, has_custom_image: true };
+          }
+        }
+      }
+    } catch {}
+    return { dataUrl: null, source: raw, has_custom_image: true, missing_file: true };
+  }
+  const cleanKey = raw.replace(/^uid_/, '');
+  if (cleanKey && LEGACY_IMG_FILES[cleanKey]) {
+    const hit = tryReadLocal(LEGACY_IMG_FILES[cleanKey]);
+    if (hit) return hit;
+  }
+  if (raw) {
+    const direct = tryReadLocal(`dishes/${raw}.jpg`);
+    if (direct) return direct;
+  }
+  return { dataUrl: null, source: raw || null, has_custom_image: false, missing_file: false };
+}
+
+const IMAGE_AUDIT_SYSTEM = `Bạn là AI kiểm duyệt ảnh món ăn Việt Nam cho Admin Panel "Taste of Vietnam".
+Kiểm tra xem ảnh đính kèm có ĐÚNG là món ăn được nêu hay không.
+CHỈ trả về MỘT đối tượng JSON, không markdown:
+{"matches_dish":boolean,"accuracy_score":int,"detected_subject_vi":string,"issue_vi":string|null,"recommendation":"approve"|"replace_image"|"manual_review"}
+Quy tắc:
+- accuracy_score từ 0 đến 100.
+- matches_dish = true khi ảnh thể hiện đúng món ăn đó (hoặc cùng loại món Việt rất sát).
+- matches_dish = false khi ảnh là món khác hẳn (VD món nem rán nhưng ảnh là tô bún/phở, món bò hầm nhưng ảnh là rau xào, hoặc không phải đồ ăn).
+- detected_subject_vi: mô tả ngắn (≤ 18 từ) món thực sự thấy trong ảnh.
+- issue_vi: null nếu ảnh chính xác; ghi ngắn gọn lý do sai lệch nếu không khớp.`;
+
+export async function runDishImageAccuracyAudit(repo, actor, body = {}) {
+  if (!roleHasPermission(actor?.role, 'dishes')) {
+    throw new PolicyError(403, 'Cần quyền quản lý món ăn (dishes) để chạy AI kiểm tra ảnh món');
+  }
+  const startedAt = Date.now();
+  const limit = Math.max(1, Math.min(20, Number(body.limit) || 8));
+  const targetId = typeof body.dish_id === 'string' && body.dish_id.trim() ? body.dish_id.trim() : null;
+  const applyVerified = body.apply_verified !== false;
+  const stageFixProposals = body.stage_fix_proposals === true;
+  const fetchImpl = body._fetch || undefined;
+
+  let targets = [];
+  if (targetId) {
+    const one = await repo.getDish(targetId);
+    if (!one) throw new PolicyError(404, 'Không tìm thấy món ăn để kiểm tra ảnh');
+    targets = [one];
+  } else {
+    const all = await repo.listDishes();
+    const meals = all.filter(d => d && !String(d.id).startsWith('MCP-B'));
+    // Prioritize unaudited dishes first
+    meals.sort((a, b) => Number(Boolean(a.cms?.image_audit)) - Number(Boolean(b.cms?.image_audit)));
+    targets = meals.slice(0, limit);
+  }
+
+  const visionOnline = llmAvailable() || Boolean(fetchImpl);
+  const ms = moduleStore(repo);
+  const results = [];
+  let matchedCount = 0;
+  let mismatchCount = 0;
+  let missingCount = 0;
+  let verifiedGranted = 0;
+  let stagedFixes = 0;
+
+  for (const dish of targets) {
+    const resolved = await resolveDishImageToDataUrl(repo, dish, fetchImpl || globalThis.fetch);
+    const nowIso = new Date().toISOString();
+
+    if (!resolved.dataUrl) {
+      missingCount++;
+      const audit = {
+        status: resolved.missing_file ? 'broken_image' : 'missing_image',
+        matches_dish: false,
+        accuracy_score: 0,
+        detected_subject_vi: null,
+        issue_vi: resolved.missing_file ? 'Không tải được file ảnh hoặc URL ảnh bị hỏng' : 'Món chưa gắn ảnh riêng (đang dùng ảnh tự động theo tên)',
+        recommendation: 'replace_image',
+        image_source: resolved.source,
+        has_custom_image: resolved.has_custom_image,
+        audited_at: nowIso,
+        audited_by: actor.id,
+        model: null
+      };
+      const nextCms = { ...(dish.cms || {}), image_verified: false, image_audit: audit };
+      await repo.updateDish(dish.id, { cms: nextCms });
+      results.push({ dish_id: dish.id, dish_name: dish.name, img_key: dish.img_key || '', ...audit });
+      continue;
+    }
+
+    if (!visionOnline) {
+      results.push({
+        dish_id: dish.id,
+        dish_name: dish.name,
+        img_key: dish.img_key || '',
+        status: 'sandbox_no_vision',
+        matches_dish: null,
+        accuracy_score: null,
+        detected_subject_vi: null,
+        issue_vi: 'Chưa cấu hình Vision LLM — đã kiểm tra file ảnh hợp lệ, cần bật Vision LLM để chấm độ khớp món.',
+        recommendation: 'manual_review',
+        image_source: resolved.source,
+        has_custom_image: resolved.has_custom_image,
+        audited_at: nowIso,
+        model: null
+      });
+      continue;
+    }
+
+    const ingPreview = (dish.ingredients || []).slice(0, 6).map(i => i?.name).filter(Boolean).join(', ');
+    const r = await chatCompletion({
+      json: true,
+      temperature: 0.1,
+      maxTokens: 450,
+      model: visionModel(),
+      timeoutMs: 20000,
+      fetchImpl,
+      messages: [
+        { role: 'system', content: IMAGE_AUDIT_SYSTEM },
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: `Tên món: ${dish.name}\nVùng miền: ${dish.region || 'Việt Nam'}\nNguyên liệu chính: ${ingPreview || 'không rõ'}` },
+            { type: 'image_url', image_url: { url: resolved.dataUrl } }
+          ]
+        }
+      ]
+    });
+
+    const parsed = r?.ok ? parseVisionJson(r.content) : null;
+    if (!parsed || typeof parsed.matches_dish !== 'boolean') {
+      results.push({
+        dish_id: dish.id,
+        dish_name: dish.name,
+        img_key: dish.img_key || '',
+        status: 'vision_error',
+        matches_dish: null,
+        accuracy_score: null,
+        detected_subject_vi: null,
+        issue_vi: `Vision LLM chưa chấm được (${r?.error_code || 'invalid_json'})`,
+        recommendation: 'manual_review',
+        image_source: resolved.source,
+        has_custom_image: resolved.has_custom_image,
+        audited_at: nowIso,
+        model: r?.model || visionModel()
+      });
+      continue;
+    }
+
+    const score = Math.max(0, Math.min(100, Math.round(Number(parsed.accuracy_score) || (parsed.matches_dish ? 85 : 20))));
+    const okMatch = parsed.matches_dish === true && score >= 65;
+    if (okMatch) matchedCount++; else mismatchCount++;
+
+    const audit = {
+      status: okMatch ? 'verified_match' : 'mismatch',
+      matches_dish: okMatch,
+      accuracy_score: score,
+      detected_subject_vi: cleanText(parsed.detected_subject_vi || '', 160) || null,
+      issue_vi: okMatch ? null : (cleanText(parsed.issue_vi || '', 220) || 'Ảnh không khớp với tên món ăn'),
+      recommendation: ['approve', 'replace_image', 'manual_review'].includes(parsed.recommendation) ? parsed.recommendation : (okMatch ? 'approve' : 'replace_image'),
+      image_source: resolved.source,
+      has_custom_image: resolved.has_custom_image,
+      audited_at: nowIso,
+      audited_by: actor.id,
+      model: r.model || visionModel()
+    };
+
+    const nextCms = {
+      ...(dish.cms || {}),
+      image_verified: okMatch,
+      image_audit: audit,
+      ...(applyVerified && okMatch && score >= 75
+        ? { verified_badge: true, verified_at: dish.cms?.verified_at || nowIso, verified_by: dish.cms?.verified_by || actor.id, status: dish.cms?.status || 'published' }
+        : {})
+    };
+    const dishPatch = { cms: nextCms, ...(applyVerified && okMatch && score >= 75 ? { safety_status: 'approved' } : {}) };
+    await repo.updateDish(dish.id, dishPatch);
+    if (applyVerified && okMatch && score >= 75) verifiedGranted++;
+
+    if (!okMatch && stageFixProposals) {
+      await ms.insert({
+        module: MODULE_ID,
+        kind: PROPOSAL_KIND,
+        id: `AIP-IMG-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
+        ownerId: actor.id,
+        isDemo: false,
+        data: {
+          entity_type: 'dish_update',
+          target_dish_id: dish.id,
+          status: 'pending_review',
+          source: 'ai_image_audit',
+          source_agent: 'AI Image Accuracy Agent',
+          prompt: `Cảnh báo ảnh món "${dish.name}" chưa khớp (${score}/100): ${audit.issue_vi || 'Cần thay ảnh đúng'} (Ảnh đang hiển thị: ${audit.detected_subject_vi || 'không rõ'})`,
+          before_snapshot: { name: dish.name, img_key: dish.img_key || '' },
+          payload: { name: dish.name, region: dish.region, img_key: dish.img_key || '', description: dish.description || '' },
+          allergen_checked: true,
+          created_by: actor.id
+        }
+      });
+      stagedFixes++;
+    }
+
+    results.push({ dish_id: dish.id, dish_name: dish.name, img_key: dish.img_key || '', verified_badge: Boolean(nextCms.verified_badge), ...audit });
+  }
+
+  const summary = {
+    total_audited: results.length,
+    matched: matchedCount,
+    mismatch: mismatchCount,
+    missing_or_broken: missingCount,
+    verified_badge_granted: verifiedGranted,
+    staged_fix_proposals: stagedFixes,
+    vision_online: visionOnline
+  };
+
+  await recordAgentRun(repo, actor, {
+    agent_type: 'dish_image_audit',
+    entity_type: 'dish',
+    input_summary: targetId ? `Kiểm tra ảnh món ${targetId}` : `Quét ảnh ${results.length} món`,
+    fetched: results.length,
+    staged: stagedFixes,
+    critical_count: mismatchCount + missingCount,
+    duration_ms: Date.now() - startedAt
+  });
+
+  return { sandbox: !visionOnline, summary, items: results };
 }

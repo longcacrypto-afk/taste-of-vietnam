@@ -603,13 +603,15 @@ export default {
       const dish = await ctx.repo.getDish(targetDishId);
       if (!dish) return util.notFound('Không tìm thấy món ăn');
       const note = util.cleanText(body.note, 500);
+      const feedbackType = ['recipe_improve', 'wrong_image', 'price_update', 'allergy_note', 'other'].includes(body.feedback_type) ? body.feedback_type : 'recipe_improve';
+      const wrongImage = body.wrong_image === true || feedbackType === 'wrong_image';
       const extraAllergens = (Array.isArray(body.extra_allergens) ? body.extra_allergens : [])
         .filter(t => ['shrimp', 'shellfish', 'shrimp_paste', 'fish', 'egg', 'soy', 'peanut', 'gluten', 'dairy'].includes(t));
       const suggestedTip = util.cleanText(body.tip, 300) || null;
       const suggestedDesc = util.cleanText(body.description, 500) || null;
       const prepMinutes = Number(body.prep_minutes);
-      if (note.length < 4 && !extraAllergens.length && !suggestedTip && !suggestedDesc) {
-        return util.bad('Vui lòng nhập nội dung góp ý hoặc chọn cảnh báo dị ứng cần bổ sung');
+      if (note.length < 4 && !extraAllergens.length && !suggestedTip && !suggestedDesc && !wrongImage) {
+        return util.bad('Vui lòng nhập nội dung góp ý hoặc chọn cảnh báo dị ứng/ảnh sai cần bổ sung');
       }
       const contributor = memberName(ctx.authUser, 1);
       // Rule 4: ADD-only allergen union
@@ -637,12 +639,14 @@ export default {
         data: {
           entity_type: 'dish_update',
           target_dish_id: dish.id,
+          feedback_type: feedbackType,
+          wrong_image_report: wrongImage,
           status: 'pending_review',
           source: 'community_user',
           source_agent: `Góp ý cộng đồng (${contributor})`,
           submitted_by: userId,
           submitted_by_name: contributor,
-          prompt: [note, extraAllergens.length ? `Bổ sung dị ứng: ${extraAllergens.join(', ')}` : '', suggestedTip ? `Mẹo nấu: ${suggestedTip}` : ''].filter(Boolean).join(' · '),
+          prompt: [wrongImage ? '🖼 Báo ảnh món chưa đúng' : '', note, extraAllergens.length ? `Bổ sung dị ứng: ${extraAllergens.join(', ')}` : '', suggestedTip ? `Mẹo nấu: ${suggestedTip}` : ''].filter(Boolean).join(' · '),
           before_snapshot: {
             name: dish.name,
             description: dish.description || '',

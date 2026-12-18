@@ -47,6 +47,7 @@ import {
   extractMenuFromVision,
   discoverVenuesFromGeo,
   syncDishesFromMcp,
+  runDishImageAccuracyAudit,
   listAgentRuns
 } from '../services/agentIngestion.js';
 import { runVenueVerificationAudit } from '../services/agentVenueVerifier.js';
@@ -1659,6 +1660,45 @@ export async function handleAdminConsole(repo, actor, method, path, q, body, sto
       status: 200,
       data: out,
       audit: { action: 'AGENT_VERIFY_PLACES', target: body.place_id || 'all_places', after: out.summary, reason: 'Chạy Agent xác thực & quét độ tươi quán' }
+    };
+  }
+  if (p === '/agent/audit-dish-images' && method === 'POST') {
+    const out = await runDishImageAccuracyAudit(repo, actor, body);
+    return {
+      status: 200,
+      data: out,
+      audit: { action: 'AGENT_AUDIT_DISH_IMAGES', target: body.dish_id || 'batch_dishes', after: out.summary, reason: 'AI kiểm tra độ chính xác ảnh món ăn' }
+    };
+  }
+  m = p.match(/^\/dishes\/([^/]+)\/verify-badge$/);
+  if (m && method === 'POST') {
+    const dishId = decodeURIComponent(m[1]);
+    const dish = await repo.getDish(dishId);
+    if (!dish) return notFound('Không tìm thấy món ăn');
+    const enable = body.verified !== false;
+    const nowIso = new Date().toISOString();
+    const nextCms = {
+      ...(dish.cms || {}),
+      status: enable ? 'published' : (dish.cms?.status || 'published'),
+      verified_badge: enable,
+      image_verified: body.image_verified !== undefined ? Boolean(body.image_verified) : enable,
+      verified_at: enable ? nowIso : null,
+      verified_by: enable ? actor.id : null,
+      evidence: cleanText(body.reason || body.evidence || (enable ? 'Admin xác thực & kiểm duyệt món ăn + ảnh minh họa' : 'Gỡ huy hiệu kiểm duyệt'), 240)
+    };
+    const nextSafety = enable ? 'approved' : (dish.safety_status || 'approved');
+    await repo.updateDish(dish.id, { cms: nextCms, safety_status: nextSafety });
+    const saved = await repo.getDish(dish.id);
+    return {
+      status: 200,
+      data: { dish: saved, verified_badge: enable, image_verified: nextCms.image_verified },
+      audit: {
+        action: enable ? 'GRANT_DISH_VERIFIED_BADGE' : 'REVOKE_DISH_VERIFIED_BADGE',
+        target: dish.id,
+        before: { verified_badge: Boolean(dish.cms?.verified_badge), image_verified: Boolean(dish.cms?.image_verified) },
+        after: { verified_badge: enable, image_verified: nextCms.image_verified },
+        reason: nextCms.evidence
+      }
     };
   }
   if (p === '/agent/runs' && method === 'GET') {

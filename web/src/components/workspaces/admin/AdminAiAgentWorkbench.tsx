@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { apiGet, apiPost } from '../../../lib/api';
+import { dishImageUrl, handleFoodImgError } from '../../../lib/imageMap';
 import { useAppUi } from '../../../lib/i18n';
 
 interface AgentRun {
@@ -44,10 +45,45 @@ interface VenueAuditRes {
   places: VenueAuditItem[];
 }
 
+interface DishImageAuditItem {
+  dish_id: string;
+  dish_name: string;
+  img_key?: string;
+  status: string;
+  matches_dish: boolean | null;
+  accuracy_score: number | null;
+  detected_subject_vi: string | null;
+  issue_vi: string | null;
+  recommendation: string;
+  verified_badge?: boolean;
+  model?: string | null;
+}
+
+interface DishImageAuditRes {
+  sandbox?: boolean;
+  summary: {
+    total_audited: number;
+    matched: number;
+    mismatch: number;
+    missing_or_broken: number;
+    verified_badge_granted: number;
+    staged_fix_proposals: number;
+    vision_online: boolean;
+  };
+  items: DishImageAuditItem[];
+}
+
 export const AdminAiAgentWorkbench: React.FC<{ onProposalsChanged: () => void }> = ({ onProposalsChanged }) => {
   const { toast } = useAppUi();
-  const [tab, setTab] = useState<'url' | 'vision' | 'geo' | 'verify' | 'mcp'>('geo');
+  const [tab, setTab] = useState<'geo' | 'verify' | 'dish_images' | 'url' | 'vision' | 'mcp'>('dish_images');
   const [busy, setBusy] = useState(false);
+
+  // Dish Image Accuracy Audit
+  const [imgDishId, setImgDishId] = useState('');
+  const [imgLimit, setImgLimit] = useState(6);
+  const [imgAutoVerify, setImgAutoVerify] = useState(true);
+  const [imgStageFixes, setImgStageFixes] = useState(true);
+  const [imgAuditRes, setImgAuditRes] = useState<DishImageAuditRes | null>(null);
 
   // 1) URL Reader
   const [urlInput, setUrlInput] = useState('');
@@ -197,6 +233,53 @@ export const AdminAiAgentWorkbench: React.FC<{ onProposalsChanged: () => void }>
     }
   };
 
+  const runDishImageAudit = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const res = await apiPost<DishImageAuditRes>(
+        '/admin/agent/audit-dish-images',
+        {
+          dish_id: imgDishId.trim() || undefined,
+          limit: imgLimit,
+          apply_verified: imgAutoVerify,
+          stage_fix_proposals: imgStageFixes,
+        },
+        { timeoutMs: 60000 }
+      );
+      setImgAuditRes(res);
+      toast(
+        `Đã quét ảnh ${res.summary.total_audited} món: ${res.summary.matched} khớp chuẩn · ${res.summary.mismatch} sai lệch · ${res.summary.missing_or_broken} thiếu ảnh`,
+        res.summary.mismatch > 0 ? 'espresso' : 'herb'
+      );
+      if (res.summary.staged_fix_proposals > 0) onProposalsChanged();
+    } catch (err) {
+      toast((err as Error).message || 'Không chạy được AI kiểm tra ảnh món', 'danger');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleDishVerifiedBadge = async (dishId: string, enable: boolean) => {
+    try {
+      await apiPost(`/admin/dishes/${encodeURIComponent(dishId)}/verify-badge`, {
+        verified: enable,
+        image_verified: enable,
+      });
+      setImgAuditRes((prev) =>
+        prev
+          ? {
+              ...prev,
+              items: prev.items.map((it) => (it.dish_id === dishId ? { ...it, verified_badge: enable } : it)),
+            }
+          : prev
+      );
+      toast(enable ? 'Đã cấp huy hiệu "✓ Đã kiểm duyệt" cho món ăn!' : 'Đã gỡ huy hiệu kiểm duyệt', 'herb');
+    } catch (err) {
+      toast((err as Error).message || 'Không cập nhật được trạng thái kiểm duyệt', 'danger');
+    }
+  };
+
   const runMcpSync = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
@@ -239,10 +322,11 @@ export const AdminAiAgentWorkbench: React.FC<{ onProposalsChanged: () => void }>
         </div>
       </div>
 
-      {/* 5 Agent Tool Tabs */}
+      {/* 6 Agent Tool Tabs */}
       <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
         {(
           [
+            ['dish_images', '🖼 Kiểm tra ảnh món AI'],
             ['geo', '📍 Tìm quán thật (OSM / Maps)'],
             ['verify', '🛡️ Xác thực & Quét quán'],
             ['url', '🌐 Đọc từ URL'],
@@ -264,6 +348,149 @@ export const AdminAiAgentWorkbench: React.FC<{ onProposalsChanged: () => void }>
           </button>
         ))}
       </div>
+
+      {/* TAB 0: AI VISION DISH IMAGE ACCURACY AUDIT & VERIFIED BADGE */}
+      {tab === 'dish_images' && (
+        <div className="p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-[13px] font-bold text-[var(--tov-text-primary)]">
+                AI Vision kiểm tra độ chính xác ảnh món &amp; Cấp huy hiệu “✓ Đã kiểm duyệt”
+              </div>
+              <div className="text-[12px] text-[var(--tov-text-muted)]">
+                Đối chiếu ảnh đang hiển thị của từng món với tên món và nguyên liệu chính bằng Vision LLM. Ảnh khớp ≥ 75% được gắn huy hiệu kiểm duyệt; ảnh lệch sẽ cảnh báo sửa ngay.
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              value={imgDishId}
+              onChange={(e) => setImgDishId(e.target.value)}
+              placeholder="Mã món cụ thể (vd: DISH-101) — bỏ trống để quét hàng loạt..."
+              className="flex-1 min-w-[220px] px-3 py-2 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+            />
+            <select
+              value={imgLimit}
+              onChange={(e) => setImgLimit(Number(e.target.value) || 6)}
+              className="px-3 py-2 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+            >
+              {[3, 6, 10, 15].map((n) => (
+                <option key={n} value={n}>Quét {n} món</option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={runDishImageAudit}
+              className="px-4 py-2 rounded-full bg-[var(--tov-brand-primary)] text-white text-[12.5px] font-semibold cursor-pointer disabled:opacity-50"
+            >
+              {busy ? 'Đang quét Vision AI...' : '🔍 Chạy AI Kiểm tra ảnh món'}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-4 text-[12px] text-[var(--tov-text-secondary)]">
+            <label className="inline-flex items-center gap-1.5 cursor-pointer">
+              <input type="checkbox" checked={imgAutoVerify} onChange={(e) => setImgAutoVerify(e.target.checked)} />
+              <span>Tự cấp huy hiệu <strong>✓ Đã kiểm duyệt</strong> khi khớp ≥ 75%</span>
+            </label>
+            <label className="inline-flex items-center gap-1.5 cursor-pointer">
+              <input type="checkbox" checked={imgStageFixes} onChange={(e) => setImgStageFixes(e.target.checked)} />
+              <span>Tự tạo cảnh báo sửa ảnh nếu sai lệch</span>
+            </label>
+          </div>
+
+          {imgAuditRes && (
+            <div className="space-y-3 pt-1">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+                <div className="p-2.5 rounded-[12px] bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]">
+                  <div className="text-[18px] font-bold tabular-nums">{imgAuditRes.summary.matched}</div>
+                  <div className="text-[11px] font-semibold">Ảnh khớp chuẩn</div>
+                </div>
+                <div className="p-2.5 rounded-[12px] bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]">
+                  <div className="text-[18px] font-bold tabular-nums">{imgAuditRes.summary.mismatch}</div>
+                  <div className="text-[11px] font-semibold">Ảnh sai lệch</div>
+                </div>
+                <div className="p-2.5 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]">
+                  <div className="text-[18px] font-bold tabular-nums">{imgAuditRes.summary.missing_or_broken}</div>
+                  <div className="text-[11px] font-semibold">Thiếu / hỏng ảnh</div>
+                </div>
+                <div className="p-2.5 rounded-[12px] bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]">
+                  <div className="text-[18px] font-bold tabular-nums">{imgAuditRes.summary.verified_badge_granted}</div>
+                  <div className="text-[11px] font-semibold">✓ Đã kiểm duyệt</div>
+                </div>
+              </div>
+
+              <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1">
+                {imgAuditRes.items.map((it) => {
+                  const ok = it.status === 'verified_match';
+                  const warn = it.status === 'mismatch' || it.status === 'missing_image' || it.status === 'broken_image';
+                  return (
+                    <div
+                      key={it.dish_id}
+                      className="p-3 rounded-[14px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex flex-col sm:flex-row sm:items-center gap-3"
+                    >
+                      <img
+                        src={dishImageUrl(it.img_key, it.dish_id, it.dish_name)}
+                        alt={it.dish_name}
+                        onError={(e) => handleFoodImgError(e, it.dish_id, it.dish_name)}
+                        className="w-16 h-12 rounded-[10px] object-cover shrink-0 bg-[var(--tov-bg-elevated)]"
+                      />
+                      <div className="flex-1 min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-semibold text-[13px] text-[var(--tov-text-primary)]">{it.dish_name}</span>
+                          <span className="text-[11px] text-[var(--tov-text-muted)] font-mono">{it.dish_id}</span>
+                          {it.accuracy_score !== null && (
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold ${
+                                ok
+                                  ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]'
+                                  : warn
+                                    ? 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]'
+                                    : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]'
+                              }`}
+                            >
+                              {ok ? `✓ Khớp ${it.accuracy_score}%` : `⚠ ${it.accuracy_score}%`}
+                            </span>
+                          )}
+                          {it.verified_badge && (
+                            <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb)] text-white text-[10.5px] font-bold">
+                              ✓ Đã kiểm duyệt
+                            </span>
+                          )}
+                        </div>
+                        {it.detected_subject_vi && (
+                          <div className="text-[11.5px] text-[var(--tov-text-secondary)]">
+                            Vision nhận diện: <strong>{it.detected_subject_vi}</strong>
+                          </div>
+                        )}
+                        {it.issue_vi && (
+                          <div className="text-[11.5px] text-[var(--tov-danger)] font-medium">
+                            ⚠ {it.issue_vi}
+                          </div>
+                        )}
+                      </div>
+                      <div className="shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => toggleDishVerifiedBadge(it.dish_id, !it.verified_badge)}
+                          className={`px-3 py-1.5 rounded-full text-[11.5px] font-semibold cursor-pointer ${
+                            it.verified_badge
+                              ? 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)]'
+                              : 'bg-[var(--tov-herb)] text-white'
+                          }`}
+                        >
+                          {it.verified_badge ? 'Gỡ duyệt' : '✓ Duyệt món'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* TAB 1: GEO DISCOVERY (OSM OVERPASS + GOOGLE MAPS) */}
       {tab === 'geo' && (
