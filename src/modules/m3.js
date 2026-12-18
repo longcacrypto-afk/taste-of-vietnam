@@ -19,6 +19,7 @@ import { validateImages, llmVision, visionReply, visionAvailable, imageDailyLimi
   suggestFromIngredients, ingredientsReply, VISION_OFFLINE_REPLY, VISION_FAILED_REPLY } from '../services/mamVision.js';
 import { buildEatingHistory, buildFoodMap, buildInsights, loadEatingSources } from '../services/eatingHistory.js';
 import { computeDishPopularity } from '../services/mamPopularity.js';
+import { recallBrainForQuery, recordBrainEvent, getRawBrainConfig } from '../services/aiBrainService.js';
 import { idleMs, isIdle, isConversationId, isGuestConversationId, newGuestConversationId, getOwnConversation, createConversation,
   appendMessages, listConversations, pruneConversations, paginate, listRow, messagesPage, cleanTitle, LIST_PAGE, MESSAGES_PAGE,
   GUEST_MAX_CONVERSATIONS, MAX_CONVERSATIONS, MAX_AGE_DAYS } from '../services/mamConversations.js';
@@ -147,8 +148,37 @@ async function textChat(ctx, rawQuery) {
       if (hf.length) memory = mergeFacts(memory || emptyMemory(), hf, now);
       try { insights = buildInsights((await eating(ctx, since)).events, { now }); } catch { insights = null; }
     }
-    const popularity = await computeDishPopularity(ctx.repo, ms);
-    const result = await runMamChat(view, rawQuery, { session, llmBudget: budget, now, memory, insights, popularity, personalizationDisabled: noPersonal });
+    const [popularity, brainRecall, brainCfg] = await Promise.all([
+      computeDishPopularity(ctx.repo, ms),
+      recallBrainForQuery(ms, rawQuery).catch(() => ({ playbooks: [], docs: [], gbrain_hits: [], prompt_block: '' })),
+      getRawBrainConfig(ms).catch(() => null)
+    ]);
+    const autoExtractOff = brainCfg?.user_memory_policy?.auto_extract_memory === false;
+    const result = await runMamChat(view, rawQuery, {
+      session,
+      llmBudget: budget,
+      now,
+      memory: autoExtractOff ? null : memory,
+      insights,
+      popularity,
+      personalizationDisabled: noPersonal || autoExtractOff,
+      brainContext: brainRecall.prompt_block || ''
+    });
+    if (brainRecall.playbooks.length || brainRecall.docs.length || brainRecall.gbrain_hits.length) {
+      recordBrainEvent(ms, {
+        eventType: 'recall_hit',
+        title: cleanQuery(rawQuery).slice(0, 100),
+        scope: brainRecall.playbooks[0]?.audience || brainRecall.docs[0]?.scope || 'gbrain',
+        detail: `Playbooks:${brainRecall.playbooks.length} Docs:${brainRecall.docs.length} gbrain:${brainRecall.gbrain_hits.length}`
+      }).catch(() => {});
+    } else if (brainCfg?.runtime?.enable_chat_gap_tracking !== false && result.kind === 'food_request' && (!result.options || result.options.length === 0)) {
+      recordBrainEvent(ms, {
+        eventType: 'knowledge_gap',
+        title: redactPii(cleanQuery(rawQuery)).slice(0, 120),
+        scope: 'unanswered',
+        detail: (result.reasons || []).map(x => x.code || x.message).join(', ').slice(0, 200) || 'Không tìm thấy món khớp'
+      }).catch(() => {});
+    }
     const nextMemory = noPersonal ? null : result.memory ? { ...result.memory, history_cleared_at: memory?.history_cleared_at || null } : memory;
     if (userId && nextMemory) await saveMemory(ms, ctx.authUser, nextMemory);
     const calls = Array.from({ length: result.llm.calls }, () => now);

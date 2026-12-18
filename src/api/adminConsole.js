@@ -53,6 +53,7 @@ import {
 import { runVenueVerificationAudit } from '../services/agentVenueVerifier.js';
 import { handleAdminOpsConsole, build7DayTimeSeries } from './adminOpsConsole.js';
 import { handleAdminGamificationRoutes } from './adminGamificationRoutes.js';
+import { handleAdminBrainRoutes } from './adminBrainRoutes.js';
 
 const ok = data => ({ status: 200, data });
 const changed = (data, action, target, before, after, reason, status = 200) =>
@@ -1770,5 +1771,7 @@ export async function handleAdminConsole(repo, actor, method, path, q, body, sto
   if (p === '/notifications/broadcast' && method === 'POST') return broadcastSystemNotification(repo, actor, body);
   const gamif = await handleAdminGamificationRoutes(repo, actor, method, path, q, body);
   if (gamif) return gamif;
+  const brain = await handleAdminBrainRoutes(repo, actor, method, path, q, body);
+  if (brain) return brain;
   return null;
 }

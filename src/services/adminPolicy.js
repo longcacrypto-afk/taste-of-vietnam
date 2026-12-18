@@ -213,7 +213,18 @@ export const ADMIN_ROUTES = [
   ['PATCH', /^\/api\/v1\/admin\/gamification\/quests\/[^/]+$/, 'dashboard'],
   ['DELETE', /^\/api\/v1\/admin\/gamification\/quests\/[^/]+$/, 'dashboard'],
   ['POST', /^\/api\/v1\/admin\/gamification\/users\/[^/]+\/adjust-points$/, 'rbac'],
-  ['POST', /^\/api\/v1\/admin\/gamification\/leaderboard\/[^/]+\/visibility$/, 'reports']
+  ['POST', /^\/api\/v1\/admin\/gamification\/leaderboard\/[^/]+\/visibility$/, 'reports'],
+  // AI Brain, MCP gbrain Connector, Knowledge Trainer, Playbooks & Memory Governance
+  ['GET', /^\/api\/v1\/admin\/brain\/overview$/, 'dashboard'],
+  ['PUT', /^\/api\/v1\/admin\/brain\/config$/, 'rbac'],
+  ['POST', /^\/api\/v1\/admin\/brain\/mcp\/(test|health|sync-push)$/, 'dashboard'],
+  ['GET', /^\/api\/v1\/admin\/brain\/(docs|playbooks)$/, 'dashboard'],
+  ['POST', /^\/api\/v1\/admin\/brain\/(docs|playbooks|proposals)$/, 'dashboard'],
+  ['PATCH', /^\/api\/v1\/admin\/brain\/(docs|playbooks)\/[^/]+$/, 'dashboard'],
+  ['DELETE', /^\/api\/v1\/admin\/brain\/(docs|playbooks)\/[^/]+$/, 'dashboard'],
+  ['POST', /^\/api\/v1\/admin\/brain\/proposals\/[^/]+\/decide$/, 'dashboard'],
+  ['POST', /^\/api\/v1\/admin\/brain\/playground\/(test|feedback)$/, 'dashboard'],
+  ['POST', /^\/api\/v1\/admin\/brain\/users\/[^/]+\/clear-memory$/, 'rbac']
 ];
 export function roleHasPermission(role, permission) {
   return Boolean(ROLES.find(r => r.id === role)?.permissions.includes(permission));

@@ -16,10 +16,12 @@ import { AdminAiAgentWorkbench } from './admin/AdminAiAgentWorkbench';
 import { AdminContributionsPanel } from './admin/AdminContributionsPanel';
 import { AdminMinigamesPanel } from './admin/AdminMinigamesPanel';
 import { AdminGamificationPanel } from './admin/AdminGamificationPanel';
+import { AdminAiBrainPanel } from './admin/AdminAiBrainPanel';
 
 type AdminView =
   | 'overview'
   | 'ai_copilot'
+  | 'ai_brain'
   | 'mam_ops'
   | 'simulator'
   | 'llm_providers'
@@ -105,6 +107,7 @@ const ADMIN_HUBS: AdminHubDef[] = [
     label: 'AI & Nội dung',
     shortLabel: 'AI & Nội dung',
     tabs: [
+      { id: 'ai_brain', label: 'AI Brain & Bộ nhớ', perm: 'dashboard' },
       { id: 'ai_copilot', label: 'Agent AI Đề xuất', perm: 'dashboard' },
       { id: 'mam_ops', label: 'Vận hành Măm AI', perm: 'dashboard' },
       { id: 'llm_providers', label: 'Nhà cung cấp & Model AI', perm: 'audit' },
@@ -2010,6 +2013,10 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
 
         {view === 'gamification' && (
           <AdminGamificationPanel onMutated={loadAdminData} />
+        )}
+
+        {view === 'ai_brain' && (
+          <AdminAiBrainPanel onMutated={loadAdminData} />
         )}
 
         {view === 'ai_copilot' && (
