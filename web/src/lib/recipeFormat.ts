@@ -348,3 +348,65 @@ export function matchBaseSubRecipe(
   return matchAllBaseSubRecipes(ingredientName, baseDishes, currentDishId)[0] || null;
 }
 
+export type CatalogItemKind = 'main' | 'soup' | 'snack' | 'drink' | 'ingredient_base';
+
+export interface CatalogKindMeta {
+  kind: CatalogItemKind;
+  label: string;
+  shortLabel: string;
+  icon: string;
+}
+
+export const CATALOG_KIND_META: Record<CatalogItemKind, CatalogKindMeta> = {
+  main: { kind: 'main', label: 'Món chính', shortLabel: 'Món chính', icon: '🍽' },
+  soup: { kind: 'soup', label: 'Món nước', shortLabel: 'Món nước', icon: '🍜' },
+  snack: { kind: 'snack', label: 'Ăn vặt', shortLabel: 'Ăn vặt', icon: '🍡' },
+  drink: { kind: 'drink', label: 'Đồ uống', shortLabel: 'Đồ uống', icon: '🥤' },
+  ingredient_base: { kind: 'ingredient_base', label: 'Công thức nền', shortLabel: 'Công thức nền', icon: '🧪' },
+};
+
+/**
+ * Classifies any catalog record strictly from real DB metadata so Explore cleanly
+ * separates full meals, soups, snacks, drinks, and base sauces/stocks.
+ */
+export function classifyCatalogItem(d: {
+  id?: string;
+  dish_id?: string;
+  name?: string;
+  dish_name?: string;
+  category?: string;
+  is_soup?: boolean;
+  meal_slots?: string[];
+  tags?: string[];
+  recipe_meta?: { group_type?: string };
+}): CatalogItemKind {
+  const id = String(d.dish_id || d.id || '').toUpperCase();
+  const group = d.recipe_meta?.group_type;
+  const tags = Array.isArray(d.tags) ? d.tags : [];
+  const slots = Array.isArray(d.meal_slots) ? d.meal_slots : [];
+
+  if (id.startsWith('MCP-B') || group === 'ingredient_base' || tags.includes('Nguyên liệu cơ bản')) {
+    return 'ingredient_base';
+  }
+  if (d.category === 'drink' || id.startsWith('MCP-N') || group === 'drink' || tags.includes('Đồ uống')) {
+    return 'drink';
+  }
+  if (
+    id.startsWith('MCP-A') ||
+    group === 'snack' ||
+    tags.includes('Ăn vặt') ||
+    (slots.length === 1 && slots[0] === 'snack')
+  ) {
+    return 'snack';
+  }
+  if (d.is_soup === true || group === 'soup' || tags.includes('Món nước')) {
+    return 'soup';
+  }
+  const nm = normVi(d.name || d.dish_name || '');
+  if (/(^|\b)(pho|bun bo|bun rieu|bun oc|bun thang|bun mam|bun cha ca|canh |sup |chao |lau |hu tieu|banh canh|bo kho)\b/.test(nm)) {
+    return 'soup';
+  }
+  return 'main';
+}
+
+

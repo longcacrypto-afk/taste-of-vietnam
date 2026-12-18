@@ -1,10 +1,29 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ALLERGY_LABEL, apiDelete, apiGet, apiPost, Dish, formatVnd, REGION_LABEL } from '../lib/api';
-import { dishImageUrl } from '../lib/imageMap';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ALLERGY_LABEL, apiDelete, apiGet, apiPost, Dish, formatDistance, formatVnd, REGION_LABEL, trackEvent } from '../lib/api';
+import { dishImageUrl, handleFoodImgError } from '../lib/imageMap';
+import { CATALOG_KIND_META, CatalogItemKind, classifyCatalogItem } from '../lib/recipeFormat';
 import { MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
 import { useBodyScrollLock } from '../components/MobileSheet';
+
+type ExploreCatalogTab = 'meals' | 'soup' | 'snack' | 'drink' | 'base';
+
+interface SpotlightDish extends Dish {
+  campaign_id?: string | null;
+  place_name?: string | null;
+  nearest_place?: { place_id?: string; place_name?: string; distance_m?: number; price_vnd?: number } | null;
+  reason?: string;
+  badge_label?: string;
+}
+
+const CATALOG_TABS: Array<{ id: ExploreCatalogTab; icon: string; label: string; shortLabel: string }> = [
+  { id: 'meals', icon: '🍽', label: 'Món ăn', shortLabel: 'Món ăn' },
+  { id: 'soup', icon: '🍜', label: 'Món nước', shortLabel: 'Món nước' },
+  { id: 'snack', icon: '🍡', label: 'Ăn vặt', shortLabel: 'Ăn vặt' },
+  { id: 'drink', icon: '🥤', label: 'Đồ uống', shortLabel: 'Đồ uống' },
+  { id: 'base', icon: '🧪', label: 'Nguyên liệu nền', shortLabel: 'Nguyên liệu' },
+];
 
 const REGIONS = [
   { id: '', label: 'Tất cả' },
@@ -40,7 +59,10 @@ export function ExplorePage({
 }) {
   const { toast } = useAppUi();
   const [dishes, setDishes] = useState<Dish[]>([]);
+  const [spotlight, setSpotlight] = useState<SpotlightDish[]>([]);
+  const [catalogTab, setCatalogTab] = useState<ExploreCatalogTab>('meals');
   const [region, setRegion] = useState(initialRegion || '');
+  const trackedAdIds = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (typeof initialRegion === 'string') {
@@ -129,8 +151,9 @@ export function ExplorePage({
       apiGet<{ items?: Dish[]; total?: number }>('/dishes?limit=100&page=2').catch(() => ({ items: [] })),
       apiGet<{ items?: Array<{ id: string; title: string; description?: string; dish_count?: number; hidden_by_allergy?: number; dishes?: Array<{ id: string }>; is_demo?: boolean }> }>('/collections/public').catch(() => ({ items: [] })),
       apiGet<{ collections?: Array<{ dish_ids?: string[] }> }>('/me/collections').catch(() => ({ collections: [] })),
+      apiGet<{ suggestions?: SpotlightDish[]; items?: SpotlightDish[] }>('/suggestions/today?mode=both').catch(() => ({ suggestions: [] as SpotlightDish[], items: [] as SpotlightDish[] })),
     ])
-      .then(([p1, p2, pub, meCols]) => {
+      .then(([p1, p2, pub, meCols, todayRes]) => {
         const seen = new Set<string>();
         const merged: Dish[] = [];
         for (const d of [...(p1.items || []), ...(p2.items || [])]) {
@@ -145,29 +168,96 @@ export function ExplorePage({
         const savedMap: Record<string, boolean> = {};
         (meCols.collections || []).forEach((c) => (c.dish_ids || []).forEach((id) => { savedMap[id] = true; }));
         setSavedIds(savedMap);
+
+        // Rule 4 & 5: Real Spotlight items (0 drinks, 0 base sauces, max 1/3 sponsored)
+        const rawSpot = (todayRes.suggestions || todayRes.items || []).filter((d) => {
+          const k = classifyCatalogItem(d as Dish & { category?: string; is_soup?: boolean; recipe_meta?: { group_type?: string } });
+          return k !== 'drink' && k !== 'ingredient_base';
+        });
+        let spCount = 0;
+        const cappedSpot: SpotlightDish[] = [];
+        for (const item of rawSpot) {
+          if (item.is_sponsored) {
+            if (spCount >= 1) continue;
+            spCount++;
+          }
+          cappedSpot.push(item);
+          if (cappedSpot.length >= 3) break;
+        }
+        setSpotlight(cappedSpot);
+        cappedSpot.forEach((s) => {
+          const cid = s.campaign_id || (s.dish_id || s.id);
+          if (s.is_sponsored && cid && !trackedAdIds.current.has(cid)) {
+            trackedAdIds.current.add(cid);
+            trackEvent('ad_impression', { campaign_id: s.campaign_id || undefined, dish_id: s.dish_id || s.id, source: 'explore_spotlight' });
+          }
+        });
       })
       .finally(() => setLoading(false));
   }, []);
 
-  const regionCounts = useMemo(() => {
-    const counts: Record<string, number> = { '': dishes.length };
+  const kindById = useMemo(() => {
+    const map = new Map<string, CatalogItemKind>();
     for (const d of dishes) {
+      const id = d.dish_id || d.id;
+      if (id) {
+        map.set(
+          id,
+          classifyCatalogItem(d as Dish & { category?: string; is_soup?: boolean; recipe_meta?: { group_type?: string } })
+        );
+      }
+    }
+    return map;
+  }, [dishes]);
+
+  const tabCounts = useMemo(() => {
+    const c: Record<ExploreCatalogTab, number> = { meals: 0, soup: 0, snack: 0, drink: 0, base: 0 };
+    for (const d of dishes) {
+      const k = kindById.get(d.dish_id || d.id) || 'main';
+      if (k === 'main' || k === 'soup') c.meals++;
+      if (k === 'soup') c.soup++;
+      if (k === 'snack') c.snack++;
+      if (k === 'drink') c.drink++;
+      if (k === 'ingredient_base') c.base++;
+    }
+    return c;
+  }, [dishes, kindById]);
+
+  const baseRecipeShelf = useMemo(
+    () => dishes.filter((d) => kindById.get(d.dish_id || d.id) === 'ingredient_base'),
+    [dishes, kindById]
+  );
+
+  const tabScopedDishes = useMemo(() => {
+    return dishes.filter((d) => {
+      const k = kindById.get(d.dish_id || d.id) || 'main';
+      if (catalogTab === 'meals') return k === 'main' || k === 'soup';
+      if (catalogTab === 'soup') return k === 'soup';
+      if (catalogTab === 'snack') return k === 'snack';
+      if (catalogTab === 'drink') return k === 'drink';
+      return k === 'ingredient_base';
+    });
+  }, [dishes, kindById, catalogTab]);
+
+  const regionCounts = useMemo(() => {
+    const counts: Record<string, number> = { '': tabScopedDishes.length };
+    for (const d of tabScopedDishes) {
       const r = d.region || 'toan_quoc';
       counts[r] = (counts[r] || 0) + 1;
     }
     return counts;
-  }, [dishes]);
+  }, [tabScopedDishes]);
 
   const savedCount = useMemo(() => Object.values(savedIds).filter(Boolean).length, [savedIds]);
 
   const mealSlotCounts = useMemo(() => {
-    const counts: Record<string, number> = { '': dishes.length };
-    for (const d of dishes) {
+    const counts: Record<string, number> = { '': tabScopedDishes.length };
+    for (const d of tabScopedDishes) {
       const slots = Array.isArray(d.meal_slots) ? d.meal_slots : [];
       for (const s of slots) counts[s] = (counts[s] || 0) + 1;
     }
     return counts;
-  }, [dishes]);
+  }, [tabScopedDishes]);
 
   useEffect(() => {
     const q = query.trim();
@@ -185,6 +275,8 @@ export function ExplorePage({
     return () => window.clearTimeout(t);
   }, [query]);
 
+  const isCrossGroupSearch = query.trim().length >= 2 || Boolean(activePubColId);
+
   const filtered = useMemo(() => {
     const b = BUDGETS.find((x) => x.id === budget) || BUDGETS[0];
     const norm = (s: string) =>
@@ -194,9 +286,10 @@ export function ExplorePage({
       ? new Set((publicCols.find((c) => c.id === activePubColId)?.dishes || []).map((x) => x.id))
       : null;
     const isSoupDish = (d: Dish & { is_soup?: boolean }) =>
-      typeof d.is_soup === 'boolean'
+      kindById.get(d.dish_id || d.id) === 'soup' ||
+      (typeof d.is_soup === 'boolean'
         ? d.is_soup
-        : /(pho|bun|canh|sup|chao|lau|hu tieu|banh canh|mi quang)/i.test(norm(d.name || d.dish_name || ''));
+        : /(pho|bun|canh|sup|chao|lau|hu tieu|banh canh|mi quang)/i.test(norm(d.name || d.dish_name || '')));
     const hasSeafood = (d: Dish & { allergen_tags?: string[] }) => {
       const tags = d.allergen_tags || [];
       return (
@@ -204,18 +297,34 @@ export function ExplorePage({
         /(tom|cua|muc|ca |hai san|oc|so|ngheu)/i.test(norm(d.name || d.dish_name || ''))
       );
     };
+    const matchesTab = (d: Dish) => {
+      if (isCrossGroupSearch) return true;
+      const k = kindById.get(d.dish_id || d.id) || classifyCatalogItem(d as Dish & { category?: string; is_soup?: boolean; recipe_meta?: { group_type?: string } });
+      if (catalogTab === 'meals') return k === 'main' || k === 'soup';
+      if (catalogTab === 'soup') return k === 'soup';
+      if (catalogTab === 'snack') return k === 'snack';
+      if (catalogTab === 'drink') return k === 'drink';
+      return k === 'ingredient_base';
+    };
+    const matchesBudget = (d: Dish) => {
+      if (budget === 'all') return true;
+      const rawP = Number(d.ref_price ?? d.price_vnd ?? 0);
+      if (rawP <= 0) return false;
+      return rawP >= b.min && rawP <= b.max;
+    };
+
     let list = dishes.filter((d) => {
       const id = d.dish_id || d.id;
+      if (!matchesTab(d)) return false;
       if (activeColDishSet && !activeColDishSet.has(id)) return false;
       if (region && d.region !== region) return false;
       if (mealSlot && !(Array.isArray(d.meal_slots) && d.meal_slots.includes(mealSlot))) return false;
       if (soupMode === 'soup' && !isSoupDish(d)) return false;
       if (soupMode === 'dry' && isSoupDish(d)) return false;
       if (noSeafood && hasSeafood(d)) return false;
-      const p = d.ref_price ?? d.price_vnd ?? 45000;
-      if (p < b.min || p > b.max) return false;
-      const prep = d.recipe_time_min || d.prep_minutes || 25;
-      if (fastOnly && prep > 30) return false;
+      if (!matchesBudget(d)) return false;
+      const prep = d.recipe_time_min || d.prep_minutes || 0;
+      if (fastOnly && (prep <= 0 || prep > 30)) return false;
       if (savedOnly && !savedIds[id]) return false;
       if (q && !norm(d.name || d.dish_name || '').includes(q)) return false;
       return true;
@@ -233,10 +342,9 @@ export function ExplorePage({
         if (soupMode === 'soup' && !isSoupDish(hit)) continue;
         if (soupMode === 'dry' && isSoupDish(hit)) continue;
         if (noSeafood && hasSeafood(hit)) continue;
-        const hp = hit.ref_price ?? hit.price_vnd ?? 45000;
-        if (hp < b.min || hp > b.max) continue;
-        const hprep = hit.recipe_time_min || hit.prep_minutes || 25;
-        if (fastOnly && hprep > 30) continue;
+        if (!matchesBudget(hit)) continue;
+        const hprep = hit.recipe_time_min || hit.prep_minutes || 0;
+        if (fastOnly && (hprep <= 0 || hprep > 30)) continue;
         if (savedOnly && !savedIds[id]) continue;
         seen.add(id);
         list = [...list, hit];
@@ -244,19 +352,23 @@ export function ExplorePage({
     }
 
     if (sortBy === 'price_asc') {
-      return [...list].sort((a, b2) => (a.ref_price ?? a.price_vnd ?? 45000) - (b2.ref_price ?? b2.price_vnd ?? 45000));
+      return [...list].sort((a, b2) => {
+        const pa = Number(a.ref_price ?? a.price_vnd ?? 0) || 9999999;
+        const pb = Number(b2.ref_price ?? b2.price_vnd ?? 0) || 9999999;
+        return pa - pb;
+      });
     }
     if (sortBy === 'price_desc') {
-      return [...list].sort((a, b2) => (b2.ref_price ?? b2.price_vnd ?? 45000) - (a.ref_price ?? a.price_vnd ?? 45000));
+      return [...list].sort((a, b2) => Number(b2.ref_price ?? b2.price_vnd ?? 0) - Number(a.ref_price ?? a.price_vnd ?? 0));
     }
     if (sortBy === 'fast') {
-      return [...list].sort((a, b2) => (a.recipe_time_min || a.prep_minutes || 25) - (b2.recipe_time_min || b2.prep_minutes || 25));
+      return [...list].sort((a, b2) => (a.recipe_time_min || a.prep_minutes || 999) - (b2.recipe_time_min || b2.prep_minutes || 999));
     }
     if (sortBy === 'kcal_asc') {
-      return [...list].sort((a, b2) => (a.calories || 450) - (b2.calories || 450));
+      return [...list].sort((a, b2) => (a.calories || 9999) - (b2.calories || 9999));
     }
     return list;
-  }, [dishes, semanticHits, region, mealSlot, soupMode, noSeafood, budget, fastOnly, savedOnly, savedIds, query, sortBy, activePubColId, publicCols]);
+  }, [dishes, semanticHits, catalogTab, isCrossGroupSearch, kindById, region, mealSlot, soupMode, noSeafood, budget, fastOnly, savedOnly, savedIds, query, sortBy, activePubColId, publicCols]);
 
   const compareDishes = useMemo(
     () => compareIds.map((id) => dishes.find((d) => (d.dish_id || d.id) === id)).filter(Boolean) as Dish[],
@@ -328,6 +440,128 @@ export function ExplorePage({
             <span>+ Đóng góp công thức</span>
           </button>
         </div>
+      </div>
+
+      {/* 1. Featured & Sponsored Spotlight Strip (Real /suggestions/today · Max 1/3 Sponsored · Lá Guard 100%) */}
+      {!isCrossGroupSearch && spotlight.length > 0 && (
+        <section className="space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="text-[10.5px] font-bold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
+                🔥 NỔI BẬT HÔM NAY · LỌC CỨNG LÁ GUARD
+              </div>
+              <h2 className="font-editorial font-semibold text-[19px] sm:text-[21px] text-[var(--tov-text-primary)] leading-snug">
+                Đề xuất đáng thử &amp; Quán xác minh đang mở
+              </h2>
+            </div>
+            <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[11px] font-semibold text-[var(--tov-text-muted)]">
+              Tối đa 1/3 vị trí tài trợ
+            </span>
+          </div>
+          <div className="flex overflow-x-auto snap-x snap-mandatory gap-3 -mx-4 px-4 pb-1 no-scrollbar md:grid md:grid-cols-3 md:gap-4 md:mx-0 md:px-0 md:overflow-visible">
+            {spotlight.map((sp) => {
+              const sid = sp.dish_id || sp.id;
+              const sname = sp.dish_name || sp.name;
+              const spPrice = Number(sp.nearest_place?.price_vnd ?? sp.ref_price ?? sp.price_vnd ?? 0);
+              const spPlace = sp.nearest_place?.place_name || sp.place_name || null;
+              const spDist = sp.nearest_place?.distance_m ?? null;
+              const spPrep = sp.recipe_time_min || sp.prep_minutes || 0;
+              return (
+                <div
+                  key={sid}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => {
+                    if (sp.is_sponsored) {
+                      trackEvent('ad_click', { campaign_id: sp.campaign_id || undefined, dish_id: sid, source: 'explore_spotlight' });
+                    }
+                    onNavigate('dish', { dishId: sid });
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onNavigate('dish', { dishId: sid });
+                    }
+                  }}
+                  className={`w-[272px] shrink-0 snap-start md:w-auto p-3 rounded-[20px] border text-left transition-all cursor-pointer group flex items-center gap-3 ${
+                    sp.is_sponsored
+                      ? 'bg-[var(--tov-brand-soft)]/50 border-[var(--tov-brand-primary)]/30 hover:border-[var(--tov-brand-primary)]'
+                      : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)]'
+                  }`}
+                >
+                  <div className="relative w-[84px] h-[84px] rounded-[14px] overflow-hidden shrink-0 bg-[var(--tov-bg-elevated)]">
+                    <img
+                      src={dishImageUrl(sp.img_key, sid, sname)}
+                      alt={sname}
+                      onError={(e) => handleFoodImgError(e, sid, sname)}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    />
+                    {sp.is_sponsored ? (
+                      <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-[6px] bg-[#0F0F12]/80 text-white text-[9.5px] font-bold">
+                        Tài trợ
+                      </span>
+                    ) : (
+                      <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-[6px] bg-[var(--tov-herb)] text-white text-[9.5px] font-bold">
+                        Nổi bật
+                      </span>
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--tov-brand-primary)] truncate">
+                      {REGION_LABEL[sp.region || ''] || 'Ẩm thực Việt'}
+                      {spPrep > 0 ? ` · ${spPrep}p` : ''}
+                    </div>
+                    <div className="font-semibold text-[14.5px] leading-snug text-[var(--tov-text-primary)] group-hover:text-[var(--tov-brand-primary)] transition-colors line-clamp-1">
+                      {sname}
+                    </div>
+                    <div className={`text-[12.5px] font-bold tabular-nums ${spPrice > 0 ? 'text-[var(--tov-brand-primary)]' : 'text-[var(--tov-herb)]'}`}>
+                      {spPrice > 0 ? formatVnd(spPrice) : spPrep > 0 ? `Tự nấu · ${spPrep} phút` : 'Công thức chuẩn'}
+                    </div>
+                    <div className="text-[11px] text-[var(--tov-text-muted)] truncate">
+                      {spPlace ? `📍 ${spPlace}${spDist ? ` · ${formatDistance(spDist)}` : ''}` : sp.reason || 'An toàn dị ứng Lá Guard'}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* 2. Taxonomy Category Tabs (Cleanly separates Meals, Soups, Snacks, Drinks, and Base Ingredients) */}
+      <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar pb-0.5">
+        {CATALOG_TABS.map((t) => {
+          const active = !isCrossGroupSearch && catalogTab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => {
+                setCatalogTab(t.id);
+                setActivePubColId(null);
+                setVisibleCount(20);
+                if (t.id === 'drink' || t.id === 'base') {
+                  setMealSlot('');
+                  setSoupMode('all');
+                }
+              }}
+              className={`shrink-0 inline-flex items-center gap-1.5 px-3.5 sm:px-4 h-[38px] rounded-full text-[12.5px] sm:text-[13px] border transition-all cursor-pointer ${
+                active
+                  ? t.id === 'base'
+                    ? 'bg-[var(--tov-herb)] text-white border-transparent font-semibold shadow-xs'
+                    : 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold shadow-xs'
+                  : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] font-medium'
+              }`}
+            >
+              <span>{t.icon}</span>
+              <span className="sm:hidden">{t.shortLabel}</span>
+              <span className="hidden sm:inline">{t.label}</span>
+              <span className={`text-[11px] tabular-nums ${active ? 'opacity-85' : 'text-[var(--tov-text-muted)]'}`}>
+                ({tabCounts[t.id]})
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Module W: Curated Public Collections (Horizontal snap carousel on mobile, 3-col grid on md+) */}
@@ -469,29 +703,31 @@ export function ExplorePage({
           </div>
         </div>
 
-        {/* Meal-Slot Row: Sáng / Trưa / Tối / Ăn vặt (filters on real DB dish.meal_slots) */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          {MEAL_SLOTS.map((ms) => {
-            const on = mealSlot === ms.id;
-            return (
-              <button
-                key={ms.id || 'all-slots'}
-                type="button"
-                onClick={() => {
-                  setMealSlot(ms.id);
-                  setVisibleCount(20);
-                }}
-                className={`shrink-0 px-3.5 h-[36px] md:h-[32px] rounded-full text-[12px] border transition-colors cursor-pointer ${
-                  on
-                    ? 'bg-[var(--tov-brand-primary)] text-white border-transparent font-semibold'
-                    : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] font-medium'
-                }`}
-              >
-                {ms.label} <span className="opacity-75 ml-0.5 tabular-nums">({mealSlotCounts[ms.id] || 0})</span>
-              </button>
-            );
-          })}
-        </div>
+        {/* Meal-Slot Row: Sáng / Trưa / Tối / Ăn vặt (Hidden on Drinks & Base Ingredients tabs) */}
+        {(catalogTab === 'meals' || catalogTab === 'soup' || catalogTab === 'snack') && !isCrossGroupSearch && (
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            {MEAL_SLOTS.map((ms) => {
+              const on = mealSlot === ms.id;
+              return (
+                <button
+                  key={ms.id || 'all-slots'}
+                  type="button"
+                  onClick={() => {
+                    setMealSlot(ms.id);
+                    setVisibleCount(20);
+                  }}
+                  className={`shrink-0 px-3.5 h-[36px] md:h-[32px] rounded-full text-[12px] border transition-colors cursor-pointer ${
+                    on
+                      ? 'bg-[var(--tov-brand-primary)] text-white border-transparent font-semibold'
+                      : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] font-medium'
+                  }`}
+                >
+                  {ms.label} <span className="opacity-75 ml-0.5 tabular-nums">({mealSlotCounts[ms.id] || 0})</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Bottom Row: Region Pills + Quick Filters + Budget Pills (Collapsible on mobile so dishes appear above the fold) */}
         <div className={`${mobileFiltersOpen ? 'flex' : 'hidden md:flex'} flex-wrap items-center justify-between gap-2`}>
@@ -598,10 +834,28 @@ export function ExplorePage({
         </div>
       </div>
 
-      {/* Count Line */}
-      <div className="flex items-center justify-between text-[13px] text-[var(--tov-text-muted)]">
-        <span>
-          Hiển thị <strong className="text-[var(--tov-text-primary)] tabular-nums">{filtered.length}</strong> món phù hợp
+      {/* Count & Active Context Line */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-[var(--tov-text-muted)]">
+        <span className="flex flex-wrap items-center gap-1.5">
+          <span>
+            Hiển thị <strong className="text-[var(--tov-text-primary)] tabular-nums">{filtered.length}</strong>{' '}
+            {isCrossGroupSearch
+              ? 'kết quả (xuyên cả 5 nhóm)'
+              : catalogTab === 'base'
+                ? 'nguyên liệu & công thức nền'
+                : catalogTab === 'drink'
+                  ? 'đồ uống'
+                  : catalogTab === 'snack'
+                    ? 'món ăn vặt'
+                    : catalogTab === 'soup'
+                      ? 'món nước & lẩu'
+                      : 'món ăn phù hợp'}
+          </span>
+          {!isCrossGroupSearch && catalogTab === 'meals' && baseRecipeShelf.length > 0 && (
+            <span className="hidden sm:inline text-[12px] text-[var(--tov-herb)] font-medium">
+              · Đã tách riêng Đồ uống &amp; Nguyên liệu nền
+            </span>
+          )}
         </span>
         {compareIds.length > 0 && (
           <button
@@ -654,18 +908,79 @@ export function ExplorePage({
         <>
           <div
             className={
-              viewMode === 'list'
-                ? 'grid grid-cols-1 md:grid-cols-2 gap-3.5'
-                : 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 lg:gap-5'
+              catalogTab === 'base' && !isCrossGroupSearch
+                ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3'
+                : viewMode === 'list'
+                  ? 'grid grid-cols-1 md:grid-cols-2 gap-3.5'
+                  : 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 lg:gap-5'
             }
           >
             {filtered.slice(0, visibleCount).map((d) => {
               const id = d.dish_id || d.id;
               const name = d.dish_name || d.name;
-              const price = formatVnd(d.ref_price ?? d.price_vnd);
+              const rawPrice = Number(d.ref_price ?? d.price_vnd ?? 0);
               const reg = REGION_LABEL[d.region || ''] || 'Món Việt';
               const prep = d.recipe_time_min || d.prep_minutes || null;
               const inCompare = compareIds.includes(id);
+              const itemKind = kindById.get(id) || classifyCatalogItem(d as Dish & { category?: string; is_soup?: boolean; recipe_meta?: { group_type?: string } });
+              const kindMeta = CATALOG_KIND_META[itemKind];
+              const priceLabel = rawPrice > 0 ? formatVnd(rawPrice) : prep ? `Tự nấu · ${prep}p` : 'Công thức chuẩn';
+              const isPriced = rawPrice > 0;
+
+              // Dedicated Compact Component Card for Base Sauces / Stocks / Seasonings (NYT Cooking / Cookpad pattern)
+              if (catalogTab === 'base' && !isCrossGroupSearch) {
+                const ingCount = Array.isArray((d as Dish & { ingredients?: unknown[] }).ingredients)
+                  ? (d as Dish & { ingredients?: unknown[] }).ingredients!.length
+                  : 0;
+                const stepCount = Array.isArray(d.steps) ? d.steps.length : 0;
+                return (
+                  <div
+                    key={id}
+                    onClick={() => onNavigate('dish', { dishId: id })}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') onNavigate('dish', { dishId: id });
+                    }}
+                    className="p-3.5 rounded-[18px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-herb)] flex items-center gap-3.5 transition-all cursor-pointer group"
+                  >
+                    <div className="relative w-[76px] h-[76px] rounded-[14px] overflow-hidden shrink-0 bg-[var(--tov-herb-soft)]">
+                      <img
+                        src={dishImageUrl(d.img_key, id, name)}
+                        alt={name}
+                        loading="lazy"
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10px] font-bold">
+                          🧪 Công thức nền
+                        </span>
+                        {prep ? <span className="text-[11px] text-[var(--tov-text-muted)] tabular-nums">{prep}p</span> : null}
+                      </div>
+                      <div className="font-semibold text-[15px] text-[var(--tov-text-primary)] group-hover:text-[var(--tov-herb)] truncate">
+                        {name}
+                      </div>
+                      <div className="text-[11.5px] text-[var(--tov-text-muted)] truncate">
+                        {[ingCount ? `${ingCount} nguyên liệu` : null, stepCount ? `${stepCount} bước` : null, reg].filter(Boolean).join(' · ')}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => toggleSave(e, id)}
+                      aria-label={`Lưu ${name}`}
+                      className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                        savedIds[id]
+                          ? 'bg-[var(--tov-herb)] text-white'
+                          : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] hover:text-[var(--tov-herb)]'
+                      }`}
+                    >
+                      <VnIcon name="bookmark" className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                );
+              }
 
               if (viewMode === 'list') {
                 return (
@@ -690,12 +1005,12 @@ export function ExplorePage({
                         <span className="font-semibold text-[15px] text-[var(--tov-text-primary)] truncate group-hover:text-[var(--tov-brand-primary)]">
                           {name}
                         </span>
-                        <span className="font-bold text-[13.5px] text-[var(--tov-text-primary)] tabular-nums shrink-0">
-                          {price}
+                        <span className={`font-bold text-[12.5px] sm:text-[13.5px] tabular-nums shrink-0 ${isPriced ? 'text-[var(--tov-text-primary)]' : 'text-[var(--tov-herb)]'}`}>
+                          {priceLabel}
                         </span>
                       </div>
-                      <div className="text-[12px] text-[var(--tov-text-muted)]">
-                        {reg}{prep ? ` · ${prep} phút` : ''}{d.calories ? ` · ${Math.round(d.calories)} kcal` : ''}
+                      <div className="text-[12px] text-[var(--tov-text-muted)] truncate">
+                        {kindMeta.icon} {kindMeta.shortLabel} · {reg}{prep && isPriced ? ` · ${prep}p` : ''}{d.calories ? ` · ${Math.round(d.calories)} kcal` : ''}
                       </div>
                       <div className="flex items-center gap-2 pt-1">
                         <button
@@ -743,11 +1058,24 @@ export function ExplorePage({
                       loading="lazy"
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />
-                    {d.is_demo && (
-                      <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-[7px] bg-black/60 backdrop-blur-md text-white text-[10px] font-semibold">
-                        Dữ liệu demo
-                      </span>
-                    )}
+                    <div className="absolute top-2.5 left-2.5 flex items-center gap-1">
+                      {(isCrossGroupSearch || itemKind !== 'main') && (
+                        <span
+                          className={`px-2 py-0.5 rounded-[7px] backdrop-blur-md text-white text-[10px] font-semibold ${
+                            itemKind === 'ingredient_base'
+                              ? 'bg-[var(--tov-herb)]/90'
+                              : 'bg-black/62'
+                          }`}
+                        >
+                          {kindMeta.icon} {kindMeta.shortLabel}
+                        </span>
+                      )}
+                      {d.is_demo && (
+                        <span className="px-2 py-0.5 rounded-[7px] bg-black/60 backdrop-blur-md text-white text-[10px] font-semibold">
+                          Dữ liệu demo
+                        </span>
+                      )}
+                    </div>
                     <button
                       type="button"
                       onClick={(e) => toggleSave(e, id)}
@@ -771,8 +1099,14 @@ export function ExplorePage({
                       <span className="font-semibold text-[13.5px] sm:text-[14.5px] text-[var(--tov-text-primary)] truncate group-hover:text-[var(--tov-brand-primary)] transition-colors">
                         {name}
                       </span>
-                      <span className="font-bold text-[12.5px] sm:text-[13.5px] text-[var(--tov-brand-primary)] sm:text-[var(--tov-text-primary)] tabular-nums shrink-0">
-                        {price}
+                      <span
+                        className={`font-bold text-[12px] sm:text-[13px] tabular-nums shrink-0 ${
+                          isPriced
+                            ? 'text-[var(--tov-brand-primary)] sm:text-[var(--tov-text-primary)]'
+                            : 'text-[var(--tov-herb)]'
+                        }`}
+                      >
+                        {priceLabel}
                       </span>
                     </div>
                     <div className="text-[11.5px] sm:text-[12px] text-[var(--tov-text-muted)] truncate">
@@ -815,9 +1149,67 @@ export function ExplorePage({
                 onClick={() => setVisibleCount((c) => c + 20)}
                 className="px-6 py-2.5 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[13.5px] font-semibold text-[var(--tov-text-primary)] cursor-pointer transition-colors"
               >
-                Xem thêm {Math.min(20, filtered.length - visibleCount)} món ({filtered.length - visibleCount} còn lại)
+                Xem thêm {Math.min(20, filtered.length - visibleCount)} mục ({filtered.length - visibleCount} còn lại)
               </button>
             </div>
+          )}
+
+          {/* 3. Dedicated Pantry & Base Sauce Shelf (Shown cleanly BELOW Meals so it never clutters full meals!) */}
+          {!isCrossGroupSearch && catalogTab === 'meals' && baseRecipeShelf.length > 0 && (
+            <section className="mt-6 pt-5 border-t border-[var(--tov-border-hairline)] space-y-3">
+              <div className="flex items-end justify-between gap-2">
+                <div>
+                  <div className="text-[10.5px] font-bold uppercase tracking-[0.11em] text-[var(--tov-herb)]">
+                    🧪 TỦ GIA VỊ &amp; CÔNG THỨC NỀN
+                  </div>
+                  <h2 className="font-editorial font-semibold text-[19px] sm:text-[21px] text-[var(--tov-text-primary)]">
+                    Nước chấm, nước dùng &amp; gia vị pha sẵn
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCatalogTab('base');
+                    setMealSlot('');
+                    setSoupMode('all');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="text-[12.5px] font-semibold text-[var(--tov-herb)] hover:underline shrink-0 cursor-pointer"
+                >
+                  Xem tất cả ({baseRecipeShelf.length}) →
+                </button>
+              </div>
+              <div className="flex overflow-x-auto snap-x snap-mandatory gap-2.5 -mx-4 px-4 pb-1 no-scrollbar lg:grid lg:grid-cols-5 lg:gap-3 lg:mx-0 lg:px-0 lg:overflow-visible">
+                {baseRecipeShelf.slice(0, 5).map((bDish) => {
+                  const bid = bDish.dish_id || bDish.id;
+                  const bname = bDish.dish_name || bDish.name;
+                  const bprep = bDish.recipe_time_min || bDish.prep_minutes || 0;
+                  return (
+                    <button
+                      key={bid}
+                      type="button"
+                      onClick={() => onNavigate('dish', { dishId: bid })}
+                      className="w-[186px] shrink-0 snap-start lg:w-auto p-2.5 rounded-[16px] bg-[var(--tov-herb-soft)]/45 border border-[var(--tov-herb)]/20 hover:border-[var(--tov-herb)] flex items-center gap-2.5 text-left transition-colors cursor-pointer group"
+                    >
+                      <img
+                        src={dishImageUrl(bDish.img_key, bid, bname)}
+                        alt={bname}
+                        loading="lazy"
+                        className="w-12 h-12 rounded-[10px] object-cover shrink-0 bg-[var(--tov-bg-elevated)]"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[13px] font-semibold text-[var(--tov-text-primary)] group-hover:text-[var(--tov-herb)] truncate">
+                          {bname}
+                        </div>
+                        <div className="text-[11px] text-[var(--tov-herb)] font-medium truncate">
+                          Công thức nền{bprep > 0 ? ` · ${bprep}p` : ''}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
           )}
         </>
       )}
