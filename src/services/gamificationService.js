@@ -22,7 +22,8 @@ export const DEFAULT_POINT_RULES = {
   resolved_report: 15,
   helpful_received: 2,
   minigame_commit: 8,
-  poll_vote: 3
+  poll_vote: 3,
+  referral_bonus: 30
 };
 
 export const DEFAULT_DAILY_CAPS = {
@@ -698,6 +699,97 @@ export async function buildLeaderboard(repo, ms, { period = 'all', includeHidden
     total: rows.length,
     items: rows.slice(0, limit).map((r, i) => ({ position: i + 1, ...r }))
   };
+}
+
+// ---------------------------------------------------------------------------
+// 2-Way Referral Code Helper (deterministic per user, short & easy to type)
+// ---------------------------------------------------------------------------
+export function referralCodeForUser(userId) {
+  const hash = crypto.createHash('sha256').update(`tov-ref-v1:${String(userId)}`).digest('hex');
+  return `TOV-${hash.slice(0, 6).toUpperCase()}`;
+}
+
+// ---------------------------------------------------------------------------
+// Taste Match (Beli-style 5-Round Culinary Compatibility & Persona Engine)
+// ---------------------------------------------------------------------------
+export const TASTE_MATCH_QUESTIONS = [
+  {
+    id: 'q1',
+    prompt: 'Trưa nay đói bụng, bạn chọn phe nào?',
+    a: { key: 'A', label: 'Món nước nóng hổi', sub: 'Phở bò, bún bò Huế, hủ tiếu, canh nóng', icon: '🍜', trait: 'soup' },
+    b: { key: 'B', label: 'Món khô chắc bụng', sub: 'Cơm tấm sườn bì, bánh mì, bún thịt nướng', icon: '🍚', trait: 'dry' }
+  },
+  {
+    id: 'q2',
+    prompt: 'Mức độ chịu cay khi đi ăn cùng hội bạn?',
+    a: { key: 'A', label: 'Đậm đà & Cay nhẹ/nồng', sub: 'Thêm sa tế, ớt tươi, tiêu xanh mới đã', icon: '🌶️', trait: 'spicy' },
+    b: { key: 'B', label: 'Thanh đạm, không cay', sub: 'Ngọt tự nhiên từ xương, rau củ, dễ ăn', icon: '🌿', trait: 'mild' }
+  },
+  {
+    id: 'q3',
+    prompt: 'Phong cách đi ăn bạn khoái nhất?',
+    a: { key: 'A', label: 'Quán vỉa hè / Quán quen lâu năm', sub: 'Ngon chuẩn vị, giá bình dân dưới 50k', icon: '🏮', trait: 'street' },
+    b: { key: 'B', label: 'Quán máy lạnh / Ngồi rộng rãi', sub: 'Thoải mái trò chuyện, hợp đi nhóm & gia đình', icon: '❄️', trait: 'comfort' }
+  },
+  {
+    id: 'q4',
+    prompt: 'Tối cuối tuần rảnh rỗi, bạn nghiêng về?',
+    a: { key: 'A', label: 'Tự vào bếp nấu nhanh', sub: 'Bếp ấm 20–30 phút, tiết kiệm & đúng gu', icon: '👩‍🍳', trait: 'cook' },
+    b: { key: 'B', label: 'Ra quán đổi gió ngay', sub: 'Khỏi rửa bát, khám phá quán mới quanh khu vực', icon: '🛵', trait: 'eatout' }
+  },
+  {
+    id: 'q5',
+    prompt: 'Miền vị giác nào làm bạn "dính" nhất?',
+    a: { key: 'A', label: 'Bắc – Trung đậm nét truyền thống', sub: 'Phở Hà Nội, bún chả, bún bò Huế, mì Quảng', icon: '🏯', trait: 'north_central' },
+    b: { key: 'B', label: 'Miền Nam phóng khoáng hài hòa', sub: 'Cơm tấm, canh chua cá kho, bánh xèo, gỏi cuốn', icon: '🌴', trait: 'south' }
+  }
+];
+
+export function computeTastePersona(answers) {
+  const clean = Array.isArray(answers) ? answers.slice(0, 5).map(a => (String(a).toUpperCase() === 'B' ? 'B' : 'A')) : ['A', 'A', 'A', 'A', 'A'];
+  while (clean.length < 5) clean.push('A');
+  const [q1, q2, q3, q4, q5] = clean;
+  if (q1 === 'A' && q2 === 'A') {
+    return { id: 'soup-lover', icon: '🍜', title: 'Hệ Nước Dùng Đậm Đà', badge: 'Nước dùng là chân ái', tagline: 'Đi đâu cũng phải có tô nóng hổi, thêm chút sa tế mới tròn vị!', prefs: { soup: true, spicy: true } };
+  }
+  if (q1 === 'B' && q5 === 'B') {
+    return { id: 'com-tam-king', icon: '🔥', title: 'Chiến Thần Cơm Tấm & Đồ Nướng', badge: 'Team chắc bụng Miền Nam', tagline: 'Sườn nướng thơm lừng, nước mắm kẹo và bánh xèo giòn rụm là chân lý!', prefs: { soup: false, region: 'nam' } };
+  }
+  if (q2 === 'B' && q4 === 'A') {
+    return { id: 'home-chef', icon: '🌿', title: 'Đầu Bếp Thanh Đạm Bếp Nhà', badge: 'Chuẩn cơm nhà 20 phút', tagline: 'Ưa vị thanh ngọt tự nhiên, thích tự tay vào bếp gọn gàng cho người thương.', prefs: { mild: true, cook: true } };
+  }
+  if (q3 === 'A' && q4 === 'B') {
+    return { id: 'street-hunter', icon: '🏮', title: 'Thổ Địa Quán Quen Vỉa Hè', badge: 'Chuyên gia săn quán ngon', tagline: 'Hẻm sâu mấy cũng mò ra, miễn là ngon chuẩn vị và giá cực mềm!', prefs: { budget: true } };
+  }
+  if (q5 === 'A') {
+    return { id: 'heritage-foodie', icon: '🏯', title: 'Tín Đồ Hương Vị Bắc – Trung', badge: 'Đậm đà hồn Việt', tagline: 'Mê mẩn vị thanh của Phở Bắc lẫn cái đậm đà khó quên của Bún Bò, Mì Quảng.', prefs: { region: 'trung' } };
+  }
+  return { id: 'social-foodie', icon: '🥢', title: 'Đại Sứ Ăn Ngon Mọi Kèo', badge: 'Kèo nào cũng chiến', tagline: 'Dễ tính nhưng sành ăn — chỉ cần đúng quán ngon và có hội bạn vui là chốt!', prefs: {} };
+}
+
+export function compareTasteAnswers(a1, a2) {
+  const x1 = Array.isArray(a1) ? a1.slice(0, 5) : [];
+  const x2 = Array.isArray(a2) ? a2.slice(0, 5) : [];
+  let matches = 0;
+  const sharedTraits = [];
+  for (let i = 0; i < 5; i++) {
+    const q = TASTE_MATCH_QUESTIONS[i];
+    if (x1[i] && x1[i] === x2[i]) {
+      matches += 1;
+      sharedTraits.push(x1[i] === 'A' ? q.a.label : q.b.label);
+    }
+  }
+  // Smooth percentage (42% baseline so even opposites feel fun & inviting, up to 98% for 5/5!)
+  const scoreMap = [42, 56, 70, 82, 91, 98];
+  const scorePct = scoreMap[matches] ?? 70;
+  const verdict = scorePct >= 90
+    ? 'Cặp Bài Trùng Ẩm Thực — rủ ăn phát chốt luôn khỏi cãi!'
+    : scorePct >= 75
+      ? 'Hợp gu cực mạnh — đi ăn chung 10 bữa ưng cả 9!'
+      : scorePct >= 60
+        ? 'Khá ăn ý — biết nhường nhau 1 món là vui cả bàn!'
+        : 'Trái dấu hút nhau — mỗi người rủ nhau thử 1 món mới cực thú vị!';
+  return { matches, total: 5, score_pct: scorePct, verdict, shared_traits: sharedTraits };
 }
 
 export async function getMinigameAnalytics(ms) {

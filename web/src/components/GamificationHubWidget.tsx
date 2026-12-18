@@ -3,7 +3,7 @@ import { apiGet, apiPost } from '../lib/api';
 import { useAppUi } from '../lib/i18n';
 import type { RouteId } from './Shell';
 
-type HubTab = 'quests' | 'rewards' | 'leaderboard' | 'ledger';
+type HubTab = 'quests' | 'rewards' | 'referral' | 'leaderboard' | 'ledger';
 
 export function GamificationHubWidget({
   onNavigate,
@@ -17,18 +17,22 @@ export function GamificationHubWidget({
   const [lbPeriod, setLbPeriod] = useState<'week' | 'month' | 'all'>('all');
   const [hub, setHub] = useState<any>(null);
   const [lb, setLb] = useState<any>(null);
+  const [refInfo, setRefInfo] = useState<any>(null);
+  const [refCodeInput, setRefCodeInput] = useState('');
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [hRes, lRes] = await Promise.all([
+      const [hRes, lRes, rRes] = await Promise.all([
         apiGet<any>('/gamification/hub').catch(() => null),
         apiGet<any>(`/gamification/leaderboard?period=${encodeURIComponent(lbPeriod)}&limit=15`).catch(() => null),
+        apiGet<any>('/gamification/referral').catch(() => null),
       ]);
       if (hRes) setHub(hRes);
       if (lRes) setLb(lRes);
+      if (rRes) setRefInfo(rRes);
     } finally {
       setLoading(false);
     }
@@ -118,6 +122,7 @@ export function GamificationHubWidget({
         {([
           ['quests', `🎯 Nhiệm vụ${claimableCount > 0 ? ` (${claimableCount} sẵn sàng)` : ''}`],
           ['rewards', '🎁 Đổi thưởng'],
+          ['referral', `🤝 Mời bạn (+${refInfo?.referral_bonus ?? 30}đ)`],
           ['leaderboard', '🏆 Bảng xếp hạng'],
           ['ledger', '📜 Lịch sử điểm'],
         ] as Array<[HubTab, string]>).map(([k, lbl]) => (
@@ -266,6 +271,88 @@ export function GamificationHubWidget({
                     );
                   })}
                 </div>
+              </div>
+            )
+          )}
+
+          {/* TAB: 2-Way Referral Program */}
+          {tab === 'referral' && (
+            !refInfo ? (
+              <div className="p-4 rounded-[16px] bg-[var(--tov-bg-elevated)] text-[13px] text-[var(--tov-text-secondary)]">
+                Đăng nhập tài khoản để lấy mã giới thiệu cá nhân — mời 1 bạn mới, cả 2 cùng nhận điểm đổi Voucher quán thật!
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="p-4 sm:p-5 rounded-[18px] bg-gradient-to-r from-[#1D1613] to-[#2B201A] text-white flex flex-wrap items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#F59E0B]">
+                      MÃ GIỚI THIỆU 2 CHIỀU · CẢ 2 CÙNG NHẬN +{refInfo.referral_bonus} ĐIỂM
+                    </div>
+                    <div className="font-editorial font-bold text-[26px] tracking-wide text-[#FAF5EE]">{refInfo.code}</div>
+                    <div className="text-[12.5px] text-white/75">
+                      Đã mời thành công <strong className="text-white">{refInfo.referrals_count}</strong> bạn · Tổng thưởng <strong className="text-[#FDBA74]">+{refInfo.total_bonus_earned}đ</strong>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const url = `${window.location.origin}${refInfo.share_path}`;
+                        const msg = `🍜 Hôm nay ăn gì đỡ đau đầu nữa nè! Vào Taste of VN qua link này (Mã ${refInfo.code}) để tụi mình cùng nhận +${refInfo.referral_bonus} điểm đổi Voucher quán ngon Biên Hòa nhé: ${url}`;
+                        try { if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(msg); } catch {}
+                        toast('Đã chép lời mời kèm link — dán gửi Zalo / Messenger ngay!', 'herb');
+                      }}
+                      className="px-4 py-2 rounded-full bg-[#E8452C] hover:bg-[#D93D26] text-white text-[12.5px] font-bold cursor-pointer"
+                    >
+                      🔗 Chép lời mời gửi Zalo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try { if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(refInfo.code); } catch {}
+                        toast(`Đã chép mã ${refInfo.code}!`, 'herb');
+                      }}
+                      className="px-3.5 py-2 rounded-full bg-white/15 text-white text-[12.5px] font-semibold cursor-pointer"
+                    >
+                      Chép mã
+                    </button>
+                  </div>
+                </div>
+
+                {refInfo.already_claimed_referrer ? (
+                  <div className="p-3.5 rounded-[14px] bg-emerald-500/12 border border-emerald-500/25 text-[13px] text-emerald-700 dark:text-emerald-300 font-medium">
+                    ✓ Tài khoản của bạn đã nhận thưởng chào mừng từ mã <strong>{refInfo.referred_by_code}</strong>.
+                  </div>
+                ) : (
+                  <div className="p-4 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] flex flex-wrap items-center gap-2.5">
+                    <input
+                      value={refCodeInput}
+                      onChange={(e) => setRefCodeInput(e.target.value.toUpperCase())}
+                      placeholder="Bạn có mã giới thiệu của bạn bè? (vd: TOV-1A2B3C)"
+                      className="flex-1 min-w-[200px] h-9 px-3 rounded-[10px] border border-[var(--tov-border-hairline)] bg-[var(--tov-bg-surface)] text-[13px] font-semibold uppercase"
+                    />
+                    <button
+                      type="button"
+                      disabled={busyId === 'ref-claim' || !refCodeInput.trim()}
+                      onClick={async () => {
+                        setBusyId('ref-claim');
+                        try {
+                          const r = await apiPost<any>('/gamification/referral/claim', { code: refCodeInput.trim() });
+                          toast(r?.message || 'Đã nhận thưởng giới thiệu 2 chiều!', 'herb');
+                          setRefCodeInput('');
+                          await load();
+                        } catch (e) {
+                          toast((e as Error).message || 'Không áp dụng được mã giới thiệu', 'danger');
+                        } finally {
+                          setBusyId(null);
+                        }
+                      }}
+                      className="h-9 px-4 rounded-[10px] bg-[var(--tov-espresso)] text-white text-[12.5px] font-semibold cursor-pointer disabled:opacity-45"
+                    >
+                      Nhận +{refInfo.referral_bonus}đ
+                    </button>
+                  </div>
+                )}
               </div>
             )
           )}

@@ -39,7 +39,11 @@ const PERSONAL_PREFIXES = [
 
 // Non-GET routes that stay public (no stored data of other people changes)
 // "💬 Hỏi Măm khi nấu" is open like POST /chat (anonymous callers share the chat's anonymous LLM bucket).
-const PUBLIC_POST_PATTERNS = [/^\/api\/v1\/dishes\/[^/]+\/recipe\/ask$/, /^\/api\/v1\/recipes\/[^/]+\/ask$/];
+const PUBLIC_POST_PATTERNS = [
+  /^\/api\/v1\/dishes\/[^/]+\/recipe\/ask$/,
+  /^\/api\/v1\/recipes\/[^/]+\/ask$/,
+  /^\/api\/v1\/viral\/taste-match(?:\/[^/]+\/compare)?$/
+];
 const PUBLIC_WRITES = new Set([
   'POST /api/v1/auth/register',
   'POST /api/v1/auth/login',

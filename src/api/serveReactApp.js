@@ -339,7 +339,55 @@ export function serveReactApp(req, res, pathname) {
   const entry = readIndexHtml();
   if (!entry) return false;
 
+  // Dynamic OpenGraph tags for viral social link previews on Zalo, Messenger & Threads
+  const reqUrl = new URL(req.url || '/', 'http://localhost');
+  const sp = reqUrl.searchParams;
+  const escAttr = (s) => String(s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  let ogTitle = null;
+  let ogDesc = null;
+  let ogImg = '/assets/dishes/com_tam.jpg';
+  if (sp.get('code') && cleanPath.includes('community')) {
+    const code = sp.get('code').toUpperCase().slice(0, 12);
+    ogTitle = `🗳️ Kèo ăn nhóm mã ${code} · Vote chốt món trong 30 giây!`;
+    ogDesc = 'Bấm vào bình chọn món ngay — tự động lọc dị ứng chung cả nhóm và tìm quán gần đang mở.';
+    ogImg = '/assets/dishes/bun_bo_hue.jpg';
+  } else if (sp.get('match')) {
+    const code = sp.get('match').toUpperCase().slice(0, 16);
+    ogTitle = `💘 Thách đấu Độ Hợp Khẩu Vị (${code}) · Taste of Vietnam`;
+    ogDesc = 'Chọn nhanh 5 câu để xem tụi mình hợp gu ăn uống bao nhiêu % và nhận 3 món ăn chung hoàn hảo!';
+    ogImg = '/assets/dishes/pho.jpg';
+  } else if (sp.get('ref')) {
+    const ref = sp.get('ref').toUpperCase().slice(0, 16);
+    ogTitle = `🍜 Lời mời ăn ngon từ Taste of Vietnam (Mã ${ref})`;
+    ogDesc = 'Hỏi Măm AI chọn món & tìm quán ngon Biên Hòa — nhận ngay điểm thưởng chào mừng cho cả 2 khi tham gia!';
+    ogImg = '/assets/dishes/com_tam.jpg';
+  } else if (cleanPath === '/gioi-thieu' || cleanPath === '/landing' || cleanPath === '/intro') {
+    ogTitle = 'Taste of Vietnam · Hết cảnh phân vân hôm nay ăn gì?';
+    ogDesc = 'Trợ lý ẩm thực Việt Măm AI — lọc dị ứng khai báo, quán xác minh đang mở, công thức nấu nhanh 15 phút.';
+  } else if (cleanPath === '/spin') {
+    ogTitle = '🎲 Vòng quay, Hộp mù & Quẻ bói Ẩm Thực Việt · Taste of Vietnam';
+    ogDesc = 'Phân vân không biết ăn gì? Quay vòng quay, mở hộp mù, rút quẻ bói hoặc đo % hợp khẩu vị cùng bạn bè!';
+  }
+
+  let bodyBuf = entry.raw;
+  let usePreGz = true;
+  if (ogTitle) {
+    const ogBlock = [
+      `<meta property="og:type" content="website" />`,
+      `<meta property="og:title" content="${escAttr(ogTitle)}" />`,
+      `<meta property="og:description" content="${escAttr(ogDesc)}" />`,
+      `<meta property="og:image" content="${escAttr(ogImg)}" />`,
+      `<meta name="twitter:card" content="summary_large_image" />`,
+      `<meta name="twitter:title" content="${escAttr(ogTitle)}" />`,
+      `<meta name="twitter:description" content="${escAttr(ogDesc)}" />`
+    ].join('');
+    const htmlStr = entry.raw.toString('utf8').replace('</head>', `${ogBlock}</head>`);
+    bodyBuf = Buffer.from(htmlStr, 'utf8');
+    usePreGz = false;
+  }
+
   const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+  const outBuf = gz ? (usePreGz ? entry.gz : zlib.gzipSync(bodyBuf, { level: 5 })) : bodyBuf;
   res.writeHead(200, {
     'Content-Type': 'text/html; charset=utf-8',
     'Cache-Control': 'no-store',
@@ -350,6 +398,6 @@ export function serveReactApp(req, res, pathname) {
     res.end();
     return true;
   }
-  res.end(gz ? entry.gz : entry.raw);
+  res.end(outBuf);
   return true;
 }

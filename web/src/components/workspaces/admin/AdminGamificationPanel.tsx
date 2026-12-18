@@ -16,6 +16,7 @@ const POINT_LABELS: Record<string, string> = {
   helpful_received: 'Nhận 1 lượt "Hữu ích"',
   minigame_commit: 'Chốt ăn món từ Mini-game',
   poll_vote: 'Tham gia bình chọn nhóm',
+  referral_bonus: 'Thưởng giới thiệu bạn bè 2 chiều (mỗi bên)',
 };
 
 const QUEST_METRICS = [
@@ -236,12 +237,14 @@ export function AdminGamificationPanel({ onMutated }: { onMutated?: () => void }
       </div>
 
       {/* Summary KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
         {[
           { label: 'Nhiệm vụ đang mở', value: summary?.active_quests ?? 0 },
           { label: 'Phần thưởng đổi điểm', value: summary?.active_rewards ?? 0 },
           { label: 'Lượt đổi thưởng thật', value: summary?.total_redemptions ?? 0 },
           { label: 'Thành viên trên BXH', value: summary?.ranked_users ?? 0 },
+          { label: 'Giới thiệu 2 chiều', value: summary?.total_referrals ?? 0 },
+          { label: 'Thẻ Hợp gu (Match)', value: summary?.taste_matches ?? 0 },
         ].map((k) => (
           <div key={k.label} className="p-4 rounded-[16px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
             <div className="text-[12px] font-semibold text-[var(--tov-text-muted)]">{k.label}</div>

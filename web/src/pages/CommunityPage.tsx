@@ -7,6 +7,7 @@ import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
 import { MobileSheet, useBodyScrollLock } from '../components/MobileSheet';
 import { GamificationHubWidget } from '../components/GamificationHubWidget';
+import { exportOrShareStoryCard } from '../lib/storyCard';
 
 export type CommunityTab = 'poll' | 'kitchen' | 'reviews' | 'streak';
 
@@ -2666,13 +2667,27 @@ export function CommunityPage({ initialTab, initialPlaceId, initialPollCode, onN
                     </span>
                   )}
                   {activePollId && pollCode && (
-                    <button
-                      type="button"
-                      onClick={copyPollCode}
-                      className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-brand-soft)] hover:text-[var(--tov-brand-primary)] text-[10.5px] font-semibold cursor-pointer"
-                    >
-                      Chép mã
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={copyPollCode}
+                        className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-brand-soft)] hover:text-[var(--tov-brand-primary)] text-[10.5px] font-semibold cursor-pointer"
+                      >
+                        Chép mã
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const link = `${window.location.origin}/community?tab=poll&code=${encodeURIComponent(pollCode)}`;
+                          const msg = `🗳️ Kèo ăn nhóm "${pollTitle || 'Hôm nay ăn gì'}": bấm link vote ngay trong 30 giây (tự lọc dị ứng cả nhóm): ${link}`;
+                          try { if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(msg); } catch {}
+                          toast('Đã chép link Kèo Trưa gửi Zalo / Messenger!', 'herb');
+                        }}
+                        className="px-2.5 py-0.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[10.5px] font-semibold cursor-pointer"
+                      >
+                        🔗 Chép link Kèo Zalo
+                      </button>
+                    </>
                   )}
                 </div>
                 <input
@@ -2977,12 +2992,31 @@ export function CommunityPage({ initialTab, initialPlaceId, initialPollCode, onN
                 <div className="font-editorial font-semibold text-[32px] leading-tight">
                   {gamification.streak_days} ngày liên tiếp
                 </div>
-                <div className="text-[11.5px] mt-1.5">
+                <div className="text-[11.5px] mt-1.5 flex flex-wrap items-center gap-2">
                   {gamification.streak_alive_today ? (
                     <span className="inline-block px-2.5 py-1 rounded-xl bg-emerald-500/20 text-emerald-300 font-semibold leading-snug">✓ Đã giữ chuỗi hôm nay</span>
                   ) : (
                     <span className="inline-block px-2.5 py-1 rounded-xl bg-amber-500/20 text-amber-200 font-semibold leading-snug">Ghi nhận 1 bữa hôm nay để giữ chuỗi</span>
                   )}
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await exportOrShareStoryCard({
+                        eyebrow: 'CHUỖI BẾP ẤM · TASTE OF VIETNAM',
+                        badgeText: gamification.level_title,
+                        emoji: '🔥',
+                        bigNumber: `${gamification.streak_days} ngày`,
+                        headline: `Chuỗi ăn ngon ${gamification.streak_days} ngày liên tiếp!`,
+                        subline: `${gamification.total_meals} bữa đã ghi · ${gamification.distinct_dishes} món Việt khác nhau · ${gamification.badges.filter((b) => b.unlocked).length} huy hiệu`,
+                        ctaLine: 'Giữ chuỗi ăn ngon & đổi Voucher quán thật!',
+                        filename: `streak-${gamification.streak_days}-ngay.png`,
+                      });
+                      toast(res === 'shared' ? 'Đã mở chia sẻ ảnh Story!' : 'Đã tải ảnh Story 9:16 khoe Chuỗi Streak!', 'herb');
+                    }}
+                    className="px-2.5 py-1 rounded-xl bg-white/15 hover:bg-white/25 text-white font-semibold cursor-pointer"
+                  >
+                    📸 Ảnh Story 9:16
+                  </button>
                 </div>
               </div>
             </div>

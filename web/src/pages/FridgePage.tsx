@@ -6,6 +6,7 @@ import { MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
 import { MobileSheet } from '../components/MobileSheet';
+import { exportOrShareStoryCard } from '../lib/storyCard';
 
 const FRIDGE_UNITS = ['g', 'kg', 'ml', 'lít', 'quả', 'trái', 'củ', 'nhánh', 'lát', 'miếng', 'hộp', 'chai', 'gói', 'lon', 'bó', 'con', 'khay', 'cây', 'tép', 'muỗng', 'chén'];
 
@@ -303,6 +304,38 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
     [items]
   );
 
+  // Viral "Chấm điểm sinh tồn tủ lạnh cuối tháng" (honest, deterministic from real fridge items)
+  const fridgeSurvival = useMemo(() => {
+    const names = items.map((i) => i.name.toLowerCase());
+    const hasProtein = names.some((n) => /thịt|gà|bò|cá|trứng|tôm|đậu hũ|chả|xúc xích|sườn/.test(n));
+    const hasVeg = names.some((n) => /rau|cải|cà chua|dưa|bí|khoai|nấm|hành|cà rốt|bắp/.test(n));
+    let score = 2;
+    if (items.length >= 1) score += 2;
+    if (items.length >= 3) score += 2;
+    if (items.length >= 6) score += 1;
+    if (hasProtein) score += 2;
+    if (hasVeg) score += 1;
+    if (expiring.length >= 3) score = Math.max(2, score - 1);
+    score = Math.min(10, Math.max(1, score));
+
+    let badge = 'Chế độ Sinh tồn Cuối tháng';
+    let verdict = 'Tủ lạnh đang hơi trống — nhưng Măm vẫn cứu được bữa cơm nóng gọn lẹ!';
+    if (items.length === 0) {
+      badge = 'Tủ lạnh "Sạch bóng"';
+      verdict = 'Chỉ còn không khí và niềm tin — bấm chụp ảnh tủ lạnh hoặc ra quán gần ăn ngay thôi!';
+    } else if (score >= 8) {
+      badge = 'Bếp Nhà Thịnh Soạn';
+      verdict = 'Đủ đạm đủ rau chuẩn cơm mẹ nấu — tha hồ biến tấu mâm cơm 3 món trong 20 phút!';
+    } else if (expiring.length >= 2) {
+      badge = 'Báo Động Đỏ 48h Giải Cứu';
+      verdict = `Có ${expiring.length} món sắp hết hạn cần nấu gấp kẻo phí tiền đi chợ nhé!`;
+    } else if (score >= 5) {
+      badge = 'Tủ Lạnh Văn Phòng Chuẩn Gu';
+      verdict = 'Gọn nhẹ vừa đủ nấu 1–2 bữa ngon chuẩn vị mà không tốn thêm đồng nào.';
+    }
+    return { score, badge, verdict };
+  }, [items, expiring]);
+
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim()) return;
@@ -423,6 +456,44 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
             🍳 Gợi ý nấu & Quét mã
           </button>
         </div>
+      </div>
+
+      {/* Viral Fridge Survival Score Banner — Shareable 9:16 Story Card */}
+      <div className="mt-4 p-4 rounded-[20px] bg-gradient-to-r from-[#1D1613] to-[#2B201A] text-white flex flex-wrap items-center justify-between gap-3 border border-white/10">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div className="w-12 h-12 rounded-[14px] bg-[#E8452C]/25 border border-[#E8452C]/50 flex flex-col items-center justify-center shrink-0">
+            <span className="font-editorial font-bold text-[19px] leading-none text-[#FDBA74]">{fridgeSurvival.score}/10</span>
+            <span className="text-[9px] font-bold uppercase tracking-wider text-white/75">ĐIỂM</span>
+          </div>
+          <div className="min-w-0">
+            <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#F59E0B]">
+              🧪 CHẤM ĐIỂM SINH TỒN TỦ LẠNH · {fridgeSurvival.badge}
+            </div>
+            <div className="text-[13px] text-white/85 mt-0.5 leading-snug">{fridgeSurvival.verdict}</div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={async () => {
+            const rescueNames = suggestions.slice(0, 3).map((s) => `${s.name}${s.prep_minutes ? ` (${s.prep_minutes}p)` : ''}`);
+            const itemNames = items.slice(0, 3).map((i) => i.name);
+            const res = await exportOrShareStoryCard({
+              eyebrow: 'CHẤM ĐIỂM SINH TỒN TỦ LẠNH',
+              badgeText: fridgeSurvival.badge,
+              emoji: '🧊',
+              bigNumber: `${fridgeSurvival.score}/10`,
+              headline: items.length > 0 ? `Tủ lạnh còn ${items.length} món — Măm cứu đói ngay!` : 'Tủ lạnh trống trơn cuối tháng!',
+              quote: fridgeSurvival.verdict,
+              bullets: rescueNames.length > 0 ? rescueNames : itemNames,
+              ctaLine: 'Chụp tủ lạnh nhà bạn để Măm AI chấm điểm!',
+              filename: `tu-lanh-sinh-ton-${fridgeSurvival.score}diem.png`,
+            });
+            toast(res === 'shared' ? 'Đã mở chia sẻ ảnh Story!' : 'Đã tải ảnh Story 9:16 Chấm điểm Tủ lạnh!', 'herb');
+          }}
+          className="px-4 py-2 rounded-full bg-[#FAF5EE] hover:bg-white text-[#18120F] text-[12.5px] font-bold cursor-pointer shrink-0"
+        >
+          📸 Khoe Story 9:16
+        </button>
       </div>
 
       {loadError && (

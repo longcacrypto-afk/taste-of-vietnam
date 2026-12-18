@@ -22,7 +22,12 @@ import {
   grantM13VoucherToWallet,
   computeUserGamification,
   buildLeaderboard,
-  isoWeekKey
+  isoWeekKey,
+  referralCodeForUser,
+  notifyUserCommunity,
+  TASTE_MATCH_QUESTIONS,
+  computeTastePersona,
+  compareTasteAnswers
 } from '../services/gamificationService.js';
 
 const M = 'M12';
@@ -403,7 +408,7 @@ async function dishRatingStats(ms, dishId, userId) {
 
 export default {
   id: M,
-  personalKinds: ['poll', 'review', 'badge', 'dish_rating', 'points_ledger', 'minigame_play', 'user_reward', 'quest_claim'],
+  personalKinds: ['poll', 'review', 'badge', 'dish_rating', 'points_ledger', 'minigame_play', 'user_reward', 'quest_claim', 'referral'],
   seed,
   async route(ctx) {
     const { method, pathname, util, userId, ms, body } = ctx;
@@ -892,6 +897,225 @@ export default {
         await ms.update(t.id, cur => ({ ...cur, equipped: rewardId ? cur.reward_id === rewardId : false }));
       }
       return { status: 200, data: { equipped_reward_id: rewardId || null } };
+    }
+
+    // 2-Way Referral Program (GET /api/v1/gamification/referral, POST /api/v1/gamification/referral/claim)
+    if (pathname === '/api/v1/gamification/referral' && method === 'GET') {
+      if (!userId) return util.unauthorized();
+      const [cfg, allRefs] = await Promise.all([getGamifConfig(ms), ms.list(M, 'referral')]);
+      const myCode = referralCodeForUser(userId);
+      const invited = allRefs.filter(r => r.referrer_id === userId);
+      const myClaim = allRefs.find(r => r.referee_id === userId) || null;
+      return {
+        status: 200,
+        data: {
+          code: myCode,
+          referral_bonus: Number(cfg.points.referral_bonus ?? 30),
+          referrals_count: invited.length,
+          total_bonus_earned: invited.reduce((s, r) => s + (Number(r.bonus_points) || 0), 0),
+          already_claimed_referrer: !!myClaim,
+          referred_by_code: myClaim?.referrer_code || null,
+          share_path: `/gioi-thieu?ref=${myCode}`
+        }
+      };
+    }
+
+    if (pathname === '/api/v1/gamification/referral/claim' && method === 'POST') {
+      if (!userId) return util.unauthorized();
+      if (ctx.authUser?.guest) return { status: 403, data: { error: 'Vui lòng đăng ký/đăng nhập tài khoản thật để nhận thưởng giới thiệu 2 chiều!' } };
+      const rawCode = util.cleanText(body.code || '', 24).toUpperCase().replace(/\s+/g, '');
+      if (!/^TOV-[A-F0-9]{6}$/.test(rawCode)) return util.bad('Mã giới thiệu không đúng định dạng (vd: TOV-1A2B3C)');
+      const myCode = referralCodeForUser(userId);
+      if (rawCode === myCode) return util.bad('Bạn không thể tự nhập mã giới thiệu của chính mình');
+
+      const [cfg, allRefs, allUsers] = await Promise.all([
+        getGamifConfig(ms),
+        ms.list(M, 'referral'),
+        ctx.repo.listUsersForAdmin()
+      ]);
+      if (allRefs.some(r => r.referee_id === userId)) {
+        return { status: 409, data: { error: 'Tài khoản của bạn đã nhận thưởng mã giới thiệu trước đó rồi' } };
+      }
+      const referrer = allUsers.find(u => !u.guest && referralCodeForUser(u.id) === rawCode);
+      if (!referrer) return util.notFound('Không tìm thấy người giới thiệu với mã này');
+      if (referrer.id === userId) return util.bad('Bạn không thể tự nhập mã giới thiệu của chính mình');
+
+      const bonus = Math.max(5, Number(cfg.points.referral_bonus ?? 30));
+      const refId = `REF-${userId}`.slice(0, 120);
+      try {
+        await ms.insert({
+          module: M,
+          kind: 'referral',
+          id: refId,
+          ownerId: userId,
+          data: {
+            referrer_id: referrer.id,
+            referrer_code: rawCode,
+            referee_id: userId,
+            referee_name: memberName(ctx.authUser, 1),
+            bonus_points: bonus,
+            claimed_at: new Date().toISOString()
+          }
+        });
+      } catch (e) {
+        if (e.status === 409) return { status: 409, data: { error: 'Tài khoản của bạn đã nhận thưởng mã giới thiệu trước đó rồi' } };
+        throw e;
+      }
+
+      await Promise.all([
+        appendPointsLedger(ms, {
+          userId,
+          delta: bonus,
+          source: 'referral_welcome',
+          refId,
+          note: `Nhận quà chào mừng từ mã giới thiệu ${rawCode}`
+        }),
+        appendPointsLedger(ms, {
+          userId: referrer.id,
+          delta: bonus,
+          source: 'referral_invite',
+          refId,
+          note: `Giới thiệu thành công thành viên ${memberName(ctx.authUser, 1)}`
+        }),
+        notifyUserCommunity(ms, referrer.id, {
+          title: `🎉 Bạn vừa nhận +${bonus} điểm giới thiệu bạn bè!`,
+          body: `${memberName(ctx.authUser, 1)} vừa tham gia Taste of Vietnam qua mã ${rawCode} của bạn.`,
+          tipTitle: 'Thưởng giới thiệu 2 chiều',
+          deeplink: 'profile'
+        })
+      ]);
+
+      return {
+        status: 200,
+        data: {
+          claimed: true,
+          referrer_code: rawCode,
+          bonus_points: bonus,
+          message: `🎉 Nhận thành công +${bonus} điểm chào mừng (và bạn của bạn cũng nhận +${bonus} điểm)!`
+        }
+      };
+    }
+
+    // Viral Taste Match (Bói Gu Ăn & Đo % Hợp Khẩu Vị — zero-friction public challenge!)
+    if (pathname === '/api/v1/viral/taste-match/questions' && method === 'GET') {
+      return { status: 200, data: { questions: TASTE_MATCH_QUESTIONS } };
+    }
+
+    const pickMatchedDishes = async (prefs, allergies) => {
+      const allDishes = await ctx.repo.listDishes();
+      const safe = allDishes.filter(d => {
+        if (!d || d.category === 'drink' || d.admin_hidden || String(d.id || '').startsWith('MCP-B')) return false;
+        if (allergies.length > 0) {
+          const eff = effectiveAllergens(d);
+          if (!Array.isArray(d.allergen_tags) || eff.some(t => allergies.includes(t))) return false;
+        }
+        return true;
+      });
+      const scored = safe.map(d => {
+        let s = 0;
+        const name = String(d.name || '').toLowerCase();
+        const isSoup = d.is_soup === true || /phở|bún|canh|hủ tiếu|mì|cháo|lẩu/i.test(name);
+        if (prefs.soup === true && isSoup) s += 3;
+        if (prefs.soup === false && !isSoup) s += 3;
+        if (prefs.region && d.region === prefs.region) s += 2;
+        if (prefs.mild && Number(d.spice_level || 0) <= 1) s += 2;
+        if (prefs.spicy && Number(d.spice_level || 0) >= 2) s += 2;
+        if (prefs.cook && Number(d.prep_minutes || 40) <= 30) s += 2;
+        if (prefs.budget && Number(d.ref_price || 50000) <= 45000) s += 2;
+        return { d, s };
+      }).sort((a, b) => b.s - a.s);
+      return scored.slice(0, 3).map(({ d }) => ({
+        id: d.id,
+        name: d.name,
+        region: d.region,
+        ref_price: d.ref_price,
+        prep_minutes: d.prep_minutes,
+        img_key: d.img_key || null
+      }));
+    };
+
+    if (pathname === '/api/v1/viral/taste-match' && method === 'POST') {
+      const rawAns = Array.isArray(body.answers) ? body.answers : [];
+      if (rawAns.length < 5) return util.bad('Cần hoàn thành đủ 5 câu chọn nhanh để xem cá tính ẩm thực');
+      const answers = rawAns.slice(0, 5).map(a => (String(a).toUpperCase() === 'B' ? 'B' : 'A'));
+      const displayName = util.cleanText(body.display_name || '', 40) || (ctx.authUser ? memberName(ctx.authUser, 1) : 'Thực khách ẩn danh');
+      const persona = computeTastePersona(answers);
+      const code = `TM-${newCode()}`;
+      const dishes = await pickMatchedDishes(persona.prefs || {}, myAllergies(ctx));
+      await ms.insert({
+        module: M,
+        kind: 'taste_match',
+        id: code,
+        ownerId: userId || null,
+        data: {
+          code,
+          display_name: displayName,
+          answers,
+          persona,
+          allergies: myAllergies(ctx),
+          compares_count: 0,
+          created_at: new Date().toISOString()
+        }
+      });
+      return {
+        status: 201,
+        data: {
+          code,
+          display_name: displayName,
+          persona,
+          recommended_dishes: dishes,
+          share_path: `/spin?match=${code}`
+        }
+      };
+    }
+
+    const tmGet = pathname.match(/^\/api\/v1\/viral\/taste-match\/([^/]+)$/);
+    if (tmGet && method === 'GET') {
+      const code = decodeURIComponent(tmGet[1]).toUpperCase();
+      const rec = await ms.get(code);
+      if (!rec || rec.module !== M || rec.kind !== 'taste_match') return util.notFound('Không tìm thấy thẻ hợp gu này');
+      return {
+        status: 200,
+        data: {
+          code: rec.code,
+          display_name: rec.display_name,
+          persona: rec.persona,
+          compares_count: rec.compares_count || 0,
+          created_at: rec.created_at
+        }
+      };
+    }
+
+    const tmCmp = pathname.match(/^\/api\/v1\/viral\/taste-match\/([^/]+)\/compare$/);
+    if (tmCmp && method === 'POST') {
+      const code = decodeURIComponent(tmCmp[1]).toUpperCase();
+      const rec = await ms.get(code);
+      if (!rec || rec.module !== M || rec.kind !== 'taste_match') return util.notFound('Không tìm thấy thẻ hợp gu này');
+      const rawAns = Array.isArray(body.answers) ? body.answers : [];
+      if (rawAns.length < 5) return util.bad('Cần chọn đủ 5 câu để đo độ hợp khẩu vị');
+      const answers = rawAns.slice(0, 5).map(a => (String(a).toUpperCase() === 'B' ? 'B' : 'A'));
+      const friendName = util.cleanText(body.display_name || '', 40) || (ctx.authUser ? memberName(ctx.authUser, 2) : 'Bạn của ' + rec.display_name);
+      const friendPersona = computeTastePersona(answers);
+      const comparison = compareTasteAnswers(rec.answers, answers);
+      const combinedAllergies = [...new Set([...(rec.allergies || []), ...myAllergies(ctx)])];
+      const mergedPrefs = {
+        ...(answers[0] === rec.answers?.[0] ? { soup: answers[0] === 'A' } : {}),
+        ...(answers[1] === 'B' || rec.answers?.[1] === 'B' ? { mild: true } : { spicy: true }),
+        ...(answers[4] === rec.answers?.[4] ? { region: answers[4] === 'B' ? 'nam' : 'trung' } : {})
+      };
+      const sharedDishes = await pickMatchedDishes(mergedPrefs, combinedAllergies);
+      await ms.update(code, cur => ({ ...cur, compares_count: (Number(cur.compares_count) || 0) + 1 }));
+      return {
+        status: 200,
+        data: {
+          code,
+          challenger: { display_name: rec.display_name, persona: rec.persona },
+          friend: { display_name: friendName, persona: friendPersona },
+          comparison,
+          shared_dishes: sharedDishes,
+          combined_allergies: allergyLabels(combinedAllergies)
+        }
+      };
     }
 
     // Mini-game Studio Public Config, Play Logging & Commit Rewards

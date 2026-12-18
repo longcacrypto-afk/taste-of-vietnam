@@ -234,7 +234,19 @@ export function App() {
 
   const refreshSession = useCallback(() => {
     apiGet<AuthMe>('/auth/me')
-      .then((m) => setAuthMe(m))
+      .then((m) => {
+        setAuthMe(m);
+        // Auto-claim pending referral code once a real user signs in
+        if (m && !m.guest) {
+          try {
+            const pendingRef = localStorage.getItem('tov_pending_ref');
+            if (pendingRef && /^TOV-[A-F0-9]{6}$/i.test(pendingRef)) {
+              localStorage.removeItem('tov_pending_ref');
+              apiPost('/gamification/referral/claim', { code: pendingRef.toUpperCase() }).catch(() => {});
+            }
+          } catch {}
+        }
+      })
       .catch(() => setAuthMe(null));
     apiGet<Profile>('/me/profile')
       .then((p) => setProfile(p))
@@ -242,6 +254,13 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      const ref = sp.get('ref');
+      if (ref && /^TOV-[A-F0-9]{6}$/i.test(ref.trim())) {
+        localStorage.setItem('tov_pending_ref', ref.trim().toUpperCase());
+      }
+    } catch {}
     trackEvent('app_open', { source: 'organic', route: nav.route });
     refreshSession();
     const onAuthChanged = () => refreshSession();

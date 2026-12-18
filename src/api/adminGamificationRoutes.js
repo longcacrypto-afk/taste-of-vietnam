@@ -392,14 +392,16 @@ export async function handleAdminGamificationRoutes(repo, actor, method, path, q
   // ===========================================================================
   if (path === '/api/v1/admin/gamification/overview' && method === 'GET') {
     const period = ['week', 'month', 'all'].includes(q.get('period')) ? q.get('period') : 'all';
-    const [cfg, quests, leaderboard, ledgerAll, redemptions, vouchers, users] = await Promise.all([
+    const [cfg, quests, leaderboard, ledgerAll, redemptions, vouchers, users, referrals, tasteMatches] = await Promise.all([
       getGamifConfig(ms),
       listQuests(ms),
       buildLeaderboard(repo, ms, { period, includeHidden: true, limit: 50 }),
       ms.list('M12', 'points_ledger'),
       ms.list('M12', 'user_reward'),
       ms.list('M13', 'voucher'),
-      repo.listUsersForAdmin()
+      repo.listUsersForAdmin(),
+      ms.list('M12', 'referral'),
+      ms.list('M12', 'taste_match')
     ]);
     const userMap = new Map(users.map(u => [u.id, u.name || u.email || u.id]));
     const activeVouchers = vouchers
@@ -434,6 +436,15 @@ export async function handleAdminGamificationRoutes(repo, actor, method, path, q
         redeemed_at: r.redeemed_at || r.created_at
       }));
 
+    const refCounts = new Map();
+    for (const rf of referrals) {
+      refCounts.set(rf.referrer_id, (refCounts.get(rf.referrer_id) || 0) + 1);
+    }
+    const topReferrers = [...refCounts.entries()]
+      .map(([uid, cnt]) => ({ user_id: uid, user_name: userMap.get(uid) || uid, count: cnt }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 10);
+
     return ok({
       config: cfg,
       quests,
@@ -441,12 +452,20 @@ export async function handleAdminGamificationRoutes(repo, actor, method, path, q
       recent_ledger: recentLedger,
       recent_redemptions: recentRedemptions,
       available_vouchers: activeVouchers,
+      referrals: {
+        total: referrals.length,
+        top_referrers: topReferrers,
+        taste_matches_created: tasteMatches.length,
+        taste_matches_compared: tasteMatches.reduce((s, t) => s + (Number(t.compares_count) || 0), 0)
+      },
       summary: {
         active_quests: quests.filter(x => x.active !== false).length,
         active_rewards: cfg.reward_catalog.filter(x => x.active !== false).length,
         total_redemptions: redemptions.length,
         total_ledger_entries: ledgerAll.length,
-        ranked_users: leaderboard.total
+        ranked_users: leaderboard.total,
+        total_referrals: referrals.length,
+        taste_matches: tasteMatches.length
       }
     });
   }

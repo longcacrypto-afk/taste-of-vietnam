@@ -1642,7 +1642,50 @@ export function AdminExtendedPanels({
                       </span>
                       {tr.is_demo && <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10px]">Dữ liệu demo</span>}
                     </div>
-                    <div className="flex gap-1.5">
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          try {
+                            const qrRes = await apiGet<{ stops?: Array<{ place_name?: string; dish_name?: string; slot_label?: string; qr_token?: string; qr_svg_data_url?: string }> }>(`/tourism/trails/${encodeURIComponent(tr.id)}/qr-codes`);
+                            const stops = qrRes.stops || [];
+                            const w = window.open('', '_blank', 'width=820,height=920');
+                            if (!w) { toast('Trình duyệt đang chặn cửa sổ in Standee', 'danger'); return; }
+                            const esc = (s: string) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                            const cards = stops.map((st, idx) => `
+                              <div class="card">
+                                <div class="eyebrow">HỘ CHIẾU ẨM THỰC · ${esc(tr.city || 'BIÊN HÒA')}</div>
+                                <h2>${esc(st.place_name || `Trạm #${idx + 1}`)}</h2>
+                                <div class="dish">Món gợi ý: <strong>${esc(st.dish_name || 'Đặc sản tại quán')}</strong> (${esc(st.slot_label || '')})</div>
+                                ${st.qr_svg_data_url ? `<img class="qr" src="${st.qr_svg_data_url}" alt="QR" />` : `<div class="code">${esc(st.qr_token || '')}</div>`}
+                                <div class="token">Mã check-in: <strong>${esc(st.qr_token || '')}</strong></div>
+                                <div class="cta">Quét mã hoặc nhập trên <strong>Taste of Vietnam</strong> để đóng dấu Hộ chiếu & nhận huy hiệu <strong>${esc(tr.badge || 'Thổ địa')}</strong>!</div>
+                              </div>
+                            `).join('');
+                            w.document.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"/><title>Standee QR · ${esc(tr.title)}</title><style>
+                              body{font-family:system-ui,-apple-system,sans-serif;background:#faf5ee;color:#18120f;padding:24px;margin:0}
+                              .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}
+                              .btn{background:#e8452c;color:#fff;border:0;padding:10px 20px;border-radius:999px;font-weight:700;cursor:pointer}
+                              .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:20px}
+                              .card{background:#fff;border:2px solid #e8452c;border-radius:20px;padding:22px;text-align:center;page-break-inside:avoid}
+                              .eyebrow{font-size:11px;font-weight:800;letter-spacing:.12em;color:#e8452c}
+                              h2{margin:8px 0 4px;font-size:20px}
+                              .dish{font-size:13px;color:#5a4d45;margin-bottom:14px}
+                              .qr{width:170px;height:170px;margin:0 auto 10px;display:block}
+                              .token{font-size:13px;background:#faf5ee;display:inline-block;padding:4px 12px;border-radius:99px;margin-bottom:10px}
+                              .cta{font-size:12px;color:#5a4d45;line-height:1.45}
+                              @media print{.top{display:none}body{background:#fff;padding:0}}
+                            </style></head><body><div class="top"><strong>Standee QR đặt bàn · ${esc(tr.title)}</strong><button class="btn" onclick="window.print()">🖨 In A5 / Lưu PDF</button></div><div class="grid">${cards}</div></body></html>`);
+                            w.document.close();
+                          } catch (err) {
+                            toast((err as Error).message || 'Không tải được mã QR Food Trail', 'danger');
+                          }
+                        }}
+                        className="px-3 py-1 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[12px] font-semibold cursor-pointer"
+                      >
+                        🖨 In Standee QR quán
+                      </button>
                       <button
                         type="button"
                         disabled={busy}

@@ -152,6 +152,11 @@ export const LandingPage: React.FC<{
   const [audience, setAudience] = useState<AudienceKey>('diner');
   const [activePersona, setActivePersona] = useState<string>('mom');
   const [scrolled, setScrolled] = useState(false);
+  const incomingRefCode = useMemo(() => {
+    if (typeof window === 'undefined') return null;
+    const raw = new URLSearchParams(window.location.search).get('ref');
+    return raw && /^TOV-[A-F0-9]{6}$/i.test(raw.trim()) ? raw.trim().toUpperCase() : null;
+  }, []);
 
   // Live catalog data from real API — zero fabricated counts
   const [totalDishes, setTotalDishes] = useState<number | null>(null);
@@ -343,6 +348,11 @@ export const LandingPage: React.FC<{
         }}
       >
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-10">
+          {incomingRefCode && (
+            <div className="mb-5 max-w-[680px] mx-auto px-4 py-2.5 rounded-full bg-emerald-500/18 border border-emerald-400/35 text-center text-[13px] text-emerald-100 font-medium">
+              🎁 Bạn nhận được lời mời tham gia (Mã <strong className="text-white">{incomingRefCode}</strong>) — mở ứng dụng & đăng ký để cả 2 cùng nhận thưởng điểm đổi Voucher!
+            </div>
+          )}
           {/* Perspective Switcher */}
           <div className="flex justify-center">
             <div

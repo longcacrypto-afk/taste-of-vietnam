@@ -4,6 +4,8 @@ import { getDishImage } from '../lib/imageMap';
 import { MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
 import { playSound } from '../lib/soundFx';
+import { exportOrShareStoryCard } from '../lib/storyCard';
+import { TasteMatchPanel } from '../components/TasteMatchPanel';
 import { RouteId } from '../components/Shell';
 
 const BLIND_BOX_THEMES = [
@@ -64,7 +66,8 @@ interface SpinRes {
 
 export function SpinPage({ onNavigate }: SpinPageProps) {
   const { toast, soundEnabled, toggleSound } = useAppUi();
-  const [mode, setMode] = useState<'wheel' | 'duel' | 'blindbox' | 'fortune'>('wheel');
+  const initialMatchCode = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('match') : null;
+  const [mode, setMode] = useState<'wheel' | 'duel' | 'blindbox' | 'fortune' | 'match'>(initialMatchCode ? 'match' : 'wheel');
   // Interactive Blind Box state (4 mystery boxes)
   const [shakingBoxIdx, setShakingBoxIdx] = useState<number | null>(null);
   const [openedBoxIdx, setOpenedBoxIdx] = useState<number | null>(null);
@@ -573,6 +576,13 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
           )}
           <button
             type="button"
+            onClick={() => setMode('match')}
+            className={`px-2.5 sm:px-4 py-2 rounded-full text-[12px] sm:text-[13px] border cursor-pointer text-center truncate ${mode === 'match' ? 'bg-[var(--tov-brand-primary)] text-white border-transparent font-semibold' : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'}`}
+          >
+            💘 Hợp gu
+          </button>
+          <button
+            type="button"
             onClick={toggleSound}
             title={soundEnabled ? 'Đang bật âm thanh hiệu ứng' : 'Đang tắt âm thanh'}
             className={`col-span-2 sm:col-span-1 px-3 py-2 rounded-full text-[12px] border cursor-pointer text-center font-semibold ${
@@ -645,7 +655,12 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
         </button>
       </div>
 
-      {/* Desktop 2-Col (Left Interactive Wheel + Right Picked Dish Showcase) */}
+      {/* Desktop 2-Col (Left Interactive Wheel + Right Picked Dish Showcase) OR Full-Width Taste Match */}
+      {mode === 'match' ? (
+        <div className="mt-5 max-w-[820px] mx-auto">
+          <TasteMatchPanel initialMatchCode={initialMatchCode} onNavigate={onNavigate} />
+        </div>
+      ) : (
       <div className="mt-4 lg:mt-8 grid grid-cols-1 lg:grid-cols-[1fr_480px] gap-6 lg:gap-[48px] items-center">
         {/* Interactive Editorial Wheel OR 3-Second Pairwise Duel OR Blind Box / Fortune */}
         {mode === 'duel' ? (
@@ -860,8 +875,31 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
             </div>
 
             {openedBoxIdx !== null && (
-              <div className="p-3.5 rounded-[16px] bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[13px] font-medium text-center">
-                ✨ “{fortuneLine}”
+              <div className="p-3.5 rounded-[16px] bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[13px] font-medium flex flex-wrap items-center justify-between gap-2.5">
+                <span>✨ “{fortuneLine}”</span>
+                {boxDishes[openedBoxIdx] && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const bd = boxDishes[openedBoxIdx]!;
+                      const box = activeBlindBoxes[openedBoxIdx];
+                      const res = await exportOrShareStoryCard({
+                        eyebrow: 'HỘP MÙ KHẨU VỊ HÔM NAY',
+                        badgeText: `${box?.emoji || '🎁'} ${box?.name || 'Hộp mù bí ẩn'}`,
+                        emoji: box?.emoji || '🎁',
+                        headline: bd.name || bd.dish_name || 'Món ngon bất ngờ',
+                        subline: `${REGION_LABEL[bd.region || ''] || 'Ẩm thực Việt'}${(bd.ref_price || bd.price_vnd) ? ` · ${formatVnd(bd.ref_price || bd.price_vnd)}` : ''}`,
+                        quote: fortuneLine,
+                        ctaLine: 'Mở Hộp Mù xem hôm nay bạn trúng món gì!',
+                        filename: `hop-mu-${bd.id || 'mon'}.png`,
+                      });
+                      toast(res === 'shared' ? 'Đã mở chia sẻ ảnh Story!' : 'Đã tải ảnh Story 9:16 Hộp Mù!', 'herb');
+                    }}
+                    className="px-3.5 py-1.5 rounded-full bg-[var(--tov-espresso)] text-white text-[12px] font-bold cursor-pointer shrink-0"
+                  >
+                    📸 Xuất ảnh Story 9:16
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -933,6 +971,28 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
                 </div>
                 <div className="font-editorial font-semibold text-[21px] sm:text-[24px] leading-snug text-white">
                   “{fortuneLine}”
+                </div>
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const st = activeFortuneSticks[drawnStickIdx] || activeFortuneSticks[0];
+                      const res = await exportOrShareStoryCard({
+                        eyebrow: 'QUẺ BÓI ẨM THỰC VIỆT',
+                        badgeText: `QUẺ SỐ ${st?.num || '01'} · ${fortuneRank}`,
+                        emoji: '🎋',
+                        headline: picked?.name || picked?.dish_name || 'Món ngon hợp duyên hôm nay',
+                        subline: picked ? `${REGION_LABEL[picked.region || ''] || 'Ẩm thực Việt'}${(picked.ref_price || picked.price_vnd) ? ` · ${formatVnd(picked.ref_price || picked.price_vnd)}` : ''}` : undefined,
+                        quote: fortuneLine,
+                        ctaLine: 'Rút quẻ ẩm thực hôm nay cùng Măm AI!',
+                        filename: `que-am-thuc-${st?.num || '01'}.png`,
+                      });
+                      toast(res === 'shared' ? 'Đã mở chia sẻ ảnh Story!' : 'Đã tải ảnh Story 9:16 Quẻ Ẩm Thực!', 'herb');
+                    }}
+                    className="px-4 py-2 rounded-full bg-[#FAF5EE] text-[#18120F] text-[12.5px] font-bold cursor-pointer hover:bg-white"
+                  >
+                    📸 Tải ảnh Story 9:16 khoe Quẻ
+                  </button>
                 </div>
               </div>
             ) : (
@@ -1148,6 +1208,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }

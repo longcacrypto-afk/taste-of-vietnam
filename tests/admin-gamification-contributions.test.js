@@ -210,3 +210,73 @@ test('Gamification Engine: Quest claim (no double-claim), M13 Voucher & Title re
   const lb2 = await req(store, 'GET', '/api/v1/gamification/leaderboard?period=all');
   assert.ok(!lb2.data.items.some(x => x.user_id === user.user.id));
 });
+
+test('Viral Loop: 2-Way Referral credits both parties, notifies referrer via M8, blocks self/duplicate claim', async () => {
+  process.env.ADMIN_PHONES = '0900000001';
+  const store = createInitialStore();
+  const admin = await loginPhone(store, '0900000001');
+  const userA = await loginPhone(store, '0905556667');
+  const userB = await loginPhone(store, '0906667778');
+
+  const refA = await req(store, 'GET', '/api/v1/gamification/referral', {}, userA.token);
+  assert.equal(refA.status, 200);
+  assert.match(refA.data.code, /^TOV-[A-F0-9]{6}$/);
+
+  // Self-referral blocked (400)
+  const selfTry = await req(store, 'POST', '/api/v1/gamification/referral/claim', { code: refA.data.code }, userA.token);
+  assert.equal(selfTry.status, 400);
+
+  // User B claims User A's code -> both get +30 pts
+  const claim = await req(store, 'POST', '/api/v1/gamification/referral/claim', { code: refA.data.code }, userB.token);
+  assert.equal(claim.status, 200);
+  assert.equal(claim.data.claimed, true);
+  assert.equal(claim.data.bonus_points, 30);
+
+  // Duplicate claim blocked (409)
+  const dup = await req(store, 'POST', '/api/v1/gamification/referral/claim', { code: refA.data.code }, userB.token);
+  assert.equal(dup.status, 409);
+
+  // Both hubs reflect +30 pts & User A got M8 notification
+  const hubA = await req(store, 'GET', '/api/v1/gamification/hub', {}, userA.token);
+  const hubB = await req(store, 'GET', '/api/v1/gamification/hub', {}, userB.token);
+  assert.ok(hubA.data.spendable_points >= 30);
+  assert.ok(hubB.data.spendable_points >= 30);
+
+  const inboxA = await req(store, 'GET', '/api/v1/notifications', {}, userA.token);
+  assert.ok((inboxA.data.items || []).some(n => n.title.includes('giới thiệu bạn bè')));
+
+  const adminOv = await req(store, 'GET', '/api/v1/admin/gamification/overview', {}, admin.token);
+  assert.ok(adminOv.data.referrals.total >= 1);
+});
+
+test('Viral Loop: Taste Match (zero-friction public persona & % compatibility with real Lá Guard dishes)', async () => {
+  const store = createInitialStore();
+  const qs = await req(store, 'GET', '/api/v1/viral/taste-match/questions');
+  assert.equal(qs.status, 200);
+  assert.equal(qs.data.questions.length, 5);
+
+  // Anonymous challenger creates a Taste Match card
+  const created = await req(store, 'POST', '/api/v1/viral/taste-match', {
+    display_name: 'Minh Anh',
+    answers: ['A', 'A', 'A', 'B', 'A']
+  });
+  assert.equal(created.status, 201);
+  assert.match(created.data.code, /^TM-[A-Z0-9]{6}$/);
+  assert.ok(created.data.persona?.title);
+  assert.ok(created.data.recommended_dishes.length >= 1);
+
+  // Anonymous friend opens link & compares answers
+  const fetched = await req(store, 'GET', `/api/v1/viral/taste-match/${created.data.code}`);
+  assert.equal(fetched.status, 200);
+  assert.equal(fetched.data.display_name, 'Minh Anh');
+
+  const cmp = await req(store, 'POST', `/api/v1/viral/taste-match/${created.data.code}/compare`, {
+    display_name: 'Hoàng Nam',
+    answers: ['A', 'A', 'A', 'B', 'B']
+  });
+  assert.equal(cmp.status, 200);
+  assert.equal(cmp.data.comparison.matches, 4);
+  assert.equal(cmp.data.comparison.score_pct, 91);
+  assert.ok(cmp.data.shared_dishes.length >= 1);
+});
+
