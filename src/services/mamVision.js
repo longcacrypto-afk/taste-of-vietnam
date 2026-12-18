@@ -14,6 +14,8 @@ import { chatCompletion, llmAvailable, llmConfig, DEFAULT_MODEL } from './llmCli
 import { buildCandidates } from './candidatePipeline.js';
 import { removeVietnameseTones } from './textUtils.js';
 import { allergensForIngredient, effectiveAllergens } from './allergenLexicon.js';
+import { effectiveHardAllergies } from './profileService.js';
+import { publicPopularity } from './mamPopularity.js';
 
 export const MAX_IMAGES = 3;
 export const MAX_IMAGE_BYTES = 1.5 * 1024 * 1024;
@@ -177,7 +179,15 @@ export function matchCatalogueDish(guess, dishes = []) {
 // Vietnamese tones carry meaning ("sỏi" ≠ "sợi", "cá" ≠ "cà"): compare with tones, unless the
 // item was typed without any (then tone-insensitive).
 const toned = s => String(s || '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
-export function itemMatches(itemName, ingredientName) {
+function isBaseIngredientRecipe(d) {
+  if (!d) return false;
+  const id = String(d.id || d.dish_id || '');
+  if (id.startsWith('MCP-B')) return true;
+  if (d.recipe_meta?.group_type === 'ingredient_base') return true;
+  return Array.isArray(d.tags) && d.tags.includes('Nguyên liệu cơ bản');
+}
+
+function itemMatchesSingle(itemName, ingredientName) {
   const plain = /^[\x00-\x7F]*$/.test(String(itemName || ''));
   const n = plain ? norm : toned;
   const f = n(itemName), g = n(ingredientName);
@@ -189,7 +199,18 @@ export function itemMatches(itemName, ingredientName) {
   return String(ingredientName).split(/&|,|\//).map(n).filter(p => p.length >= 2 && !GENERIC.test(p)).some(p => (` ${f} `).includes(` ${p} `));
 }
 
-const userAllergies = view => [...new Set((view.userProfile?.hard_allergies || []).filter(t => typeof t === 'string'))];
+export function itemMatches(itemName, ingredientName) {
+  if (itemMatchesSingle(itemName, ingredientName)) return true;
+  // Alias fallback via INGREDIENT_DICT (e.g. "ba rọi" ↔ "Thịt ba chỉ", "đậu phụ" ↔ "Đậu hũ")
+  const hit = lookupIngredient(itemName);
+  if (hit?.exact) {
+    const terms = [hit.entry.name, ...(hit.entry.aliases || [])];
+    if (terms.some(t => t && itemMatchesSingle(t, ingredientName))) return true;
+  }
+  return false;
+}
+
+const userAllergies = view => effectiveHardAllergies(view.userProfile || {});
 
 /** Allergy tags (of the user's) an item name may carry. */
 export function itemAllergyWarnings(name, allergies) {
@@ -200,15 +221,19 @@ export function itemAllergyWarnings(name, allergies) {
 
 /**
  * Dishes to cook from confirmed items: catalogue only, through buildCandidates (allergy hard
- * filter, dislikes/diet/safety), never drinks, re-checked against ingredient-level allergens.
+ * filter, dislikes/diet/safety), never drinks or base sauces, re-checked against ingredient-level allergens.
  */
-export function suggestFromIngredients(view, names, { limit = 3 } = {}) {
+export function suggestFromIngredients(view, names, { limit = 3, popularity = null } = {}) {
   const items = [...new Set(names.map(n => String(n || '').trim()).filter(n => n.length >= 2))].slice(0, 30);
   const allergies = userAllergies(view);
   const seen = new Map();
   for (const slot of ['breakfast', 'lunch', 'dinner', 'snack']) {
     const r = buildCandidates({ ...view, suggestionHistory: [] }, { mode: 'cook', meal_slot: slot, budget_min: 0, budget_max: 100000000, allow_unpriced_recipe: true });
-    for (const c of r.candidates) if (!seen.has(c.dish_id) && c.dish && c.dish.category !== 'drink') seen.set(c.dish_id, c.dish);
+    for (const c of r.candidates) {
+      if (!seen.has(c.dish_id) && c.dish && c.dish.category !== 'drink' && !isBaseIngredientRecipe(c.dish)) {
+        seen.set(c.dish_id, c.dish);
+      }
+    }
   }
   const out = [];
   for (const dish of seen.values()) {
@@ -219,12 +244,18 @@ export function suggestFromIngredients(view, names, { limit = 3 } = {}) {
     const matched = [], missing = [];
     for (const ing of ings) (items.some(n => itemMatches(n, ing.name)) ? matched : missing).push(ing.name);
     if (!matched.length) continue;
-    out.push({ dish_id: dish.id, dish_name: dish.name, img_key: dish.img_key || null, coverage_pct: Math.round(matched.length / ings.length * 100),
+    const pop = popularity instanceof Map ? popularity.get(dish.id) : null;
+    const popPub = publicPopularity(pop);
+    out.push({ dish_id: dish.id, dish_name: dish.name, img_key: dish.img_key || null, region: dish.region || null,
+      coverage_pct: Math.round(matched.length / ings.length * 100),
       matched, missing: missing.slice(0, 6), missing_count: missing.length, prep_minutes: Number.isFinite(dish.prep_minutes) ? dish.prep_minutes : null,
-      calories: Number.isFinite(dish.calories) ? dish.calories : null, has_recipe: Array.isArray(dish.steps) && dish.steps.length > 0 });
+      calories: Number.isFinite(dish.calories) ? dish.calories : null, has_recipe: Array.isArray(dish.steps) && dish.steps.length > 0,
+      ...(popPub ? { popularity: popPub } : {}),
+      _pop_score: pop?.popularity_score || 0 });
   }
-  out.sort((a, b) => b.coverage_pct - a.coverage_pct || b.matched.length - a.matched.length || (a.prep_minutes ?? 999) - (b.prep_minutes ?? 999) || a.dish_id.localeCompare(b.dish_id));
-  return { suggestions: out.slice(0, limit), applied_allergies: allergies.map(t => ({ tag: t, label: ALLERGY_VI[t] || t })), items };
+  out.sort((a, b) => b.coverage_pct - a.coverage_pct || b.matched.length - a.matched.length || b._pop_score - a._pop_score || (a.prep_minutes ?? 999) - (b.prep_minutes ?? 999) || a.dish_id.localeCompare(b.dish_id));
+  const suggestions = out.slice(0, limit).map(({ _pop_score, ...rest }) => rest);
+  return { suggestions, applied_allergies: allergies.map(t => ({ tag: t, label: ALLERGY_VI[t] || t })), items };
 }
 
 export function ingredientsReply(res) {
@@ -237,16 +268,21 @@ export function ingredientsReply(res) {
 const TYPE_LABEL = { ingredients: 'nguyên liệu', fridge: 'tủ lạnh' };
 
 /** Builds the chat answer for a validated vision result (no invented dishes, prices or places). */
-export function visionReply(v, view, { who = 'bạn' } = {}) {
+export function visionReply(v, view, { who = 'bạn', popularity = null } = {}) {
   const allergies = userAllergies(view);
   const dishes = view.dishes || [];
   if (v.type === 'ingredients' || v.type === 'fridge') {
     const items = v.items.map(it => ({ ...it, allergy: itemAllergyWarnings(it.name_vi, allergies).map(t => ALLERGY_VI[t] || t) }));
     const warn = items.filter(i => i.allergy.length);
+    const safeNames = items.filter(i => !i.maybe_empty && i.allergy.length === 0).map(i => i.name_vi);
+    const preview = safeNames.length ? suggestFromIngredients(view, safeNames, { limit: 3, popularity }).suggestions : [];
+    const previewNote = preview.length
+      ? `\nMăm nhẩm thấy có thể nấu được ${preview.length} món từ công thức sẵn có (${preview.map(p => p.dish_name).join(', ')}) — ${who} xác nhận danh sách nguyên liệu để xem chi tiết từng món nhé.`
+      : '';
     const reply = items.length
-      ? `Măm thấy ${v.type === 'fridge' ? 'trong tủ lạnh' : 'trong ảnh'} có ${items.length} thứ. ${who.charAt(0).toUpperCase() + who.slice(1)} sửa lại danh sách (bấm ✕ để bỏ, thêm thứ còn thiếu) rồi bấm "Xác nhận" để Măm gợi ý món nhé.${warn.length ? `\nLưu ý: ${warn.map(i => `${i.name_vi} (${i.allergy.join(', ')})`).join(', ')} trùng dị ứng trong hồ sơ.` : ''}${items.some(i => i.maybe_empty) ? `\nCó thể đã hết (chai/lon rỗng?): ${items.filter(i => i.maybe_empty).map(i => i.name_vi).join(', ')} — bấm ✕ nếu đã hết.` : ''}`
+      ? `Măm thấy ${v.type === 'fridge' ? 'trong tủ lạnh' : 'trong ảnh'} có ${items.length} thứ. ${who.charAt(0).toUpperCase() + who.slice(1)} sửa lại danh sách (bấm ✕ để bỏ, thêm thứ còn thiếu) rồi bấm "Xác nhận" để Măm gợi ý món nhé.${warn.length ? `\nLưu ý: ${warn.map(i => `${i.name_vi} (${i.allergy.join(', ')})`).join(', ')} trùng dị ứng trong hồ sơ.` : ''}${items.some(i => i.maybe_empty) ? `\nCó thể đã hết (chai/lon rỗng?): ${items.filter(i => i.maybe_empty).map(i => i.name_vi).join(', ')} — bấm ✕ nếu đã hết.` : ''}${previewNote}`
       : `Măm chưa nhận ra rõ ${TYPE_LABEL[v.type]} nào trong ảnh. ${who.charAt(0).toUpperCase() + who.slice(1)} chụp gần và sáng hơn, hoặc gõ thêm nguyên liệu vào danh sách rồi bấm "Xác nhận" nhé.`;
-    return { reply, vision: { type: v.type, items, needs_confirm: true, summary: v.summary }, quick_replies: [] };
+    return { reply, vision: { type: v.type, items, needs_confirm: true, summary: v.summary, ...(preview.length ? { preview_suggestions: preview } : {}) }, quick_replies: [] };
   }
   if (v.type === 'dish') {
     const d = v.dish_guess ? matchCatalogueDish(v.dish_guess, dishes) : null;

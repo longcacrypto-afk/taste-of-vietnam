@@ -18,6 +18,7 @@ import { personalizationOff } from '../services/profileService.js';
 import { validateImages, llmVision, visionReply, visionAvailable, imageDailyLimit, vnDay, visionModel,
   suggestFromIngredients, ingredientsReply, VISION_OFFLINE_REPLY, VISION_FAILED_REPLY } from '../services/mamVision.js';
 import { buildEatingHistory, buildFoodMap, buildInsights, loadEatingSources } from '../services/eatingHistory.js';
+import { computeDishPopularity } from '../services/mamPopularity.js';
 import { idleMs, isIdle, isConversationId, isGuestConversationId, newGuestConversationId, getOwnConversation, createConversation,
   appendMessages, listConversations, pruneConversations, paginate, listRow, messagesPage, cleanTitle, LIST_PAGE, MESSAGES_PAGE,
   GUEST_MAX_CONVERSATIONS, MAX_CONVERSATIONS, MAX_AGE_DAYS } from '../services/mamConversations.js';
@@ -93,7 +94,9 @@ const optionBrief = o => ({ dish_id: o.dish_id, dish_name: o.dish_name, img_key:
   region: o.region ?? null, is_soup: o.is_soup === true, calories: o.calories ?? null,
   place_id: o.place?.place_id ?? null, place_name: o.place?.place_name ?? null, distance_m: o.place ? Math.round(o.place.distance_m) : null,
   price_per_person_vnd: o.price_per_person_vnd ?? null, estimated_group_cost_vnd: o.estimated_group_cost_vnd ?? null,
-  is_sponsored: o.is_sponsored === true, prep_minutes: o.prep_minutes ?? null, ...(o.is_demo === true ? { is_demo: true } : {}) });
+  is_sponsored: o.is_sponsored === true, prep_minutes: o.prep_minutes ?? null,
+  ...(o.popularity ? { popularity: o.popularity } : {}),
+  ...(o.is_demo === true ? { is_demo: true } : {}) });
 const replyBrief = t => redactPii(String(t || '')).slice(0, 900);
 
 async function saveTurn(ctx, session, turn, { calls = 0, tokens = 0, guestMem, reset = false, images = 0, now = Date.now() } = {}) {
@@ -142,7 +145,8 @@ async function textChat(ctx, rawQuery) {
       if (hf.length) memory = mergeFacts(memory || emptyMemory(), hf, now);
       try { insights = buildInsights((await eating(ctx, since)).events, { now }); } catch { insights = null; }
     }
-    const result = await runMamChat(view, rawQuery, { session, llmBudget: budget, now, memory, insights });
+    const popularity = await computeDishPopularity(ctx.repo, ms);
+    const result = await runMamChat(view, rawQuery, { session, llmBudget: budget, now, memory, insights, popularity, personalizationDisabled: noPersonal });
     const nextMemory = noPersonal ? null : result.memory ? { ...result.memory, history_cleared_at: memory?.history_cleared_at || null } : memory;
     if (userId && nextMemory) await saveMemory(ms, ctx.authUser, nextMemory);
     const calls = Array.from({ length: result.llm.calls }, () => now);
@@ -239,9 +243,9 @@ async function visionChat(ctx) {
     return { status: 429, data: { ...base, error: reply, kind: 'vision_limit', reply, assistant_message: reply, vision: { status: 'daily_limit', used, limit }, ai_source: 'local', ai_label: AI_LABELS.local } };
   }
   const r = await llmVision(v.images, text ? redactPii(redactName(text)) : '');
-  const view = await ctx.view();
+  const [view, popularity] = await Promise.all([ctx.view(), computeDishPopularity(ctx.repo, ms)]);
   let out;
-  if (r.ok) out = { ...base, kind: 'vision', ...visionReply(r.vision, view) };
+  if (r.ok) out = { ...base, kind: 'vision', ...visionReply(r.vision, view, { popularity }) };
   else out = { ...base, kind: 'vision_failed', reply: VISION_FAILED_REPLY, vision: { status: 'failed' } };
   out.assistant_message = out.reply;
   out.ai_source = 'llm'; out.ai_label = AI_LABELS.llm;
@@ -446,13 +450,36 @@ export default {
       if (!raw) return util.bad('items phải là danh sách nguyên liệu');
       const names = raw.slice(0, 30).map(i => util.cleanText(typeof i === 'string' ? i : (i?.name_vi || i?.name), 60)).filter(n => n.length >= 2);
       if (!names.length) return util.bad('Cần ít nhất 1 nguyên liệu');
-      const res = suggestFromIngredients(await ctx.view(), names);
-      const data = { kind: 'ingredient_dishes', reply: ingredientsReply(res), ...res, quick_replies: [], ai_source: 'local', ai_label: 'Dữ liệu món của Măm' };
+      const [view, popularity] = await Promise.all([ctx.view(), computeDishPopularity(repo, ms)]);
+      const res = suggestFromIngredients(view, names, { popularity });
+      const qr = res.suggestions.length >= 2
+        ? [
+            { label: 'So sánh các món này', query: 'So sánh các món vừa gợi ý giúp mình chọn với' },
+            { label: `Cách nấu ${res.suggestions[0].dish_name}`, query: `Cách nấu ${res.suggestions[0].dish_name}` },
+          ]
+        : res.suggestions.length === 1
+          ? [{ label: `Cách nấu ${res.suggestions[0].dish_name}`, query: `Cách nấu ${res.suggestions[0].dish_name}` }]
+          : [];
+      const data = { kind: 'ingredient_dishes', reply: ingredientsReply(res), ...res, quick_replies: qr, ai_source: 'local', ai_label: 'Dữ liệu món của Măm' };
+      // Save suggested dish IDs in session turns so immediate follow-up Q&A ("món 1 nấu sao?") works!
+      if (userId && res.suggestions.length > 0) {
+        const s = await loadSession(ms, userId);
+        await saveTurn(ctx, s, {
+          query: `[xác nhận ${names.length} nguyên liệu]`,
+          intent: null,
+          exclude_dish_ids: [],
+          option_dish_ids: res.suggestions.map(x => x.dish_id),
+          talk: { kind: 'ingredient_dishes' },
+          reply: replyBrief(data.reply),
+          source: 'local',
+          at: new Date().toISOString()
+        });
+      }
       // Kept in the conversation the photo was in (accounts; guests keep it on the device).
       const own = body.conversation_id && !isGuest(ctx.authUser) ? await getOwnConversation(ms, userId, body.conversation_id) : null;
       if (body.conversation_id && !isGuest(ctx.authUser) && !own) return util.notFound('Không tìm thấy cuộc trò chuyện');
       if (own) {
-        const row = await appendMessages(ms, own.id, [{ role: 'assistant', kind: 'ingredient_dishes', text: data.reply, ai_label: data.ai_label, ai_source: 'local', suggestions: res.suggestions }]);
+        const row = await appendMessages(ms, own.id, [{ role: 'assistant', kind: 'ingredient_dishes', text: data.reply, ai_label: data.ai_label, ai_source: 'local', suggestions: res.suggestions, quick_replies: qr }]);
         data.conversation = listRow(row);
       }
       return { status: 200, data };

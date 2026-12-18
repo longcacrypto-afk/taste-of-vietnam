@@ -464,6 +464,22 @@ export class PostgresRepository {
     return Number((await this.q('SELECT COUNT(*)::int AS n FROM suggestion_history WHERE user_id = $1', [userId])).rows[0].n);
   }
 
+  async listPopularDishPicks() {
+    const r = await this.q(
+      `SELECT dish_id,
+              COUNT(*) FILTER (WHERE action = 'eaten')::int AS eaten_count,
+              COUNT(*) FILTER (WHERE action = 'liked')::int AS liked_count
+         FROM suggestion_history
+        WHERE dish_id IS NOT NULL AND action IN ('eaten', 'liked')
+        GROUP BY dish_id`
+    );
+    return r.rows.map(x => ({
+      dish_id: x.dish_id,
+      eaten_count: Number(x.eaten_count) || 0,
+      liked_count: Number(x.liked_count) || 0
+    }));
+  }
+
   async listCollections(userId) {
     if (!userId) return [];
     const r = await this.q('SELECT id, name, dish_ids FROM saved_collections WHERE user_id = $1 ORDER BY position, id', [userId]);

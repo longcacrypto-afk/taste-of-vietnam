@@ -66,6 +66,18 @@ export const LLM_PROVIDER_PRESETS = [
     hint: 'Gọi trực tiếp Anthropic Messages API (x-api-key). Xuất sắc cho biên tập công thức và câu chuyện di sản.'
   },
   {
+    id: 'river',
+    label: 'River AI (Multi-Model · Vision)',
+    badge: 'Nhanh · Vision',
+    api_format: 'openai',
+    base_url: 'https://api.river.ai/v1',
+    key_optional: false,
+    models: ['deepseek-ai/DeepSeek-V4.1-Flash', 'Qwen/Qwen4-35B-A3B-FP8', 'moonshotai/Kimi-K3', 'Qwen/Qwen3.8-27B-FP8', 'zai-org/GLM-5.3-Flash'],
+    default_model: 'deepseek-ai/DeepSeek-V4.1-Flash',
+    default_vision_model: 'deepseek-ai/DeepSeek-V4.1-Flash',
+    hint: 'Tương thích OpenAI, hỗ trợ JSON mode nhanh và nhận diện ảnh nguyên liệu/món ăn bằng Vision.'
+  },
+  {
     id: 'cometapi',
     label: 'CometAPI Gateway',
     badge: 'Multi-Model',
@@ -245,7 +257,7 @@ export function llmConfig(env = process.env) {
   const disabled = String(env.LLM_DISABLED || '').toLowerCase() === 'true';
   let apiKey = env.LLM_API_KEY || '';
   let baseUrl = (env.LLM_BASE_URL || DEFAULT_BASE).replace(/\/+$/, '');
-  let provider = /cometapi\.com/.test(baseUrl) ? 'cometapi' : 'openai_compatible';
+  let provider = /river\.ai/.test(baseUrl) ? 'river' : /cometapi\.com/.test(baseUrl) ? 'cometapi' : 'openai_compatible';
   if (!apiKey && env.GEMINI_API_KEY) {
     apiKey = env.GEMINI_API_KEY;
     if (!env.LLM_BASE_URL) { baseUrl = GEMINI_OPENAI_BASE; provider = 'gemini_openai'; }

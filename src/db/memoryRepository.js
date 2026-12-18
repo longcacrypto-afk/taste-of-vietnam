@@ -217,6 +217,22 @@ export class MemoryRepository {
     return list.length;
   }
 
+  async listPopularDishPicks() {
+    const counts = new Map();
+    const bump = (list) => {
+      for (const h of Array.isArray(list) ? list : []) {
+        if (!h?.dish_id || !['eaten', 'liked'].includes(h.action)) continue;
+        const cur = counts.get(h.dish_id) || { dish_id: h.dish_id, eaten_count: 0, liked_count: 0 };
+        if (h.action === 'eaten') cur.eaten_count += 1;
+        else if (h.action === 'liked') cur.liked_count += 1;
+        counts.set(h.dish_id, cur);
+      }
+    };
+    bump(this.store.suggestionHistory);
+    for (const u of Object.values(this.store.users || {})) bump(u?.suggestionHistory);
+    return [...counts.values()];
+  }
+
   async listCollections(userId) {
     if (!userId) {
       this.store.savedCollections = this.store.savedCollections || [

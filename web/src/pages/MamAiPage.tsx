@@ -18,7 +18,15 @@ interface FlatChatOption extends ChatOption {
   is_demo?: boolean;
   matched?: string[];
   missing?: string[];
+  coverage_pct?: number;
   uses_expiring?: boolean;
+  popularity?: {
+    picks_count: number;
+    avg_rating?: number | null;
+    ratings_count?: number;
+    is_popular?: boolean;
+    badge?: string | null;
+  } | null;
 }
 
 interface VisionIngredientDraft {
@@ -49,6 +57,7 @@ interface ChatMsg {
   latencyMs?: number | null;
   feedback?: 'up' | 'down';
   visionIngredients?: VisionIngredientDraft[];
+  visionPreviewDishes?: FlatChatOption[];
   visionDishRef?: VisionDishRef | null;
   visionConfirmed?: boolean;
   failedQuery?: string;
@@ -78,14 +87,22 @@ interface StarterCard {
   subtitle: string;
   prompt: string;
   intent?: string;
+  action?: 'pick_photo';
 }
 
 const STARTER_CARDS: StarterCard[] = [
   {
-    icon: '🍜',
-    title: 'Món nước ấm bụng',
-    subtitle: 'Phở, bún, canh nóng 3 miền',
-    prompt: 'Gợi ý 3 món nước ấm bụng dưới 50k gần nhà',
+    icon: '🔥',
+    title: 'Món nhiều người chọn',
+    subtitle: 'Top món cộng đồng yêu thích hợp gu bạn',
+    prompt: 'Gợi ý 3 món đang được nhiều người chọn nhất phù hợp với hồ sơ của tôi',
+  },
+  {
+    icon: '📷',
+    title: 'Chụp ảnh nguyên liệu',
+    subtitle: 'Măm đọc tủ lạnh / bàn bếp → gợi ý món',
+    prompt: '',
+    action: 'pick_photo',
   },
   {
     icon: '👨‍👩‍👧‍👦',
@@ -101,16 +118,10 @@ const STARTER_CARDS: StarterCard[] = [
     intent: 'use_fridge',
   },
   {
-    icon: '🍡',
-    title: 'Ăn vặt 3 miền',
-    subtitle: 'Chè, nem rán, bánh tráng trộn',
-    prompt: 'Chiều nay gợi ý 3 món ăn vặt ngon 3 miền',
-  },
-  {
-    icon: '🥬',
-    title: 'Món chay thanh đạm',
-    subtitle: 'Nhẹ bụng, chuẩn vị tự nhiên',
-    prompt: 'Gợi ý món chay thanh đạm dễ nấu hôm nay',
+    icon: '🍜',
+    title: 'Món nước ấm bụng',
+    subtitle: 'Phở, bún, canh nóng 3 miền',
+    prompt: 'Gợi ý 3 món nước ấm bụng dưới 50k gần nhà',
   },
   {
     icon: '⚡',
@@ -121,6 +132,7 @@ const STARTER_CARDS: StarterCard[] = [
 ];
 
 const COMPOSER_MODIFIERS = [
+  { id: 'popular', label: '🔥 Hot nhất', phrase: 'món nhiều người chọn nhất' },
   { id: 'cook', label: '🍳 Tự nấu', phrase: 'tự nấu tại nhà' },
   { id: 'soup', label: '🍜 Món nước', phrase: 'món nước' },
   { id: 'no_spice', label: '🌿 Không cay', phrase: 'không cay' },
@@ -240,6 +252,14 @@ export function MamAiPage({
   const [editingConvTitle, setEditingConvTitle] = useState('');
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [profileAllergies, setProfileAllergies] = useState<string[]>([]);
+  const [profileTaste, setProfileTaste] = useState<{
+    regions: string[];
+    diet_mode?: string;
+    budget_max?: number;
+    cook_max_minutes?: number | null;
+    household_count?: number;
+  }>({ regions: [] });
+  const [visionAddInput, setVisionAddInput] = useState<Record<string, string>>({});
   const [fridgeCount, setFridgeCount] = useState<number>(0);
   const [weeklyCount, setWeeklyCount] = useState<number>(0);
   const [refDishes, setRefDishes] = useState<Dish[]>([]);
@@ -302,13 +322,37 @@ export function MamAiPage({
           (): { days?: Array<{ meals?: unknown[]; slots?: unknown[] }>; items?: unknown[] } => ({})
         ),
         apiGet<{ items?: Dish[] }>('/dishes?limit=24').catch((): { items?: Dish[] } => ({ items: [] })),
-        apiGet<{ hard_allergies?: string[] }>('/me/profile').catch((): { hard_allergies?: string[] } => ({})),
+        apiGet<{
+          hard_allergies?: string[];
+          regions?: string[];
+          diet_mode?: string;
+          budget_max?: number;
+          cook_max_minutes?: number | null;
+          household?: Array<{ eats_with?: boolean }>;
+        }>('/me/profile').catch(
+          (): {
+            hard_allergies?: string[];
+            regions?: string[];
+            diet_mode?: string;
+            budget_max?: number;
+            cook_max_minutes?: number | null;
+            household?: Array<{ eats_with?: boolean }>;
+          } => ({})
+        ),
       ]);
       setConvs(cRes.items || cRes.conversations || []);
       setConvsLocalOnly(Boolean(cRes.local));
       setMemories(mRes.facts || mRes.items || mRes.memories || []);
       setFridgeCount((fRes.items || []).length);
       setProfileAllergies(Array.isArray(pRes.hard_allergies) ? pRes.hard_allergies : []);
+      const eatingHh = Array.isArray(pRes.household) ? pRes.household.filter((h) => h && h.eats_with !== false).length : 0;
+      setProfileTaste({
+        regions: Array.isArray(pRes.regions) ? pRes.regions : [],
+        diet_mode: pRes.diet_mode,
+        budget_max: pRes.budget_max,
+        cook_max_minutes: pRes.cook_max_minutes ?? null,
+        household_count: eatingHh > 0 ? eatingHh + 1 : 0,
+      });
       const wMeals = Array.isArray(wRes.days)
         ? wRes.days.reduce(
             (sum, day) => sum + (Array.isArray(day.slots) ? day.slots.length : Array.isArray(day.meals) ? day.meals.length : 0),
@@ -527,19 +571,25 @@ export function MamAiPage({
       is_demo?: boolean;
       matched?: string[];
       missing?: string[];
+      coverage_pct?: number;
       uses_expiring?: boolean;
+      region?: string | null;
+      popularity?: FlatChatOption['popularity'];
     }>
   ): FlatChatOption[] {
     return (suggestions || []).map((s) => ({
       dish_id: s.dish_id,
       dish_name: s.dish_name || s.name || 'Món Việt',
       img_key: s.img_key,
+      region: s.region ?? null,
       prep_minutes: s.prep_minutes,
       price_vnd: s.price_vnd ?? s.ref_price,
       is_demo: s.is_demo,
       matched: s.matched,
       missing: s.missing,
+      coverage_pct: s.coverage_pct,
       uses_expiring: s.uses_expiring,
+      popularity: s.popularity ?? null,
     }));
   }
 
@@ -628,7 +678,7 @@ export function MamAiPage({
     }
   }
 
-  async function confirmVisionIngredients(msgId: string, drafts: VisionIngredientDraft[]) {
+  async function confirmVisionIngredients(msgId: string, drafts: VisionIngredientDraft[], saveToFridge = false) {
     const picked = drafts.filter((d) => d.checked && d.name_vi.trim());
     if (!picked.length) {
       toast('Chọn ít nhất 1 nguyên liệu để Măm gợi ý món nhé.', 'espresso');
@@ -636,6 +686,23 @@ export function MamAiPage({
     }
     setBusy(true);
     try {
+      if (saveToFridge) {
+        let savedCnt = 0;
+        for (const it of picked) {
+          try {
+            await apiPost('/fridge/inventory', {
+              name: it.name_vi.trim(),
+              quantity: it.qty_estimate && it.qty_estimate > 0 ? it.qty_estimate : 1,
+              unit: it.unit || 'phần',
+              expires_in_days: 3,
+            });
+            savedCnt++;
+          } catch {
+            // continue saving remaining items
+          }
+        }
+        if (savedCnt > 0) toast(`Đã lưu ${savedCnt} nguyên liệu đã xác nhận vào Tủ lạnh!`, 'herb');
+      }
       const res = await apiPost<{
         assistant_message?: string;
         reply?: string;
@@ -646,12 +713,15 @@ export function MamAiPage({
           name?: string;
           dish_name?: string;
           img_key?: string;
+          region?: string | null;
           prep_minutes?: number;
           ref_price?: number;
           is_demo?: boolean;
           matched?: string[];
           missing?: string[];
+          coverage_pct?: number;
           uses_expiring?: boolean;
+          popularity?: FlatChatOption['popularity'];
         }>;
         quick_replies?: QuickReplyItem[];
         conversation?: { id?: string };
@@ -731,6 +801,17 @@ export function MamAiPage({
         vision?: {
           type?: string;
           items?: Array<{ name_vi?: string; name?: string; qty_estimate?: number; unit?: string; allergy?: string[]; maybe_empty?: boolean }>;
+          preview_suggestions?: Array<{
+            dish_id: string;
+            dish_name?: string;
+            img_key?: string;
+            region?: string | null;
+            prep_minutes?: number;
+            coverage_pct?: number;
+            matched?: string[];
+            missing?: string[];
+            popularity?: FlatChatOption['popularity'];
+          }>;
         };
         conversation?: { id?: string };
         conversation_id?: string;
@@ -773,6 +854,7 @@ export function MamAiPage({
           quickReplies: res.quick_replies || [],
           aiLabel: res.ai_label,
           visionIngredients: visionItems.length ? visionItems : undefined,
+          visionPreviewDishes: res.vision?.preview_suggestions?.length ? mapSuggestionsToOptions(res.vision.preview_suggestions) : undefined,
           visionDishRef: res.dish_ref || null,
         },
       ]);
@@ -1229,7 +1311,11 @@ export function MamAiPage({
                   <button
                     key={card.title}
                     type="button"
-                    onClick={() => send(card.prompt, card.intent ? { intent: card.intent } : undefined)}
+                    onClick={() =>
+                      card.action === 'pick_photo'
+                        ? fileRef.current?.click()
+                        : send(card.prompt, card.intent ? { intent: card.intent } : undefined)
+                    }
                     className={`group p-3 sm:p-3.5 rounded-[16px] sm:rounded-[18px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] hover:shadow-xs text-left transition-all cursor-pointer flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-3 ${
                       cIdx >= 4 ? 'hidden sm:flex' : 'flex'
                     }`}
@@ -1258,7 +1344,11 @@ export function MamAiPage({
                   <button
                     key={card.title}
                     type="button"
-                    onClick={() => send(card.prompt, card.intent ? { intent: card.intent } : undefined)}
+                    onClick={() =>
+                      card.action === 'pick_photo'
+                        ? fileRef.current?.click()
+                        : send(card.prompt, card.intent ? { intent: card.intent } : undefined)
+                    }
                     className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[11.5px] font-medium text-[var(--tov-text-secondary)] cursor-pointer"
                   >
                     {card.icon} {card.title}
@@ -1414,15 +1504,99 @@ export function MamAiPage({
                               </button>
                             ))}
                           </div>
+                          {!m.visionConfirmed && (
+                            <div className="flex items-center gap-1.5 pt-0.5">
+                              <input
+                                type="text"
+                                value={visionAddInput[m.id] || ''}
+                                onChange={(e) => setVisionAddInput((prev) => ({ ...prev, [m.id]: e.target.value }))}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    const val = (visionAddInput[m.id] || '').trim();
+                                    if (!val) return;
+                                    setMsgs((prev) =>
+                                      prev.map((x) =>
+                                        x.id === m.id && x.visionIngredients
+                                          ? {
+                                              ...x,
+                                              visionIngredients: [
+                                                ...x.visionIngredients,
+                                                { name_vi: val, checked: true, allergy: [] },
+                                              ],
+                                            }
+                                          : x
+                                      )
+                                    );
+                                    setVisionAddInput((prev) => ({ ...prev, [m.id]: '' }));
+                                  }
+                                }}
+                                placeholder="+ Thêm nguyên liệu còn thiếu (vd: Hành lá, Trứng gà)..."
+                                className="flex-1 min-w-0 px-3 py-1.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] outline-none focus:border-[var(--tov-herb)]"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const val = (visionAddInput[m.id] || '').trim();
+                                  if (!val) return;
+                                  setMsgs((prev) =>
+                                    prev.map((x) =>
+                                      x.id === m.id && x.visionIngredients
+                                        ? {
+                                            ...x,
+                                            visionIngredients: [
+                                              ...x.visionIngredients,
+                                              { name_vi: val, checked: true, allergy: [] },
+                                            ],
+                                          }
+                                        : x
+                                    )
+                                  );
+                                  setVisionAddInput((prev) => ({ ...prev, [m.id]: '' }));
+                                }}
+                                className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-herb)]/40 text-[var(--tov-herb)] text-[11.5px] font-semibold cursor-pointer shrink-0"
+                              >
+                                + Thêm
+                              </button>
+                            </div>
+                          )}
+                          {m.visionPreviewDishes && m.visionPreviewDishes.length > 0 && !m.visionConfirmed && (
+                            <div className="p-2.5 rounded-[12px] bg-[var(--tov-bg-surface)]/80 border border-[var(--tov-border-hairline)] space-y-1">
+                              <div className="text-[11px] font-semibold text-[var(--tov-text-secondary)]">
+                                💡 Xem nhanh món có thể nấu (bấm Xác nhận để mở chi tiết):
+                              </div>
+                              <div className="flex flex-wrap gap-1.5">
+                                {m.visionPreviewDishes.map((pd) => (
+                                  <span
+                                    key={pd.dish_id}
+                                    className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-elevated)] text-[11.5px] font-semibold text-[var(--tov-text-primary)]"
+                                  >
+                                    🍜 {pd.dish_name}
+                                    {pd.coverage_pct ? ` · ${pd.coverage_pct}%` : ''}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
                           {!m.visionConfirmed ? (
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => confirmVisionIngredients(m.id, m.visionIngredients!)}
-                              className="px-4 py-2 rounded-full bg-[var(--tov-herb)] text-white text-[12.5px] font-semibold cursor-pointer disabled:opacity-50"
-                            >
-                              ✓ Xác nhận &amp; Gợi ý món từ nguyên liệu này
-                            </button>
+                            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => confirmVisionIngredients(m.id, m.visionIngredients!, false)}
+                                className="px-4 py-2 rounded-full bg-[var(--tov-herb)] text-white text-[12.5px] font-semibold cursor-pointer disabled:opacity-50"
+                              >
+                                ✓ Xác nhận &amp; Gợi ý món
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => confirmVisionIngredients(m.id, m.visionIngredients!, true)}
+                                className="px-3.5 py-2 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-herb)]/40 text-[var(--tov-herb)] text-[12px] font-semibold cursor-pointer disabled:opacity-50"
+                              >
+                                🧊 Lưu vào Tủ lạnh &amp; Gợi ý
+                              </button>
+                            </div>
                           ) : (
                             <div className="text-[12px] font-semibold text-[var(--tov-herb)]">
                               ✓ Đã xác nhận nguyên liệu với Măm AI
@@ -1508,10 +1682,16 @@ export function MamAiPage({
                                     onError={(e) => handleFoodImgError(e, opt.dish_id, opt.dish_name)}
                                     className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform"
                                   />
-                                  <div className="absolute top-2 left-2 flex items-center gap-1">
+                                  <div className="absolute top-2 left-2 flex items-center gap-1 flex-wrap">
                                     {opt.is_sponsored && (
                                       <span className="px-2 py-0.5 rounded-full bg-[#0F0F12]/80 text-white text-[9.5px] font-semibold">
                                         Tài trợ
+                                      </span>
+                                    )}
+                                    {opt.popularity && opt.popularity.picks_count > 0 && (
+                                      <span className="px-2 py-0.5 rounded-full bg-[var(--tov-brand-primary)]/90 text-white text-[9.5px] font-semibold">
+                                        🔥 {opt.popularity.is_popular ? 'Hot' : `${opt.popularity.picks_count} chọn`}
+                                        {opt.popularity.avg_rating ? ` · ${opt.popularity.avg_rating}★` : ''}
                                       </span>
                                     )}
                                     {regLabel && (
@@ -1537,11 +1717,11 @@ export function MamAiPage({
                                   >
                                     {displayPrice}
                                   </div>
-                                  <div className="text-[11px] text-[var(--tov-text-muted)] line-clamp-1">
+                                  <div className="text-[11px] text-[var(--tov-text-muted)] line-clamp-2">
                                     {placeName
                                       ? `📍 ${placeName}${distM ? ` · ${formatDistance(distM)}` : ''}`
                                       : opt.matched?.length
-                                        ? `🧊 Khớp ${opt.matched.length} nguyên liệu${opt.uses_expiring ? ' · Cứu hạn dùng' : ''}`
+                                        ? `✓ Khớp ${opt.matched.length} nguyên liệu${opt.coverage_pct ? ` (${opt.coverage_pct}%)` : ''}${opt.uses_expiring ? ' · Cứu hạn dùng' : ''}${opt.missing?.length ? ` · Thiếu: ${opt.missing.slice(0, 2).join(', ')}` : ''}`
                                         : opt.is_soup
                                           ? '🍜 Món nước · Xem công thức'
                                           : '📖 Xem công thức chi tiết'}
@@ -1790,6 +1970,36 @@ export function MamAiPage({
           ) : (
             <div className="text-[12px] text-[var(--tov-text-secondary)]">
               Lọc cứng dị ứng 100% · Chưa khai báo dị nguyên nào.
+            </div>
+          )}
+          {(profileTaste.regions.length > 0 ||
+            (profileTaste.diet_mode && profileTaste.diet_mode !== 'balanced') ||
+            (profileTaste.budget_max && profileTaste.budget_max < 1000000) ||
+            (profileTaste.household_count && profileTaste.household_count > 1)) && (
+            <div className="pt-2 mt-1 border-t border-[var(--tov-herb)]/15 flex flex-wrap gap-1">
+              {profileTaste.regions.map((r) => (
+                <span
+                  key={r}
+                  className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] text-[10.5px] font-semibold"
+                >
+                  🗺 {REGION_LABEL[r] || r}
+                </span>
+              ))}
+              {profileTaste.diet_mode && profileTaste.diet_mode !== 'balanced' && (
+                <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-surface)] text-[var(--tov-herb)] text-[10.5px] font-semibold">
+                  🥬 {profileTaste.diet_mode}
+                </span>
+              )}
+              {profileTaste.budget_max && profileTaste.budget_max < 1000000 && (
+                <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-surface)] text-[var(--tov-brand-primary)] text-[10.5px] font-semibold">
+                  💰 ≤ {Math.round(profileTaste.budget_max / 1000)}k
+                </span>
+              )}
+              {profileTaste.household_count && profileTaste.household_count > 1 && (
+                <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] text-[10.5px] font-semibold">
+                  👥 {profileTaste.household_count} người ăn chung
+                </span>
+              )}
             </div>
           )}
         </div>
