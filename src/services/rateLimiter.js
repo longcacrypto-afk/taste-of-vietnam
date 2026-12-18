@@ -28,7 +28,14 @@ const RULES = [
     name: 'ugc_write',
     match: (method, p) =>
       method === 'POST' &&
-      (/^\/api\/v1\/places\/[^/]+\/(reports|reviews)$/.test(p) || p === '/api/v1/community/place-suggestions'),
+      (/^\/api\/v1\/places\/[^/]+\/(reports|reviews)$/.test(p) ||
+        p === '/api/v1/reviews/gps' ||
+        p === '/api/v1/community/place-suggestions' ||
+        p === '/api/v1/community/recipes' ||
+        /^\/api\/v1\/community\/recipes\/[^/]+\/comments$/.test(p) ||
+        /^\/api\/v1\/dishes\/[^/]+\/(ratings|suggest-edit)$/.test(p) ||
+        p === '/api/v1/community/flag' ||
+        p === '/api/v1/polls'),
     limit: 20,
     windowMs: 15 * 60_000,
     message: 'Bạn gửi đóng góp/báo cáo quá nhanh — vui lòng đợi một lát rồi tiếp tục.',

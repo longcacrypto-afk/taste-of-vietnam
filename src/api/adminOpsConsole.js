@@ -354,7 +354,7 @@ export async function getUserDetail360(repo, id) {
     ms.list('M13', 'booking', { ownerId: id }),
     ms.list('M12', 'review', { ownerId: id }),
     ms.list('M12', 'dish_rating', { ownerId: id }),
-    repo.listRecipes().then(rs => rs.filter(r => r.owner_id === id || r.user_id === id)),
+    repo.listRecipes().then(rs => rs.filter(r => r.author_id === id || r.owner_id === id || r.user_id === id)),
     ms.list('M6', 'membership').then(msRows => msRows.filter(m => m.user_id === id || (u.phone && m.phone === u.phone))),
     ms.list('M1', 'session', { ownerId: id }),
     ms.list('M1', 'deletion', { ownerId: id }),
@@ -790,17 +790,30 @@ export async function listAdminPolls(repo) {
   const ms = moduleStore(repo);
   const rows = await ms.list('M12', 'poll');
   const items = rows
-    .map(p => ({
-      id: p.id,
-      title: p.title || 'Bình chọn ăn nhóm',
-      status: p.status || 'open',
-      meal_slot: p.meal_slot || null,
-      member_count: Array.isArray(p.members) ? p.members.length : 0,
-      candidate_count: Array.isArray(p.candidates) ? p.candidates.length : 0,
-      combined_allergies: p.combined_allergies || [],
-      winner_dish_name: p.winner?.dish_name || null,
-      created_at: p.created_at || null
-    }))
+    .map(p => {
+      const members = Array.isArray(p.members) ? p.members : [];
+      const opts = Array.isArray(p.options) ? p.options : (Array.isArray(p.candidates) ? p.candidates : []);
+      const combinedAllergies = Array.isArray(p.combined_allergies) && p.combined_allergies.length
+        ? p.combined_allergies
+        : [...new Set(members.flatMap(m => Array.isArray(m.allergies) ? m.allergies : []))];
+      const votes = p.votes && typeof p.votes === 'object' ? p.votes : {};
+      const counts = new Map();
+      for (const optId of Object.values(votes)) {
+        if (optId) counts.set(optId, (counts.get(optId) || 0) + 1);
+      }
+      const topOpt = [...opts].sort((a, b) => (counts.get(b.id) || 0) - (counts.get(a.id) || 0))[0] || null;
+      return {
+        id: p.id,
+        title: p.title || 'Bình chọn ăn nhóm',
+        status: p.status || 'open',
+        meal_slot: p.meal_slot || null,
+        member_count: members.length,
+        candidate_count: opts.length,
+        combined_allergies: combinedAllergies,
+        winner_dish_name: p.winner?.dish_name || p.winner?.name || (counts.size ? (topOpt?.name || null) : null),
+        created_at: p.created_at || null
+      };
+    })
     .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
   return ok({ total: items.length, open_count: items.filter(x => x.status === 'open').length, items });
 }
@@ -820,7 +833,8 @@ export async function closeOrDeleteAdminPoll(repo, id, mode, body = {}) {
 export async function listAdminCommunityTips(repo) {
   const ms = moduleStore(repo);
   const [tips, payouts] = await Promise.all([ms.list('M20', 'tip'), ms.list('M20', 'payout')]);
-  const totalVnd = tips.filter(t => t.status === 'confirmed' || t.status === 'sandbox_confirmed').reduce((s, t) => s + (Number(t.amount_vnd) || 0), 0);
+  const CONFIRMED_TIP_STATUSES = new Set(['confirmed', 'sandbox_confirmed', 'CONFIRMED_BY_TIPPER']);
+  const totalVnd = tips.filter(t => CONFIRMED_TIP_STATUSES.has(t.status)).reduce((s, t) => s + (Number(t.amount_vnd) || 0), 0);
   return ok({
     total_tips: tips.length,
     total_vnd: totalVnd,

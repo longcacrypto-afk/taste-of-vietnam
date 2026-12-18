@@ -11,7 +11,19 @@
 // =============================================================================
 
 import crypto from 'node:crypto';
-import { PolicyError } from './adminPolicy.js';
+import { PolicyError, roleHasPermission } from './adminPolicy.js';
+import { pushUserNotification } from './notifyUser.js';
+import { computeDeterministicRubric, parseVietnameseHours } from './agentIngestion.js';
+
+function assertProposalPermission(actor, entityType) {
+  if (!actor) throw new PolicyError(401, 'Cần đăng nhập quản trị');
+  const required = (entityType === 'place' || entityType === 'place_update') ? 'places' : 'dishes';
+  if (!roleHasPermission(actor.role, required)) {
+    throw new PolicyError(403, required === 'places'
+      ? 'Vai trò hiện tại không có quyền duyệt/sửa dữ liệu quán (cần quyền places)'
+      : 'Vai trò hiện tại không có quyền duyệt/sửa dữ liệu món ăn (cần quyền dishes)');
+  }
+}
 import { chatCompletion, llmAvailable } from './llmClient.js';
 import { dishInput, placeInput, verifyDish, verifyPlace } from './dataEntry.js';
 import { inferredDishAllergens, effectiveAllergens } from './allergenLexicon.js';
@@ -401,6 +413,7 @@ Trả về JSON dạng {"items":[{name, address, phone, signature_dish, ref_pric
 
 export async function generateAiProposals(repo, actor, body) {
   const entityType = body.entity_type === 'place' ? 'place' : 'dish';
+  assertProposalPermission(actor, entityType);
   const prompt = cleanText(body.prompt, 500);
   const rawText = typeof body.raw_text === 'string' ? body.raw_text.slice(0, 6000).trim() : '';
   const count = Math.max(1, Math.min(8, Math.round(Number(body.count) || 3)));
@@ -531,7 +544,8 @@ export async function submitAgentProposal(repo, actor, body) {
   const now = new Date().toISOString();
 
   for (const item of list) {
-    const entityType = item.entity_type === 'place' ? 'place' : 'dish';
+    const entityType = item.entity_type === 'place' ? 'place' : item.entity_type === 'place_update' ? 'place_update' : 'dish';
+    assertProposalPermission(actor, entityType);
     const rawPayload = item.payload && typeof item.payload === 'object' ? item.payload : item;
     const draft = entityType === 'dish' ? normalizeDishDraft(rawPayload) : normalizePlaceDraft(rawPayload, fallbackDishId);
     if (!draft) throw new PolicyError(400, `Đề xuất ${entityType} thiếu tên hoặc thông tin bắt buộc`);
@@ -573,31 +587,66 @@ export async function listAiProposals(repo, q) {
     throw new PolicyError(400, 'Trạng thái lọc không hợp lệ');
   }
   const type = cleanText(q.get('entity_type') || '', 16);
-  const all = (await ms.list(MODULE_ID, KIND)).sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+  const sourceFilter = cleanText(q.get('source') || '', 40);
+  const all = (await ms.list(MODULE_ID, KIND))
+    .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
+    .map(p => {
+      if (typeof p.confidence_score === 'number' && Array.isArray(p.verification_checks)) return p;
+      const rubric = computeDeterministicRubric(p.entity_type || 'dish', p.payload || p.draft || {}, {
+        citations: p.source_citations || [],
+        duplicate: p.duplicate_warning || null
+      });
+      return { ...p, ...rubric };
+    });
   const counts = {
     pending_review: all.filter(x => x.status === 'pending_review').length,
     approved: all.filter(x => x.status === 'approved').length,
     rejected: all.filter(x => x.status === 'rejected').length,
     total: all.length
   };
-  const items = all.filter(x => (status === 'all' || x.status === status) && (!type || x.entity_type === type));
+  const items = all.filter(x =>
+    (status === 'all' || x.status === status) &&
+    (!type || x.entity_type === type) &&
+    (!sourceFilter || x.source === sourceFilter || (sourceFilter === 'ai_agent' && x.source !== 'community_user' && x.source !== 'merchant_self_register'))
+  );
   return { items, counts, status, llm_configured: llmAvailable() };
 }
 
-export async function updateAiProposal(repo, id, body) {
+export async function updateAiProposal(repo, id, body, actor = null) {
   const ms = moduleStore(repo);
   const cur = await ms.get(id);
   if (!cur || cur.module !== MODULE_ID || cur.kind !== KIND) throw new PolicyError(404, 'Không tìm thấy đề xuất AI');
+  if (actor) assertProposalPermission(actor, cur.entity_type);
   if (cur.status !== 'pending_review') throw new PolicyError(409, 'Chỉ chỉnh sửa được đề xuất đang chờ duyệt');
 
   const [existingDishes, existingPlaces] = await Promise.all([repo.listDishes(), repo.listPlaces()]);
   const fallbackDishId = existingDishes[0]?.id || 'DISH-101';
   const isDishLike = cur.entity_type === 'dish' || cur.entity_type === 'dish_update';
-  const merged = { ...(cur.payload || cur.draft || {}), ...(body.payload || body) };
+  const rawPatch = body.payload || body;
+  const merged = { ...(cur.payload || cur.draft || {}), ...rawPatch };
+  if (!isDishLike && typeof rawPatch.hours_raw === 'string' && rawPatch.hours_raw.trim()) {
+    const parsedH = parseVietnameseHours(rawPatch.hours_raw);
+    if (parsedH) merged.opening_hours = parsedH;
+  }
   const draft = isDishLike ? normalizeDishDraft(merged) : normalizePlaceDraft(merged, fallbackDishId);
   if (!draft) throw new PolicyError(400, 'Dữ liệu chỉnh sửa không hợp lệ');
-  const dup = cur.entity_type === 'dish_update' ? null : findDuplicate(cur.entity_type, draft, existingDishes, existingPlaces);
-  const next = await ms.update(id, { payload: draft, duplicate_warning: dup, updated_at: new Date().toISOString() });
+  if (!isDishLike) {
+    if (merged.opening_hours) draft.opening_hours = merged.opening_hours;
+    if (merged.hours_raw) draft.hours_raw = merged.hours_raw;
+    if (merged.is_paused !== undefined) draft.is_paused = !!merged.is_paused;
+  }
+  const dup = (cur.entity_type === 'dish_update' || cur.entity_type === 'place_update')
+    ? null
+    : findDuplicate(cur.entity_type, draft, existingDishes, existingPlaces);
+  const rubric = computeDeterministicRubric(cur.entity_type, draft, { citations: cur.source_citations || [], duplicate: dup });
+  const next = await ms.update(id, {
+    payload: draft,
+    duplicate_warning: dup,
+    confidence_score: rubric.confidence_score,
+    confidence_tier: rubric.confidence_tier,
+    verification_checks: rubric.verification_checks,
+    updated_at: new Date().toISOString()
+  });
   return { proposal: next };
 }
 
@@ -605,6 +654,7 @@ export async function decideAiProposal(repo, actor, id, decision, body) {
   const ms = moduleStore(repo);
   const cur = await ms.get(id);
   if (!cur || cur.module !== MODULE_ID || cur.kind !== KIND) throw new PolicyError(404, 'Không tìm thấy đề xuất AI');
+  assertProposalPermission(actor, cur.entity_type);
   if (cur.status !== 'pending_review') throw new PolicyError(409, 'Đề xuất này đã được xử lý trước đó');
 
   const now = new Date().toISOString();
@@ -617,6 +667,15 @@ export async function decideAiProposal(repo, actor, id, decision, body) {
       reviewed_by: actor.id,
       reviewed_at: now
     });
+    if (cur.submitted_by && cur.source === 'community_user') {
+      await pushUserNotification(repo, cur.submitted_by, {
+        slot: 'community',
+        title: `Đóng góp "${cur.payload?.name || cur.draft?.name || id}" chưa đạt xác minh`,
+        body: `Lý do từ Admin: ${reason}. Bạn có thể bổ sung thông tin và gửi lại nhé!`,
+        link: '/community?tab=reviews',
+        meta: { type: 'proposal_rejected', proposal_id: id, entity_type: cur.entity_type }
+      });
+    }
     return {
       status: 200,
       data: { proposal: next },
@@ -626,8 +685,68 @@ export async function decideAiProposal(repo, actor, id, decision, body) {
 
   // Approve: merge optional last-minute edits, validate through canonical dataEntry.js, write to real DB
   const publishNow = body.publish_now !== false;
+  const citationUrl = Array.isArray(cur.source_citations) && cur.source_citations[0]?.url ? String(cur.source_citations[0].url).slice(0, 400) : '';
   const evidence = cleanText(body.evidence, 500) || `Admin ${actor.id} kiểm tra & phê duyệt đề xuất từ ${cur.source_agent}`;
   const approveReason = reason || `Duyệt đề xuất AI ${id} vào kho dữ liệu thật`;
+
+  if (cur.entity_type === 'place_update') {
+    const before = await repo.getPlace(cur.target_place_id);
+    if (!before) throw new PolicyError(404, 'Không tìm thấy quán gốc cần cập nhật');
+    const p = cur.payload || cur.draft || {};
+    const latNum = p.lat !== undefined && p.lat !== null && p.lat !== '' ? Number(p.lat) : Number(before.lat);
+    const lngNum = p.lng !== undefined && p.lng !== null && p.lng !== '' ? Number(p.lng) : Number(before.lng);
+    const parsedHours = p.opening_hours || (p.hours_raw ? parseVietnameseHours(p.hours_raw) : null) || before.opening_hours || DEFAULT_HOURS;
+    const resolvedMenu = (Array.isArray(p.menu) && p.menu.length ? p.menu : (before.menu || [])).map(m => ({
+      dish_id: m.dish_id,
+      name: m.name || '',
+      price: Math.max(0, Math.round(Number(m.price) || 0)),
+      available: m.available !== false
+    }));
+    let updatedPlace = await placeInput(repo, {
+      name: p.name || before.name,
+      address: p.address || before.address,
+      phone: p.phone !== undefined ? p.phone : before.phone,
+      lat: Number.isFinite(latNum) ? latNum : Number(before.lat),
+      lng: Number.isFinite(lngNum) ? lngNum : Number(before.lng),
+      has_ac: p.has_ac !== undefined ? !!p.has_ac : !!before.has_ac,
+      has_kids_seat: p.has_kids_seat !== undefined ? !!p.has_kids_seat : !!before.has_kids_seat,
+      opening_hours: parsedHours,
+      menu: resolvedMenu,
+      source: { author: `${cur.source_agent || 'Venue Verification Agent'} (Admin duyệt cập nhật)`, url: citationUrl, license: 'Kiểm chứng dữ liệu quán Taste of Vietnam' },
+      ...(before.img_key ? { image_source: before.cms?.image_source || { author: 'Taste of Vietnam Catalogue', url: '', license: 'Nội bộ Taste of Vietnam' } } : {}),
+      evidence
+    }, before);
+    if (p.is_paused !== undefined) updatedPlace.is_paused = !!p.is_paused;
+    await repo.savePlace(updatedPlace);
+    let saved = await repo.getPlace(before.id);
+    await repo.saveContentVersion('place', saved.id, saved.cms.version, saved);
+
+    if (publishNow && !saved.is_paused) {
+      const verified = verifyPlace(structuredClone(saved), actor, { evidence });
+      await repo.savePlace(verified);
+      saved = await repo.getPlace(saved.id);
+      await repo.saveContentVersion('place', saved.id, saved.cms.version, saved);
+    }
+
+    const next = await ms.update(id, {
+      status: 'approved',
+      reviewed_by: actor.id,
+      reviewed_at: now,
+      created_entity_id: saved.id,
+      published: publishNow && !saved.is_paused
+    });
+    return {
+      status: 200,
+      data: { proposal: next, created: saved, published: publishNow && !saved.is_paused },
+      audit: {
+        action: 'APPROVE_PLACE_UPDATE_PROPOSAL',
+        target: saved.id,
+        before: { proposal_id: id, place_version: before.cms?.version || 0, is_paused: !!before.is_paused },
+        after: { proposal_id: id, entity_id: saved.id, name: saved.name, place_version: saved.cms?.version || 1, is_paused: !!saved.is_paused, verified: publishNow },
+        reason: approveReason
+      }
+    };
+  }
 
   if (cur.entity_type === 'dish_update') {
     const before = await repo.getDish(cur.target_dish_id);
@@ -649,7 +768,7 @@ export async function decideAiProposal(repo, actor, id, decision, body) {
       ingredients: Array.isArray(p.ingredients) && p.ingredients.length ? p.ingredients : (Array.isArray(before.ingredients) ? before.ingredients : []),
       steps: Array.isArray(p.steps) && p.steps.length ? p.steps : (Array.isArray(before.steps) ? before.steps : []),
       tags: Array.isArray(p.tags) && p.tags.length ? p.tags : (Array.isArray(before.tags) ? before.tags : []),
-      source: { author: `${cur.source_agent} (Admin duyệt bổ sung)`, url: '', license: 'Kiểm duyệt nội bộ Taste of Vietnam' },
+      source: { author: `${cur.source_agent} (Admin duyệt bổ sung)`, url: citationUrl, license: 'Kiểm duyệt nội bộ Taste of Vietnam' },
       ...(before.img_key ? { image_source: before.cms?.image_source || { author: 'Taste of Vietnam Catalogue', url: '', license: 'Nội bộ Taste of Vietnam' } } : {})
     }, before);
     const patch = Object.fromEntries(Object.entries(updatedDish).filter(([k, v]) => k !== 'id' && JSON.stringify(v) !== JSON.stringify(before[k])));
@@ -672,6 +791,15 @@ export async function decideAiProposal(repo, actor, id, decision, body) {
       created_entity_id: saved.id,
       published: publishNow
     });
+    if (cur.submitted_by && (cur.source === 'community_user' || cur.source === 'community_promoted')) {
+      await pushUserNotification(repo, cur.submitted_by, {
+        slot: 'community',
+        title: `🎉 Góp ý món "${saved.name}" đã được Admin duyệt!`,
+        body: 'Cảm ơn bạn đã góp phần làm chuẩn xác kho món ăn Việt (+30 điểm Thổ địa).',
+        link: `/dishes/${encodeURIComponent(saved.id)}`,
+        meta: { type: 'proposal_approved', proposal_id: id, entity_id: saved.id }
+      });
+    }
     return {
       status: 200,
       data: { proposal: next, created: saved, published: publishNow },
@@ -702,7 +830,7 @@ export async function decideAiProposal(repo, actor, id, decision, body) {
       ingredients: p.ingredients,
       steps: p.steps,
       tags: p.tags,
-      source: { author: `${cur.source_agent} (Admin duyệt)`, url: '', license: 'Kiểm duyệt nội bộ Taste of Vietnam' }
+      source: { author: `${cur.source_agent} (Admin duyệt)`, url: citationUrl, license: 'Kiểm duyệt nội bộ Taste of Vietnam' }
     });
     await repo.createDish(d);
     let saved = await repo.getDish(d.id);
@@ -723,6 +851,15 @@ export async function decideAiProposal(repo, actor, id, decision, body) {
       created_entity_id: saved.id,
       published: publishNow
     });
+    if (cur.submitted_by && (cur.source === 'community_user' || cur.source === 'community_promoted')) {
+      await pushUserNotification(repo, cur.submitted_by, {
+        slot: 'community',
+        title: `🎉 Góp ý món "${saved.name}" đã được Admin duyệt!`,
+        body: 'Cảm ơn bạn đã góp phần làm chuẩn xác kho món ăn Việt (+30 điểm Thổ địa).',
+        link: `/dishes/${encodeURIComponent(saved.id)}`,
+        meta: { type: 'proposal_approved', proposal_id: id, entity_id: saved.id }
+      });
+    }
     return {
       status: 200,
       data: { proposal: next, created: saved, published: publishNow },
@@ -754,9 +891,9 @@ export async function decideAiProposal(repo, actor, id, decision, body) {
     lng: Number.isFinite(lngNum) ? lngNum : 106.8426,
     has_ac: p.has_ac === true,
     has_kids_seat: p.has_kids_seat === true,
-    opening_hours: p.opening_hours || DEFAULT_HOURS,
+    opening_hours: p.opening_hours || (p.hours_raw ? parseVietnameseHours(p.hours_raw) : null) || DEFAULT_HOURS,
     menu: resolvedMenu,
-    source: { author: `${sourceAuthor} (Admin duyệt)`, url: '', license: 'Khảo sát kiểm duyệt bởi Admin' },
+    source: { author: `${sourceAuthor} (Admin duyệt)`, url: citationUrl || p.source_url || p.maps_url || '', license: 'Khảo sát kiểm duyệt bởi Admin' },
     evidence
   });
   await repo.savePlace(place);
@@ -807,6 +944,15 @@ export async function decideAiProposal(repo, actor, id, decision, body) {
     ...(autoMembershipId ? { auto_membership_id: autoMembershipId } : {}),
     published: publishNow
   });
+  if (cur.submitted_by && cur.source === 'community_user') {
+    await pushUserNotification(repo, cur.submitted_by, {
+      slot: 'community',
+      title: `🎉 Quán "${saved.name}" bạn đề xuất đã lên bản đồ!`,
+      body: 'Admin đã xác minh và đưa quán vào danh mục Taste of Vietnam (+30 điểm Thổ địa).',
+      link: '/nearby',
+      meta: { type: 'proposal_approved', proposal_id: id, entity_id: saved.id }
+    });
+  }
   return {
     status: 200,
     data: { proposal: next, created: saved, published: publishNow },

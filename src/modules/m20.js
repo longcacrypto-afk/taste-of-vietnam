@@ -14,17 +14,22 @@
 import { buildVietQrTransfer, VIETQR_BANKS } from '../services/paymentService.js';
 import { removeVietnameseTones } from '../services/textUtils.js';
 import { inferredDishAllergens, dietConflict } from '../services/allergenLexicon.js';
+import { uploadCommunityMedia } from '../services/mediaStore.js';
+import { pushUserNotification } from '../services/notifyUser.js';
 
 const M = 'M20';
 const PRESETS = [10000, 20000, 50000, 100000];
 const DIFFICULTY = ['Rất dễ', 'Dễ', 'Trung bình', 'Khó'];
+const ALLERGEN_VOCAB = new Set(['shrimp', 'shellfish', 'shrimp_paste', 'fish', 'egg', 'soy', 'peanut', 'gluten', 'dairy']);
 
 // Community recipes are food suggestions too (AGENTS.md rule 4): allergens are inferred from the
-// title + every ingredient line (allergenLexicon, only adds), a recipe that hits one of the user's
-// hard allergies is never listed, and a recipe without any ingredient line is unknown → hidden for
-// an allergic user. Vegetarian / vegan users do not see recipes whose ingredients contain meat/fish
-// (vegan: also egg / dairy).
-export const recipeAllergens = r => inferredDishAllergens({ name: r?.title || '', ingredients: Array.isArray(r?.ingredients) ? r.ingredients : [] });
+// title + every ingredient line (allergenLexicon, only adds) PLUS any extra_allergens declared by author.
+export const recipeAllergens = (r, extra = []) => {
+  const inferred = inferredDishAllergens({ name: r?.title || '', ingredients: Array.isArray(r?.ingredients) ? r.ingredients : [] });
+  const declared = [...(Array.isArray(r?.extra_allergens) ? r.extra_allergens : []), ...(Array.isArray(extra) ? extra : [])]
+    .filter(t => typeof t === 'string' && ALLERGEN_VOCAB.has(t));
+  return [...new Set([...inferred, ...declared])];
+};
 export function recipeBlocked(r, profile) {
   const allergies = (profile?.hard_allergies || []).filter(t => typeof t === 'string');
   const ings = Array.isArray(r?.ingredients) ? r.ingredients.filter(i => typeof i === 'string' && i.trim()) : [];
@@ -75,21 +80,37 @@ export default {
       for (const a of authors) if (await payoutOf(ms, a)) ready.add(a);
       const profile = ctx.profile || {};
       const before = recipes.length;
-      recipes = recipes.filter(r => !recipeBlocked(r, profile));
       recipes = recipes.map(r => {
         const meta = metas.get(r.id);
+        const extra = Array.isArray(meta?.extra_allergens) ? meta.extra_allergens : [];
+        return { ...r, _meta: meta, extra_allergens: extra };
+      }).filter(r => !recipeBlocked(r, profile));
+      recipes = recipes.map(r => {
+        const meta = r._meta;
+        const { _meta, ...rest } = r;
         return {
-          ...r,
-          steps: Array.isArray(r.steps) && r.steps.length ? r.steps : (Array.isArray(meta?.steps) ? meta.steps : []),
-          photo_url: r.photo_url || meta?.photo_url || null,
-          calories: r.calories ?? null, allergen_tags: recipeAllergens(r), is_demo: !r.author_id, liked_by_me: likes.has(r.id), payout_ready: !!(r.author_id && ready.has(r.author_id)),
-          comments_count: commentCounts.get(r.id) || 0,
-          is_mine: !!(userId && r.author_id === userId)
+          ...rest,
+          steps: Array.isArray(rest.steps) && rest.steps.length ? rest.steps : (Array.isArray(meta?.steps) ? meta.steps : []),
+          photo_url: rest.photo_url || meta?.photo_url || null,
+          calories: rest.calories ?? null, allergen_tags: recipeAllergens(rest, rest.extra_allergens), is_demo: !rest.author_id, liked_by_me: likes.has(rest.id), payout_ready: !!(rest.author_id && ready.has(rest.author_id)),
+          comments_count: commentCounts.get(rest.id) || 0,
+          is_mine: !!(userId && rest.author_id === userId)
         };
       });
       return { status: 200, data: { total: recipes.length, recipes, tip_presets_vnd: PRESETS, hidden_by_profile: before - recipes.length,
         applied_allergies: [...(profile.hard_allergies || [])], applied_diet: ['vegetarian', 'vegan'].includes(profile.diet_mode) ? profile.diet_mode : null } };
     }
+      // Community media upload (stored in persistent M9/media instead of bloating JSONB)
+    if (pathname === '/api/v1/community/media' && method === 'POST') {
+      if (!userId) return util.unauthorized();
+      try {
+        const out = await uploadCommunityMedia(repo, userId, ctx.body || {});
+        return { status: 201, data: out };
+      } catch (e) {
+        return { status: e.status || 400, data: { error: e.message || 'Không tải được ảnh' } };
+      }
+    }
+
     // Post a recipe (replaces the core one-step POST): nothing is invented — no default calories
     // or prep time, no self-like; at least one ingredient line so allergens can be inferred.
     if (pathname === '/api/v1/community/recipes' && method === 'POST') {
@@ -110,13 +131,20 @@ export default {
       const difficulty = DIFFICULTY.includes(body.difficulty) ? body.difficulty : 'Dễ';
       const steps = (Array.isArray(body.steps) ? body.steps : typeof body.steps === 'string' ? body.steps.split('\n') : [])
         .map(s => util.cleanText(typeof s === 'string' ? s : s?.text || s?.title || '', 300)).filter(Boolean).slice(0, 20);
+      const extraAllergens = (Array.isArray(body.extra_allergens) ? body.extra_allergens : [])
+        .filter(t => typeof t === 'string' && ALLERGEN_VOCAB.has(t));
       let photoUrl = null;
       if (typeof body.photo_url === 'string' && body.photo_url.trim()) {
         const raw = body.photo_url.trim();
-        if (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(raw) && raw.length <= 650000) {
+        if (/^\/api\/v1\/media\/[A-Za-z0-9_-]+$/.test(raw)) {
           photoUrl = raw;
-        } else if (/^\/api\/v1\/media\/[A-Za-z0-9_-]+$/.test(raw)) {
-          photoUrl = raw;
+        } else if (/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(raw)) {
+          try {
+            const uploaded = await uploadCommunityMedia(repo, userId, { data_url: raw, filename: `recipe-${Date.now()}.jpg` });
+            photoUrl = uploaded.url;
+          } catch {
+            if (raw.length <= 650000) photoUrl = raw;
+          }
         }
       }
       const author = util.cleanText(ctx.profile?.name || ctx.authUser?.display_name || ctx.authUser?.name, 60) || 'Thành viên cộng đồng';
@@ -124,10 +152,10 @@ export default {
         id: `CREC-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, title, author, author_id: userId, author_avatar: '👨‍🍳',
         prep_time_minutes: prep, difficulty, calories, likes_count: 0, tips_received_vnd: 0,
         zero_waste_tag: util.cleanText(body.zero_waste_tag, 40) || null, ingredients, steps });
-      if (photoUrl || steps.length) {
-        await ms.insert({ module: M, kind: 'recipe_meta', ownerId: userId, data: { recipe_id: rec.id, photo_url: photoUrl, steps } }).catch(() => {});
+      if (photoUrl || steps.length || extraAllergens.length) {
+        await ms.insert({ module: M, kind: 'recipe_meta', ownerId: userId, data: { recipe_id: rec.id, photo_url: photoUrl, steps, extra_allergens: extraAllergens } }).catch(() => {});
       }
-      return { status: 201, data: { ...rec, steps, photo_url: photoUrl, calories: rec.calories ?? null, allergen_tags: recipeAllergens(rec), is_mine: true, is_demo: false } };
+      return { status: 201, data: { ...rec, steps, photo_url: photoUrl, extra_allergens: extraAllergens, calories: rec.calories ?? null, allergen_tags: recipeAllergens(rec, extraAllergens), is_mine: true, is_demo: false } };
     }
     const like = pathname.match(/^\/api\/v1\/community\/recipes\/([^/]+)\/like$/);
     if (like && method === 'POST') {
@@ -177,7 +205,29 @@ export default {
       if (text.length < 2) return util.bad('Bình luận cần từ 2 đến 400 ký tự');
       const author = util.cleanText(ctx.profile?.name || ctx.authUser?.display_name || ctx.authUser?.name, 60) || 'Thành viên cộng đồng';
       const saved = await ms.insert({ module: M, kind: 'recipe_comment', ownerId: userId, data: { recipe_id: id, author, text } });
+      if (rec.author_id && rec.author_id !== userId) {
+        await pushUserNotification(repo, rec.author_id, {
+          slot: 'community',
+          title: `💬 ${author} vừa bình luận công thức của bạn`,
+          body: `"${text.slice(0, 120)}" — trên món ${rec.title}`,
+          link: '/community?tab=kitchen',
+          meta: { type: 'recipe_comment', recipe_id: id, comment_id: saved.id }
+        });
+      }
       return { status: 201, data: { id: saved.id, recipe_id: id, author, text, is_mine: true, created_at: saved.created_at } };
+    }
+    const delCommentM = pathname.match(/^\/api\/v1\/community\/recipes\/([^/]+)\/comments\/([^/]+)$/);
+    if (delCommentM && method === 'DELETE') {
+      if (!userId) return util.unauthorized();
+      const recipeId = decodeURIComponent(delCommentM[1]);
+      const commentId = decodeURIComponent(delCommentM[2]);
+      const c = await ms.get(commentId);
+      if (!c || c.module !== M || c.kind !== 'recipe_comment' || c.recipe_id !== recipeId) return util.notFound('Không tìm thấy bình luận');
+      const rec = await repo.getRecipe(recipeId).catch(() => null);
+      const canDelete = c.owner_id === userId || (rec && rec.author_id === userId) || ctx.authUser?.role === 'super_admin';
+      if (!canDelete) return util.forbidden('Chỉ người viết bình luận, tác giả bài viết hoặc quản trị viên mới xóa được');
+      await ms.remove(c.id);
+      return { status: 200, data: { deleted: true, id: c.id, recipe_id: recipeId } };
     }
     return null;
   },

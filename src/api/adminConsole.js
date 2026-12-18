@@ -42,6 +42,14 @@ import {
   enrichDishWithAi,
   batchApproveAiProposals
 } from '../services/adminAiCopilot.js';
+import {
+  ingestFromUrl,
+  extractMenuFromVision,
+  discoverVenuesFromGeo,
+  syncDishesFromMcp,
+  listAgentRuns
+} from '../services/agentIngestion.js';
+import { runVenueVerificationAudit } from '../services/agentVenueVerifier.js';
 import { handleAdminOpsConsole, build7DayTimeSeries } from './adminOpsConsole.js';
 
 const ok = data => ({ status: 200, data });
@@ -738,18 +746,98 @@ async function deleteAdminCollection(repo, id, body = {}) {
 
 // ── Extended Platform CMS & Moderation (M20 Recipes, M12 Reviews, M13 Bookings/Vouchers, M14 Stories, M15 Trails, M8 Broadcast) ──
 async function listAdminCommunityRecipes(repo, q) {
-  let rows = await repo.listRecipes();
+  const ms = moduleStore(repo);
+  let [rows, metas, comments] = await Promise.all([
+    repo.listRecipes(),
+    ms.list('M20', 'recipe_meta'),
+    ms.list('M20', 'recipe_comment')
+  ]);
+  const metaMap = new Map(metas.map(m => [m.recipe_id, m]));
+  const commentCounts = new Map();
+  for (const c of comments) commentCounts.set(c.recipe_id, (commentCounts.get(c.recipe_id) || 0) + 1);
   const term = cleanText(q.get('q') || '', 80);
   if (term) {
     const t = fold(term);
     rows = rows.filter(r => fold(r.title).includes(t) || fold(r.author).includes(t) || fold(r.zero_waste_tag).includes(t));
   }
-  rows = rows.map(r => ({
-    ...r,
-    inferred_allergens: effectiveAllergens({ name: r.title, ingredients: (r.ingredients || []).map(x => (typeof x === 'string' ? { name: x } : x)) })
-  }));
+  rows = rows.map(r => {
+    const meta = metaMap.get(r.id);
+    const likesCount = Number(r.likes_count ?? r.likes ?? 0);
+    const tipsVnd = Number(r.tips_received_vnd ?? r.tips_vnd ?? 0);
+    return {
+      ...r,
+      photo_url: r.photo_url || meta?.photo_url || null,
+      steps: Array.isArray(r.steps) && r.steps.length ? r.steps : (Array.isArray(meta?.steps) ? meta.steps : []),
+      likes_count: likesCount,
+      likes: likesCount,
+      tips_received_vnd: tipsVnd,
+      tips_vnd: tipsVnd,
+      comments_count: commentCounts.get(r.id) || 0,
+      inferred_allergens: effectiveAllergens({ name: r.title, ingredients: (r.ingredients || []).map(x => (typeof x === 'string' ? { name: x } : x)) })
+    };
+  });
   const p = pageOf(rows, q, 50);
   return ok({ ...p, recipes: p.items });
+}
+
+async function promoteCommunityRecipeToCatalog(repo, actor, id, body = {}) {
+  const rec = await repo.getRecipe(id);
+  if (!rec) throw new PolicyError(404, 'Không tìm thấy công thức cộng đồng');
+  const ms = moduleStore(repo);
+  const meta = (await ms.list('M20', 'recipe_meta', { where: m => m.recipe_id === id }))[0] || null;
+  const steps = (Array.isArray(rec.steps) && rec.steps.length ? rec.steps : (Array.isArray(meta?.steps) ? meta.steps : []))
+    .map((s, idx) => typeof s === 'string'
+      ? { step: idx + 1, title: `Bước ${idx + 1}`, text: s, duration_min: 5 }
+      : { step: idx + 1, title: s.title || `Bước ${idx + 1}`, text: s.text || s.instruction || '', duration_min: Number(s.duration_min) || 5 })
+    .filter(s => s.text);
+  const ingredients = (rec.ingredients || []).map(i => typeof i === 'string' ? { name: i, amount: 1, unit: 'phần' } : i);
+  const inferred = effectiveAllergens({ name: rec.title, ingredients });
+  const extra = Array.isArray(meta?.extra_allergens) ? meta.extra_allergens : [];
+  const mergedAllergens = [...new Set([...inferred, ...extra])];
+  const propId = `AIP-COM-${Date.now()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
+  const draft = {
+    name: rec.title,
+    region: cleanText(body.region, 32) || 'Toàn quốc',
+    ref_price: Number(body.ref_price) || 0,
+    calories: Number(rec.calories) || 450,
+    prep_minutes: Number(rec.prep_time_minutes) || 25,
+    spice_level: Number(body.spice_level) || 0,
+    meal_slots: ['lunch', 'dinner'],
+    description: cleanText(body.description, 400) || `Công thức cộng đồng nổi bật từ đầu bếp ${rec.author || 'Thành viên'}.`,
+    allergen_tags: mergedAllergens,
+    ingredients,
+    steps,
+    tags: [rec.zero_waste_tag, 'Cộng đồng chọn lọc'].filter(Boolean)
+  };
+  const proposal = await ms.insert({
+    module: 'M9',
+    kind: 'ai_proposal',
+    id: propId,
+    ownerId: actor.id,
+    isDemo: false,
+    data: {
+      entity_type: 'dish',
+      status: 'pending_review',
+      source: 'community_promoted',
+      source_agent: `Thăng hạng từ Cộng đồng (${rec.author || 'Thành viên'})`,
+      submitted_by: rec.author_id || null,
+      source_recipe_id: rec.id,
+      prompt: `Thăng hạng công thức cộng đồng ${rec.id} vào danh mục chính`,
+      payload: draft,
+      allergen_checked: true,
+      source_citations: [{ title: `Bếp cộng đồng · ${rec.title} (${rec.author || 'Thành viên'})`, url: `/community?tab=kitchen`, type: 'community_recipe', fetched_at: new Date().toISOString() }]
+    }
+  });
+  return changed({ proposal, recipe_id: rec.id }, 'PROMOTE_COMMUNITY_RECIPE', rec.id, null, { proposal_id: propId }, cleanText(body.reason, 300) || `Đưa công thức "${rec.title}" vào hàng đợi duyệt danh mục chính`);
+}
+
+async function deleteAdminCommunityComment(repo, id, body = {}, q = null) {
+  const reason = reasonOf({ reason: body.reason || q?.get('reason') || 'Gỡ bình luận vi phạm từ Admin CMS' }, 3);
+  const ms = moduleStore(repo);
+  const before = await ms.get(id);
+  if (!before || before.module !== 'M20' || before.kind !== 'recipe_comment') throw new PolicyError(404, 'Không tìm thấy bình luận');
+  await ms.remove(id);
+  return changed({ deleted: true, id }, 'DELETE_COMMUNITY_COMMENT', id, before, null, reason);
 }
 
 async function deleteAdminCommunityRecipe(repo, id, body = {}, q = null) {
@@ -760,8 +848,12 @@ async function deleteAdminCommunityRecipe(repo, id, body = {}, q = null) {
   if (!before) throw new PolicyError(404, 'Không tìm thấy công thức cộng đồng');
   await repo.deleteRecipe(id);
   const ms = moduleStore(repo);
-  const metas = await ms.list('M20', 'recipe_meta', { where: m => m.recipe_id === id });
-  for (const mt of metas) await ms.remove(mt.id).catch(() => {});
+  const [metas, comments, likes] = await Promise.all([
+    ms.list('M20', 'recipe_meta', { where: m => m.recipe_id === id }),
+    ms.list('M20', 'recipe_comment', { where: c => c.recipe_id === id }),
+    ms.list('M20', 'like', { where: l => l.recipe_id === id })
+  ]);
+  for (const row of [...metas, ...comments, ...likes]) await ms.remove(row.id).catch(() => {});
   return changed({ deleted: true, id }, 'DELETE_COMMUNITY_RECIPE', id, before, null, reason);
 }
 
@@ -787,6 +879,14 @@ async function deleteAdminReview(repo, id, body = {}, q = null) {
   const before = await ms.get(id);
   if (!before || before.module !== 'M12' || before.kind !== 'review') throw new PolicyError(404, 'Không tìm thấy đánh giá quán');
   await ms.remove(id);
+  if (before.place_id) {
+    const place = await repo.getPlace(before.place_id).catch(() => null);
+    if (place) {
+      const remaining = (await ms.list('M12', 'review')).filter(r => r.place_id === before.place_id);
+      const avg = remaining.length ? Math.round((remaining.reduce((s, r) => s + (Number(r.rating) || 0), 0) / remaining.length) * 10) / 10 : 0;
+      await repo.savePlace({ ...place, rating: avg, review_count: remaining.length }).catch(() => {});
+    }
+  }
   return changed({ deleted: true, id }, 'DELETE_REVIEW', id, before, null, reason);
 }
 
@@ -1517,13 +1617,62 @@ export async function handleAdminConsole(repo, actor, method, path, q, body, sto
   }
   if (p === '/ai-proposals/batch-approve' && method === 'POST') return batchApproveAiProposals(repo, actor, body);
   m = p.match(/^\/ai-proposals\/([^/]+)$/);
-  if (m && method === 'PATCH') return ok(await updateAiProposal(repo, decodeURIComponent(m[1]), body));
+  if (m && method === 'PATCH') return ok(await updateAiProposal(repo, decodeURIComponent(m[1]), body, actor));
   m = p.match(/^\/ai-proposals\/([^/]+)\/(approve|reject)$/);
   if (m && method === 'POST') return decideAiProposal(repo, actor, decodeURIComponent(m[1]), m[2], body);
+  // AI Data Ingestion, Venue Discovery & Verification Agent (M9)
+  if (p === '/agent/ingest-url' && method === 'POST') {
+    const out = await ingestFromUrl(repo, actor, body);
+    return {
+      status: 201,
+      data: out,
+      audit: { action: 'AGENT_INGEST_URL', target: out.proposal?.id || 'url', after: { url: body.url, extractor: out.extractor, confidence: out.rubric?.confidence_score }, reason: `Thu thập từ URL ${cleanText(body.url, 120)}` }
+    };
+  }
+  if (p === '/agent/ocr-vision' && method === 'POST') {
+    const out = await extractMenuFromVision(repo, actor, body);
+    return {
+      status: out.sandbox ? 200 : 201,
+      data: out,
+      audit: { action: 'AGENT_OCR_VISION', target: out.proposal?.id || 'vision_ocr', after: { sandbox: out.sandbox, matched: out.matched_items?.length || 0, unmatched: out.unmatched_items?.length || 0 }, reason: 'Quét ảnh thực đơn bằng Vision LLM' }
+    };
+  }
+  if (p === '/agent/discover-places' && method === 'POST') {
+    const out = await discoverVenuesFromGeo(repo, actor, body);
+    return {
+      status: 201,
+      data: out,
+      audit: { action: 'AGENT_DISCOVER_PLACES', target: out.area || 'geo', after: { source: out.source, fetched: out.fetched, staged: out.staged }, reason: `Tìm quán thật (${out.source})` }
+    };
+  }
+  if (p === '/agent/sync-mcp' && method === 'POST') {
+    const out = await syncDishesFromMcp(repo, actor, body);
+    return {
+      status: 201,
+      data: out,
+      audit: { action: 'AGENT_SYNC_MCP', target: 'mcp_gbrain', after: { fetched: out.fetched, staged: out.staged, skipped_duplicates: out.skipped_duplicates }, reason: `Đồng bộ món từ MCP (${cleanText(body.query, 80)})` }
+    };
+  }
+  if (p === '/agent/verify-places' && method === 'POST') {
+    const out = await runVenueVerificationAudit(repo, actor, body);
+    return {
+      status: 200,
+      data: out,
+      audit: { action: 'AGENT_VERIFY_PLACES', target: body.place_id || 'all_places', after: out.summary, reason: 'Chạy Agent xác thực & quét độ tươi quán' }
+    };
+  }
+  if (p === '/agent/runs' && method === 'GET') {
+    const runs = await listAgentRuns(repo, Math.min(60, Number(q.get('limit')) || 30));
+    return ok({ total: runs.length, items: runs });
+  }
   // Extended Platform CMS & Moderation (M20, M12, M13, M14, M15, M8)
   if (p === '/community/recipes' && method === 'GET') return listAdminCommunityRecipes(repo, q);
+  m = p.match(/^\/community\/recipes\/([^/]+)\/promote$/);
+  if (m && method === 'POST') return promoteCommunityRecipeToCatalog(repo, actor, decodeURIComponent(m[1]), body);
   m = p.match(/^\/community\/recipes\/([^/]+)$/);
   if (m && method === 'DELETE') return deleteAdminCommunityRecipe(repo, decodeURIComponent(m[1]), body, q);
+  m = p.match(/^\/community\/comments\/([^/]+)$/);
+  if (m && method === 'DELETE') return deleteAdminCommunityComment(repo, decodeURIComponent(m[1]), body, q);
   if (p === '/reviews' && method === 'GET') return listAdminReviews(repo, q);
   m = p.match(/^\/reviews\/([^/]+)$/);
   if (m && method === 'DELETE') return deleteAdminReview(repo, decodeURIComponent(m[1]), body, q);

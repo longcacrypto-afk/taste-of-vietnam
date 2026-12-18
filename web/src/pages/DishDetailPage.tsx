@@ -16,6 +16,9 @@ interface DishRatingItem {
   rating: number;
   tags?: string[];
   comment?: string;
+  photo_url?: string | null;
+  helpful_count?: number;
+  helpful_by_me?: boolean;
   is_mine?: boolean;
   source?: 'dish_rating' | 'place_review';
   place_name?: string | null;
@@ -25,11 +28,23 @@ interface DishRatingItem {
   updated_at?: string;
 }
 
+interface CooksnapItem {
+  id: string;
+  photo_url: string;
+  author_name: string;
+  rating: number;
+  comment?: string;
+  helpful_count?: number;
+  created_at?: string;
+}
+
 interface DishRatingSummary {
   total_ratings: number;
   avg_rating: number | null;
   breakdown: Record<string, number>;
   top_tags: Array<{ tag: string; count: number }>;
+  cooksnaps_count?: number;
+  cooksnaps?: CooksnapItem[];
   my_rating: DishRatingItem | null;
   items: DishRatingItem[];
 }
@@ -51,6 +66,12 @@ export function DishDetailPage({
   const [dishRating, setDishRating] = useState<number>(5);
   const [dishFeedbackTags, setDishFeedbackTags] = useState<string[]>(['Chuẩn vị']);
   const [dishComment, setDishComment] = useState('');
+  const [dishPhotoUrl, setDishPhotoUrl] = useState<string | null>(null);
+  const [cooksnapUploading, setCooksnapUploading] = useState(false);
+  const [suggestEditOpen, setSuggestEditOpen] = useState(false);
+  const [suggestEditNote, setSuggestEditNote] = useState('');
+  const [suggestEditAllergens, setSuggestEditAllergens] = useState<string[]>([]);
+  const [suggestEditBusy, setSuggestEditBusy] = useState(false);
   const [dishRated, setDishRated] = useState(false);
   const [ratingBusy, setRatingBusy] = useState(false);
   const [ratingSummary, setRatingSummary] = useState<DishRatingSummary>({
@@ -58,6 +79,8 @@ export function DishDetailPage({
     avg_rating: null,
     breakdown: { '5': 0, '4': 0, '3': 0, '2': 0, '1': 0 },
     top_tags: [],
+    cooksnaps_count: 0,
+    cooksnaps: [],
     my_rating: null,
     items: [],
   });
@@ -69,6 +92,8 @@ export function DishDetailPage({
       avg_rating: typeof res.avg_rating === 'number' ? res.avg_rating : null,
       breakdown: res.breakdown || { '5': 0, '4': 0, '3': 0, '2': 0, '1': 0 },
       top_tags: Array.isArray(res.top_tags) ? res.top_tags : [],
+      cooksnaps_count: Number(res.cooksnaps_count) || 0,
+      cooksnaps: Array.isArray(res.cooksnaps) ? res.cooksnaps : [],
       my_rating: res.my_rating || null,
       items: Array.isArray(res.items) ? res.items : [],
     });
@@ -76,11 +101,73 @@ export function DishDetailPage({
       setDishRating(res.my_rating.rating || 5);
       setDishFeedbackTags(res.my_rating.tags?.length ? res.my_rating.tags : []);
       setDishComment(res.my_rating.comment || '');
+      setDishPhotoUrl(res.my_rating.photo_url || null);
       setDishRated(true);
     } else {
       setDishRated(false);
     }
   }, []);
+
+  async function handleCooksnapFile(file: File) {
+    setCooksnapUploading(true);
+    try {
+      const reader = new FileReader();
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Không đọc được ảnh'));
+        reader.readAsDataURL(file);
+      });
+      const uploaded = await apiPost<{ url: string }>('/community/media', { data_url: dataUrl, filename: file.name });
+      setDishPhotoUrl(uploaded.url);
+      toast('Đã tải ảnh thành phẩm Cooksnap!', 'herb');
+    } catch (err) {
+      toast((err as Error).message || 'Không tải được ảnh (chỉ hỗ trợ JPG/PNG/WebP ≤ 1.5MB)', 'danger');
+    } finally {
+      setCooksnapUploading(false);
+    }
+  }
+
+  async function toggleDishRatingHelpful(ratingId: string) {
+    const id = dish?.id || dishId;
+    try {
+      const res = await apiPost<{ id: string; helpful_count: number; helpful_by_me: boolean }>(
+        `/dishes/${encodeURIComponent(id)}/ratings/${encodeURIComponent(ratingId)}/helpful`,
+        {}
+      );
+      setRatingSummary((prev) => ({
+        ...prev,
+        items: prev.items.map((it) =>
+          it.id === ratingId ? { ...it, helpful_count: res.helpful_count, helpful_by_me: res.helpful_by_me } : it
+        ),
+      }));
+    } catch (err) {
+      toast((err as Error).message || 'Không ghi nhận được lượt hữu ích', 'danger');
+    }
+  }
+
+  async function submitSuggestDishEdit() {
+    if (suggestEditBusy) return;
+    if (suggestEditNote.trim().length < 4 && suggestEditAllergens.length === 0) {
+      toast('Hãy nhập góp ý hoặc chọn cảnh báo dị ứng cần bổ sung', 'danger');
+      return;
+    }
+    setSuggestEditBusy(true);
+    const id = dish?.id || dishId;
+    try {
+      const res = await apiPost<{ message?: string }>(`/dishes/${encodeURIComponent(id)}/suggest-edit`, {
+        note: suggestEditNote.trim(),
+        extra_allergens: suggestEditAllergens,
+      });
+      setSuggestEditNote('');
+      setSuggestEditAllergens([]);
+      setSuggestEditOpen(false);
+      toast(res.message || 'Đã gửi góp ý chỉnh sửa món ăn tới Admin duyệt!', 'herb');
+    } catch (err) {
+      toast((err as Error).message || 'Không gửi được góp ý lúc này', 'danger');
+    } finally {
+      setSuggestEditBusy(false);
+    }
+  }
 
   async function submitDishRating() {
     if (ratingBusy) return;
@@ -91,6 +178,7 @@ export function DishDetailPage({
         rating: dishRating,
         tags: dishFeedbackTags,
         comment: dishComment.trim(),
+        ...(dishPhotoUrl !== null ? { photo_url: dishPhotoUrl } : {}),
       });
       applyRatingSummary(res);
       setDishRated(true);
@@ -2856,6 +2944,29 @@ export function DishDetailPage({
               </div>
             )}
 
+            {/* Cooksnap Photo Gallery (Cookpad-style real home-cook proofs) */}
+            {ratingSummary.cooksnaps && ratingSummary.cooksnaps.length > 0 && (
+              <div className="pt-2 space-y-2">
+                <div className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-[var(--tov-herb)]">
+                  📸 Ảnh thành phẩm nấu thử · Cooksnap ({ratingSummary.cooksnaps.length})
+                </div>
+                <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-1">
+                  {ratingSummary.cooksnaps.map((snap) => (
+                    <div
+                      key={snap.id}
+                      className="shrink-0 w-[144px] rounded-[14px] overflow-hidden border border-[var(--tov-border-hairline)] bg-[var(--tov-bg-canvas)]"
+                    >
+                      <img src={snap.photo_url} alt={snap.author_name} className="w-full h-24 object-cover" />
+                      <div className="p-2">
+                        <div className="text-[11.5px] font-semibold truncate">{snap.author_name}</div>
+                        <div className="text-[10.5px] text-[var(--tov-brand-primary)] font-bold">{snap.rating} ★</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* User Rating Form */}
             <div className="pt-3 border-t border-[var(--tov-border-hairline)] space-y-3">
               <div className="text-[13px] font-semibold text-[var(--tov-text-primary)]">
@@ -2913,6 +3024,36 @@ export function DishDetailPage({
                 className="w-full px-3.5 py-2.5 rounded-[14px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13.5px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] focus:outline-none focus:border-[var(--tov-brand-primary)]"
               />
 
+              {/* Cooksnap Photo Upload */}
+              <div className="flex flex-wrap items-center gap-2.5">
+                <label className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12px] font-semibold text-[var(--tov-text-secondary)] hover:border-[var(--tov-brand-primary)] cursor-pointer">
+                  <span>📸 {cooksnapUploading ? 'Đang tải ảnh...' : dishPhotoUrl ? 'Đổi ảnh Cooksnap' : 'Gửi ảnh Cooksnap (+15đ)'}</span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    disabled={cooksnapUploading}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) handleCooksnapFile(f);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+                {dishPhotoUrl && (
+                  <div className="inline-flex items-center gap-2">
+                    <img src={dishPhotoUrl} alt="Cooksnap preview" className="w-10 h-10 rounded-[10px] object-cover border border-[var(--tov-border-hairline)]" />
+                    <button
+                      type="button"
+                      onClick={() => setDishPhotoUrl(null)}
+                      className="text-[11.5px] font-semibold text-[var(--tov-danger)] cursor-pointer"
+                    >
+                      Bỏ ảnh
+                    </button>
+                  </div>
+                )}
+              </div>
+
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
@@ -2941,12 +3082,73 @@ export function DishDetailPage({
                 </button>
                 <button
                   type="button"
+                  onClick={() => setSuggestEditOpen((v) => !v)}
+                  className="px-3.5 py-2 rounded-full bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)] text-[12px] font-semibold cursor-pointer"
+                >
+                  🛡 Góp ý sửa công thức / dị ứng
+                </button>
+                <button
+                  type="button"
                   onClick={() => onNavigate('community', { tab: 'reviews' })}
                   className="px-3.5 py-2 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-primary)] text-[12px] font-semibold cursor-pointer"
                 >
                   Đánh giá quán →
                 </button>
               </div>
+
+              {suggestEditOpen && (
+                <div className="p-3.5 rounded-[16px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] space-y-2.5">
+                  <div className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-[var(--tov-brand-primary)]">
+                    GÓP Ý CHỈNH SỬA CÔNG THỨC HOẶC BỔ SUNG DỊ ỨNG (LÁ GUARD ADD-ONLY)
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(['shrimp', 'shellfish', 'shrimp_paste', 'fish', 'egg', 'soy', 'peanut', 'gluten', 'dairy'] as const).map((ag) => {
+                      const active = suggestEditAllergens.includes(ag);
+                      return (
+                        <button
+                          key={ag}
+                          type="button"
+                          onClick={() =>
+                            setSuggestEditAllergens((prev) => (prev.includes(ag) ? prev.filter((x) => x !== ag) : [...prev, ag]))
+                          }
+                          className={`px-2.5 py-1 rounded-full text-[11.5px] border cursor-pointer ${
+                            active
+                              ? 'bg-[var(--tov-danger-soft)] border-[var(--tov-danger)] text-[var(--tov-danger)] font-semibold'
+                              : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)]'
+                          }`}
+                        >
+                          + {ALLERGY_LABEL[ag] || ag}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <textarea
+                    rows={2}
+                    maxLength={500}
+                    value={suggestEditNote}
+                    onChange={(e) => setSuggestEditNote(e.target.value)}
+                    placeholder="Ghi rõ điểm cần sửa (vd: thiếu bước chần xương, món này có mắm tôm ẩn trong nước chấm...)"
+                    className="w-full px-3 py-2 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px]"
+                  />
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={suggestEditBusy}
+                      onClick={submitSuggestDishEdit}
+                      className="px-4 py-1.5 rounded-full bg-[var(--tov-espresso)] text-white text-[12px] font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      {suggestEditBusy ? 'Đang gửi...' : 'Gửi Admin duyệt (+30đ khi duyệt)'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSuggestEditOpen(false)}
+                      className="px-3 py-1.5 rounded-full text-[12px] text-[var(--tov-text-muted)] cursor-pointer"
+                    >
+                      Đóng
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Real Community Dish Reviews Feed */}
@@ -2993,8 +3195,30 @@ export function DishDetailPage({
                           ))}
                         </div>
                       )}
+                      {item.photo_url && (
+                        <img
+                          src={item.photo_url}
+                          alt={`Cooksnap của ${item.author_name}`}
+                          className="w-28 h-20 rounded-[10px] object-cover border border-[var(--tov-border-hairline)]"
+                        />
+                      )}
                       {item.comment && (
                         <p className="text-[13px] leading-relaxed text-[var(--tov-text-secondary)]">{item.comment}</p>
+                      )}
+                      {item.source === 'dish_rating' && (
+                        <div className="pt-1 flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => toggleDishRatingHelpful(item.id)}
+                            className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border cursor-pointer transition-colors ${
+                              item.helpful_by_me
+                                ? 'bg-[var(--tov-herb-soft)] border-[var(--tov-herb)] text-[var(--tov-herb)]'
+                                : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)] text-[var(--tov-text-muted)]'
+                            }`}
+                          >
+                            👍 Hữu ích{item.helpful_count ? ` (${item.helpful_count})` : ''}
+                          </button>
+                        </div>
                       )}
                     </div>
                   ))}

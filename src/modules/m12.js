@@ -8,10 +8,11 @@
 //   M12-S03 GPS-verified review: accepted only within 500 m of the place (haversine), stored
 //           and listed per place.
 import crypto from 'node:crypto';
-import { effectiveAllergens } from '../services/allergenLexicon.js';
+import { effectiveAllergens, inferredDishAllergens } from '../services/allergenLexicon.js';
+import { uploadCommunityMedia } from '../services/mediaStore.js';
 import { buildCandidates } from '../services/candidatePipeline.js';
 import { publicPlace } from '../services/dataEntry.js';
-import { haversineDistanceMeters } from '../services/textUtils.js';
+import { haversineDistanceMeters, computeStringSimilarity, removeVietnameseTones } from '../services/textUtils.js';
 import { localDate, addDays, dayDiff, ALLERGY_VI } from './m11m13_shared.js';
 
 const M = 'M12';
@@ -250,22 +251,112 @@ async function gamification(ctx) {
   }
   const week = eaten.filter(e => dayDiff(e.date, today) < 7);
   const level = 1 + Math.floor(eaten.length / 5);
+
+  // Contributor Reputation & Badges (Local Guides + Cookpad Cooksnap weighted points)
+  const [myReviews, myDishRatings, myRecipes, myProposals, allReports] = await Promise.all([
+    ms.list(M, 'review', { ownerId: userId }),
+    ms.list(M, 'dish_rating', { ownerId: userId }),
+    typeof repo.listRecipes === 'function' ? repo.listRecipes().then(rs => rs.filter(r => r.author_id === userId)).catch(() => []) : Promise.resolve([]),
+    ms.list('M9', 'ai_proposal', { ownerId: userId }).then(ps => ps.filter(p => p.source === 'community_user' || p.source === 'community_promoted')),
+    typeof repo.listPlaceReports === 'function' ? repo.listPlaceReports({}).then(rs => (rs || []).filter(r => r.user_id === userId)).catch(() => []) : Promise.resolve([])
+  ]);
+  const verifiedReviews = myReviews.filter(r => r.verified && !r.sandbox_checkin).length;
+  const cooksnapsCount = myDishRatings.filter(r => !!r.photo_url).length;
+  const approvedSuggestions = myProposals.filter(p => p.status === 'approved').length;
+  const resolvedReports = allReports.filter(r => r.status === 'resolved' || r.status === 'auto_paused').length;
+  const helpfulReceived = [...myReviews, ...myDishRatings].reduce((s, x) => s + (Array.isArray(x.helpful_by) ? x.helpful_by.length : 0), 0);
+  const contributorPoints =
+    eaten.length * 1 +
+    verifiedReviews * 10 +
+    myDishRatings.length * 5 +
+    cooksnapsCount * 15 +
+    myRecipes.length * 20 +
+    approvedSuggestions * 30 +
+    resolvedReports * 15 +
+    helpfulReceived * 2;
+  const RANKS = [
+    { tier: 1, min: 0, title: 'Thực khách mới', icon: '🌱' },
+    { tier: 2, min: 30, title: 'Người sành ăn', icon: '🥢' },
+    { tier: 3, min: 90, title: 'Đầu bếp cộng đồng', icon: '👨‍🍳' },
+    { tier: 4, min: 200, title: 'Thổ địa khu vực', icon: '📍' },
+    { tier: 5, min: 400, title: 'Đại sứ Ẩm thực Việt', icon: '🏆' }
+  ];
+  const rank = [...RANKS].reverse().find(r => contributorPoints >= r.min) || RANKS[0];
+  const nextRank = RANKS.find(r => r.min > contributorPoints) || null;
+  const contributorBadges = [
+    { id: 'cooksnap-chef', icon: '📸', name: 'Đầu bếp Cooksnap', goal: 1, progress: Math.min(1, cooksnapsCount), earned: cooksnapsCount >= 1, rule: 'Đăng ít nhất 1 ảnh thành phẩm nấu thử (Cooksnap)' },
+    { id: 'tho-dia-review', icon: '📍', name: 'Thổ địa GPS', goal: 3, progress: Math.min(3, verifiedReviews), earned: verifiedReviews >= 3, rule: 'Gửi 3 đánh giá quán xác thực GPS thực tế' },
+    { id: 'cong-hien-quan', icon: '🏪', name: 'Người khai phá quán ngon', goal: 1, progress: Math.min(1, approvedSuggestions), earned: approvedSuggestions >= 1, rule: 'Có ít nhất 1 quán hoặc sửa món được Admin duyệt' },
+    { id: 'nguoi-giu-bep', icon: '📖', name: 'Tác giả Bếp Sáng Tạo', goal: 2, progress: Math.min(2, myRecipes.length), earned: myRecipes.length >= 2, rule: 'Chia sẻ 2 công thức cộng đồng an toàn dị ứng' }
+  ];
+
   return { current_streak_days: current, longest_streak_days: longest, streak_alive_today: days.has(today),
     total_meals: eaten.length, distinct_dishes: new Set(eaten.map(e => e.dish_id)).size,
     level, level_title: `${LEVELS[Math.min(level - 1, LEVELS.length - 1)]} cấp ${level}`, next_level_in: 5 - (eaten.length % 5),
     week: { meals: week.length, spent_vnd: week.reduce((s, e) => s + (Number(e.price_vnd) || 0), 0) },
-    badges, earned_count: badges.filter(b => b.earned).length, source: 'Lịch sử bữa đã ăn (Đã ăn)' };
+    badges, earned_count: badges.filter(b => b.earned).length,
+    contributor_points: contributorPoints,
+    contributor_rank: rank,
+    next_rank: nextRank ? { ...nextRank, points_needed: nextRank.min - contributorPoints } : null,
+    contributor_stats: {
+      recipes_count: myRecipes.length,
+      verified_reviews_count: verifiedReviews,
+      dish_ratings_count: myDishRatings.length,
+      cooksnaps_count: cooksnapsCount,
+      approved_suggestions_count: approvedSuggestions,
+      resolved_reports_count: resolvedReports,
+      helpful_received: helpfulReceived
+    },
+    contributor_badges: contributorBadges,
+    source: 'Lịch sử bữa đã ăn & Đóng góp cộng đồng' };
 }
 
 // ---------------------------------------------------------------------------
-// GPS-verified reviews
+// GPS-verified reviews (+ honest sandbox checkin flag & place rating sync)
 // ---------------------------------------------------------------------------
 const pubReview = (r, userId) => ({ id: r.id, place_id: r.place_id, place_name: r.place_name, author_name: r.author_name,
-  rating: r.rating, text: r.text, dish_id: r.dish_id || null, distance_m: r.distance_m, verified: !!r.verified,
-  badge: '✔ Đã ghé quán (GPS)', img_key: r.img_key || null, visited_at: r.visited_at || r.created_at,
+  rating: r.rating, text: r.text, dish_id: r.dish_id || null, distance_m: r.distance_m,
+  verified: r.sandbox_checkin ? false : !!r.verified,
+  sandbox_checkin: !!r.sandbox_checkin,
+  badge: r.sandbox_checkin ? '🧪 Check-in thử nghiệm (Sandbox)' : (r.verified ? '✔ Đã ghé quán (GPS)' : 'Đánh giá cộng đồng'),
+  img_key: r.img_key || null, photo_url: r.photo_url || null,
+  helpful_count: Array.isArray(r.helpful_by) ? r.helpful_by.length : (Number(r.helpful_count) || 0),
+  helpful_by_me: !!userId && Array.isArray(r.helpful_by) && r.helpful_by.includes(userId),
+  visited_at: r.visited_at || r.created_at,
   is_mine: !!userId && r.owner_id === userId, is_demo: !!r.is_demo,
   // Reply written by the place's owner/manager in the merchant portal (M6-S02 overview).
   reply: r.reply && r.reply.text ? { text: r.reply.text, at: r.reply.at, label: 'Phản hồi của quán' } : null });
+
+async function syncPlaceRating(repo, ms, placeId) {
+  if (!placeId) return;
+  const place = await repo.getPlace(placeId).catch(() => null);
+  if (!place) return;
+  const rows = (await ms.list(M, 'review')).filter(r => r.place_id === placeId);
+  const count = rows.length;
+  const avg = count ? Math.round((rows.reduce((s, r) => s + (Number(r.rating) || 0), 0) / count) * 10) / 10 : 0;
+  await repo.savePlace({ ...place, rating: avg, review_count: count }).catch(() => {});
+}
+
+function parseGoogleMapsCoords(raw) {
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+  const s = raw.trim();
+  const atMatch = s.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
+  if (atMatch) {
+    const lat = Number(atMatch[1]), lng = Number(atMatch[2]);
+    if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng };
+  }
+  const dMatch = s.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/);
+  if (dMatch) {
+    const lat = Number(dMatch[1]), lng = Number(dMatch[2]);
+    if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng };
+  }
+  const qMatch = s.match(/[?&](?:q|ll|query)=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
+  if (qMatch) {
+    const lat = Number(qMatch[1]), lng = Number(qMatch[2]);
+    if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng };
+  }
+  return null;
+}
 
 async function reviewStats(ms, placeId, userId) {
   const items = (await ms.list(M, 'review')).filter(r => r.place_id === placeId)
@@ -278,16 +369,17 @@ async function submitReview(ctx, placeId) {
   if (!userId) return util.unauthorized();
   const place = placeId ? await repo.getPlace(placeId) : null;
   if (!place || !publicPlace(place)) return util.notFound('Không tìm thấy quán');
+  const isSandboxCheckin = body.sandbox_checkin === true;
   const lat = Number(body.lat), lng = Number(body.lng);
   const given = v => v !== undefined && v !== null && v !== '';
   if (!given(body.lat) || !given(body.lng) || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180)
     return { status: 400, data: { verified: false, status: 'location_required', error: 'Cần vị trí GPS hiện tại (lat, lng) để xác minh đã ghé quán' } };
   const distance = haversineDistanceMeters(lat, lng, Number(place.lat), Number(place.lng));
-  if (!(distance <= MAX_REVIEW_DISTANCE_M))
+  if (!isSandboxCheckin && !(distance <= MAX_REVIEW_DISTANCE_M))
     return { status: 400, data: { verified: false, status: 'rejected_distance', distance_m: distance, max_distance_m: MAX_REVIEW_DISTANCE_M,
       error: `Cần ở trong bán kính ${MAX_REVIEW_DISTANCE_M}m quanh quán để đánh giá (hiện cách ${distance}m).`,
       message: `Cần ở trong bán kính ${MAX_REVIEW_DISTANCE_M}m quanh quán để đánh giá xác thực GPS (Hiện cách ${distance}m).` } };
-  if (given(body.accuracy_m) && !(Number(body.accuracy_m) >= 0 && Number(body.accuracy_m) <= MAX_REVIEW_DISTANCE_M))
+  if (!isSandboxCheckin && given(body.accuracy_m) && !(Number(body.accuracy_m) >= 0 && Number(body.accuracy_m) <= MAX_REVIEW_DISTANCE_M))
     return { status: 400, data: { verified: false, status: 'low_accuracy', error: 'Tín hiệu GPS chưa đủ chính xác, hãy thử lại ngoài trời' } };
   const rating = Number(body.rating);
   if (!Number.isInteger(rating) || rating < 1 || rating > 5) return { status: 400, data: { verified: false, error: 'rating phải là số nguyên 1–5' } };
@@ -298,9 +390,14 @@ async function submitReview(ctx, placeId) {
   const today = localDate();
   const dup = (await ms.list(M, 'review', { ownerId: userId })).find(r => r.place_id === place.id && localDate(Date.parse(r.created_at)) === today);
   if (dup) return { status: 409, data: { verified: true, error: 'Bạn đã đánh giá quán này hôm nay', review_id: dup.id } };
+  const photoUrl = typeof body.photo_url === 'string' && /^\/api\/v1\/media\/[A-Za-z0-9_-]+$/.test(body.photo_url.trim())
+    ? body.photo_url.trim()
+    : null;
   const rec = await ms.insert({ module: M, kind: 'review', ownerId: userId, data: {
     place_id: place.id, place_name: place.name, author_name: memberName(ctx.authUser, 1), rating, text, dish_id: dishId,
-    distance_m: distance, verified: true, img_key: place.img_key || null, visited_at: new Date().toISOString() } });
+    distance_m: isSandboxCheckin ? null : distance, verified: !isSandboxCheckin, sandbox_checkin: isSandboxCheckin,
+    img_key: place.img_key || null, photo_url: photoUrl, helpful_by: [], visited_at: new Date().toISOString() } });
+  await syncPlaceRating(repo, ms, place.id);
   const stats = await reviewStats(ms, place.id, userId);
   return { status: 200, data: { ...pubReview(rec, userId), status: 'published', comment: text,
     place_avg_rating: stats.avg_rating, place_review_count: stats.total } };
@@ -316,6 +413,9 @@ const pubDishRating = (r, userId) => ({
   rating: Number(r.rating) || 5,
   tags: Array.isArray(r.tags) ? r.tags : [],
   comment: r.comment || '',
+  photo_url: r.photo_url || null,
+  helpful_count: Array.isArray(r.helpful_by) ? r.helpful_by.length : (Number(r.helpful_count) || 0),
+  helpful_by_me: !!userId && Array.isArray(r.helpful_by) && r.helpful_by.includes(userId),
   is_mine: !!userId && r.owner_id === userId,
   source: 'dish_rating',
   place_name: null,
@@ -372,11 +472,25 @@ async function dishRatingStats(ms, dishId, userId) {
     .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag, 'vi'))
     .slice(0, 8);
   const myRating = userId ? direct.find(r => r.is_mine) || null : null;
+  const cooksnaps = direct
+    .filter(r => !!r.photo_url)
+    .slice(0, 16)
+    .map(r => ({
+      id: r.id,
+      photo_url: r.photo_url,
+      author_name: r.author_name,
+      rating: r.rating,
+      comment: r.comment,
+      helpful_count: r.helpful_count,
+      created_at: r.updated_at || r.created_at
+    }));
   return {
     total_ratings: total,
     avg_rating: avg,
     breakdown,
     top_tags: topTags,
+    cooksnaps_count: cooksnaps.length,
+    cooksnaps,
     my_rating: myRating,
     items: combined.slice(0, 30)
   };
@@ -412,6 +526,18 @@ export default {
         const rawTags = Array.isArray(body.tags) ? body.tags : [];
         const tags = [...new Set(rawTags.map(t => util.cleanText(t, 40)).filter(Boolean))].slice(0, 6);
         const comment = util.cleanText(body.comment ?? body.text ?? '', 400);
+        let photoUrl = undefined;
+        if (body.photo_url === null || body.photo_url === '') {
+          photoUrl = null;
+        } else if (typeof body.photo_url === 'string' && body.photo_url.trim()) {
+          const raw = body.photo_url.trim();
+          if (/^\/api\/v1\/media\/[A-Za-z0-9_-]+$/.test(raw)) {
+            photoUrl = raw;
+          } else if (/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(raw)) {
+            const uploaded = await uploadCommunityMedia(ctx.repo, userId, { data_url: raw, filename: `cooksnap-${dish.id}.jpg` });
+            photoUrl = uploaded.url;
+          }
+        }
         const authorName = memberName(ctx.authUser, 1);
         const existing = (await ms.list(M, 'dish_rating', { ownerId: userId })).find(r => r.dish_id === dish.id);
         let rec;
@@ -421,6 +547,7 @@ export default {
             rating,
             tags,
             comment,
+            ...(photoUrl !== undefined ? { photo_url: photoUrl } : {}),
             author_name: authorName,
             updated_at: new Date().toISOString()
           }));
@@ -435,7 +562,9 @@ export default {
               author_name: authorName,
               rating,
               tags,
-              comment
+              comment,
+              photo_url: photoUrl || null,
+              helpful_by: []
             }
           });
         }
@@ -450,6 +579,219 @@ export default {
         const stats = await dishRatingStats(ms, dish.id, userId);
         return { status: 200, data: { deleted: true, dish_id: dish.id, ...stats } };
       }
+    }
+
+    // Toggle helpful upvote on a dish rating
+    const drHelp = pathname.match(/^\/api\/v1\/dishes\/([^/]+)\/ratings\/([^/]+)\/helpful$/);
+    if (drHelp && method === 'POST') {
+      if (!userId) return util.unauthorized();
+      const ratingId = decodeURIComponent(drHelp[2]);
+      const rec = await ms.get(ratingId);
+      if (!rec || rec.module !== M || rec.kind !== 'dish_rating') return util.notFound('Không tìm thấy đánh giá món');
+      const curList = Array.isArray(rec.helpful_by) ? rec.helpful_by : [];
+      const had = curList.includes(userId);
+      const nextList = had ? curList.filter(u => u !== userId) : [...curList, userId];
+      await ms.update(rec.id, cur => ({ ...cur, helpful_by: nextList }));
+      return { status: 200, data: { id: rec.id, helpful_count: nextList.length, helpful_by_me: !had } };
+    }
+
+    // Consumer Dish Edit / Allergen Correction Suggestion -> enters M9 ai_proposal queue (dish_update)
+    const sugEditM = pathname.match(/^\/api\/v1\/dishes\/([^/]+)\/suggest-edit$/);
+    if (sugEditM && method === 'POST') {
+      if (!userId) return util.unauthorized();
+      const targetDishId = decodeURIComponent(sugEditM[1]);
+      const dish = await ctx.repo.getDish(targetDishId);
+      if (!dish) return util.notFound('Không tìm thấy món ăn');
+      const note = util.cleanText(body.note, 500);
+      const extraAllergens = (Array.isArray(body.extra_allergens) ? body.extra_allergens : [])
+        .filter(t => ['shrimp', 'shellfish', 'shrimp_paste', 'fish', 'egg', 'soy', 'peanut', 'gluten', 'dairy'].includes(t));
+      const suggestedTip = util.cleanText(body.tip, 300) || null;
+      const suggestedDesc = util.cleanText(body.description, 500) || null;
+      const prepMinutes = Number(body.prep_minutes);
+      if (note.length < 4 && !extraAllergens.length && !suggestedTip && !suggestedDesc) {
+        return util.bad('Vui lòng nhập nội dung góp ý hoặc chọn cảnh báo dị ứng cần bổ sung');
+      }
+      const contributor = memberName(ctx.authUser, 1);
+      // Rule 4: ADD-only allergen union
+      const mergedAllergens = [...new Set([...effectiveAllergens(dish), ...extraAllergens, ...inferredDishAllergens({ name: dish.name, ingredients: dish.ingredients })])];
+      const propId = `PROP-DSH-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`;
+      const payload = {
+        name: dish.name,
+        region: dish.region,
+        ref_price: dish.ref_price,
+        calories: dish.calories,
+        prep_minutes: Number.isFinite(prepMinutes) && prepMinutes >= 5 && prepMinutes <= 600 ? Math.round(prepMinutes) : dish.prep_minutes,
+        spice_level: dish.spice_level,
+        meal_slots: dish.meal_slots,
+        description: suggestedDesc || (suggestedTip ? `${dish.description || ''}\nMẹo cộng đồng: ${suggestedTip}`.trim() : dish.description || ''),
+        allergen_tags: mergedAllergens,
+        ingredients: dish.ingredients || [],
+        steps: dish.steps || [],
+        tags: dish.tags || []
+      };
+      const rec = await ms.insert({
+        module: 'M9',
+        kind: 'ai_proposal',
+        id: propId,
+        ownerId: userId,
+        data: {
+          entity_type: 'dish_update',
+          target_dish_id: dish.id,
+          status: 'pending_review',
+          source: 'community_user',
+          source_agent: `Góp ý cộng đồng (${contributor})`,
+          submitted_by: userId,
+          submitted_by_name: contributor,
+          prompt: [note, extraAllergens.length ? `Bổ sung dị ứng: ${extraAllergens.join(', ')}` : '', suggestedTip ? `Mẹo nấu: ${suggestedTip}` : ''].filter(Boolean).join(' · '),
+          before_snapshot: {
+            name: dish.name,
+            description: dish.description || '',
+            allergen_tags: effectiveAllergens(dish),
+            ingredients_count: (dish.ingredients || []).length,
+            steps_count: (dish.steps || []).length
+          },
+          allergen_warnings: extraAllergens,
+          allergen_checked: true,
+          payload
+        }
+      });
+      return {
+        status: 201,
+        data: {
+          id: rec.id,
+          dish_id: dish.id,
+          status: 'pending_review',
+          added_allergens: extraAllergens,
+          message: 'Đã gửi góp ý chỉnh sửa món ăn tới Admin kiểm duyệt. Cảm ơn bạn đã chung tay chuẩn hóa công thức!'
+        }
+      };
+    }
+
+    // Toggle helpful upvote on a place review
+    const rvHelp = pathname.match(/^\/api\/v1\/reviews\/([^/]+)\/helpful$/);
+    if (rvHelp && method === 'POST') {
+      if (!userId) return util.unauthorized();
+      const reviewId = decodeURIComponent(rvHelp[1]);
+      const rec = await ms.get(reviewId);
+      if (!rec || rec.module !== M || rec.kind !== 'review') return util.notFound('Không tìm thấy đánh giá quán');
+      const curList = Array.isArray(rec.helpful_by) ? rec.helpful_by : [];
+      const had = curList.includes(userId);
+      const nextList = had ? curList.filter(u => u !== userId) : [...curList, userId];
+      await ms.update(rec.id, cur => ({ ...cur, helpful_by: nextList }));
+      return { status: 200, data: { id: rec.id, helpful_count: nextList.length, helpful_by_me: !had } };
+    }
+
+    // User Flagging / Report Abuse on Community UGC -> SYS/ticket for Admin moderation
+    if (pathname === '/api/v1/community/flag' && method === 'POST') {
+      if (!userId) return util.unauthorized();
+      const targetType = util.cleanText(body.target_type, 32);
+      const targetId = util.cleanText(body.target_id, 80);
+      const reason = util.cleanText(body.reason, 300);
+      if (!['recipe', 'comment', 'review', 'dish_rating'].includes(targetType)) return util.bad('Loại nội dung báo cáo không hợp lệ');
+      if (!targetId) return util.bad('Thiếu mã nội dung cần báo cáo');
+      if (reason.length < 3) return util.bad('Vui lòng ghi rõ lý do báo cáo (tối thiểu 3 ký tự)');
+      const existingFlag = (await ms.list('SYS', 'ticket', { ownerId: userId })).find(t => t.category === 'ugc_flag' && t.target_ref === `${targetType}:${targetId}` && t.status === 'open');
+      if (existingFlag) return { status: 200, data: { flagged: true, already_flagged: true, ticket_id: existingFlag.id, message: 'Bạn đã báo cáo nội dung này trước đó, Admin đang xem xét.' } };
+      const tId = `TKT-FLG-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+      const reporter = memberName(ctx.authUser, 1);
+      await ms.insert({
+        module: 'SYS',
+        kind: 'ticket',
+        id: tId,
+        ownerId: userId,
+        isDemo: false,
+        data: {
+          subject: `Báo cáo vi phạm cộng đồng (${targetType} · ${targetId})`,
+          detail: `Thành viên ${reporter} báo cáo ${targetType} (${targetId}). Lý do: ${reason}`,
+          category: 'ugc_flag',
+          priority: 'medium',
+          status: 'open',
+          target_type: targetType,
+          target_id: targetId,
+          target_ref: `${targetType}:${targetId}`,
+          created_by: userId,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        }
+      });
+      return { status: 201, data: { flagged: true, ticket_id: tId, message: 'Đã ghi nhận báo cáo vi phạm cho đội ngũ kiểm duyệt Admin.' } };
+    }
+
+    // My Place Reports history
+    if (pathname === '/api/v1/me/reports' && method === 'GET') {
+      if (!userId) return util.unauthorized();
+      const [reports, places] = await Promise.all([
+        typeof ctx.repo.listPlaceReports === 'function' ? ctx.repo.listPlaceReports({}).catch(() => []) : Promise.resolve([]),
+        ctx.repo.listPlaces()
+      ]);
+      const pMap = new Map(places.map(p => [p.id, p.name]));
+      const mine = (reports || [])
+        .filter(r => r.user_id === userId)
+        .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
+        .slice(0, 40)
+        .map(r => ({
+          id: r.id,
+          place_id: r.place_id,
+          place_name: pMap.get(r.place_id) || r.place_id,
+          reason: r.reason,
+          evidence: r.evidence || '',
+          status: r.status || 'pending_review',
+          resolution_reason: r.resolution_reason || null,
+          created_at: r.created_at,
+          resolved_at: r.resolved_at || null
+        }));
+      return { status: 200, data: { total: mine.length, items: mine } };
+    }
+
+    // Unified Personal Contributions Hub (for ProfilePage)
+    if (pathname === '/api/v1/me/contributions' && method === 'GET') {
+      if (!userId) return util.unauthorized();
+      const [proposals, reviews, ratings, recipes, reports, places, dishes] = await Promise.all([
+        ms.list('M9', 'ai_proposal', { ownerId: userId }),
+        ms.list(M, 'review', { ownerId: userId }),
+        ms.list(M, 'dish_rating', { ownerId: userId }),
+        typeof ctx.repo.listRecipes === 'function' ? ctx.repo.listRecipes().then(rs => rs.filter(r => r.author_id === userId)).catch(() => []) : Promise.resolve([]),
+        typeof ctx.repo.listPlaceReports === 'function' ? ctx.repo.listPlaceReports({}).then(rs => (rs || []).filter(r => r.user_id === userId)).catch(() => []) : Promise.resolve([]),
+        ctx.repo.listPlaces(),
+        ctx.repo.listDishes()
+      ]);
+      const pMap = new Map(places.map(p => [p.id, p.name]));
+      const dMap = new Map(dishes.map(d => [d.id, d.name]));
+      const placeSuggestions = proposals
+        .filter(p => p.source === 'community_user' && p.entity_type === 'place')
+        .reverse()
+        .slice(0, 20)
+        .map(p => ({ id: p.id, name: p.payload?.name || p.draft?.name || 'Quán đề xuất', address: p.payload?.address || '', status: p.status, review_reason: p.reject_reason || null, created_at: p.created_at }));
+      const dishSuggestions = proposals
+        .filter(p => p.source === 'community_user' && p.entity_type === 'dish_update')
+        .reverse()
+        .slice(0, 20)
+        .map(p => ({ id: p.id, dish_id: p.target_dish_id, dish_name: dMap.get(p.target_dish_id) || p.payload?.name || 'Món ăn', note: p.prompt || '', status: p.status, review_reason: p.reject_reason || null, created_at: p.created_at }));
+      const myReports = reports.slice(0, 20).map(r => ({
+        id: r.id, place_id: r.place_id, place_name: pMap.get(r.place_id) || r.place_id,
+        reason: r.reason, evidence: r.evidence || '', status: r.status || 'pending_review',
+        resolution_reason: r.resolution_reason || null, created_at: r.created_at
+      }));
+      return {
+        status: 200,
+        data: {
+          counts: {
+            place_suggestions: placeSuggestions.length,
+            dish_suggestions: dishSuggestions.length,
+            reviews: reviews.length,
+            cooksnaps: ratings.filter(r => !!r.photo_url).length,
+            dish_ratings: ratings.length,
+            recipes: recipes.length,
+            reports: myReports.length
+          },
+          place_suggestions: placeSuggestions,
+          dish_suggestions: dishSuggestions,
+          reviews: reviews.reverse().slice(0, 20).map(r => pubReview(r, userId)),
+          cooksnaps: ratings.filter(r => !!r.photo_url).reverse().slice(0, 20).map(r => ({ ...pubDishRating(r, userId), dish_name: r.dish_name || dMap.get(r.dish_id) || r.dish_id })),
+          recipes: recipes.slice(0, 20).map(r => ({ id: r.id, title: r.title, likes_count: r.likes_count || 0, tips_received_vnd: r.tips_received_vnd || 0, prep_time_minutes: r.prep_time_minutes })),
+          reports: myReports
+        }
+      };
     }
 
     if (pathname === '/api/v1/me/gamification' && method === 'GET') {
@@ -496,6 +838,7 @@ export default {
         patch.dish_id = dishId;
       }
       const next = await ms.update(r.id, cur => ({ ...cur, ...patch, updated_at: new Date().toISOString() }));
+      await syncPlaceRating(ctx.repo, ms, r.place_id);
       return { status: 200, data: pubReview(next, userId) };
     }
     if (del && method === 'DELETE') {
@@ -504,6 +847,7 @@ export default {
       if (!r || r.module !== M || r.kind !== 'review') return util.notFound('Không tìm thấy đánh giá');
       if (r.owner_id !== userId) return util.forbidden('Chỉ xoá được đánh giá của bạn');
       await ms.remove(r.id);
+      await syncPlaceRating(ctx.repo, ms, r.place_id);
       return { status: 200, data: { deleted: true, id: r.id } };
     }
 
@@ -518,27 +862,87 @@ export default {
       const signatureDishes = util.cleanText(body.signature_dishes, 200) || null;
       const priceRange = util.cleanText(body.price_range, 60) || null;
       const hoursNote = util.cleanText(body.hours, 80) || null;
+      const mapsUrl = util.cleanText(body.maps_url, 400) || null;
       const note = util.cleanText(body.note, 400) || null;
-      const lat = body.lat !== undefined && body.lat !== null && body.lat !== '' ? Number(body.lat) : 10.9574;
-      const lng = body.lng !== undefined && body.lng !== null && body.lng !== '' ? Number(body.lng) : 106.8426;
-      const safeLat = Number.isFinite(lat) && Math.abs(lat) <= 90 ? lat : 10.9574;
-      const safeLng = Number.isFinite(lng) && Math.abs(lng) <= 180 ? lng : 106.8426;
+
+      // Real coordinates only: from explicit lat/lng or Google Maps URL — NEVER silently fabricate default coords
+      const fromMaps = parseGoogleMapsCoords(mapsUrl || address);
+      const hasRawCoords = body.lat !== undefined && body.lat !== null && body.lat !== '' && body.lng !== undefined && body.lng !== null && body.lng !== '';
+      const rawLat = hasRawCoords ? Number(body.lat) : (fromMaps ? fromMaps.lat : NaN);
+      const rawLng = hasRawCoords ? Number(body.lng) : (fromMaps ? fromMaps.lng : NaN);
+      const hasRealCoords = Number.isFinite(rawLat) && Number.isFinite(rawLng) && Math.abs(rawLat) <= 90 && Math.abs(rawLng) <= 180;
+
       const contributor = memberName(ctx.authUser, 1);
-      const existingPlaces = await ctx.repo.listPlaces();
-      const existingDishes = await ctx.repo.listDishes();
-      const leadDish = existingDishes.find(d => d.category !== 'drink') || existingDishes[0];
-      const duplicate = existingPlaces.find(p => String(p.name || '').trim().toLowerCase() === name.toLowerCase());
+      const [existingPlaces, existingDishes] = await Promise.all([ctx.repo.listPlaces(), ctx.repo.listDishes()]);
+
+      // Fuzzy unaccented duplicate detection across name + address
+      const foldName = removeVietnameseTones(name);
+      const foldAddr = removeVietnameseTones(address);
+      let bestDup = null;
+      for (const p of existingPlaces) {
+        const pName = removeVietnameseTones(p.name || '');
+        const pAddr = removeVietnameseTones(p.address || '');
+        const nameSim = computeStringSimilarity(foldName, pName);
+        const addrSim = foldAddr && pAddr ? computeStringSimilarity(foldAddr, pAddr) : 0;
+        const sim = Math.max(nameSim, (nameSim * 0.65 + addrSim * 0.35));
+        if (sim >= 0.72 && (!bestDup || sim > bestDup.similarity)) {
+          bestDup = { id: p.id, name: p.name, similarity: Number(sim.toFixed(2)) };
+        }
+      }
+
+      // Match real catalog dishes by explicit dish_ids or fuzzy unaccented name — NEVER corrupt DISH-101 with arbitrary text
+      const matchedMenu = [];
+      const unmatchedDishes = [];
+      const seenDishIds = new Set();
+      if (Array.isArray(body.dish_ids)) {
+        for (const rawId of body.dish_ids.slice(0, 8)) {
+          const d = existingDishes.find(x => x.id === String(rawId).trim());
+          if (d && !seenDishIds.has(d.id)) {
+            seenDishIds.add(d.id);
+            matchedMenu.push({ dish_id: d.id, name: d.name, price: Number(d.ref_price) || 45000, available: true });
+          }
+        }
+      }
+      if (signatureDishes) {
+        const parts = signatureDishes.split(/[,;\n/|]+/).map(s => s.trim()).filter(Boolean).slice(0, 8);
+        const priceNum = (() => {
+          const m = String(priceRange || '').match(/(\d{2,3})\s*k/i);
+          return m ? Number(m[1]) * 1000 : null;
+        })();
+        for (const part of parts) {
+          const folded = removeVietnameseTones(part);
+          let bestDish = null;
+          let bestScore = 0;
+          for (const d of existingDishes) {
+            if (d.category === 'drink' || String(d.id || '').startsWith('MCP-B')) continue;
+            const dFold = removeVietnameseTones(d.name || '');
+            const score = dFold.includes(folded) || folded.includes(dFold) ? Math.max(0.85, computeStringSimilarity(folded, dFold)) : computeStringSimilarity(folded, dFold);
+            if (score > bestScore) { bestScore = score; bestDish = d; }
+          }
+          if (bestDish && bestScore >= 0.65 && !seenDishIds.has(bestDish.id)) {
+            seenDishIds.add(bestDish.id);
+            matchedMenu.push({ dish_id: bestDish.id, name: bestDish.name, price: priceNum || Number(bestDish.ref_price) || 45000, available: true });
+          } else if (part.length >= 2) {
+            unmatchedDishes.push(part);
+          }
+        }
+      }
+
       const propId = `PROP-USR-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`;
       const placePayload = {
         name,
         address,
-        lat: safeLat,
-        lng: safeLng,
+        lat: hasRealCoords ? rawLat : null,
+        lng: hasRealCoords ? rawLng : null,
+        missing_coordinates: !hasRealCoords,
         phone: phone || undefined,
-        menu: leadDish ? [{ dish_id: leadDish.id, name: signatureDishes || leadDish.name, price: Number(leadDish.ref_price) || 45000, available: true }] : [],
+        maps_url: mapsUrl || undefined,
+        menu: matchedMenu,
+        suggested_dishes: unmatchedDishes,
+        hours_raw: hoursNote || undefined,
         source_author: contributor,
         source_license: 'Community user contribution',
-        evidence: [signatureDishes && `Món gợi ý: ${signatureDishes}`, priceRange && `Giá: ${priceRange}`, hoursNote && `Giờ: ${hoursNote}`, note].filter(Boolean).join(' | ') || 'Đề xuất trực tiếp từ người dùng ứng dụng'
+        evidence: [signatureDishes && `Món gợi ý: ${signatureDishes}`, priceRange && `Giá: ${priceRange}`, hoursNote && `Giờ: ${hoursNote}`, mapsUrl && `Maps: ${mapsUrl}`, note].filter(Boolean).join(' | ') || 'Đề xuất trực tiếp từ người dùng ứng dụng'
       };
       const rec = await ms.insert({
         module: 'M9',
@@ -553,7 +957,8 @@ export default {
           submitted_by: userId,
           submitted_by_name: contributor,
           prompt: [signatureDishes && `Món đặc trưng: ${signatureDishes}`, priceRange && `Mức giá: ${priceRange}`, hoursNote && `Giờ mở cửa: ${hoursNote}`, note].filter(Boolean).join(' · ') || 'Người dùng đề xuất quán mới',
-          duplicate_warning: duplicate ? { id: duplicate.id, name: duplicate.name, similarity: 1 } : null,
+          duplicate_warning: bestDup,
+          source_citations: mapsUrl ? [{ title: `Google Maps · ${name}`, url: mapsUrl, type: 'community_maps_link', fetched_at: new Date().toISOString() }] : [],
           allergen_warnings: [],
           payload: placePayload,
           draft: placePayload
@@ -566,6 +971,9 @@ export default {
           status: rec.status,
           name,
           address,
+          missing_coordinates: !hasRealCoords,
+          matched_menu_count: matchedMenu.length,
+          suggested_dishes: unmatchedDishes,
           duplicate_warning: rec.duplicate_warning || null,
           message: 'Đã gửi đề xuất quán mới vào hàng đợi Admin kiểm duyệt! Quán sẽ hiển thị công khai sau khi xác minh.'
         }

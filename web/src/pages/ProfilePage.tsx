@@ -3,6 +3,7 @@ import { ALLERGY_LABEL, apiDelete, apiGet, apiPatch, apiPost, apiPut, Profile, R
 import { compressImageToDataUrl } from '../lib/imageUpload';
 import { IconName, MascotAvatar, VnIcon } from '../lib/icons';
 import { RouteId } from '../components/Shell';
+import { MyContributionsCard } from '../components/MyContributionsCard';
 import type { AuthMe } from '../components/AuthModal';
 
 interface ProfilePageProps {
@@ -1409,6 +1410,9 @@ export function ProfilePage({
               ))}
             </div>
           </section>
+
+          {/* Personal Contributions & Local Guides Badges */}
+          <MyContributionsCard onNavigate={(r, extra) => onNavigate(r, extra)} />
 
           {/* Full 12 Utilities Grid */}
           <section className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">

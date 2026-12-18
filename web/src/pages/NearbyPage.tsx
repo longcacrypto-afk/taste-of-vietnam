@@ -104,6 +104,7 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
     { code: 'wrong_price', label: 'Giá thực tế khác thực đơn' },
     { code: 'wrong_location', label: 'Sai vị trí bản đồ' },
     { code: 'wrong_menu', label: 'Hết món chính / Sai thực đơn' },
+    { code: 'other', label: 'Thông tin khác (giờ mở cửa, SĐT...)' },
   ];
 
   const trackPlaceRedirect = (provider: 'maps' | 'grabfood' | 'shopeefood' | 'call') => {
@@ -349,11 +350,16 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
           setGeoLabel(`${coords.lat.toFixed(3)}, ${coords.lng.toFixed(3)}`);
         }
       }
-      const lat = coords ? coords.lat : Number(selected.lat ?? 10.9574);
-      const lng = coords ? coords.lng : Number(selected.lng ?? 106.8426);
+      if (!coords) {
+        setReviewFeedback({
+          type: 'err',
+          text: 'Cần bật quyền vị trí GPS trên trình duyệt (trong bán kính 500m quanh quán) để gửi đánh giá xác thực đã ghé quán.',
+        });
+        return;
+      }
       await apiPost(`/places/${encodeURIComponent(pid)}/reviews`, {
-        lat,
-        lng,
+        lat: coords.lat,
+        lng: coords.lng,
         rating: reviewRating,
         text: reviewText.trim(),
       });

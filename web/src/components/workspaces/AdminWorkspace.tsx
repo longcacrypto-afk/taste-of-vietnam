@@ -12,6 +12,7 @@ import { AdminOpsConsole } from './admin/AdminOpsConsole';
 import { AdminGrowthTicketsPanel } from './admin/AdminGrowthTicketsPanel';
 import { AdminToolsPanel } from './admin/AdminToolsPanel';
 import { AdminLlmProvidersPanel } from './admin/AdminLlmProvidersPanel';
+import { AdminAiAgentWorkbench } from './admin/AdminAiAgentWorkbench';
 
 type AdminView =
   | 'overview'
@@ -1984,6 +1985,9 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
 
         {view === 'ai_copilot' && (
           <div className="space-y-5">
+            {/* Panel 0: Multi-Source AI Ingestion & Venue Verification Agent Workbench */}
+            <AdminAiAgentWorkbench onProposalsChanged={() => { setAiStatusFilter('pending_review'); loadAdminData(); }} />
+
             {/* Panel 1: AI Data Copilot Generator */}
             <form onSubmit={handleGenerateAiProposals} className="p-6 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
@@ -2200,10 +2204,14 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                   {aiProposals.map((pr) => {
                     const p = pr.payload || pr.draft || {};
                     const isDishUpdate = pr.entity_type === 'dish_update';
+                    const isPlaceUpdate = pr.entity_type === 'place_update';
                     const isDish = pr.entity_type === 'dish' || isDishUpdate;
                     const isPending = pr.status === 'pending_review';
                     const isSelected = selectedProposalIds.includes(pr.id);
                     const beforeSnap = pr.before_snapshot;
+                    const confScore = typeof pr.confidence_score === 'number' ? pr.confidence_score : null;
+                    const checks: Array<{ key: string; label: string; status: 'pass' | 'warn' | 'fail' }> = Array.isArray(pr.verification_checks) ? pr.verification_checks : [];
+                    const citations: Array<{ title?: string; url?: string; type?: string }> = Array.isArray(pr.source_citations) ? pr.source_citations : [];
                     return (
                       <div key={pr.id} className={`p-4 rounded-[18px] bg-[var(--tov-bg-canvas)] border space-y-3 ${isSelected ? 'border-[var(--tov-herb)] ring-1 ring-[var(--tov-herb)]/30' : 'border-[var(--tov-border-hairline)]'}`}>
                         <div className="flex flex-wrap items-start justify-between gap-2">
@@ -2224,17 +2232,36 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                               )}
                               <span
                                 className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-bold ${
-                                  isDishUpdate
+                                  isDishUpdate || isPlaceUpdate
                                     ? 'bg-[#FEF3C7] text-[#92400E] dark:bg-amber-950/70 dark:text-amber-200'
                                     : 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]'
                                 }`}
                               >
-                                {isDishUpdate ? `CẬP NHẬT MÓN (${pr.target_dish_id})` : isDish ? 'MÓN ĂN' : 'QUÁN ĂN'}
+                                {isDishUpdate
+                                  ? `CẬP NHẬT MÓN (${pr.target_dish_id})`
+                                  : isPlaceUpdate
+                                    ? `CẬP NHẬT QUÁN (${pr.target_place_id})`
+                                    : isDish
+                                      ? 'MÓN ĂN'
+                                      : 'QUÁN ĂN'}
                               </span>
                               <span className="font-semibold text-[15px]">{p.name}</span>
+                              {confScore !== null && (
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold tabular-nums ${
+                                    confScore >= 80
+                                      ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]'
+                                      : confScore >= 55
+                                        ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]'
+                                        : 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]'
+                                  }`}
+                                >
+                                  Tin cậy {confScore}/100
+                                </span>
+                              )}
                               <span className="text-[11px] text-[var(--tov-text-muted)]">({pr.id})</span>
                               <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[10.5px] text-[var(--tov-text-muted)]">
-                                {pr.source_agent} · {pr.generator_mode}
+                                {pr.source_agent} · {pr.generator_mode || pr.source}
                               </span>
                               {pr.status === 'approved' && (
                                 <span className="px-2 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[10.5px] font-bold">
@@ -2293,6 +2320,29 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                           </div>
                         )}
 
+                        {isPlaceUpdate && beforeSnap && (
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-[12px]">
+                            <div className="p-3 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-1">
+                              <div className="text-[10.5px] font-bold uppercase tracking-[0.08em] text-[var(--tov-text-muted)]">
+                                TRƯỚC (Quán hiện tại trên DB)
+                              </div>
+                              <div>{beforeSnap.address} {beforeSnap.phone ? `· ${beforeSnap.phone}` : ''}</div>
+                              <div className="text-[11.5px] text-[var(--tov-text-muted)]">
+                                GPS: {beforeSnap.lat}, {beforeSnap.lng} · {beforeSnap.menu_count ?? 0} món · {beforeSnap.is_paused ? 'Đang tạm ẩn' : 'Đang mở'}
+                              </div>
+                            </div>
+                            <div className="p-3 rounded-[12px] bg-[var(--tov-herb-soft)]/50 border border-[var(--tov-herb)]/35 space-y-1">
+                              <div className="text-[10.5px] font-bold uppercase tracking-[0.08em] text-[var(--tov-herb)]">
+                                SAU (Đề xuất xác thực / cập nhật)
+                              </div>
+                              <div>{p.address} {p.phone ? `· ${p.phone}` : ''}</div>
+                              <div className="text-[11.5px] text-[var(--tov-herb)] font-medium">
+                                GPS: {p.lat ?? '—'}, {p.lng ?? '—'} · {(p.menu || []).length} món · {p.is_paused ? 'Đề xuất tạm ẩn' : 'Tái xác thực hoạt động'}
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
                         {isDish ? (
                           <div className="space-y-2 text-[12.5px]">
                             <div className="text-[var(--tov-text-secondary)]">
@@ -2321,15 +2371,92 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                           </div>
                         ) : (
                           <div className="text-[12.5px] text-[var(--tov-text-secondary)] space-y-1">
-                            <div><strong>Địa chỉ:</strong> {p.address} {p.phone ? `· SĐT: ${p.phone}` : ''}</div>
-                            <div><strong>Thực đơn gợi ý:</strong> {(p.menu || []).map((m: any) => `${m.name} (${formatVnd(m.price)})`).join(', ')}</div>
-                            <div className="text-[11.5px] text-[var(--tov-text-muted)]"><strong>Nguồn:</strong> {p.evidence}</div>
+                            <div>
+                              <strong>Địa chỉ:</strong> {p.address} {p.phone ? `· SĐT: ${p.phone}` : ''}
+                              {p.lat != null && p.lng != null ? ` · GPS: ${Number(p.lat).toFixed(4)}, ${Number(p.lng).toFixed(4)}` : ' · ⚠️ Thiếu GPS'}
+                            </div>
+                            <div>
+                              <strong>Thực đơn khớp:</strong> {(p.menu || []).map((m: any) => `${m.name} (${formatVnd(m.price)})`).join(', ') || 'Chưa khớp món danh mục'}
+                            </div>
+                            {Array.isArray(p.suggested_dishes) && p.suggested_dishes.length > 0 && (
+                              <div className="text-[11.5px] text-[var(--tov-brand-primary)]">
+                                <strong>Món mới chưa có trong catalog:</strong> {p.suggested_dishes.join(', ')}
+                              </div>
+                            )}
+                            {p.hours_raw && <div className="text-[11.5px] text-[var(--tov-text-muted)]"><strong>Giờ mở cửa nguồn:</strong> {p.hours_raw}</div>}
+                            {p.evidence && <div className="text-[11.5px] text-[var(--tov-text-muted)]"><strong>Ghi chú:</strong> {p.evidence}</div>}
+                          </div>
+                        )}
+
+                        {(checks.length > 0 || citations.length > 0) && (
+                          <div className="pt-2 border-t border-[var(--tov-border-hairline)]/60 space-y-1.5 text-[11.5px]">
+                            {checks.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5">
+                                {checks.map((ck) => (
+                                  <span
+                                    key={ck.key}
+                                    className={`px-2 py-0.5 rounded-full font-medium ${
+                                      ck.status === 'pass'
+                                        ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]'
+                                        : ck.status === 'fail'
+                                          ? 'bg-[var(--tov-danger-soft)] text-[var(--tov-danger)]'
+                                          : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)]'
+                                    }`}
+                                  >
+                                    {ck.status === 'pass' ? '✓' : ck.status === 'fail' ? '✕' : '⚠'} {ck.label}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                            {citations.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-2 text-[var(--tov-text-muted)]">
+                                <span className="font-semibold">Nguồn trích dẫn:</span>
+                                {citations.map((c, ci) =>
+                                  c.url && /^https?:\/\//i.test(c.url) ? (
+                                    <a
+                                      key={ci}
+                                      href={c.url}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="underline text-[var(--tov-brand-primary)] hover:opacity-80"
+                                    >
+                                      {c.title || c.url} ↗
+                                    </a>
+                                  ) : (
+                                    <span key={ci}>{c.title || c.type}</span>
+                                  )
+                                )}
+                              </div>
+                            )}
                           </div>
                         )}
 
                         {aiEditId === pr.id && isPending && (
                           <div className="p-3.5 rounded-[14px] bg-[var(--tov-bg-surface)] border border-[var(--tov-brand-primary)]/35 space-y-2">
-                            {isDish ? (
+                            {isPlaceUpdate && beforeSnap && (
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-[12px]">
+                            <div className="p-3 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-1">
+                              <div className="text-[10.5px] font-bold uppercase tracking-[0.08em] text-[var(--tov-text-muted)]">
+                                TRƯỚC (Quán hiện tại trên DB)
+                              </div>
+                              <div>{beforeSnap.address} {beforeSnap.phone ? `· ${beforeSnap.phone}` : ''}</div>
+                              <div className="text-[11.5px] text-[var(--tov-text-muted)]">
+                                GPS: {beforeSnap.lat}, {beforeSnap.lng} · {beforeSnap.menu_count ?? 0} món · {beforeSnap.is_paused ? 'Đang tạm ẩn' : 'Đang mở'}
+                              </div>
+                            </div>
+                            <div className="p-3 rounded-[12px] bg-[var(--tov-herb-soft)]/50 border border-[var(--tov-herb)]/35 space-y-1">
+                              <div className="text-[10.5px] font-bold uppercase tracking-[0.08em] text-[var(--tov-herb)]">
+                                SAU (Đề xuất xác thực / cập nhật)
+                              </div>
+                              <div>{p.address} {p.phone ? `· ${p.phone}` : ''}</div>
+                              <div className="text-[11.5px] text-[var(--tov-herb)] font-medium">
+                                GPS: {p.lat ?? '—'}, {p.lng ?? '—'} · {(p.menu || []).length} món · {p.is_paused ? 'Đề xuất tạm ẩn' : 'Tái xác thực hoạt động'}
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                        {isDish ? (
                               <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
                                 <input value={aiEditName} onChange={(e) => setAiEditName(e.target.value)} placeholder="Tên món" className="sm:col-span-2 px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px]" />
                                 <input type="number" value={aiEditPrice} onChange={(e) => setAiEditPrice(e.target.value)} placeholder="Giá (đ)" className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[12.5px]" />
@@ -4682,7 +4809,7 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                       <div className="text-[12px] text-[var(--tov-text-muted)]">
                         Trạng thái: <strong>{r.status}</strong>
                         {r.created_at ? ` · ${new Date(r.created_at).toLocaleString('vi-VN')}` : ''}
-                        {r.note ? ` · ${r.note}` : ''}
+                        {(r.evidence || r.note) ? ` · ${r.evidence || r.note}` : ''}
                       </div>
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -4737,9 +4864,9 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                     return (
                     <div className="p-3 rounded-[12px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12px] text-[var(--tov-text-secondary)] space-y-1">
                       <div><strong>Mã báo cáo:</strong> {rep.id || r.id} · <strong>Mã quán:</strong> {rep.place_id || r.place_id}</div>
-                      {rep.reporter_id && <div><strong>Người báo cáo:</strong> {rep.reporter_id}</div>}
-                      {rep.note && <div><strong>Nội dung báo cáo:</strong> {rep.note}</div>}
-                      {rep.reviewed_by && <div><strong>Người xử lý:</strong> {rep.reviewed_by} {rep.reviewed_at ? `(${new Date(rep.reviewed_at).toLocaleString('vi-VN')})` : ''}</div>}
+                      {(rep.user_id || rep.reporter_id) && <div><strong>Người báo cáo:</strong> {rep.user_id || rep.reporter_id}</div>}
+                      {(rep.evidence || rep.note) && <div><strong>Nội dung báo cáo:</strong> {rep.evidence || rep.note}</div>}
+                      {(rep.resolved_by || rep.reviewed_by) && <div><strong>Người xử lý:</strong> {rep.resolved_by || rep.reviewed_by} {(rep.resolved_at || rep.reviewed_at) ? `(${new Date(rep.resolved_at || rep.reviewed_at).toLocaleString('vi-VN')})` : ''}</div>}
                       {rep.resolution_reason && <div><strong>Lý do xử lý:</strong> {rep.resolution_reason}</div>}
                     </div>
                     );

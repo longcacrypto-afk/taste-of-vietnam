@@ -291,7 +291,7 @@ export function AdminExtendedPanels({
                           )}
                         </div>
                         <div className="text-[12px] text-[var(--tov-text-muted)]">
-                          Tác giả: <strong>{r.author || 'Cộng đồng'}</strong> · {r.prep_time_minutes || 20}p · ♥ {r.likes || 0} thích · Tip {r.tips_vnd ? formatVnd(r.tips_vnd) : '0đ'}
+                          Tác giả: <strong>{r.author || 'Cộng đồng'}</strong> · {r.prep_time_minutes || 20}p · ♥ {r.likes_count ?? r.likes ?? 0} thích · 💬 {r.comments_count ?? 0} bình luận · Tip {(r.tips_received_vnd ?? r.tips_vnd) ? formatVnd(r.tips_received_vnd ?? r.tips_vnd) : '0đ'}
                         </div>
                         <div className="text-[11.5px] text-[var(--tov-text-secondary)]">
                           Nguyên liệu: {(r.ingredients || []).slice(0, 5).join(', ') || 'Chưa liệt kê'}
@@ -311,28 +311,51 @@ export function AdminExtendedPanels({
                         </div>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={async () => {
-                        setBusy(true);
-                        try {
-                          await apiDelete(`/admin/community/recipes/${encodeURIComponent(r.id)}`, {
-                            reason: modReason.trim() || 'Gỡ công thức cộng đồng vi phạm quy chuẩn từ Admin CMS',
-                          });
-                          toast(`Đã gỡ công thức "${r.title}" và ghi Audit Log`, 'espresso');
-                          await loadCurrent();
-                          onMutated?.();
-                        } catch (err) {
-                          toast((err as Error).message || 'Không thể gỡ công thức', 'danger');
-                        } finally {
-                          setBusy(false);
-                        }
-                      }}
-                      className="px-3.5 py-1.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer shrink-0"
-                    >
-                      Gỡ bài
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          setBusy(true);
+                          try {
+                            await apiPost(`/admin/community/recipes/${encodeURIComponent(r.id)}/promote`, {
+                              reason: `Thăng hạng công thức cộng đồng "${r.title}" lên hàng đợi danh mục chính`,
+                            });
+                            toast(`Đã đưa "${r.title}" vào hàng đợi AI/Đề xuất để duyệt lên Danh mục chính!`, 'herb');
+                            onMutated?.();
+                          } catch (err) {
+                            toast((err as Error).message || 'Không thể thăng hạng công thức', 'danger');
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold cursor-pointer"
+                      >
+                        ⬆ Lên danh mục
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          setBusy(true);
+                          try {
+                            await apiDelete(`/admin/community/recipes/${encodeURIComponent(r.id)}`, {
+                              reason: modReason.trim() || 'Gỡ công thức cộng đồng vi phạm quy chuẩn từ Admin CMS',
+                            });
+                            toast(`Đã gỡ công thức "${r.title}" và ghi Audit Log`, 'espresso');
+                            await loadCurrent();
+                            onMutated?.();
+                          } catch (err) {
+                            toast((err as Error).message || 'Không thể gỡ công thức', 'danger');
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                        className="px-3.5 py-1.5 rounded-full bg-[var(--tov-danger-soft)] text-[var(--tov-danger)] text-[12px] font-semibold cursor-pointer"
+                      >
+                        Gỡ bài
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>

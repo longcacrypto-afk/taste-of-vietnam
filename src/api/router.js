@@ -971,6 +971,13 @@ async function routeApiRequest(store, method, pathname, searchParams, body = {},
     };
     if (method === 'DELETE') {
       if (!await mutate(null)) return {status:403,data:{error:'Quyền quản trị đã thay đổi'}};
+      const ms = moduleStore(repo);
+      const [metas, comments, likes] = await Promise.all([
+        ms.list('M20', 'recipe_meta', { where: m => m.recipe_id === rec.id }),
+        ms.list('M20', 'recipe_comment', { where: c => c.recipe_id === rec.id }),
+        ms.list('M20', 'like', { where: l => l.recipe_id === rec.id })
+      ]);
+      for (const row of [...metas, ...comments, ...likes]) await ms.remove(row.id).catch(() => {});
       return { status: 200, data: { deleted: true, id: rec.id } };
     }
     const patch = {};
@@ -993,9 +1000,32 @@ async function routeApiRequest(store, method, pathname, searchParams, body = {},
       patch.steps = rawSteps.map(x => cleanText(typeof x === 'string' ? x : x?.text || x?.title || '', 300)).filter(Boolean).slice(0, 20);
     }
     if (body.zero_waste_tag !== undefined) patch.zero_waste_tag = cleanText(body.zero_waste_tag, 40) || null;
+    let nextPhotoUrl;
+    if (body.photo_url !== undefined) {
+      if (body.photo_url === null || body.photo_url === '') {
+        nextPhotoUrl = null;
+      } else if (typeof body.photo_url === 'string') {
+        const raw = body.photo_url.trim();
+        if (/^\/api\/v1\/media\/[A-Za-z0-9_-]+$/.test(raw) || (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(raw) && raw.length <= 650000)) {
+          nextPhotoUrl = raw;
+        }
+      }
+    }
     const updated=await mutate(patch);
     if (!updated) return {status:403,data:{error:'Quyền quản trị đã thay đổi'}};
-    return { status: 200, data: updated };
+    if (body.steps !== undefined || nextPhotoUrl !== undefined) {
+      const ms = moduleStore(repo);
+      const metas = await ms.list('M20', 'recipe_meta', { where: m => m.recipe_id === rec.id });
+      const metaPatch = {};
+      if (body.steps !== undefined) metaPatch.steps = patch.steps;
+      if (nextPhotoUrl !== undefined) metaPatch.photo_url = nextPhotoUrl;
+      if (metas.length) {
+        await ms.update(metas[0].id, cur => ({ ...cur, ...metaPatch })).catch(() => {});
+      } else if (nextPhotoUrl || (patch.steps && patch.steps.length)) {
+        await ms.insert({ module: 'M20', kind: 'recipe_meta', ownerId: rec.author_id || userId, data: { recipe_id: rec.id, photo_url: nextPhotoUrl ?? null, steps: patch.steps || [] } }).catch(() => {});
+      }
+    }
+    return { status: 200, data: { ...updated, ...(nextPhotoUrl !== undefined ? { photo_url: nextPhotoUrl } : {}) } };
   }
 
   // ====================================================================

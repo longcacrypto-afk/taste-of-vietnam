@@ -64,17 +64,27 @@ export const ADMIN_ROUTES = [
   ['GET', /^\/api\/v1\/admin\/demo-data$/, 'rbac'],
   ['POST', /^\/api\/v1\/admin\/demo-data\/purge$/, 'rbac'],
   // AI Data Copilot & Bulk Dish Import (src/services/adminAiCopilot.js)
+  // Route-level guard uses 'dashboard' where entity-level RBAC ('dishes' vs 'places') is enforced inside the handler
   ['POST', /^\/api\/v1\/admin\/dishes\/import$/, 'dishes'],
   ['GET', /^\/api\/v1\/admin\/ai-proposals$/, 'dashboard'],
-  ['POST', /^\/api\/v1\/admin\/ai-proposals$/, 'dishes'],
-  ['POST', /^\/api\/v1\/admin\/ai-proposals\/generate$/, 'dishes'],
+  ['POST', /^\/api\/v1\/admin\/ai-proposals$/, 'dashboard'],
+  ['POST', /^\/api\/v1\/admin\/ai-proposals\/generate$/, 'dashboard'],
   ['POST', /^\/api\/v1\/admin\/ai-proposals\/enrich-dish$/, 'dishes'],
-  ['POST', /^\/api\/v1\/admin\/ai-proposals\/batch-approve$/, 'dishes'],
-  ['PATCH', /^\/api\/v1\/admin\/ai-proposals\/[^/]+$/, 'dishes'],
-  ['POST', /^\/api\/v1\/admin\/ai-proposals\/[^/]+\/(approve|reject)$/, 'dishes'],
+  ['POST', /^\/api\/v1\/admin\/ai-proposals\/batch-approve$/, 'dashboard'],
+  ['PATCH', /^\/api\/v1\/admin\/ai-proposals\/[^/]+$/, 'dashboard'],
+  ['POST', /^\/api\/v1\/admin\/ai-proposals\/[^/]+\/(approve|reject)$/, 'dashboard'],
+  // AI Data Ingestion, Venue Discovery & Verification Agent (M9)
+  ['POST', /^\/api\/v1\/admin\/agent\/ingest-url$/, 'dashboard'],
+  ['POST', /^\/api\/v1\/admin\/agent\/ocr-vision$/, 'ocr'],
+  ['POST', /^\/api\/v1\/admin\/agent\/discover-places$/, 'places'],
+  ['POST', /^\/api\/v1\/admin\/agent\/sync-mcp$/, 'dishes'],
+  ['POST', /^\/api\/v1\/admin\/agent\/verify-places$/, 'places'],
+  ['GET', /^\/api\/v1\/admin\/agent\/runs$/, 'dashboard'],
   // Extended Platform CMS & Moderation (M8/M12/M13/M14/M15/M20)
   ['GET', /^\/api\/v1\/admin\/community\/recipes$/, 'dishes'],
+  ['POST', /^\/api\/v1\/admin\/community\/recipes\/[^/]+\/promote$/, 'dishes'],
   ['DELETE', /^\/api\/v1\/admin\/community\/recipes\/[^/]+$/, 'dishes'],
+  ['DELETE', /^\/api\/v1\/admin\/community\/comments\/[^/]+$/, 'reports'],
   ['GET', /^\/api\/v1\/admin\/reviews$/, 'reports'],
   ['DELETE', /^\/api\/v1\/admin\/reviews\/[^/]+$/, 'reports'],
   ['GET', /^\/api\/v1\/admin\/dish-ratings$/, 'reports'],
@@ -191,9 +201,12 @@ export const ADMIN_ROUTES = [
   ['POST', /^\/api\/v1\/admin\/llm-providers\/[^/]+\/activate$/, 'rbac'],
   ['POST', /^\/api\/v1\/admin\/llm-providers\/[^/]+\/test$/, 'audit']
 ];
+export function roleHasPermission(role, permission) {
+  return Boolean(ROLES.find(r => r.id === role)?.permissions.includes(permission));
+}
 export function adminAllowed(method, path, role) {
   const rule = ADMIN_ROUTES.find(([m, re]) => m === method && re.test(path));
-  return Boolean(rule && ROLES.find(r => r.id === role)?.permissions.includes(rule[2]));
+  return Boolean(rule && roleHasPermission(role, rule[2]));
 }
 export class PolicyError extends Error {
   constructor(status, message) { super(message); this.status = status; }

@@ -263,6 +263,7 @@ export function CommunityPage({ initialTab, initialPlaceId, initialPollCode, onN
   const [sugDishes, setSugDishes] = useState('');
   const [sugPrice, setSugPrice] = useState('');
   const [sugHours, setSugHours] = useState('');
+  const [sugMapsUrl, setSugMapsUrl] = useState('');
   const [sugNote, setSugNote] = useState('');
   const [sugBusy, setSugBusy] = useState(false);
   const [sugMsg, setSugMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -927,7 +928,11 @@ export function CommunityPage({ initialTab, initialPlaceId, initialPollCode, onN
     }
     setSugBusy(true);
     try {
-      const res = await apiPost<{ id: string; message?: string; duplicate_warning?: string | null }>(
+      const res = await apiPost<{
+        id: string;
+        message?: string;
+        duplicate_warning?: string | { id?: string; name?: string; similarity?: number } | null;
+      }>(
         '/community/place-suggestions',
         {
           name: sugName.trim(),
@@ -936,6 +941,7 @@ export function CommunityPage({ initialTab, initialPlaceId, initialPollCode, onN
           signature_dishes: sugDishes.trim() || undefined,
           price_range: sugPrice.trim() || undefined,
           hours: sugHours.trim() || undefined,
+          maps_url: sugMapsUrl.trim() || undefined,
           note: sugNote.trim() || undefined,
         }
       );
@@ -945,10 +951,17 @@ export function CommunityPage({ initialTab, initialPlaceId, initialPollCode, onN
       setSugDishes('');
       setSugPrice('');
       setSugHours('');
+      setSugMapsUrl('');
       setSugNote('');
+      const dupNote =
+        res.duplicate_warning && typeof res.duplicate_warning === 'object'
+          ? ` (Lưu ý: có thể trùng với "${res.duplicate_warning.name || res.duplicate_warning.id}")`
+          : typeof res.duplicate_warning === 'string' && res.duplicate_warning
+            ? ` (${res.duplicate_warning})`
+            : '';
       setSugMsg({
         type: 'ok',
-        text: `${res.message || 'Đã gửi đóng góp quán mới lên Admin CMS duyệt!'}${res.duplicate_warning ? ` (${res.duplicate_warning})` : ''}`,
+        text: `${res.message || 'Đã gửi đóng góp quán mới lên Admin CMS duyệt!'}${dupNote}`,
       });
       toast('Đã gửi đề xuất quán ngon tới Admin kiểm duyệt!', 'herb');
       apiGet<{ items?: PlaceSuggestionItem[] }>('/community/place-suggestions/mine')
@@ -1042,15 +1055,16 @@ export function CommunityPage({ initialTab, initialPlaceId, initialPollCode, onN
         lng: coords.lng,
         rating: reviewRating,
         text: reviewText.trim(),
+        ...(gpsMode === 'sandbox' ? { sandbox_checkin: true } : {}),
       };
       if (reviewDishId) payload.dish_id = reviewDishId;
 
-      await apiPost<GpsReview & { place_avg_rating?: number }>(`/places/${encodeURIComponent(pid)}/reviews`, payload);
+      const created = await apiPost<GpsReview & { place_avg_rating?: number; badge?: string }>(`/places/${encodeURIComponent(pid)}/reviews`, payload);
       setReviewText('');
       setReviewDishId('');
       setReviewMsg({
         type: 'ok',
-        text: `Đã đăng đánh giá ${reviewRating} ★ có huy hiệu "✔ Đã ghé quán (GPS)" cho ${selectedPlace.name}!`,
+        text: `Đã đăng đánh giá ${reviewRating} ★ (${created.badge || (gpsMode === 'sandbox' ? 'Chế độ thử nghiệm Sandbox' : '✔ Đã ghé quán (GPS)')}) cho ${selectedPlace.name}!`,
       });
       toast(`Đã gửi đánh giá ${reviewRating} ★ cho ${selectedPlace.name}`, 'herb');
       await loadPlaceReviews(pid);
@@ -2280,12 +2294,18 @@ export function CommunityPage({ initialTab, initialPlaceId, initialPollCode, onN
                       className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
                     />
                     <input
-                      value={sugNote}
-                      onChange={(e) => setSugNote(e.target.value)}
-                      placeholder="Ghi chú thêm (chỗ đậu xe, máy lạnh, trải nghiệm thực tế...)"
+                      value={sugMapsUrl}
+                      onChange={(e) => setSugMapsUrl(e.target.value)}
+                      placeholder="Link Google Maps (tự tách tọa độ chuẩn GPS)"
                       className="px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
                     />
                   </div>
+                  <input
+                    value={sugNote}
+                    onChange={(e) => setSugNote(e.target.value)}
+                    placeholder="Ghi chú thêm (chỗ đậu xe, máy lạnh, trải nghiệm thực tế...)"
+                    className="w-full px-3.5 py-2 rounded-[12px] bg-[var(--tov-bg-canvas)] border border-[var(--tov-border-hairline)] text-[13px]"
+                  />
                   <button
                     type="submit"
                     disabled={sugBusy}
@@ -2310,6 +2330,11 @@ export function CommunityPage({ initialTab, initialPlaceId, initialPollCode, onN
                       <div className="min-w-0">
                         <span className="font-semibold">{s.name}</span>
                         <span className="text-[var(--tov-text-muted)]"> · {s.address}</span>
+                        {s.status === 'rejected' && (s as { review_reason?: string | null }).review_reason && (
+                          <div className="text-[11px] text-[var(--tov-danger)] mt-0.5">
+                            Lý do: {(s as { review_reason?: string | null }).review_reason}
+                          </div>
+                        )}
                       </div>
                       <span
                         className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold ${
@@ -2501,6 +2526,48 @@ export function CommunityPage({ initialTab, initialPlaceId, initialPollCode, onN
                           <span className="text-[var(--tov-text-secondary)]">{rv.reply.text}</span>
                         </div>
                       )}
+                      <div className="pt-1 flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              const r = await apiPost<{ helpful_count: number; helpful_by_me: boolean }>(`/reviews/${encodeURIComponent(rv.id)}/helpful`, {});
+                              setPlaceReviews((prev) =>
+                                prev.map((x) => (x.id === rv.id ? ({ ...x, helpful_count: r.helpful_count, helpful_by_me: r.helpful_by_me } as GpsReview) : x))
+                              );
+                            } catch (err) {
+                              toast((err as Error).message || 'Không ghi nhận được lượt hữu ích', 'danger');
+                            }
+                          }}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border cursor-pointer ${
+                            (rv as GpsReview & { helpful_by_me?: boolean }).helpful_by_me
+                              ? 'bg-[var(--tov-herb-soft)] border-[var(--tov-herb)] text-[var(--tov-herb)]'
+                              : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)] text-[var(--tov-text-muted)]'
+                          }`}
+                        >
+                          👍 Hữu ích{(rv as GpsReview & { helpful_count?: number }).helpful_count ? ` (${(rv as GpsReview & { helpful_count?: number }).helpful_count})` : ''}
+                        </button>
+                        {!rv.is_mine && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                const r = await apiPost<{ message?: string }>('/community/flag', {
+                                  target_type: 'review',
+                                  target_id: rv.id,
+                                  reason: 'Nội dung đánh giá nghi ngờ spam hoặc không phù hợp',
+                                });
+                                toast(r.message || 'Đã gửi báo cáo vi phạm tới Admin', 'espresso');
+                              } catch (err) {
+                                toast((err as Error).message || 'Không gửi được báo cáo', 'danger');
+                              }
+                            }}
+                            className="px-2.5 py-1 rounded-full text-[11px] text-[var(--tov-text-muted)] hover:text-[var(--tov-danger)] cursor-pointer"
+                          >
+                            🚩 Báo cáo
+                          </button>
+                        )}
+                      </div>
                     </div>
                     );
                   })}

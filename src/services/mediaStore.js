@@ -80,6 +80,45 @@ export async function uploadAdminMedia(repo, actor, body = {}) {
   };
 }
 
+export async function uploadCommunityMedia(repo, userId, body = {}) {
+  if (!userId) throw new PolicyError(401, 'Cần đăng nhập để tải ảnh');
+  const raw = typeof body.data_url === 'string' ? body.data_url : (typeof body.base64 === 'string' ? body.base64 : '');
+  if (!raw.trim()) throw new PolicyError(400, 'Thiếu dữ liệu ảnh (data_url hoặc base64)');
+
+  let b64 = raw.trim();
+  const dataUrlMatch = /^data:image\/(?:jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=\s]+)$/i.exec(b64);
+  if (dataUrlMatch) b64 = dataUrlMatch[1];
+  b64 = b64.replace(/\s+/g, '');
+
+  const buf = Buffer.from(b64, 'base64');
+  if (!buf.length) throw new PolicyError(400, 'Dữ liệu ảnh base64 không hợp lệ');
+  if (buf.length > 1.5 * 1024 * 1024) throw new PolicyError(413, 'Ảnh cộng đồng tối đa 1.5 MB');
+
+  const mime = detectImageMime(buf);
+  if (!mime) throw new PolicyError(400, 'Chỉ hỗ trợ ảnh thật định dạng JPG, PNG hoặc WebP');
+
+  const id = `MED-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
+  const filename = typeof body.filename === 'string' ? body.filename.replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 80) : `${id}.${mime.split('/')[1]}`;
+  const ms = moduleStore(repo);
+  await ms.insert({
+    module: MODULE_ID,
+    kind: KIND,
+    id,
+    ownerId: userId,
+    isDemo: false,
+    data: {
+      mime_type: mime,
+      size_bytes: buf.length,
+      filename,
+      scope: 'community',
+      base64: buf.toString('base64'),
+      uploaded_by: userId,
+      uploaded_at: new Date().toISOString()
+    }
+  });
+  return { id, url: `/api/v1/media/${id}`, mime_type: mime, size_bytes: buf.length, filename };
+}
+
 export async function readMediaBinary(repo, rawId) {
   const id = String(rawId || '').trim();
   if (!/^MED-[A-F0-9]{10}$/.test(id)) return null;

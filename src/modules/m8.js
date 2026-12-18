@@ -31,7 +31,7 @@ const TZ_OFFSET_H = 7; // Vietnam has no DST
 const WINDOW_MS = 3 * 3600_000;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const SLOTS = ['lunch', 'dinner'];
-const SLOT_LABEL = { lunch: 'Bữa trưa', dinner: 'Bữa tối', test: 'Gửi thử', booking: 'Đặt bàn', fridge: 'Tủ lạnh AI' };
+const SLOT_LABEL = { lunch: 'Bữa trưa', dinner: 'Bữa tối', test: 'Gửi thử', booking: 'Đặt bàn', fridge: 'Tủ lạnh AI', community: 'Cộng đồng' };
 const DEFAULTS = { lunch: '10:30', dinner: '17:00' };
 const PUSH_SANDBOX = { sandbox: true, delivered: false, channel: 'web_push',
   note: 'Chưa cấu hình dịch vụ Web Push — thông báo chỉ hiển thị trong ứng dụng.' };

@@ -27,6 +27,9 @@ import crypto from 'node:crypto';
 import { getRepository } from '../db/repository.js';
 import { PostgresRepository } from '../db/postgresRepository.js';
 import { parseMenuOcrText } from '../services/ocrEngine.js';
+import { pushUserNotification } from '../services/notifyUser.js';
+import { extractMenuFromVision } from '../services/agentIngestion.js';
+import { llmAvailable } from '../services/llmClient.js';
 import { computeStringSimilarity } from '../services/textUtils.js';
 import { normalizePhone } from '../services/authService.js';
 import { getPlaceOpenStatus } from '../services/placeHours.js';
@@ -1255,12 +1258,32 @@ async function route(ctx) {
     const text = typeof body.raw_text === 'string' ? body.raw_text.slice(0, 4000) : '';
     let lines = text.split(/\r?\n/).map(l => util.cleanText(l, 120)).filter(l => l.length >= 2).slice(0, 40);
     const image = util.cleanText(body.image_name, 120);
+    const imageDataUrl = typeof body.image_data_url === 'string' && body.image_data_url.trim() ? body.image_data_url.trim() : '';
     let sandbox = false;
-    if (!lines.length && image) { lines = SANDBOX_MENU.split('\n'); sandbox = true; }
+    let visionModelUsed = null;
+    if (!lines.length && imageDataUrl && llmAvailable()) {
+      const visionOut = await extractMenuFromVision(ctx.repo, { id: ctx.userId, role: 'merchant' }, {
+        image_data_url: imageDataUrl,
+        place_id: t.placeId,
+        create_proposal: false
+      });
+      if (!visionOut.sandbox) {
+        const extractedLines = [
+          ...(visionOut.matched_items || []).map(x => `${x.name} - ${x.price || ''}`),
+          ...(visionOut.unmatched_items || []).map(x => `${x.name}${x.price_vnd ? ` - ${x.price_vnd}` : ''}`)
+        ].filter(Boolean);
+        if (extractedLines.length) {
+          lines = extractedLines.slice(0, 40);
+          visionModelUsed = visionOut.model || 'vision-llm';
+        }
+      }
+    }
+    if (!lines.length && (image || imageDataUrl)) { lines = SANDBOX_MENU.split('\n'); sandbox = true; }
     if (!lines.length) return util.bad('Cần dán chữ trên bảng giá (raw_text) hoặc chọn ảnh thực đơn');
     const items = await parseScan(ctx, t.place, lines);
-    const rec = await ms.insert({ module: M, kind: 'ocr_scan', data: { place_id: t.placeId, source: sandbox ? 'image' : 'text', image_name: image || null,
-      sandbox, sandbox_note: sandbox ? 'OCR ảnh chưa kết nối: đây là kết quả mẫu, không phải chữ đọc từ ảnh của bạn.' : null,
+    const rec = await ms.insert({ module: M, kind: 'ocr_scan', data: { place_id: t.placeId, source: visionModelUsed ? 'vision_llm' : (sandbox ? 'image' : 'text'), image_name: image || null,
+      vision_model: visionModelUsed,
+      sandbox, sandbox_note: sandbox ? 'OCR ảnh chưa cấu hình Vision LLM: đây là kết quả mẫu, không phải chữ đọc từ ảnh của bạn.' : null,
       status: 'draft', created_by: ctx.userId, raw_text: lines.join('\n'),
       items: items.map(({ idx, ...i }) => ({ id: null, ...i })) } });
     const withIds = await ms.update(rec.id, cur => ({ ...cur, items: cur.items.map((i, n) => ({ ...i, id: `${rec.id}-${n + 1}` })) }));
@@ -1847,6 +1870,15 @@ async function route(ctx) {
     const text = util.cleanText(body.text, 500);
     if (text.length < 3) return util.bad('Phản hồi cần ít nhất 3 ký tự');
     const next = await ms.update(rv.id, cur => ({ ...cur, reply: { text, at: new Date().toISOString(), by: ctx.userId, place_id: rv.place_id } }));
+    if (rv.owner_id && rv.owner_id !== ctx.userId) {
+      await pushUserNotification(ctx.repo, rv.owner_id, {
+        slot: 'community',
+        title: `🏪 ${rv.place_name || 'Chủ quán'} vừa phản hồi đánh giá của bạn`,
+        body: `"${text.slice(0, 140)}"`,
+        link: '/community?tab=reviews',
+        meta: { type: 'merchant_review_reply', review_id: rv.id, place_id: rv.place_id }
+      });
+    }
     return { status: 200, data: reviewOut(next) };
   }
 
