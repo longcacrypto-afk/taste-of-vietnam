@@ -489,6 +489,16 @@ export async function recordBrainEvent(ms, { eventType, title, scope = 'general'
   }
 }
 
+function unwrapGbrainText(val) {
+  let s = String(val || '').trim();
+  if (!s) return '';
+  // Strip gbrain untrusted-content fence: [quoted conversation excerpt from ...]\n```text\n...\n```
+  s = s.replace(/^\[quoted[^\]]*\]\s*/i, '');
+  const fence = s.match(/^```[a-z0-9_-]*\s*([\s\S]*?)\s*```$/i);
+  if (fence) s = fence[1].trim();
+  return s.replace(/\s+/g, ' ').trim();
+}
+
 // ── Runtime Recall for Măm AI (Local Playbooks + Semantic Docs + Optional gbrain) ──
 export async function recallBrainForQuery(ms, query, { fetchImpl = globalThis.fetch } = {}) {
   const rawQuery = String(query || '').trim();
@@ -539,14 +549,22 @@ export async function recallBrainForQuery(ms, query, { fetchImpl = globalThis.fe
         timeoutMs: Number(cfg.runtime.recall_timeout_ms) || 1800,
         fetchImpl
       });
-      const list = Array.isArray(raw) ? raw : (raw?.results || raw?.items || raw?.hits || []);
-      gbrainHits = list.slice(0, 2).map((h, i) => ({
-        slug: h.slug || h.id || `gbrain-${i}`,
-        title: h.title || h.slug || 'Tri thức gbrain',
-        excerpt: String(h.snippet || h.excerpt || h.content || h.summary || '').slice(0, 240)
-      })).filter(h => h.excerpt);
+      let parsedRaw = raw;
+      if (raw && !Array.isArray(raw) && typeof raw.text === 'string' && raw.text.trim().startsWith('[')) {
+        try { parsedRaw = JSON.parse(raw.text); } catch {}
+      }
+      const list = Array.isArray(parsedRaw) ? parsedRaw : (parsedRaw?.results || parsedRaw?.items || parsedRaw?.hits || []);
+      gbrainHits = list.slice(0, 3).map((h, i) => {
+        const cleanTitle = unwrapGbrainText(h.title) || h.slug || 'Tri thức gbrain';
+        const cleanExcerpt = unwrapGbrainText(h.chunk_text || h.snippet || h.excerpt || h.content || h.summary || '');
+        return {
+          slug: h.slug || h.id || `gbrain-${i}`,
+          title: cleanTitle.slice(0, 120),
+          excerpt: cleanExcerpt.slice(0, 260)
+        };
+      }).filter(h => h.excerpt);
       if (!gbrainHits.length && raw?.text && raw.text.length > 20) {
-        gbrainHits = [{ slug: 'gbrain-recall', title: 'Tri thức từ gbrain', excerpt: raw.text.slice(0, 240) }];
+        gbrainHits = [{ slug: 'gbrain-recall', title: 'Tri thức từ gbrain', excerpt: unwrapGbrainText(raw.text).slice(0, 240) }];
       }
     } catch {
       gbrainHits = [];
