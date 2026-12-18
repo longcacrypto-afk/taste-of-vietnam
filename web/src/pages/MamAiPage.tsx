@@ -168,24 +168,58 @@ function getVnGreeting(): { eyebrow: string; title: string } {
   };
 }
 
+/** Safe inline **bold** renderer (no HTML injection). */
+function renderInlineRich(text: string): React.ReactNode {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  if (parts.length === 1) return text;
+  return parts.map((p, idx) =>
+    p.startsWith('**') && p.endsWith('**') && p.length > 4 ? (
+      <strong key={idx} className="font-semibold text-[var(--tov-text-primary)]">
+        {p.slice(2, -2)}
+      </strong>
+    ) : (
+      <React.Fragment key={idx}>{p}</React.Fragment>
+    )
+  );
+}
+
 /**
  * Cleanly formats Măm AI multiline responses:
- * - "Măm nhớ rồi: ..." -> herb memory pill
- * - "1) ...", "2) ...", "3) ..." -> numbered visual rows
- * - "(Măm tạm tính ...)" -> subtle assumption note
+ * - Preserves intentional \n line breaks (and normalizes escaped \\n)
+ * - Auto-splits long single-line multi-sentence paragraphs so replies never clump into a wall of text
+ * - Renders "Măm nhớ rồi: ..." -> herb memory pill
+ * - Renders "1) ..." / "1. ..." -> numbered visual rows
+ * - Renders "- ..." / "• ..." / "* ..." -> clean bullet rows
+ * - Renders "(Măm tạm tính ...)" -> subtle assumption note
  */
 function MamReplyBody({ text }: { text: string }) {
-  const lines = (text || '')
+  const normalized = (text || '').replace(/\\n/g, '\n').trim();
+  let lines = normalized
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
 
+  // If LLM still returned one long multi-sentence paragraph with no line breaks, break cleanly at sentence boundaries
+  if (lines.length === 1 && lines[0].length > 140) {
+    const sentences = lines[0]
+      .split(/(?<=[.!?])\s+(?=[A-ZÀ-Ỹa-zà-ỹ0-9])/u)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (sentences.length >= 2) {
+      lines = sentences;
+    }
+  }
+
   if (lines.length <= 1) {
-    return <div className="text-[14.5px] leading-[23px] text-[var(--tov-text-primary)]">{text}</div>;
+    return (
+      <div className="text-[14.5px] leading-[23px] text-[var(--tov-text-primary)] whitespace-pre-line">
+        {renderInlineRich(lines[0] || text)}
+      </div>
+    );
   }
 
   return (
-    <div className="space-y-1.5 text-[14px] leading-[22px] text-[var(--tov-text-primary)]">
+    <div className="space-y-2 text-[14px] leading-[22px] text-[var(--tov-text-primary)]">
       {lines.map((line, i) => {
         if (line.startsWith('Măm nhớ rồi:')) {
           return (
@@ -208,20 +242,40 @@ function MamReplyBody({ text }: { text: string }) {
             </div>
           );
         }
-        const numMatch = line.match(/^(\d+)\)\s+(.+)$/);
+        const numMatch = line.match(/^(\d+)[.)]\s+(.+)$/);
         if (numMatch) {
           return (
-            <div key={i} className="flex items-start gap-2 pl-0.5">
+            <div key={i} className="flex items-start gap-2.5 pl-0.5">
               <span className="w-5 h-5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
                 {numMatch[1]}
               </span>
-              <span className="text-[13.5px] text-[var(--tov-text-secondary)] flex-1">{numMatch[2]}</span>
+              <span className="text-[13.5px] leading-[21.5px] text-[var(--tov-text-primary)] flex-1">
+                {renderInlineRich(numMatch[2])}
+              </span>
             </div>
+          );
+        }
+        const bulletMatch = line.match(/^[-•*]\s+(.+)$/);
+        if (bulletMatch) {
+          return (
+            <div key={i} className="flex items-start gap-2 pl-1">
+              <span className="w-1.5 h-1.5 rounded-full bg-[var(--tov-brand-primary)] shrink-0 mt-2" />
+              <span className="text-[13.5px] leading-[21.5px] text-[var(--tov-text-primary)] flex-1">
+                {renderInlineRich(bulletMatch[1])}
+              </span>
+            </div>
+          );
+        }
+        if (/kiểm tra thành phần|dặn quán.*dị ứng/i.test(line)) {
+          return (
+            <p key={i} className="text-[12.5px] leading-[19.5px] text-[var(--tov-text-muted)] pt-0.5">
+              🛡 {renderInlineRich(line)}
+            </p>
           );
         }
         return (
           <p key={i} className="text-[14px] leading-[22px] text-[var(--tov-text-primary)]">
-            {line}
+            {renderInlineRich(line)}
           </p>
         );
       })}

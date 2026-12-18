@@ -66,7 +66,7 @@ export function extractVietnameseIntent(queryText = '', userProfile = {}) {
   else if (norm.includes('an vat') || norm.includes('xe chieu')) mealSlot = 'snack';
 
   // 5. Mode: cook vs eat_out vs fridge ingredients
-  const isFridgeQuery = norm.includes('tu lanh') || norm.includes('nguyen lieu') || norm.includes('nau gi') || norm.includes('trung') || norm.includes('ca chua');
+  const isFridgeQuery = norm.includes('tu lanh') || norm.includes('nguyen lieu') || norm.includes('nau gi') || norm.includes('lam mon gi') || norm.includes('nau mon gi') || norm.includes('trung') || norm.includes('ca chua');
   let mode = 'both';
   if (isFridgeQuery || norm.includes('tu nau') || norm.includes('vao bep')) mode = 'cook';
   else if (norm.includes('gan nha') || norm.includes('quan') || norm.includes('di an')) mode = 'eat_out';
@@ -74,16 +74,26 @@ export function extractVietnameseIntent(queryText = '', userProfile = {}) {
   // 6. Mentioned ingredients
   const detectedIngredients = [];
   const commonIngs = [
+    ['thit heo', 'Thịt heo'],
+    ['thit lon', 'Thịt heo'],
+    ['ba chi', 'Thịt ba chỉ'],
+    ['ba roi', 'Thịt ba chỉ'],
+    ['thit ga', 'Thịt gà'],
     ['thit bo', 'Thịt bò'],
+    ['suon', 'Sườn heo'],
     ['trung', 'Trứng'],
     ['ca chua', 'Cà chua'],
-    ['suon', 'Sườn heo'],
     ['ca loc', 'Cá lóc'],
+    ['tom', 'Tôm'],
+    ['muc', 'Mực'],
+    ['dau hu', 'Đậu hũ'],
+    ['dau phu', 'Đậu hũ'],
     ['banh pho', 'Bánh phở'],
-    ['khoai tay', 'Khoai tây']
+    ['khoai tay', 'Khoai tây'],
+    ['rau muong', 'Rau muống']
   ];
   for (const [token, label] of commonIngs) {
-    if (norm.includes(token)) detectedIngredients.push(label);
+    if (norm.includes(token) && !detectedIngredients.includes(label)) detectedIngredients.push(label);
   }
 
   return {
