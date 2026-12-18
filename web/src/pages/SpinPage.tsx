@@ -93,8 +93,15 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
   const [spinning, setSpinning] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
   const [loggedEatenId, setLoggedEatenId] = useState<string | null>(null);
+  const [mgConfig, setMgConfig] = useState<any>(null);
+  const [lastPlayId, setLastPlayId] = useState<string | null>(null);
+  const [remainingRewards, setRemainingRewards] = useState<number | null>(null);
   const spinTimerRef = useRef<number | null>(null);
   const resultRef = useRef<HTMLDivElement | null>(null);
+
+  const activeBlindBoxes = (Array.isArray(mgConfig?.blind_boxes) && mgConfig.blind_boxes.length === 4 ? mgConfig.blind_boxes : BLIND_BOX_THEMES);
+  const activeFortuneSticks = (Array.isArray(mgConfig?.fortune_sticks) && mgConfig.fortune_sticks.length >= 3 ? mgConfig.fortune_sticks : FORTUNE_STICKS);
+  const modeEnabled = (k: 'wheel' | 'duel' | 'blindbox' | 'fortune') => mgConfig?.modes?.[k]?.enabled !== false;
 
   useEffect(() => {
     return () => {
@@ -104,12 +111,22 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
 
   const shortSliceName = (name: string) => (name || 'Món Việt').split(' ').slice(0, 3).join(' ');
 
-  const recordPick = (d: Dish | null, place?: Place | null) => {
+  const recordPick = (d: Dish | null, place?: Place | null, playMode?: 'wheel' | 'duel' | 'blindbox' | 'fortune') => {
     if (!d) return;
     setPicked(d);
     setNearestPlace(place ?? null);
     const id = d.id || d.dish_id;
     setRecentPicked((prev) => [{ dish: d, place: place ?? null }, ...prev.filter((x) => (x.dish.id || x.dish.dish_id) !== id)].slice(0, 6));
+    if (playMode) {
+      apiPost<{ play_id?: string }>('/minigames/play', {
+        mode: playMode,
+        dish_id: id,
+        dish_name: d.name || d.dish_name,
+        place_id: place?.place_id || place?.id || null,
+      }).then((r) => {
+        if (r?.play_id) setLastPlayId(r.play_id);
+      }).catch(() => {});
+    }
   };
 
   const pickFortuneText = (res: SpinRes, d: Dish | null) => {
@@ -175,7 +192,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
       setShakingBoxIdx(null);
       playSound('boxPop');
       window.setTimeout(() => playSound('reveal'), 180);
-      if (d) recordPick(d, place);
+      if (d) recordPick(d, place, 'blindbox');
       setFortuneLine(pickFortuneText(res, d));
       if (typeof window !== 'undefined' && window.innerWidth < 1024) {
         window.setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 180);
@@ -214,13 +231,14 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
           place = null;
         }
       }
-      const luckyIdx = Math.floor(Math.random() * FORTUNE_STICKS.length);
+      const luckyIdx = Math.floor(Math.random() * activeFortuneSticks.length);
+      const stick = activeFortuneSticks[luckyIdx];
       setFortuneShaking(false);
       setDrawnStickIdx(luckyIdx);
-      setFortuneRank(FORTUNE_STICKS[luckyIdx].rank);
+      setFortuneRank(stick.rank || 'ĐẠI CÁT');
       playSound('reveal');
-      if (d) recordPick(d, place);
-      setFortuneLine(pickFortuneText(res, d));
+      if (d) recordPick(d, place, 'fortune');
+      setFortuneLine(stick.quote ? `${stick.quote} — Măm gợi ý: ${d?.name || d?.dish_name || 'Món ngon hôm nay'}.` : pickFortuneText(res, d));
       if (typeof window !== 'undefined' && window.innerWidth < 1024) {
         window.setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 240);
       }
@@ -238,7 +256,22 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
     Promise.all([
       apiGet<{ items?: Dish[]; dishes?: Dish[] }>('/dishes?limit=80').catch(() => ({ items: [] as Dish[], dishes: [] as Dish[] })),
       apiGet<SpinRes>('/suggestions/spin').catch(() => ({} as SpinRes)),
-    ]).then(([dishRes, spinRes]) => {
+      apiGet<any>('/minigames/config').catch(() => null),
+    ]).then(([dishRes, spinRes, mgRes]) => {
+      if (mgRes) {
+        setMgConfig(mgRes);
+        if (typeof mgRes.remaining_daily_rewards === 'number') setRemainingRewards(mgRes.remaining_daily_rewards);
+        if (mgRes.modes) {
+          const order: Array<'wheel' | 'duel' | 'blindbox' | 'fortune'> = ['wheel', 'duel', 'blindbox', 'fortune'];
+          if (mgRes.modes.wheel?.enabled === false) {
+            const firstOn = order.find((k) => mgRes.modes[k]?.enabled !== false);
+            if (firstOn) setMode(firstOn);
+          }
+        }
+        if (mgRes.campaign?.active && ['bac', 'trung', 'nam'].includes(mgRes.campaign.region)) {
+          setSpinFilter(mgRes.campaign.region);
+        }
+      }
       // Rule 4: never allow drinks in meal spin wheel or fallback pool
       const list = (dishRes.items || dishRes.dishes || []).filter((d) => {
       const ext = d as Dish & { category?: string; recipe_meta?: { group_type?: string } };
@@ -328,7 +361,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
     if (duelQueue.length === 0) {
       playSound('reveal');
       setDuelWinner(chosen);
-      recordPick(chosen, null);
+      recordPick(chosen, null, 'duel');
       toast(`Chốt món quán quân: ${chosen.name || chosen.dish_name}!`, 'herb');
       if (typeof window !== 'undefined' && window.innerWidth < 1024) {
         window.setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 120);
@@ -423,7 +456,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
       });
       if (spinTimerRef.current !== null) window.clearTimeout(spinTimerRef.current);
       spinTimerRef.current = window.setTimeout(() => {
-        recordPick(finalDish, finalPlace);
+        recordPick(finalDish, finalPlace, 'wheel');
         playSound('reveal');
         setSpinning(false);
         spinTimerRef.current = null;
@@ -448,7 +481,21 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
         ...(pid ? { place_id: pid } : {}),
       });
       setLoggedEatenId(id);
-      toast(`Đã ghi nhận "${picked.name || picked.dish_name}" vào lịch sử ăn uống!`, 'herb');
+      const commitRes = await apiPost<any>('/minigames/commit', {
+        mode,
+        play_id: lastPlayId,
+        dish_id: id,
+        dish_name: picked.name || picked.dish_name,
+        place_id: pid || null,
+      }).catch(() => null);
+      if (commitRes && typeof commitRes.remaining_daily_rewards === 'number') {
+        setRemainingRewards(commitRes.remaining_daily_rewards);
+      }
+      if (commitRes?.message) {
+        toast(commitRes.message, 'herb');
+      } else {
+        toast(`Đã ghi nhận "${picked.name || picked.dish_name}" vào lịch sử ăn uống!`, 'herb');
+      }
     } catch (e) {
       toast((e as Error).message || 'Không ghi nhận được món đã ăn', 'danger');
     }
@@ -488,34 +535,42 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
           </p>
         </div>
         <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 sm:gap-2 w-full sm:w-auto">
-          <button
-            type="button"
-            onClick={() => setMode('wheel')}
-            className={`px-2.5 sm:px-4 py-2 rounded-full text-[12px] sm:text-[13px] border cursor-pointer text-center truncate ${mode === 'wheel' ? 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold' : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'}`}
-          >
-            🎡 Vòng quay
-          </button>
-          <button
-            type="button"
-            onClick={() => { setMode('duel'); startDuel(); }}
-            className={`px-2.5 sm:px-4 py-2 rounded-full text-[12px] sm:text-[13px] border cursor-pointer text-center truncate ${mode === 'duel' ? 'bg-[var(--tov-brand-primary)] text-white border-transparent font-semibold' : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'}`}
-          >
-            ⚡ Đấu cặp 3 giây
-          </button>
-          <button
-            type="button"
-            onClick={() => { setMode('blindbox'); resetBlindBoxes(); }}
-            className={`px-2.5 sm:px-4 py-2 rounded-full text-[12px] sm:text-[13px] border cursor-pointer text-center truncate ${mode === 'blindbox' ? 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold' : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'}`}
-          >
-            🎁 Hộp mù
-          </button>
-          <button
-            type="button"
-            onClick={() => { setMode('fortune'); setDrawnStickIdx(null); }}
-            className={`px-2.5 sm:px-4 py-2 rounded-full text-[12px] sm:text-[13px] border cursor-pointer text-center truncate ${mode === 'fortune' ? 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold' : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'}`}
-          >
-            🎋 Quẻ bói
-          </button>
+          {modeEnabled('wheel') && (
+            <button
+              type="button"
+              onClick={() => setMode('wheel')}
+              className={`px-2.5 sm:px-4 py-2 rounded-full text-[12px] sm:text-[13px] border cursor-pointer text-center truncate ${mode === 'wheel' ? 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold' : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'}`}
+            >
+              🎡 {mgConfig?.modes?.wheel?.label || 'Vòng quay'}
+            </button>
+          )}
+          {modeEnabled('duel') && (
+            <button
+              type="button"
+              onClick={() => { setMode('duel'); startDuel(); }}
+              className={`px-2.5 sm:px-4 py-2 rounded-full text-[12px] sm:text-[13px] border cursor-pointer text-center truncate ${mode === 'duel' ? 'bg-[var(--tov-brand-primary)] text-white border-transparent font-semibold' : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'}`}
+            >
+              ⚡ {mgConfig?.modes?.duel?.label || 'Đấu cặp 3 giây'}
+            </button>
+          )}
+          {modeEnabled('blindbox') && (
+            <button
+              type="button"
+              onClick={() => { setMode('blindbox'); resetBlindBoxes(); }}
+              className={`px-2.5 sm:px-4 py-2 rounded-full text-[12px] sm:text-[13px] border cursor-pointer text-center truncate ${mode === 'blindbox' ? 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold' : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'}`}
+            >
+              🎁 {mgConfig?.modes?.blindbox?.label || 'Hộp mù'}
+            </button>
+          )}
+          {modeEnabled('fortune') && (
+            <button
+              type="button"
+              onClick={() => { setMode('fortune'); setDrawnStickIdx(null); }}
+              className={`px-2.5 sm:px-4 py-2 rounded-full text-[12px] sm:text-[13px] border cursor-pointer text-center truncate ${mode === 'fortune' ? 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold' : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'}`}
+            >
+              🎋 {mgConfig?.modes?.fortune?.label || 'Quẻ bói'}
+            </button>
+          )}
           <button
             type="button"
             onClick={toggleSound}
@@ -530,6 +585,27 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
           </button>
         </div>
       </div>
+
+      {/* Active Seasonal Mini-game Campaign Banner + Daily Reward Status */}
+      {(mgConfig?.campaign?.active && mgConfig?.campaign?.title) || remainingRewards !== null ? (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 rounded-[16px] bg-[var(--tov-brand-soft)] border border-[var(--tov-brand-primary)]/20">
+          <div className="text-[13px] text-[var(--tov-text-primary)]">
+            {mgConfig?.campaign?.active && mgConfig?.campaign?.title ? (
+              <span>
+                <strong className="text-[var(--tov-brand-primary)]">✨ {mgConfig.campaign.title}</strong>
+                {mgConfig.campaign.subtitle ? ` — ${mgConfig.campaign.subtitle}` : ''}
+              </span>
+            ) : (
+              <span>🎲 Chốt món sau khi quay để nhận <strong>+{mgConfig?.modes?.[mode]?.reward_points ?? 8} điểm</strong> cộng đồng!</span>
+            )}
+          </div>
+          {remainingRewards !== null && (
+            <span className="px-2.5 py-1 rounded-full bg-[var(--tov-bg-surface)] text-[11.5px] font-bold text-[var(--tov-herb)]">
+              Còn {remainingRewards} lượt thưởng hôm nay
+            </span>
+          )}
+        </div>
+      ) : null}
 
       {/* Filter Strip before Spinning (applies to Wheel, Blind Box & Fortune) */}
       <div className="mt-5 flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
@@ -700,7 +776,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
 
             {/* 4 Interactive Mystery Blind Boxes */}
             <div className="grid grid-cols-2 gap-3 sm:gap-4">
-              {BLIND_BOX_THEMES.map((box, idx) => {
+              {activeBlindBoxes.map((box: any, idx: number) => {
                 const isShaking = shakingBoxIdx === idx;
                 const isChosen = openedBoxIdx === idx;
                 const isRevealed = openedBoxIdx !== null;
@@ -808,7 +884,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
               >
                 {/* 7 Protruding Wooden Fortune Sticks */}
                 <div className="absolute bottom-[98px] inset-x-0 flex items-end justify-center h-[120px] pointer-events-none">
-                  {FORTUNE_STICKS.map((st, idx) => {
+                  {activeFortuneSticks.slice(0, 7).map((st: any, idx: number) => {
                     const isDrawn = drawnStickIdx === idx && !fortuneShaking;
                     return (
                       <div
@@ -851,7 +927,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
             {drawnStickIdx !== null && !fortuneShaking ? (
               <div className="max-w-[440px] mx-auto p-4 rounded-[20px] bg-white/10 border border-[#F59E0B]/40 backdrop-blur-xs space-y-2">
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F59E0B]/20 text-[#FDE68A] text-[11px] font-bold tracking-[0.1em]">
-                  <span>🌟 QUẺ SỐ {FORTUNE_STICKS[drawnStickIdx].num}</span>
+                  <span>🌟 QUẺ SỐ {(activeFortuneSticks[drawnStickIdx] || activeFortuneSticks[0])?.num}</span>
                   <span>·</span>
                   <span>{fortuneRank}</span>
                 </div>

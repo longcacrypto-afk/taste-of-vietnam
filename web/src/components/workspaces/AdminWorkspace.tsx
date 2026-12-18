@@ -13,6 +13,9 @@ import { AdminGrowthTicketsPanel } from './admin/AdminGrowthTicketsPanel';
 import { AdminToolsPanel } from './admin/AdminToolsPanel';
 import { AdminLlmProvidersPanel } from './admin/AdminLlmProvidersPanel';
 import { AdminAiAgentWorkbench } from './admin/AdminAiAgentWorkbench';
+import { AdminContributionsPanel } from './admin/AdminContributionsPanel';
+import { AdminMinigamesPanel } from './admin/AdminMinigamesPanel';
+import { AdminGamificationPanel } from './admin/AdminGamificationPanel';
 
 type AdminView =
   | 'overview'
@@ -31,6 +34,9 @@ type AdminView =
   | 'areas'
   | 'redirects'
   | 'community'
+  | 'contributions'
+  | 'minigames'
+  | 'gamification'
   | 'heritage'
   | 'reports'
   | 'tickets'
@@ -82,6 +88,18 @@ const ADMIN_HUBS: AdminHubDef[] = [
     ],
   },
   {
+    id: 'community_game_hub',
+    icon: '🎮',
+    label: 'Cộng đồng & Game',
+    shortLabel: 'Game & Đóng góp',
+    tabs: [
+      { id: 'contributions', label: 'Trung tâm Đóng góp', perm: 'reports' },
+      { id: 'minigames', label: 'Mini-game Studio', perm: 'dashboard' },
+      { id: 'gamification', label: 'Gamification & Nhiệm vụ', perm: 'dashboard' },
+      { id: 'community', label: 'Công thức & Đánh giá', perm: 'reports' },
+    ],
+  },
+  {
     id: 'ai_content',
     icon: '✨',
     label: 'AI & Nội dung',
@@ -91,7 +109,6 @@ const ADMIN_HUBS: AdminHubDef[] = [
       { id: 'mam_ops', label: 'Vận hành Măm AI', perm: 'dashboard' },
       { id: 'llm_providers', label: 'Nhà cung cấp & Model AI', perm: 'audit' },
       { id: 'simulator', label: 'Giả lập Gợi ý', perm: 'dashboard' },
-      { id: 'community', label: 'Cộng đồng & Đánh giá', perm: 'reports' },
       { id: 'heritage', label: 'Di sản & Thông báo', perm: 'dishes' },
     ],
   },
@@ -1755,7 +1772,7 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
                   ['Hàng đợi cần duyệt', `${actionInbox?.total_pending ?? ((stats?.claims?.pending_review ?? 0) + (stats?.reports?.pending ?? 0) + (stats?.ai_proposals?.pending_review ?? aiCounts.pending_review) + (stats?.ocr?.pending_review ?? 0) + (stats?.ads?.pending_review ?? 0))}`, `${stats?.ai_proposals?.pending_review ?? aiCounts.pending_review} AI · ${stats?.reports?.pending ?? 0} báo cáo · ${merchantMenuQueue.length + merchantProfileChanges.length} quán`, 'ai_copilot'],
                   ['Măm AI & Vision', `${stats?.mam_chat?.conversations ?? 0} hội thoại`, `${stats?.mam_chat?.user_messages ?? 0} tin nhắn · ${stats?.ai_images?.today ?? 0} ảnh hôm nay`, 'mam_ops'],
                   ['Đặt bàn & Chuyển quán', `${stats?.bookings?.total ?? 0} đặt bàn`, `${stats?.order_redirects?.total ?? 0} lượt bấm Grab/Maps/Gọi`, 'redirects'],
-                  ['Cộng đồng & Đánh giá', `${stats?.community?.recipes ?? 0} công thức`, `${stats?.community?.reviews ?? 0} GPS · ${stats?.community?.open_polls ?? 0} phòng ăn nhóm`, 'community'],
+                  ['Đóng góp & Game', `${stats?.community?.contributions_pending ?? 0} chờ duyệt`, `${stats?.gamification?.minigame_plays ?? 0} lượt game · ${stats?.gamification?.active_quests ?? 4} nhiệm vụ`, 'contributions'],
                   ['Voucher & Di sản', `${stats?.vouchers?.active ?? 0} voucher`, `${stats?.heritage?.stories ?? 0} bài di sản · ${stats?.heritage?.trails ?? 0} Food Trail`, 'heritage'],
                 ] as Array<[string, string, string, AdminView]>
               ).map(([k, v, sub, target]) => (
@@ -1981,6 +1998,18 @@ export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; p
 
         {view === 'llm_providers' && (
           <AdminLlmProvidersPanel onMutated={loadAdminData} />
+        )}
+
+        {view === 'contributions' && (
+          <AdminContributionsPanel onMutated={loadAdminData} />
+        )}
+
+        {view === 'minigames' && (
+          <AdminMinigamesPanel onMutated={loadAdminData} />
+        )}
+
+        {view === 'gamification' && (
+          <AdminGamificationPanel onMutated={loadAdminData} />
         )}
 
         {view === 'ai_copilot' && (

@@ -6,6 +6,7 @@ import { MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
 import { RouteId } from '../components/Shell';
 import { MobileSheet, useBodyScrollLock } from '../components/MobileSheet';
+import { GamificationHubWidget } from '../components/GamificationHubWidget';
 
 export type CommunityTab = 'poll' | 'kitchen' | 'reviews' | 'streak';
 
@@ -3062,6 +3063,9 @@ export function CommunityPage({ initialTab, initialPlaceId, initialPollCode, onN
                 </div>
               );
             })}
+          </div>
+          <div className="lg:col-span-2">
+            <GamificationHubWidget onNavigate={(r) => onNavigate(r)} />
           </div>
         </div>
       )}

@@ -52,6 +52,7 @@ import {
 } from '../services/agentIngestion.js';
 import { runVenueVerificationAudit } from '../services/agentVenueVerifier.js';
 import { handleAdminOpsConsole, build7DayTimeSeries } from './adminOpsConsole.js';
+import { handleAdminGamificationRoutes } from './adminGamificationRoutes.js';
 
 const ok = data => ({ status: 200, data });
 const changed = (data, action, target, before, after, reason, status = 200) =>
@@ -83,11 +84,12 @@ const maskPhone = p => (p ? String(p).replace(/^(\+84)(\d{2})\d+(\d{3})$/, '0$2*
 // ── stats ────────────────────────────────────────────────────────────────────
 async function stats(repo, store = null) {
   const ms = moduleStore(repo);
-  const [users, dishes, places, campaigns, reports, ocr, convs, sessions, bookings, claims, redirects, aiProposals, recipes, reviews, vouchers, stories, trails, photos, profiles, mMenu, polls, deletions, timeseries7d] = await Promise.all([
+  const [users, dishes, places, campaigns, reports, ocr, convs, sessions, bookings, claims, redirects, aiProposals, recipes, reviews, vouchers, stories, trails, photos, profiles, mMenu, polls, deletions, minigamePlays, quests, tickets, timeseries7d] = await Promise.all([
     repo.listUsersForAdmin(), repo.listDishes(), repo.listPlaces(), repo.listCampaigns(), repo.listUserReports(), repo.listOcrQueue(),
     ms.list('M3', 'conversation'), ms.list('M3', 'chat_session'), ms.list('M13', 'booking'), ms.list('M6', 'claim'), repo.countOrderRedirects(),
     ms.list('M9', 'ai_proposal'), repo.listRecipes(), ms.list('M12', 'review'), ms.list('M13', 'voucher'), ms.list('M14', 'story'), ms.list('M15', 'trail'),
     ms.list('M6', 'photo'), ms.list('M6', 'profile'), ms.list('M6', 'menu_item'), ms.list('M12', 'poll'), ms.list('M1', 'deletion'),
+    ms.list('M12', 'minigame_play'), ms.list('M12', 'quest'), ms.list('SYS', 'ticket'),
     build7DayTimeSeries(repo, store)]);
   const real = users.filter(u => !u.guest);
   const byGroup = { user: 0, owner: 0, admin: 0 };
@@ -118,7 +120,17 @@ async function stats(repo, store = null) {
     reports: { pending: count(reports, r => ['pending_review', 'auto_paused'].includes(r.status)), total: reports.length },
     ocr: { pending_review: count(ocr, o => o.status === 'pending_review') },
     ai_proposals: { pending_review: count(aiProposals, x => x.status === 'pending_review'), total: aiProposals.length },
-    community: { recipes: recipes.length, reviews: reviews.length, open_polls: count(polls, p => (p.status || 'open') === 'open') },
+    community: {
+      recipes: recipes.length,
+      reviews: reviews.length,
+      open_polls: count(polls, p => (p.status || 'open') === 'open'),
+      contributions_pending: count(aiProposals, x => (x.source === 'community_user' || x.source === 'community_promoted') && x.status === 'pending_review') + count(tickets, t => t.category === 'user_feedback' && t.status === 'open')
+    },
+    gamification: {
+      minigame_plays: minigamePlays.length,
+      minigame_commits: count(minigamePlays, x => x.committed === true),
+      active_quests: quests.length ? count(quests, x => x.active !== false) : 4
+    },
     vouchers: { total: vouchers.length, active: count(vouchers, v => v.active !== false) },
     heritage: { stories: stories.length, trails: trails.length },
     merchant_queues: {
@@ -1756,5 +1768,7 @@ export async function handleAdminConsole(repo, actor, method, path, q, body, sto
   if (m && method === 'PATCH') return updateAdminTrail(repo, decodeURIComponent(m[1]), body);
   if (m && method === 'DELETE') return deleteAdminTrail(repo, decodeURIComponent(m[1]), body);
   if (p === '/notifications/broadcast' && method === 'POST') return broadcastSystemNotification(repo, actor, body);
+  const gamif = await handleAdminGamificationRoutes(repo, actor, method, path, q, body);
+  if (gamif) return gamif;
   return null;
 }

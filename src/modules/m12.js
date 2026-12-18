@@ -14,6 +14,16 @@ import { buildCandidates } from '../services/candidatePipeline.js';
 import { publicPlace } from '../services/dataEntry.js';
 import { haversineDistanceMeters, computeStringSimilarity, removeVietnameseTones } from '../services/textUtils.js';
 import { localDate, addDays, dayDiff, ALLERGY_VI } from './m11m13_shared.js';
+import {
+  getGamifConfig,
+  getMinigameConfig,
+  listQuests,
+  appendPointsLedger,
+  grantM13VoucherToWallet,
+  computeUserGamification,
+  buildLeaderboard,
+  isoWeekKey
+} from '../services/gamificationService.js';
 
 const M = 'M12';
 const MAX_REVIEW_DISTANCE_M = 500;
@@ -202,113 +212,8 @@ async function pollRoutes(ctx) {
 // ---------------------------------------------------------------------------
 // Streak & badges (from the real eaten history)
 // ---------------------------------------------------------------------------
-const BADGES = [
-  { id: 'pho-bac', icon: '🏆', name: 'Vua Phở Bắc', goal: 3, rule: 'Ăn 3 bữa phở miền Bắc' },
-  { id: 'eat-clean-7d', icon: '🌿', name: 'Eat Clean 7d', goal: 7, rule: '7 ngày liền, mỗi ngày có 1 bữa ≤ 500 kcal' },
-  { id: 'tho-dia-bien-hoa', icon: '🗺️', name: 'Thổ Địa Biên Hòa', goal: 5, rule: 'Ăn tại 5 quán khác nhau ở Biên Hòa' },
-  { id: 'streak-7', icon: '🔥', name: 'Chuỗi 7 ngày', goal: 7, rule: 'Ghi bữa ăn 7 ngày liên tiếp' },
-  { id: 'ba-mien', icon: '🍲', name: 'Đủ vị 3 miền', goal: 3, rule: 'Ăn món của cả 3 miền Bắc – Trung – Nam' }
-];
-const LEVELS = ['Thực khách mới', 'Thực khách sành ăn', 'Tín đồ ẩm thực', 'Thổ địa ẩm thực'];
-
-function longestRun(dates) {
-  const s = [...new Set(dates)].sort();
-  let best = 0, run = 0, prev = null;
-  for (const d of s) { run = prev && dayDiff(prev, d) === 1 ? run + 1 : 1; best = Math.max(best, run); prev = d; }
-  return best;
-}
-
 async function gamification(ctx) {
-  const { repo, userId, ms } = ctx;
-  const [history, dishes, places] = await Promise.all([repo.listHistory(userId), repo.listDishes(), repo.listPlaces()]);
-  const dish = new Map(dishes.map(d => [d.id, d]));
-  const place = new Map(places.map(p => [p.id, p]));
-  const eaten = (history || []).filter(h => h.action === 'eaten' && Number.isFinite(Date.parse(h.created_at)))
-    .map(h => ({ ...h, date: localDate(Date.parse(h.created_at)), dish: dish.get(h.dish_id) || null }));
-  const today = localDate();
-  const days = new Set(eaten.map(e => e.date));
-  let start = days.has(today) ? today : days.has(addDays(today, -1)) ? addDays(today, -1) : null;
-  let current = 0;
-  while (start && days.has(start)) { current++; start = addDays(start, -1); }
-  const longest = longestRun([...days]);
-  const pho = eaten.filter(e => e.dish?.region === 'bac' && /phở/i.test(e.dish?.name || e.dish_name || '')).length;
-  const clean = longestRun(eaten.filter(e => e.dish && Number(e.dish.calories) > 0 && Number(e.dish.calories) <= 500).map(e => e.date));
-  const bhPlaces = new Set(eaten.filter(e => e.place_id && /Biên Hòa/i.test(place.get(e.place_id)?.address || '')).map(e => e.place_id)).size;
-  const regions = new Set(eaten.map(e => e.dish?.region).filter(r => ['bac', 'trung', 'nam'].includes(r))).size;
-  const progress = { 'pho-bac': pho, 'eat-clean-7d': clean, 'tho-dia-bien-hoa': bhPlaces, 'streak-7': longest, 'ba-mien': regions };
-
-  const stored = await ms.list(M, 'badge', { ownerId: userId });
-  const earnedAt = Object.fromEntries(stored.map(b => [b.badge_id, b.earned_at]));
-  const badges = [];
-  for (const b of BADGES) {
-    const p = Math.min(progress[b.id], b.goal), earned = progress[b.id] >= b.goal || !!earnedAt[b.id];
-    if (earned && !earnedAt[b.id]) {
-      earnedAt[b.id] = new Date().toISOString();
-      try { await ms.insert({ module: M, kind: 'badge', ownerId: userId, id: `BADGE-${b.id}-${userId}`.slice(0, 120), data: { badge_id: b.id, earned_at: earnedAt[b.id] } }); }
-      catch (e) { if (e.status !== 409) throw e; }
-    }
-    badges.push({ ...b, progress: earned ? b.goal : p, earned, earned_at: earnedAt[b.id] || null });
-  }
-  const week = eaten.filter(e => dayDiff(e.date, today) < 7);
-  const level = 1 + Math.floor(eaten.length / 5);
-
-  // Contributor Reputation & Badges (Local Guides + Cookpad Cooksnap weighted points)
-  const [myReviews, myDishRatings, myRecipes, myProposals, allReports] = await Promise.all([
-    ms.list(M, 'review', { ownerId: userId }),
-    ms.list(M, 'dish_rating', { ownerId: userId }),
-    typeof repo.listRecipes === 'function' ? repo.listRecipes().then(rs => rs.filter(r => r.author_id === userId)).catch(() => []) : Promise.resolve([]),
-    ms.list('M9', 'ai_proposal', { ownerId: userId }).then(ps => ps.filter(p => p.source === 'community_user' || p.source === 'community_promoted')),
-    typeof repo.listPlaceReports === 'function' ? repo.listPlaceReports({}).then(rs => (rs || []).filter(r => r.user_id === userId)).catch(() => []) : Promise.resolve([])
-  ]);
-  const verifiedReviews = myReviews.filter(r => r.verified && !r.sandbox_checkin).length;
-  const cooksnapsCount = myDishRatings.filter(r => !!r.photo_url).length;
-  const approvedSuggestions = myProposals.filter(p => p.status === 'approved').length;
-  const resolvedReports = allReports.filter(r => r.status === 'resolved' || r.status === 'auto_paused').length;
-  const helpfulReceived = [...myReviews, ...myDishRatings].reduce((s, x) => s + (Array.isArray(x.helpful_by) ? x.helpful_by.length : 0), 0);
-  const contributorPoints =
-    eaten.length * 1 +
-    verifiedReviews * 10 +
-    myDishRatings.length * 5 +
-    cooksnapsCount * 15 +
-    myRecipes.length * 20 +
-    approvedSuggestions * 30 +
-    resolvedReports * 15 +
-    helpfulReceived * 2;
-  const RANKS = [
-    { tier: 1, min: 0, title: 'Thực khách mới', icon: '🌱' },
-    { tier: 2, min: 30, title: 'Người sành ăn', icon: '🥢' },
-    { tier: 3, min: 90, title: 'Đầu bếp cộng đồng', icon: '👨‍🍳' },
-    { tier: 4, min: 200, title: 'Thổ địa khu vực', icon: '📍' },
-    { tier: 5, min: 400, title: 'Đại sứ Ẩm thực Việt', icon: '🏆' }
-  ];
-  const rank = [...RANKS].reverse().find(r => contributorPoints >= r.min) || RANKS[0];
-  const nextRank = RANKS.find(r => r.min > contributorPoints) || null;
-  const contributorBadges = [
-    { id: 'cooksnap-chef', icon: '📸', name: 'Đầu bếp Cooksnap', goal: 1, progress: Math.min(1, cooksnapsCount), earned: cooksnapsCount >= 1, rule: 'Đăng ít nhất 1 ảnh thành phẩm nấu thử (Cooksnap)' },
-    { id: 'tho-dia-review', icon: '📍', name: 'Thổ địa GPS', goal: 3, progress: Math.min(3, verifiedReviews), earned: verifiedReviews >= 3, rule: 'Gửi 3 đánh giá quán xác thực GPS thực tế' },
-    { id: 'cong-hien-quan', icon: '🏪', name: 'Người khai phá quán ngon', goal: 1, progress: Math.min(1, approvedSuggestions), earned: approvedSuggestions >= 1, rule: 'Có ít nhất 1 quán hoặc sửa món được Admin duyệt' },
-    { id: 'nguoi-giu-bep', icon: '📖', name: 'Tác giả Bếp Sáng Tạo', goal: 2, progress: Math.min(2, myRecipes.length), earned: myRecipes.length >= 2, rule: 'Chia sẻ 2 công thức cộng đồng an toàn dị ứng' }
-  ];
-
-  return { current_streak_days: current, longest_streak_days: longest, streak_alive_today: days.has(today),
-    total_meals: eaten.length, distinct_dishes: new Set(eaten.map(e => e.dish_id)).size,
-    level, level_title: `${LEVELS[Math.min(level - 1, LEVELS.length - 1)]} cấp ${level}`, next_level_in: 5 - (eaten.length % 5),
-    week: { meals: week.length, spent_vnd: week.reduce((s, e) => s + (Number(e.price_vnd) || 0), 0) },
-    badges, earned_count: badges.filter(b => b.earned).length,
-    contributor_points: contributorPoints,
-    contributor_rank: rank,
-    next_rank: nextRank ? { ...nextRank, points_needed: nextRank.min - contributorPoints } : null,
-    contributor_stats: {
-      recipes_count: myRecipes.length,
-      verified_reviews_count: verifiedReviews,
-      dish_ratings_count: myDishRatings.length,
-      cooksnaps_count: cooksnapsCount,
-      approved_suggestions_count: approvedSuggestions,
-      resolved_reports_count: resolvedReports,
-      helpful_received: helpfulReceived
-    },
-    contributor_badges: contributorBadges,
-    source: 'Lịch sử bữa đã ăn & Đóng góp cộng đồng' };
+  return computeUserGamification(ctx.repo, ctx.ms, ctx.userId);
 }
 
 // ---------------------------------------------------------------------------
@@ -431,8 +336,8 @@ async function dishRatingStats(ms, dishId, userId) {
     ms.list(M, 'review')
   ]);
   const direct = rawDishRatings
-    .filter(r => r.dish_id === dishId)
-    .map(r => pubDishRating(r, userId));
+    .filter(r => r.dish_id === dishId && !r.admin_hidden)
+    .map(r => ({ ...pubDishRating(r, userId), featured: !!r.featured }));
   const fromPlaceReviews = rawPlaceReviews
     .filter(r => r.dish_id === dishId)
     .map(r => ({
@@ -498,7 +403,7 @@ async function dishRatingStats(ms, dishId, userId) {
 
 export default {
   id: M,
-  personalKinds: ['poll', 'review', 'badge', 'dish_rating'],
+  personalKinds: ['poll', 'review', 'badge', 'dish_rating', 'points_ledger', 'minigame_play', 'user_reward', 'quest_claim'],
   seed,
   async route(ctx) {
     const { method, pathname, util, userId, ms, body } = ctx;
@@ -602,6 +507,14 @@ export default {
       const targetDishId = decodeURIComponent(sugEditM[1]);
       const dish = await ctx.repo.getDish(targetDishId);
       if (!dish) return util.notFound('Không tìm thấy món ăn');
+      // Anti-spam daily cap for user contributions
+      const gCfg = await getGamifConfig(ms);
+      const today = localDate();
+      const myTodayProps = (await ms.list('M9', 'ai_proposal', { ownerId: userId }))
+        .filter(p => p.source === 'community_user' && localDate(Date.parse(p.created_at || Date.now())) === today).length;
+      if (myTodayProps >= Number(gCfg.daily_caps.contribution_submit_per_day || 5)) {
+        return { status: 429, data: { error: `Bạn đã gửi đủ ${gCfg.daily_caps.contribution_submit_per_day} đóng góp trong hôm nay. Vui lòng quay lại vào ngày mai nhé!` } };
+      }
       const note = util.cleanText(body.note, 500);
       const feedbackType = ['recipe_improve', 'wrong_image', 'price_update', 'allergy_note', 'other'].includes(body.feedback_type) ? body.feedback_type : 'recipe_improve';
       const wrongImage = body.wrong_image === true || feedbackType === 'wrong_image';
@@ -849,6 +762,269 @@ export default {
       return { status: 200, data: await gamification(ctx) };
     }
 
+    // Gamification Hub, Quests Claim, Rewards Redeem, Titles & Leaderboard
+    if (pathname === '/api/v1/gamification/hub' && method === 'GET') {
+      if (!userId) return util.unauthorized();
+      return { status: 200, data: await gamification(ctx) };
+    }
+
+    if (pathname === '/api/v1/gamification/leaderboard' && method === 'GET') {
+      const period = ['week', 'month', 'all'].includes(ctx.searchParams.get('period')) ? ctx.searchParams.get('period') : 'all';
+      const limit = Math.min(50, Math.max(5, Number(ctx.searchParams.get('limit')) || 20));
+      const lb = await buildLeaderboard(ctx.repo, ms, { period, includeHidden: false, limit });
+      const myPos = userId ? lb.items.find(x => x.user_id === userId) || null : null;
+      return { status: 200, data: { ...lb, me: myPos } };
+    }
+
+    const qClaim = pathname.match(/^\/api\/v1\/gamification\/quests\/([^/]+)\/claim$/);
+    if (qClaim && method === 'POST') {
+      if (!userId) return util.unauthorized();
+      const questId = decodeURIComponent(qClaim[1]);
+      const hub = await computeUserGamification(ctx.repo, ms, userId);
+      const q = (hub.quests || []).find(x => x.id === questId);
+      if (!q) return util.notFound('Không tìm thấy nhiệm vụ đang mở');
+      if (q.claimed) return { status: 409, data: { error: 'Bạn đã nhận thưởng nhiệm vụ này rồi' } };
+      if (!q.completed) return { status: 400, data: { error: `Chưa hoàn thành nhiệm vụ (${q.progress}/${q.goal})`, progress: q.progress, goal: q.goal } };
+      const claimId = `QCLM-${q.id}-${q.period_key}-${userId}`.slice(0, 120);
+      try {
+        await ms.insert({
+          module: M,
+          kind: 'quest_claim',
+          id: claimId,
+          ownerId: userId,
+          data: { quest_id: q.id, period_key: q.period_key, reward_points: q.reward_points, claimed_at: new Date().toISOString() }
+        });
+      } catch (e) {
+        if (e.status === 409) return { status: 409, data: { error: 'Bạn đã nhận thưởng nhiệm vụ này rồi' } };
+        throw e;
+      }
+      await appendPointsLedger(ms, {
+        userId,
+        delta: q.reward_points,
+        source: 'quest_claim',
+        refId: q.id,
+        note: `Hoàn thành nhiệm vụ: ${q.title}`
+      });
+      const updated = await computeUserGamification(ctx.repo, ms, userId);
+      return {
+        status: 200,
+        data: {
+          claimed: true,
+          quest_id: q.id,
+          reward_points: q.reward_points,
+          spendable_points: updated.spendable_points,
+          lifetime_points: updated.lifetime_points,
+          message: `🎉 Nhận thành công +${q.reward_points} điểm từ nhiệm vụ "${q.title}"!`
+        }
+      };
+    }
+
+    const rRedeem = pathname.match(/^\/api\/v1\/gamification\/rewards\/([^/]+)\/redeem$/);
+    if (rRedeem && method === 'POST') {
+      if (!userId) return util.unauthorized();
+      const rewardId = decodeURIComponent(rRedeem[1]);
+      const hub = await computeUserGamification(ctx.repo, ms, userId);
+      const reward = (hub.rewards || []).find(r => r.id === rewardId);
+      if (!reward) return util.notFound('Không tìm thấy phần thưởng này');
+      if (reward.redeemed_count >= (Number(reward.limit_per_user) || 1)) {
+        return { status: 409, data: { error: 'Bạn đã đạt giới hạn đổi phần thưởng này' } };
+      }
+      if (hub.spendable_points < Number(reward.cost_points)) {
+        return { status: 400, data: { error: `Cần ${reward.cost_points} điểm khả dụng (hiện có ${hub.spendable_points} điểm)` } };
+      }
+      let grantedWallet = null;
+      if (reward.type === 'voucher') {
+        const g = await grantM13VoucherToWallet(ms, userId, reward.voucher_id, `Đổi ${reward.cost_points} điểm Gamification`);
+        if (!g.ok) return { status: g.already_owned ? 409 : 400, data: { error: g.error } };
+        grantedWallet = g.wallet;
+      }
+      await appendPointsLedger(ms, {
+        userId,
+        delta: -Math.abs(Number(reward.cost_points)),
+        source: 'reward_redeem',
+        refId: reward.id,
+        note: `Đổi phần thưởng: ${reward.name}`
+      });
+      // Auto-unequip previous title if redeeming a new title
+      if (reward.type === 'title') {
+        const existingTitles = (await ms.list(M, 'user_reward', { ownerId: userId })).filter(x => x.type === 'title' && x.equipped);
+        for (const t of existingTitles) await ms.update(t.id, cur => ({ ...cur, equipped: false }));
+      }
+      const ur = await ms.insert({
+        module: M,
+        kind: 'user_reward',
+        ownerId: userId,
+        data: {
+          reward_id: reward.id,
+          reward_name: reward.name,
+          type: reward.type,
+          title_text: reward.title_text || null,
+          icon: reward.icon || '🏅',
+          voucher_id: reward.voucher_id || null,
+          wallet_id: grantedWallet?.id || null,
+          cost_points: Number(reward.cost_points),
+          equipped: reward.type === 'title',
+          redeemed_at: new Date().toISOString()
+        }
+      });
+      const updated = await computeUserGamification(ctx.repo, ms, userId);
+      return {
+        status: 200,
+        data: {
+          redeemed: true,
+          reward: ur,
+          wallet: grantedWallet,
+          spendable_points: updated.spendable_points,
+          lifetime_points: updated.lifetime_points,
+          message: reward.type === 'voucher'
+            ? `🎟️ Đổi thành công! Voucher đã được lưu thẳng vào Ví Voucher M13 của bạn.`
+            : `🏅 Đã mở khóa và gắn danh hiệu "${reward.title_text}"!`
+        }
+      };
+    }
+
+    if (pathname === '/api/v1/gamification/title/equip' && method === 'POST') {
+      if (!userId) return util.unauthorized();
+      const rewardId = util.cleanText(body.reward_id || '', 60);
+      const mine = (await ms.list(M, 'user_reward', { ownerId: userId })).filter(x => x.type === 'title');
+      if (rewardId && !mine.some(x => x.reward_id === rewardId)) return util.notFound('Bạn chưa mở khóa danh hiệu này');
+      for (const t of mine) {
+        await ms.update(t.id, cur => ({ ...cur, equipped: rewardId ? cur.reward_id === rewardId : false }));
+      }
+      return { status: 200, data: { equipped_reward_id: rewardId || null } };
+    }
+
+    // Mini-game Studio Public Config, Play Logging & Commit Rewards
+    if (pathname === '/api/v1/minigames/config' && method === 'GET') {
+      const cfg = await getMinigameConfig(ms);
+      let todayCommits = 0;
+      if (userId) {
+        const today = localDate();
+        const myPlays = await ms.list(M, 'minigame_play', { ownerId: userId });
+        todayCommits = myPlays.filter(p => p.committed && p.local_date === today).length;
+      }
+      return {
+        status: 200,
+        data: {
+          ...cfg,
+          today_rewards_claimed: todayCommits,
+          remaining_daily_rewards: Math.max(0, Number(cfg.daily_reward_limit) - todayCommits)
+        }
+      };
+    }
+
+    if (pathname === '/api/v1/minigames/play' && method === 'POST') {
+      if (!userId) return util.unauthorized();
+      const mode = ['wheel', 'duel', 'blindbox', 'fortune'].includes(body.mode) ? body.mode : 'wheel';
+      const dishId = util.cleanText(body.dish_id || '', 60) || null;
+      const dishName = util.cleanText(body.dish_name || '', 120) || null;
+      const placeId = util.cleanText(body.place_id || '', 60) || null;
+      const rec = await ms.insert({
+        module: M,
+        kind: 'minigame_play',
+        ownerId: userId,
+        data: {
+          mode,
+          dish_id: dishId,
+          dish_name: dishName,
+          place_id: placeId,
+          committed: false,
+          reward_points: 0,
+          voucher_dropped: null,
+          local_date: localDate(),
+          created_at: new Date().toISOString()
+        }
+      });
+      return { status: 201, data: { play_id: rec.id, mode } };
+    }
+
+    if (pathname === '/api/v1/minigames/commit' && method === 'POST') {
+      if (!userId) return util.unauthorized();
+      const cfg = await getMinigameConfig(ms);
+      const mode = ['wheel', 'duel', 'blindbox', 'fortune'].includes(body.mode) ? body.mode : 'wheel';
+      const dishId = util.cleanText(body.dish_id || '', 60) || null;
+      const dishName = util.cleanText(body.dish_name || '', 120) || 'Món Việt';
+      const placeId = util.cleanText(body.place_id || '', 60) || null;
+      const playId = util.cleanText(body.play_id || '', 80) || null;
+      const today = localDate();
+
+      const myPlays = await ms.list(M, 'minigame_play', { ownerId: userId });
+      const rewardedToday = myPlays.filter(p => p.committed && Number(p.reward_points) > 0 && p.local_date === today).length;
+      const modePts = Math.max(0, Number(cfg.modes[mode]?.reward_points) || 0);
+      const rewardPoints = rewardedToday < Number(cfg.daily_reward_limit) ? modePts : 0;
+
+      // Optional real M13 voucher drop (only when Admin explicitly enabled & linked a real M13 voucher)
+      let droppedVoucher = null;
+      if (cfg.voucher_drop?.enabled && cfg.voucher_drop.voucher_id && rewardPoints > 0) {
+        const allPlays = await ms.list(M, 'minigame_play');
+        const dropsToday = allPlays.filter(p => p.voucher_dropped && p.local_date === today).length;
+        const rate = Math.max(1, Math.min(100, Number(cfg.voucher_drop.drop_rate_pct) || 15));
+        const roll = crypto.randomInt(1, 101);
+        if (dropsToday < Number(cfg.voucher_drop.daily_cap || 5) && roll <= rate) {
+          const g = await grantM13VoucherToWallet(ms, userId, cfg.voucher_drop.voucher_id, `Quà rơi từ Mini-game (${cfg.modes[mode]?.label || mode})`);
+          if (g.ok) droppedVoucher = { id: g.voucher.id, code: g.wallet.code, title: g.voucher.title };
+        }
+      }
+
+      if (playId) {
+        const existingPlay = await ms.get(playId);
+        if (existingPlay && existingPlay.owner_id === userId && existingPlay.kind === 'minigame_play') {
+          await ms.update(playId, cur => ({
+            ...cur,
+            dish_id: dishId || cur.dish_id,
+            dish_name: dishName || cur.dish_name,
+            place_id: placeId || cur.place_id,
+            committed: true,
+            reward_points: cur.committed ? cur.reward_points : rewardPoints,
+            voucher_dropped: cur.voucher_dropped || droppedVoucher?.id || null
+          }));
+        }
+      } else {
+        await ms.insert({
+          module: M,
+          kind: 'minigame_play',
+          ownerId: userId,
+          data: {
+            mode,
+            dish_id: dishId,
+            dish_name: dishName,
+            place_id: placeId,
+            committed: true,
+            reward_points: rewardPoints,
+            voucher_dropped: droppedVoucher?.id || null,
+            local_date: today,
+            created_at: new Date().toISOString()
+          }
+        });
+      }
+
+      if (rewardPoints > 0) {
+        await appendPointsLedger(ms, {
+          userId,
+          delta: rewardPoints,
+          source: 'minigame_commit',
+          refId: dishId || mode,
+          note: `Chốt món "${dishName}" từ ${cfg.modes[mode]?.label || 'Mini-game'}`
+        });
+      }
+
+      return {
+        status: 200,
+        data: {
+          committed: true,
+          reward_points: rewardPoints,
+          daily_cap_reached: rewardPoints === 0 && modePts > 0,
+          remaining_daily_rewards: Math.max(0, Number(cfg.daily_reward_limit) - rewardedToday - (rewardPoints > 0 ? 1 : 0)),
+          dropped_voucher: droppedVoucher,
+          message: droppedVoucher
+            ? `🎉 Chốt món thành công (+${rewardPoints}đ) và trúng Voucher "${droppedVoucher.title}" vào Ví M13!`
+            : rewardPoints > 0
+              ? `🎉 Đã chốt món "${dishName}" (+${rewardPoints} điểm cộng đồng)!`
+              : `Đã chốt món "${dishName}" (bạn đã nhận đủ thưởng Mini-game hôm nay).`
+        }
+      };
+    }
+
     const rv = pathname.match(/^\/api\/v1\/places\/([^/]+)\/reviews$/);
     if (rv && method === 'GET') {
       const place = await ctx.repo.getPlace(rv[1]);
@@ -904,6 +1080,13 @@ export default {
     // Consumer Place Contribution -> enters M9 ai_proposal queue (pending_review only, Rule 5)
     if (pathname === '/api/v1/community/place-suggestions' && method === 'POST') {
       if (!userId) return util.unauthorized();
+      const gCfg = await getGamifConfig(ms);
+      const today = localDate();
+      const myTodayProps = (await ms.list('M9', 'ai_proposal', { ownerId: userId }))
+        .filter(p => p.source === 'community_user' && localDate(Date.parse(p.created_at || Date.now())) === today).length;
+      if (myTodayProps >= Number(gCfg.daily_caps.contribution_submit_per_day || 5)) {
+        return { status: 429, data: { error: `Bạn đã gửi đủ ${gCfg.daily_caps.contribution_submit_per_day} đóng góp trong hôm nay. Vui lòng quay lại vào ngày mai nhé!` } };
+      }
       const name = util.cleanText(body.name, 120);
       const address = util.cleanText(body.address, 240);
       if (name.length < 2) return util.bad('Tên quán cần từ 2 đến 120 ký tự');

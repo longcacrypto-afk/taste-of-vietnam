@@ -886,7 +886,7 @@ export async function decideAiProposal(repo, actor, id, decision, body) {
   let place = await placeInput(repo, {
     name: p.name,
     address: p.address,
-    phone: p.phone,
+    ...(p.phone ? { phone: String(p.phone) } : {}),
     lat: Number.isFinite(latNum) ? latNum : 10.9574,
     lng: Number.isFinite(lngNum) ? lngNum : 106.8426,
     has_ac: p.has_ac === true,

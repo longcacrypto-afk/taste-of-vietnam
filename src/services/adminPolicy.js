@@ -199,7 +199,21 @@ export const ADMIN_ROUTES = [
   ['PATCH', /^\/api\/v1\/admin\/llm-providers\/[^/]+$/, 'rbac'],
   ['DELETE', /^\/api\/v1\/admin\/llm-providers\/[^/]+$/, 'rbac'],
   ['POST', /^\/api\/v1\/admin\/llm-providers\/[^/]+\/activate$/, 'rbac'],
-  ['POST', /^\/api\/v1\/admin\/llm-providers\/[^/]+\/test$/, 'audit']
+  ['POST', /^\/api\/v1\/admin\/llm-providers\/[^/]+\/test$/, 'audit'],
+  // Community Contribution Hub, Mini-game Studio & Gamification Engine
+  ['GET', /^\/api\/v1\/admin\/contributions$/, 'reports'],
+  ['POST', /^\/api\/v1\/admin\/contributions\/[^/]+\/decide$/, 'dashboard'],
+  ['POST', /^\/api\/v1\/admin\/cooksnaps\/[^/]+\/moderate$/, 'reports'],
+  ['POST', /^\/api\/v1\/admin\/feedbacks\/[^/]+\/status$/, 'reports'],
+  ['GET', /^\/api\/v1\/admin\/minigames$/, 'dashboard'],
+  ['PUT', /^\/api\/v1\/admin\/minigames\/config$/, 'dashboard'],
+  ['GET', /^\/api\/v1\/admin\/gamification\/overview$/, 'dashboard'],
+  ['PUT', /^\/api\/v1\/admin\/gamification\/config$/, 'rbac'],
+  ['POST', /^\/api\/v1\/admin\/gamification\/quests$/, 'dashboard'],
+  ['PATCH', /^\/api\/v1\/admin\/gamification\/quests\/[^/]+$/, 'dashboard'],
+  ['DELETE', /^\/api\/v1\/admin\/gamification\/quests\/[^/]+$/, 'dashboard'],
+  ['POST', /^\/api\/v1\/admin\/gamification\/users\/[^/]+\/adjust-points$/, 'rbac'],
+  ['POST', /^\/api\/v1\/admin\/gamification\/leaderboard\/[^/]+\/visibility$/, 'reports']
 ];
 export function roleHasPermission(role, permission) {
   return Boolean(ROLES.find(r => r.id === role)?.permissions.includes(permission));

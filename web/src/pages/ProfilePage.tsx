@@ -4,6 +4,7 @@ import { compressImageToDataUrl } from '../lib/imageUpload';
 import { IconName, MascotAvatar, VnIcon } from '../lib/icons';
 import { RouteId } from '../components/Shell';
 import { MyContributionsCard } from '../components/MyContributionsCard';
+import { GamificationHubWidget } from '../components/GamificationHubWidget';
 import type { AuthMe } from '../components/AuthModal';
 
 interface ProfilePageProps {
@@ -1410,6 +1411,9 @@ export function ProfilePage({
               ))}
             </div>
           </section>
+
+          {/* Quests, Rewards Shop, Leaderboard & Points Ledger */}
+          <GamificationHubWidget onNavigate={(r) => onNavigate(r)} compact />
 
           {/* Personal Contributions & Local Guides Badges */}
           <MyContributionsCard onNavigate={(r, extra) => onNavigate(r, extra)} />
