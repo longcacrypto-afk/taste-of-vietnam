@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { apiGet, apiPost, formatVnd, REGION_LABEL } from '../lib/api';
-import { getDishImage } from '../lib/imageMap';
+import { dishImageUrl, handleFoodImgError } from '../lib/imageMap';
 import { useAppUi } from '../lib/i18n';
 import { exportOrShareStoryCard } from '../lib/storyCard';
 import { playSound } from '../lib/soundFx';
@@ -164,9 +164,10 @@ export function TasteMatchPanel({
                 className="p-3 rounded-[18px] bg-white/8 hover:bg-white/14 border border-white/12 text-left transition-all cursor-pointer flex sm:flex-col items-center sm:items-stretch gap-3"
               >
                 <img
-                  src={getDishImage(d.img_key, d.id, d.name)}
+                  src={dishImageUrl(d.img_key, d.id, d.name)}
                   alt={d.name}
-                  className="w-16 h-16 sm:w-full sm:h-28 rounded-[12px] object-cover shrink-0"
+                  onError={handleFoodImgError}
+                  className="w-16 h-16 sm:w-full sm:h-28 rounded-[12px] object-cover shrink-0 bg-white/10"
                 />
                 <div className="min-w-0">
                   <div className="font-semibold text-[14px] text-white line-clamp-2">{d.name}</div>
