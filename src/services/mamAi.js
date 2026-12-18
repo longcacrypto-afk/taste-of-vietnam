@@ -711,8 +711,10 @@ export async function llmExplain(query, intent, options, view, { fetchImpl, memo
     profile_context: profileContext || null,
     constraints: { spice_max: intent.spice_max ?? null, diet: intent.diet_mode || null, has_allergies: intent.hard_allergies_applied.length > 0 },
     options: options.map((o, i) => ({ n: i + 1, dish_name: o.dish_name, place_name: o.place?.place_name || null,
-      type: o.place ? 'eat_out' : 'home_cook', price_per_person_vnd: o.price_per_person_vnd,
-      group_total_vnd: o.estimated_group_cost_vnd, distance_m: o.place ? Math.round(o.place.distance_m) : null,
+      type: o.place ? 'eat_out' : 'home_cook',
+      price_per_person_vnd: o.price_per_person_vnd > 0 ? o.price_per_person_vnd : null,
+      group_total_vnd: o.estimated_group_cost_vnd > 0 ? o.estimated_group_cost_vnd : null,
+      distance_m: o.place ? Math.round(o.place.distance_m) : null,
       prep_minutes: o.prep_minutes || null, region: o.region || null,
       picks_count: o.popularity?.picks_count || 0, avg_rating: o.popularity?.avg_rating ?? null,
       is_sponsored: o.is_sponsored }))
