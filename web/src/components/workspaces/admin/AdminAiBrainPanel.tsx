@@ -331,7 +331,7 @@ export function AdminAiBrainPanel({ onMutated }: { onMutated?: () => void }) {
             onClick={() => setTab(k)}
             className={`px-3.5 py-2 rounded-full text-[13px] font-semibold cursor-pointer transition-colors ${
               tab === k
-                ? 'bg-[var(--tov-ink)] text-[var(--tov-bg-canvas)]'
+                ? 'bg-[var(--tov-text-primary)] text-[var(--tov-bg-surface)]'
                 : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] hover:text-[var(--tov-text-primary)]'
             }`}
           >
@@ -346,7 +346,7 @@ export function AdminAiBrainPanel({ onMutated }: { onMutated?: () => void }) {
           <div className="p-5 rounded-[20px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="font-semibold text-[16px]">Cấu hình kết nối MCP `gbrain` (Streamable-HTTP + OAuth2)</h3>
+                <h3 className="font-semibold text-[16px]">Cấu hình kết nối MCP gbrain (Streamable-HTTP + OAuth2)</h3>
                 <p className="text-[12.5px] text-[var(--tov-text-muted)]">Khóa bí mật chỉ lưu phía máy chủ và tự động che sau khi lưu; OAuth2 tự làm mới token trước khi hết hạn.</p>
               </div>
               <label className="flex items-center gap-2 text-[13.5px] font-bold cursor-pointer">

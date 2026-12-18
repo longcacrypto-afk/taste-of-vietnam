@@ -294,10 +294,22 @@ function parseMcpResponseBody(rawText) {
 export function extractMcpToolPayload(rpcResult) {
   const content = rpcResult?.result?.content;
   if (!Array.isArray(content)) return rpcResult?.result ?? null;
-  const textParts = content.filter(c => c && c.type === 'text' && typeof c.text === 'string').map(c => c.text);
+  const textParts = content.filter(c => c && c.type === 'text' && typeof c.text === 'string').map(c => c.text.trim()).filter(Boolean);
+  if (!textParts.length) return null;
   const joined = textParts.join('\n').trim();
-  if (!joined) return null;
-  try { return JSON.parse(joined); } catch { return { text: joined }; }
+  try { return JSON.parse(joined); } catch {}
+  // Many MCP servers (including gbrain) append a plain-text footer block after a JSON block
+  for (const part of textParts) {
+    if (part.startsWith('[') || part.startsWith('{')) {
+      try { return JSON.parse(part); } catch {}
+    }
+  }
+  // Fallback: extract leading JSON array/object if trailing notes were appended to the same text block
+  if (joined.startsWith('[')) {
+    const end = joined.lastIndexOf(']');
+    if (end > 0) { try { return JSON.parse(joined.slice(0, end + 1)); } catch {} }
+  }
+  return { text: joined };
 }
 
 export async function callMcpRpc(mcpCfg, method, params = {}, { timeoutMs = 8000, fetchImpl = globalThis.fetch, sessionId = null } = {}) {
