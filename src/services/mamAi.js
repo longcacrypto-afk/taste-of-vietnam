@@ -588,8 +588,8 @@ export function validateReply(reply, options, view, intent) {
   // Phone-like digit runs (prices are written 45.000đ, so they never form a plain 7+ digit run).
   if (/(?<![\d.,])\d[\d\s-]{6,}\d(?![\d.,])/.test(text) && (text.match(/\d/g) || []).length >= 8) return { ok: false, reason: 'phone' };
   const n = ` ${norm(text)} `;
-  // Addresses are never passed in, so any address wording is invented.
-  if (/\b(dia chi|so nha|hem \d+|so \d+ (duong|pho)|duong [a-z]+ [a-z]+ \d|phuong [a-z]+|p\. ?\w+)\b/.test(norm(text))) return { ok: false, reason: 'address' };
+  // Addresses are never passed in, so any address wording is invented (exclude Vietnamese phrases "phương án/pháp/hướng/tiện/thức").
+  if (/\b(dia chi|so nha|hem \d+|so \d+ (duong|pho)|duong [a-z]+ [a-z]+ \d|phuong (?!an\b|phap\b|huong\b|tien\b|thuc\b)[a-z]+|p\. ?\w+)\b/.test(norm(text))) return { ok: false, reason: 'address' };
   const optionDishIds = new Set(options.map(o => o.dish_id));
   const optionPlaceIds = new Set(options.map(o => o.place?.place_id).filter(Boolean));
   for (const d of view.dishes || []) {

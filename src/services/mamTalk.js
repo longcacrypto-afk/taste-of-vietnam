@@ -278,10 +278,13 @@ export function validateTalkReply(reply, { view = {}, facts = null, contextDishe
   }
   for (const num of text.match(/\d+(?:[.,]\d+)?/g) || []) if (!allowed.has(num.replace(',', '.'))) return { ok: false, reason: 'number' };
   const n = ` ${norm(text)} `;
-  if (/\b(dia chi|so nha|hem \d+|duong [a-z]+ [a-z]+ \d|phuong [a-z]+)\b/.test(norm(text))) return { ok: false, reason: 'address' };
-  for (const p of view.places || []) { const pn = norm(p.name); if (pn.length >= 6 && n.includes(` ${pn} `)) return { ok: false, reason: 'place' }; }
-  for (const m of text.matchAll(/(?:[Qq]uán|[Tt]iệm|[Nn]hà hàng)\s+(\p{Lu}[\p{L}]*)/gu)) if (m[1]) return { ok: false, reason: 'place' };
+  if (/\b(dia chi|so nha|hem \d+|duong [a-z]+ [a-z]+ \d|phuong (?!an\b|phap\b|huong\b|tien\b|thuc\b)[a-z]+)\b/.test(norm(text))) return { ok: false, reason: 'address' };
   const allowedDishNames = allFacts.map(f => f?.dish_name ? norm(f.dish_name) : null).filter(Boolean);
+  for (const p of view.places || []) {
+    const pn = norm(p.name);
+    if (pn.length >= 6 && n.includes(` ${pn} `) && !allowedDishNames.some(a => a.includes(pn))) return { ok: false, reason: 'place' };
+  }
+  for (const m of text.matchAll(/(?:[Qq]uán|[Tt]iệm|[Nn]hà hàng)\s+(\p{Lu}[\p{L}]*)/gu)) if (m[1]) return { ok: false, reason: 'place' };
   for (const d of view.dishes || []) {
     const dn = norm(d.name);
     if (dn.split(' ').length >= 2 && n.includes(` ${dn} `) && !allowedDishNames.some(a => a.includes(dn))) return { ok: false, reason: 'dish' };
