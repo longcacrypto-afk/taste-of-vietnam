@@ -819,7 +819,9 @@ export async function runMamChat(view, rawQuery, { session = null, llmBudget = 2
     .filter(f => PERSONAL_KEY(f.k));
   const learnedPhrases = [...new Set(selfFacts.map(factPhrase).filter(Boolean))].slice(0, 4);
   if (selfFacts.length && ['out_of_scope', 'smalltalk', 'greeting', 'about', 'consult'].includes(kind)) {
-    const mentionsMoodOrAsk = /\b(ngan|chan|doi|mua|nong|lanh|tu van|trao doi|bua nay|toi nay|trua nay|sang nay)\b/.test(norm(query));
+    const mentionsMoodOrAsk = /\b(ngan|chan|doi|mua|nong|lanh|tu van|trao doi|bua nay|toi nay|trua nay|sang nay)\b/.test(norm(query))
+      || (Array.isArray(local.detected_ingredients) && local.detected_ingredients.length > 0)
+      || Boolean(local.has_kids);
     if (!mentionsMoodOrAsk) kind = 'intro';
   }
   const part = dayPart(now);
