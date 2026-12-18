@@ -90,6 +90,7 @@ async function eating(ctx, since) {
 
 /** Short, PII-redacted copy of what Măm answered (thread restore across devices). */
 const optionBrief = o => ({ dish_id: o.dish_id, dish_name: o.dish_name, img_key: o.img_key ?? null, category: o.category ?? null,
+  region: o.region ?? null, is_soup: o.is_soup === true, calories: o.calories ?? null,
   place_id: o.place?.place_id ?? null, place_name: o.place?.place_name ?? null, distance_m: o.place ? Math.round(o.place.distance_m) : null,
   price_per_person_vnd: o.price_per_person_vnd ?? null, estimated_group_cost_vnd: o.estimated_group_cost_vnd ?? null,
   is_sponsored: o.is_sponsored === true, prep_minutes: o.prep_minutes ?? null, ...(o.is_demo === true ? { is_demo: true } : {}) });

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ALLERGY_LABEL, apiDelete, apiGet, apiPatch, apiPost, apiPut, ChatOption, Dish, formatDistance, formatVnd, REGION_LABEL, trackEvent } from '../lib/api';
 import { dishImageUrl, handleFoodImgError } from '../lib/imageMap';
 import { compressImageToDataUrl } from '../lib/imageUpload';
@@ -12,6 +12,9 @@ interface FlatChatOption extends ChatOption {
   place_name?: string | null;
   distance_m?: number | null;
   price_per_person_vnd?: number | null;
+  region?: string | null;
+  is_soup?: boolean;
+  calories?: number | null;
   is_demo?: boolean;
   matched?: string[];
   missing?: string[];
@@ -41,11 +44,15 @@ interface ChatMsg {
   text: string;
   options?: FlatChatOption[];
   quickReplies?: QuickReplyItem[];
+  understoodFilters?: string[];
+  aiLabel?: string;
+  latencyMs?: number | null;
   feedback?: 'up' | 'down';
   visionIngredients?: VisionIngredientDraft[];
   visionDishRef?: VisionDishRef | null;
   visionConfirmed?: boolean;
   failedQuery?: string;
+  localPreviewUrl?: string;
 }
 
 interface ConvSummary {
@@ -65,12 +72,150 @@ interface MemoryItem {
   source?: string;
 }
 
-const STARTERS = [
-  'Tối nay 4 người, 300k, có bé nhỏ nên không cay',
-  'Món nước ấm bụng dưới 50k gần nhà',
-  'Dùng đồ trong tủ lạnh nấu nhanh 20 phút',
-  'Gợi ý món chay thanh đạm hôm nay',
+interface StarterCard {
+  icon: string;
+  title: string;
+  subtitle: string;
+  prompt: string;
+  intent?: string;
+}
+
+const STARTER_CARDS: StarterCard[] = [
+  {
+    icon: '🍜',
+    title: 'Món nước ấm bụng',
+    subtitle: 'Phở, bún, canh nóng 3 miền',
+    prompt: 'Gợi ý 3 món nước ấm bụng dưới 50k gần nhà',
+  },
+  {
+    icon: '👨‍👩‍👧‍👦',
+    title: 'Cả nhà 4 người · 300k',
+    subtitle: 'Không cay, hợp cho bé nhỏ',
+    prompt: 'Tối nay 4 người, 300k, có bé nhỏ nên không cay',
+  },
+  {
+    icon: '🧊',
+    title: 'Nấu từ đồ tủ lạnh',
+    subtitle: 'Ưu tiên cứu nguyên liệu sắp hết hạn',
+    prompt: 'Dùng đồ đang có trong tủ lạnh của tôi gợi ý 3 món nấu nhanh',
+    intent: 'use_fridge',
+  },
+  {
+    icon: '🍡',
+    title: 'Ăn vặt 3 miền',
+    subtitle: 'Chè, nem rán, bánh tráng trộn',
+    prompt: 'Chiều nay gợi ý 3 món ăn vặt ngon 3 miền',
+  },
+  {
+    icon: '🥬',
+    title: 'Món chay thanh đạm',
+    subtitle: 'Nhẹ bụng, chuẩn vị tự nhiên',
+    prompt: 'Gợi ý món chay thanh đạm dễ nấu hôm nay',
+  },
+  {
+    icon: '⚡',
+    title: 'Nấu nhanh ≤ 20 phút',
+    subtitle: 'Gọn bếp, ít bước cho tối bận rộn',
+    prompt: 'Tối nay bận quá, gợi ý món tự nấu siêu nhanh dưới 20 phút',
+  },
 ];
+
+const COMPOSER_MODIFIERS = [
+  { id: 'cook', label: '🍳 Tự nấu', phrase: 'tự nấu tại nhà' },
+  { id: 'soup', label: '🍜 Món nước', phrase: 'món nước' },
+  { id: 'no_spice', label: '🌿 Không cay', phrase: 'không cay' },
+  { id: 'veg', label: '🥬 Món chay', phrase: 'món chay' },
+  { id: 'fast', label: '⚡ ≤ 20p', phrase: 'nhanh 20 phút' },
+] as const;
+
+type ModifierId = (typeof COMPOSER_MODIFIERS)[number]['id'];
+
+function getVnGreeting(): { eyebrow: string; title: string } {
+  const vnHour = (new Date().getUTCHours() + 7) % 24;
+  if (vnHour >= 5 && vnHour < 11) {
+    return {
+      eyebrow: 'CHÀO BUỔI SÁNG · MĂM AI SẴN SÀNG',
+      title: 'Sáng nay ăn món gì nhẹ bụng hay làm tô phở nóng?',
+    };
+  }
+  if (vnHour >= 11 && vnHour < 14) {
+    return {
+      eyebrow: 'BỮA TRƯA HÔM NAY · LỌC CỨNG LÁ GUARD',
+      title: 'Trưa nay mấy người ăn và ngân sách khoảng bao nhiêu?',
+    };
+  }
+  if (vnHour >= 14 && vnHour < 17) {
+    return {
+      eyebrow: 'GIỜ XẾ CHIỀU · ĂN VẶT & NẤU TỐI',
+      title: 'Chiều nay ăn vặt nhẹ hay lên thực đơn cho bữa tối?',
+    };
+  }
+  return {
+    eyebrow: 'BỮA TỐI ẤM CÚNG · 3 PHƯƠNG ÁN THỰC TẾ',
+    title: 'Tối nay đi ăn quán gần hay vào bếp tự nấu cùng Măm?',
+  };
+}
+
+/**
+ * Cleanly formats Măm AI multiline responses:
+ * - "Măm nhớ rồi: ..." -> herb memory pill
+ * - "1) ...", "2) ...", "3) ..." -> numbered visual rows
+ * - "(Măm tạm tính ...)" -> subtle assumption note
+ */
+function MamReplyBody({ text }: { text: string }) {
+  const lines = (text || '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  if (lines.length <= 1) {
+    return <div className="text-[14.5px] leading-[23px] text-[var(--tov-text-primary)]">{text}</div>;
+  }
+
+  return (
+    <div className="space-y-1.5 text-[14px] leading-[22px] text-[var(--tov-text-primary)]">
+      {lines.map((line, i) => {
+        if (line.startsWith('Măm nhớ rồi:')) {
+          return (
+            <div
+              key={i}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold"
+            >
+              <span>🧠</span>
+              <span>{line}</span>
+            </div>
+          );
+        }
+        if (line.startsWith('(Măm tạm tính') && line.endsWith(')')) {
+          return (
+            <div
+              key={i}
+              className="px-3 py-1.5 rounded-[10px] bg-[var(--tov-bg-subtle)] border border-[var(--tov-border-hairline)] text-[12px] text-[var(--tov-text-muted)]"
+            >
+              💡 {line.slice(1, -1)}
+            </div>
+          );
+        }
+        const numMatch = line.match(/^(\d+)\)\s+(.+)$/);
+        if (numMatch) {
+          return (
+            <div key={i} className="flex items-start gap-2 pl-0.5">
+              <span className="w-5 h-5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                {numMatch[1]}
+              </span>
+              <span className="text-[13.5px] text-[var(--tov-text-secondary)] flex-1">{numMatch[2]}</span>
+            </div>
+          );
+        }
+        return (
+          <p key={i} className="text-[14px] leading-[22px] text-[var(--tov-text-primary)]">
+            {line}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
 
 export function MamAiPage({
   initialPrompt,
@@ -84,7 +229,9 @@ export function MamAiPage({
   const { toast } = useAppUi();
   const [msgs, setMsgs] = useState<ChatMsg[]>([]);
   const [input, setInput] = useState('');
+  const [activeModifiers, setActiveModifiers] = useState<ModifierId[]>([]);
   const [busy, setBusy] = useState(false);
+  const [busyStage, setBusyStage] = useState(0);
   const [railTab, setRailTab] = useState<'starters' | 'history' | 'memory'>('starters');
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
   const [convs, setConvs] = useState<ConvSummary[]>([]);
@@ -92,6 +239,7 @@ export function MamAiPage({
   const [editingConvId, setEditingConvId] = useState<string | null>(null);
   const [editingConvTitle, setEditingConvTitle] = useState('');
   const [memories, setMemories] = useState<MemoryItem[]>([]);
+  const [profileAllergies, setProfileAllergies] = useState<string[]>([]);
   const [fridgeCount, setFridgeCount] = useState<number>(0);
   const [weeklyCount, setWeeklyCount] = useState<number>(0);
   const [refDishes, setRefDishes] = useState<Dish[]>([]);
@@ -113,6 +261,21 @@ export function MamAiPage({
   const chatEndRef = useRef<HTMLDivElement>(null);
   const sentInitial = useRef(false);
 
+  const greeting = useMemo(() => getVnGreeting(), []);
+
+  useEffect(() => {
+    if (!busy) {
+      setBusyStage(0);
+      return;
+    }
+    const t1 = window.setTimeout(() => setBusyStage(1), 600);
+    const t2 = window.setTimeout(() => setBusyStage(2), 1600);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [busy]);
+
   useEffect(() => {
     try {
       window.localStorage.setItem('tov_mam_voice', voiceOn ? '1' : '0');
@@ -127,7 +290,7 @@ export function MamAiPage({
 
   const loadMeta = async () => {
     try {
-      const [cRes, mRes, fRes, wRes, dRes] = await Promise.all([
+      const [cRes, mRes, fRes, wRes, dRes, pRes] = await Promise.all([
         apiGet<{ items?: ConvSummary[]; conversations?: ConvSummary[]; local?: boolean }>('/chat/conversations').catch(
           (): { items?: ConvSummary[]; conversations?: ConvSummary[]; local?: boolean } => ({ items: [] })
         ),
@@ -138,12 +301,14 @@ export function MamAiPage({
         apiGet<{ days?: Array<{ meals?: unknown[]; slots?: unknown[] }>; items?: unknown[] }>('/meal-plans/weekly').catch(
           (): { days?: Array<{ meals?: unknown[]; slots?: unknown[] }>; items?: unknown[] } => ({})
         ),
-        apiGet<{ items?: Dish[] }>('/dishes?limit=4').catch((): { items?: Dish[] } => ({ items: [] })),
+        apiGet<{ items?: Dish[] }>('/dishes?limit=24').catch((): { items?: Dish[] } => ({ items: [] })),
+        apiGet<{ hard_allergies?: string[] }>('/me/profile').catch((): { hard_allergies?: string[] } => ({})),
       ]);
       setConvs(cRes.items || cRes.conversations || []);
       setConvsLocalOnly(Boolean(cRes.local));
       setMemories(mRes.facts || mRes.items || mRes.memories || []);
       setFridgeCount((fRes.items || []).length);
+      setProfileAllergies(Array.isArray(pRes.hard_allergies) ? pRes.hard_allergies : []);
       const wMeals = Array.isArray(wRes.days)
         ? wRes.days.reduce(
             (sum, day) => sum + (Array.isArray(day.slots) ? day.slots.length : Array.isArray(day.meals) ? day.meals.length : 0),
@@ -151,7 +316,12 @@ export function MamAiPage({
           )
         : (wRes.items || []).length;
       setWeeklyCount(wMeals);
-      setRefDishes((dRes.items || []).slice(0, 4));
+      const cleanRef = (dRes.items || []).filter((d) => {
+        const idStr = String(d.id || d.dish_id || '');
+        const ext = d as Dish & { category?: string; recipe_meta?: { group_type?: string } };
+        return ext.category !== 'drink' && !idStr.startsWith('MCP-B') && ext.recipe_meta?.group_type !== 'ingredient_base';
+      });
+      setRefDishes(cleanRef.slice(0, 4));
     } catch {
       // ignore
     }
@@ -239,6 +409,7 @@ export function MamAiPage({
     setActiveConvId(null);
     setHasMoreHistory(false);
     setNextBefore(null);
+    setActiveModifiers([]);
     startNewConvRef.current = true;
     await apiDelete('/chat/session').catch(() => {});
   }
@@ -253,8 +424,8 @@ export function MamAiPage({
     try {
       const qs = before ? `?limit=30&before=${encodeURIComponent(before)}` : '?limit=30';
       const res = await apiGet<{
-        items?: Array<{ id?: string; role?: string; content?: string; text?: string; options?: FlatChatOption[]; suggestions?: Array<{ dish_id: string; name?: string; dish_name?: string; img_key?: string; prep_minutes?: number; ref_price?: number; price_vnd?: number; is_demo?: boolean; matched?: string[]; missing?: string[]; uses_expiring?: boolean }>; quick_replies?: QuickReplyItem[]; dish_ref?: VisionDishRef | null }>;
-        messages?: Array<{ id?: string; role?: string; content?: string; text?: string; options?: FlatChatOption[]; suggestions?: Array<{ dish_id: string; name?: string; dish_name?: string; img_key?: string; prep_minutes?: number; ref_price?: number; price_vnd?: number; is_demo?: boolean; matched?: string[]; missing?: string[]; uses_expiring?: boolean }>; quick_replies?: QuickReplyItem[]; dish_ref?: VisionDishRef | null }>;
+        items?: Array<{ id?: string; role?: string; content?: string; text?: string; ai_label?: string; options?: FlatChatOption[]; suggestions?: Array<{ dish_id: string; name?: string; dish_name?: string; img_key?: string; prep_minutes?: number; ref_price?: number; price_vnd?: number; is_demo?: boolean; matched?: string[]; missing?: string[]; uses_expiring?: boolean }>; quick_replies?: QuickReplyItem[]; dish_ref?: VisionDishRef | null }>;
+        messages?: Array<{ id?: string; role?: string; content?: string; text?: string; ai_label?: string; options?: FlatChatOption[]; suggestions?: Array<{ dish_id: string; name?: string; dish_name?: string; img_key?: string; prep_minutes?: number; ref_price?: number; price_vnd?: number; is_demo?: boolean; matched?: string[]; missing?: string[]; uses_expiring?: boolean }>; quick_replies?: QuickReplyItem[]; dish_ref?: VisionDishRef | null }>;
         has_more?: boolean;
         next_before?: string | null;
       }>(`/chat/conversations/${encodeURIComponent(id)}/messages${qs}`);
@@ -263,6 +434,7 @@ export function MamAiPage({
         id: m.id || `m-${before || 'top'}-${idx}`,
         role: m.role === 'user' ? 'user' : 'mam',
         text: m.content || m.text || '',
+        aiLabel: m.ai_label,
         options: m.options && m.options.length > 0 ? m.options : m.suggestions?.length ? mapSuggestionsToOptions(m.suggestions) : undefined,
         quickReplies: m.quick_replies,
         visionDishRef: m.dish_ref || null,
@@ -351,10 +523,21 @@ export function MamAiPage({
     }));
   }
 
-  async function send(text: string, extraPayload?: { intent?: string }) {
-    const clean = text.trim();
+  const toggleModifier = (id: ModifierId) => {
+    setActiveModifiers((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  async function send(rawText: string, extraPayload?: { intent?: string; applyModifiers?: boolean }) {
+    const baseText = rawText.trim();
+    const modPhrases = extraPayload?.applyModifiers
+      ? activeModifiers
+          .map((id) => String(COMPOSER_MODIFIERS.find((m) => m.id === id)?.phrase || ''))
+          .filter((p) => Boolean(p) && !baseText.toLowerCase().includes(p.toLowerCase()))
+      : [];
+    const clean = [baseText, ...modPhrases].filter(Boolean).join(', ').trim();
     if (!clean || busy) return;
     setInput('');
+    if (extraPayload?.applyModifiers && activeModifiers.length > 0) setActiveModifiers([]);
     const uid = 'u-' + Date.now();
     setMsgs((prev) => [...prev, { id: uid, role: 'user', text: clean }]);
     trackEvent('chat_query', { query: clean.slice(0, 120) });
@@ -365,6 +548,9 @@ export function MamAiPage({
       const res = await apiPost<{
         assistant_message?: string;
         reply?: string;
+        ai_label?: string;
+        understood_filters?: string[];
+        llm?: { latency_ms?: number | null };
         options?: FlatChatOption[];
         suggestions?: Array<{
           dish_id: string;
@@ -385,7 +571,7 @@ export function MamAiPage({
       }>('/chat', {
         query: clean,
         ...(shouldStartNew ? { new_conversation: true } : { conversation_id: activeConvId || undefined }),
-        ...(extraPayload || {}),
+        ...(extraPayload?.intent ? { intent: extraPayload.intent } : {}),
       });
       const cid = res.conversation?.id || res.conversation_id;
       if (cid) setActiveConvId(cid);
@@ -400,6 +586,9 @@ export function MamAiPage({
           text: reply,
           options: opts,
           quickReplies: res.quick_replies || [],
+          understoodFilters: Array.isArray(res.understood_filters) ? res.understood_filters : undefined,
+          aiLabel: res.ai_label,
+          latencyMs: res.llm?.latency_ms ?? null,
         },
       ]);
       speakText(reply, replyId);
@@ -430,6 +619,7 @@ export function MamAiPage({
       const res = await apiPost<{
         assistant_message?: string;
         reply?: string;
+        ai_label?: string;
         options?: FlatChatOption[];
         suggestions?: Array<{
           dish_id: string;
@@ -462,6 +652,7 @@ export function MamAiPage({
           text: res.assistant_message || res.reply || 'Măm đã đối chiếu các nguyên liệu bạn xác nhận:',
           options: res.options?.length ? res.options : mapSuggestionsToOptions(res.suggestions),
           quickReplies: res.quick_replies || [],
+          aiLabel: res.ai_label,
         },
       ]);
       loadMeta();
@@ -500,13 +691,19 @@ export function MamAiPage({
       const dataUrl = await compressImageToDataUrl(file, { maxDim: 1024, quality: 0.82, maxBytes: 1_200_000 });
       setMsgs((prev) => [
         ...prev,
-        { id: 'u-img-' + Date.now(), role: 'user', text: `Đã chọn ảnh (${file.name}) để Măm nhận diện.` },
+        {
+          id: 'u-img-' + Date.now(),
+          role: 'user',
+          text: `Nhận diện món ăn & nguyên liệu trong ảnh (${file.name})`,
+          localPreviewUrl: dataUrl,
+        },
       ]);
       const shouldStartNew = startNewConvRef.current;
       startNewConvRef.current = false;
       const res = await apiPost<{
         assistant_message?: string;
         reply?: string;
+        ai_label?: string;
         options?: FlatChatOption[];
         quick_replies?: QuickReplyItem[];
         images_today?: { used: number; limit: number };
@@ -554,6 +751,7 @@ export function MamAiPage({
               : 'Chưa nhận diện chắc chắn món ăn từ ảnh này (ảnh không lưu lên máy chủ). Bạn có thể gõ tên món hoặc nguyên liệu để Măm gợi ý ngay.'),
           options: res.options || [],
           quickReplies: res.quick_replies || [],
+          aiLabel: res.ai_label,
           visionIngredients: visionItems.length ? visionItems : undefined,
           visionDishRef: res.dish_ref || null,
         },
@@ -590,7 +788,7 @@ export function MamAiPage({
     }
     if (dir === 'down') {
       toast('Đã ghi nhận — Măm đang tìm 3 gợi ý khác cho bạn...', 'espresso');
-      send('Gợi ý 3 món khác hoàn toàn các món vừa rồi giúp mình nhé');
+      send('Đổi món khác');
     } else {
       toast('Cảm ơn phản hồi của bạn!', 'herb');
     }
@@ -604,28 +802,37 @@ export function MamAiPage({
     }
   }, [initialPrompt]);
 
+  const busyStatusLabel =
+    busyStage === 0
+      ? '🛡 Đang lọc cứng dị ứng Lá Guard...'
+      : busyStage === 1
+        ? '🍜 Đang đối chiếu món chuẩn vị & quán đang mở...'
+        : '✨ Đang chọn lọc 3 phương án sát nhu cầu nhất...';
+
   return (
     <div
-      className="fixed inset-x-0 z-20 flex flex-col bg-[var(--tov-bg-canvas)] lg:static lg:z-auto lg:bg-transparent lg:max-w-[1440px] lg:mx-auto lg:px-10 xl:px-12 lg:py-[28px] lg:grid lg:grid-cols-[280px_minmax(0,1fr)] xl:grid-cols-[270px_minmax(0,1fr)_276px] lg:gap-7 lg:h-[calc(100dvh-72px)]"
+      className="fixed inset-x-0 z-20 flex flex-col bg-[var(--tov-bg-canvas)] lg:static lg:z-auto lg:bg-transparent lg:max-w-[1440px] lg:mx-auto lg:px-10 xl:px-12 lg:py-[24px] lg:grid lg:grid-cols-[276px_minmax(0,1fr)] xl:grid-cols-[268px_minmax(0,1fr)_280px] lg:gap-7 lg:h-[calc(100dvh-72px)]"
       style={{
         top: 'var(--tov-mob-header-h)',
         bottom: 'var(--tov-mob-nav-h)',
       }}
     >
       {/* Desktop Left Context, History & Memory Rail */}
-      <aside className="hidden lg:flex flex-col gap-4 border-r border-[var(--tov-border-hairline)] pr-6 min-h-0">
+      <aside className="hidden lg:flex flex-col gap-3.5 border-r border-[var(--tov-border-hairline)] pr-6 min-h-0">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-3">
-            <MascotAvatar who="mam" size="w-12 h-12" />
+            <MascotAvatar who="mam" size="w-11 h-11" />
             <div>
-              <div className="font-editorial font-medium text-[22px] leading-tight">Măm AI</div>
-              <div className="text-[11.5px] font-medium text-[var(--tov-herb)]">Đã lọc dị ứng · Quán đang mở</div>
+              <div className="font-editorial font-semibold text-[21px] leading-tight">Măm AI</div>
+              <div className="text-[11px] font-semibold text-[var(--tov-herb)]">
+                Lá Guard 100% · Quán xác minh
+              </div>
             </div>
           </div>
           <button
             type="button"
             onClick={() => setVoiceOn((v) => !v)}
-            title="Đọc câu trả lời bằng giọng nói"
+            title={voiceOn ? 'Tắt tự đọc câu trả lời' : 'Bật tự đọc câu trả lời bằng giọng nói'}
             className={`w-9 h-9 rounded-full border flex items-center justify-center cursor-pointer transition-colors ${
               voiceOn
                 ? 'bg-[var(--tov-brand-primary)] text-white border-transparent'
@@ -639,7 +846,7 @@ export function MamAiPage({
         <button
           type="button"
           onClick={startNewConversation}
-          className="w-full py-2.5 px-4 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[13px] font-semibold hover:border-[var(--tov-brand-primary)] transition-colors cursor-pointer"
+          className="w-full py-2.5 px-4 rounded-full bg-[var(--tov-espresso)] text-white text-[13px] font-semibold hover:opacity-92 transition-opacity cursor-pointer"
         >
           + Cuộc trò chuyện mới
         </button>
@@ -670,14 +877,20 @@ export function MamAiPage({
 
         <div className="flex-1 overflow-y-auto space-y-2 pr-1">
           {railTab === 'starters' &&
-            STARTERS.map((s) => (
+            STARTER_CARDS.map((card) => (
               <button
-                key={s}
+                key={card.title}
                 type="button"
-                onClick={() => send(s)}
-                className="w-full p-3 rounded-[14px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-left text-[12.5px] leading-snug text-[var(--tov-text-secondary)] hover:border-[var(--tov-brand-primary)] hover:text-[var(--tov-text-primary)] transition-colors cursor-pointer"
+                onClick={() => send(card.prompt, card.intent ? { intent: card.intent } : undefined)}
+                className="w-full p-2.5 rounded-[14px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-left hover:border-[var(--tov-brand-primary)] transition-colors cursor-pointer flex items-start gap-2.5"
               >
-                {s}
+                <span className="text-[16px] shrink-0 mt-0.5">{card.icon}</span>
+                <div className="min-w-0">
+                  <div className="text-[12.5px] font-semibold text-[var(--tov-text-primary)] truncate">
+                    {card.title}
+                  </div>
+                  <div className="text-[11px] text-[var(--tov-text-muted)] truncate">{card.subtitle}</div>
+                </div>
               </button>
             ))}
 
@@ -727,7 +940,7 @@ export function MamAiPage({
                         title="Đổi tên"
                         aria-label="Đổi tên hội thoại"
                         onClick={() => { setEditingConvId(c.id); setEditingConvTitle(c.title || ''); }}
-                        className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[12px] text-[var(--tov-text-muted)] hover:bg-[var(--tov-bg-elevated)] hover:text-[var(--tov-text-primary)] cursor-pointer shrink-0"
+                        className="w-7 h-7 rounded-full inline-flex items-center justify-center text-[11.5px] text-[var(--tov-text-muted)] hover:bg-[var(--tov-bg-elevated)] hover:text-[var(--tov-text-primary)] cursor-pointer shrink-0"
                       >
                         ✎
                       </button>
@@ -736,7 +949,7 @@ export function MamAiPage({
                         title="Xóa hội thoại"
                         aria-label="Xóa hội thoại"
                         onClick={() => deleteConversation(c.id)}
-                        className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[12px] text-[var(--tov-text-muted)] hover:bg-[var(--tov-danger-soft)] hover:text-[var(--tov-danger)] cursor-pointer shrink-0"
+                        className="w-7 h-7 rounded-full inline-flex items-center justify-center text-[11.5px] text-[var(--tov-text-muted)] hover:bg-[var(--tov-danger-soft)] hover:text-[var(--tov-danger)] cursor-pointer shrink-0"
                       >
                         ✕
                       </button>
@@ -749,7 +962,7 @@ export function MamAiPage({
           {railTab === 'memory' &&
             (memories.length === 0 ? (
               <p className="text-[12.5px] text-[var(--tov-text-muted)] px-1 py-4">
-                Măm chưa lưu ghi nhớ khẩu vị nào. Khi bạn chia sẻ gu ăn uống, Măm sẽ ghi nhớ và bạn có thể xóa bất kỳ lúc nào.
+                Măm chưa lưu ghi nhớ khẩu vị nào. Khi bạn chia sẻ gu ăn uống (vd “nhà ít ăn cay”, “thích đồ miền Trung”), Măm sẽ tự ghi nhớ và bạn có thể xóa bất kỳ lúc nào.
               </p>
             ) : (
               <>
@@ -759,7 +972,7 @@ export function MamAiPage({
                   return (
                     <div
                       key={mKey}
-                      className="p-3 rounded-[14px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex items-start justify-between gap-2 text-[12px]"
+                      className="p-2.5 rounded-[14px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex items-start justify-between gap-2 text-[12px]"
                     >
                       <span className="text-[var(--tov-text-secondary)]">{mText}</span>
                       <button
@@ -783,12 +996,12 @@ export function MamAiPage({
             ))}
         </div>
 
-        <div className="p-3.5 rounded-[16px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb-border)] text-[11.5px] text-[var(--tov-herb)] leading-relaxed">
-          Măm chỉ gợi ý món & quán có thật trong dữ liệu đã xác minh. Ảnh món ăn không lưu lên máy chủ và luôn cần bạn xác nhận.
+        <div className="p-3 rounded-[14px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/20 text-[11px] text-[var(--tov-herb)] leading-relaxed">
+          🛡 Măm chỉ chọn món &amp; quán có thật trong dữ liệu đã xác minh. Ảnh phân tích tạm, không lưu lên máy chủ.
         </div>
       </aside>
 
-      {/* Chat Column */}
+      {/* Main Chat Column */}
       <div className="flex flex-col flex-1 h-full min-h-0 overflow-hidden">
         {/* Mobile Compact Sub-Header */}
         <div className="lg:hidden px-3.5 py-2 border-b border-[var(--tov-border-hairline)] flex items-center justify-between gap-2 shrink-0 bg-[var(--tov-bg-surface)]">
@@ -798,10 +1011,14 @@ export function MamAiPage({
               <div className="flex items-center gap-1.5">
                 <span className="font-editorial font-semibold text-[15px] leading-tight truncate">Măm AI</span>
                 <span className="px-1.5 py-0.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[9.5px] font-bold shrink-0">
-                  Lá Guard
+                  Lá Guard{profileAllergies.length > 0 ? ` (${profileAllergies.length})` : ''}
                 </span>
               </div>
-              <div className="text-[10.5px] text-[var(--tov-text-muted)] truncate">3 gợi ý thật · Quán đang mở</div>
+              <div className="text-[10.5px] text-[var(--tov-text-muted)] truncate">
+                {profileAllergies.length > 0
+                  ? `Đang chặn: ${profileAllergies.map((a) => ALLERGY_LABEL[a] || a).join(', ')}`
+                  : '3 gợi ý thật · Quán đang mở'}
+              </div>
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -839,7 +1056,7 @@ export function MamAiPage({
 
         {/* Mobile Collapsible History & Memory Panel */}
         {mobileHistoryOpen && (
-          <div className="lg:hidden px-4 py-3 bg-[var(--tov-bg-subtle)] border-b border-[var(--tov-border-hairline)] space-y-2.5 max-h-[240px] overflow-y-auto">
+          <div className="lg:hidden px-4 py-3 bg-[var(--tov-bg-subtle)] border-b border-[var(--tov-border-hairline)] space-y-2.5 max-h-[240px] overflow-y-auto shrink-0">
             <div className="flex items-center justify-between">
               <div className="flex gap-1.5">
                 <button
@@ -943,7 +1160,7 @@ export function MamAiPage({
         )}
 
         {/* Messages Scroll Area */}
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3.5 py-3.5 lg:px-2 lg:py-4 space-y-4 lg:space-y-5">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3.5 py-3.5 lg:px-2 lg:py-3 space-y-4 lg:space-y-5">
           {hasMoreHistory && activeConvId && nextBefore && (
             <div className="flex justify-center">
               <button
@@ -956,45 +1173,125 @@ export function MamAiPage({
               </button>
             </div>
           )}
+
           {msgs.length === 0 ? (
-            <div className="max-w-[640px] py-1 lg:py-10 space-y-3 lg:space-y-5">
-              <div className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
-                MĂM AI · 3 PHƯƠNG ÁN THỰC TẾ TỪ QUÁN ĐANG MỞ
+            <div className="max-w-[680px] mx-auto py-2 lg:py-6 space-y-4 lg:space-y-5">
+              <div className="flex items-center gap-3">
+                <MascotAvatar who="mam" size="w-12 h-12 sm:w-14 sm:h-14" />
+                <div>
+                  <div className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[var(--tov-brand-primary)]">
+                    {greeting.eyebrow}
+                  </div>
+                  <h1 className="font-editorial font-semibold text-[21px] sm:text-[28px] lg:text-[34px] leading-[1.18] text-[var(--tov-text-primary)] mt-0.5">
+                    {greeting.title}
+                  </h1>
+                </div>
               </div>
-              <h1 className="font-editorial font-semibold text-[20px] sm:text-[32px] lg:text-[40px] leading-[1.2] text-[var(--tov-text-primary)]">
-                Bữa nay mấy người ăn và ngân sách của bạn khoảng bao nhiêu?
-              </h1>
-              <p className="text-[13px] sm:text-[14px] leading-[20px] sm:leading-[22px] text-[var(--tov-text-secondary)]">
-                Măm đối chiếu khẩu vị, lọc cứng dị ứng Lá Guard, quán đang mở, tủ lạnh sẵn có hoặc ảnh món ăn bạn chụp.
-              </p>
-              <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2 pt-0.5">
-                {STARTERS.map((s) => (
+
+              {/* Active Safety & Context Strip */}
+              <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('profile')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] font-semibold hover:opacity-90 cursor-pointer"
+                >
+                  <span>🛡 Lá Guard:</span>
+                  <span>
+                    {profileAllergies.length > 0
+                      ? `Chặn ${profileAllergies.map((a) => ALLERGY_LABEL[a] || a).join(', ')}`
+                      : 'Chưa đặt dị ứng · Chỉnh'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('fridge')}
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[var(--tov-text-secondary)] font-medium hover:border-[var(--tov-brand-primary)] cursor-pointer"
+                >
+                  <span>🧊 Tủ lạnh: {fridgeCount} món</span>
+                </button>
+                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[var(--tov-text-muted)] font-medium">
+                  📷 Quét ảnh món (không lưu server)
+                </span>
+              </div>
+
+              {/* 6 Scenario Starter Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {STARTER_CARDS.map((card) => (
                   <button
-                    key={s}
+                    key={card.title}
                     type="button"
-                    onClick={() => send(s)}
-                    className="px-3.5 py-2.5 sm:px-4 sm:py-2.5 rounded-[14px] sm:rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-[12.5px] sm:text-[13px] font-medium text-[var(--tov-text-primary)] hover:border-[var(--tov-brand-primary)] transition-colors cursor-pointer text-left flex items-center justify-between gap-2"
+                    onClick={() => send(card.prompt, card.intent ? { intent: card.intent } : undefined)}
+                    className="group p-3.5 rounded-[18px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] hover:shadow-xs text-left transition-all cursor-pointer flex items-start gap-3"
                   >
-                    <span>{s}</span>
-                    <span className="sm:hidden text-[var(--tov-text-muted)] text-[11px] shrink-0">→</span>
+                    <span className="w-10 h-10 rounded-[12px] bg-[var(--tov-bg-subtle)] group-hover:bg-[var(--tov-brand-soft)] flex items-center justify-center text-[19px] shrink-0 transition-colors">
+                      {card.icon}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[13.5px] font-semibold text-[var(--tov-text-primary)] group-hover:text-[var(--tov-brand-primary)] transition-colors truncate">
+                        {card.title}
+                      </div>
+                      <div className="text-[12px] text-[var(--tov-text-muted)] mt-0.5 line-clamp-1">
+                        {card.subtitle}
+                      </div>
+                    </div>
+                    <span className="text-[var(--tov-text-muted)] group-hover:text-[var(--tov-brand-primary)] text-[13px] self-center shrink-0">
+                      →
+                    </span>
                   </button>
                 ))}
               </div>
             </div>
           ) : (
             msgs.map((m) => (
-              <div key={m.id} className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'} gap-3`}>
+              <div key={m.id} className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'} gap-2.5`}>
                 {m.role === 'user' ? (
-                  <div className="max-w-[85%] lg:max-w-[540px] px-[18px] py-[13px] rounded-[20px] rounded-br-[6px] bg-[#0F0F12] dark:bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[14px] leading-[21px]">
-                    {m.text}
+                  <div className="max-w-[85%] lg:max-w-[540px] space-y-1.5 flex flex-col items-end">
+                    {m.localPreviewUrl && (
+                      <div className="relative rounded-[16px] overflow-hidden border border-[var(--tov-border-hairline)] max-w-[200px]">
+                        <img src={m.localPreviewUrl} alt="Ảnh tạm phân tích" className="w-full max-h-[150px] object-cover" />
+                        <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded-full bg-black/70 text-white text-[9.5px] font-semibold">
+                          Ảnh tạm · Không lưu server
+                        </span>
+                      </div>
+                    )}
+                    <div className="px-[16px] py-[11px] rounded-[20px] rounded-br-[6px] bg-[#0F0F12] dark:bg-[var(--tov-brand-primary)] text-[#FFFFFF] text-[14px] leading-[21px]">
+                      {m.text}
+                    </div>
                   </div>
                 ) : (
-                  <div className="w-full max-w-[740px] space-y-3">
-                    <div className="flex items-start gap-3">
-                      <MascotAvatar who="mam" size="w-8 h-8" className="mt-0.5" />
-                      <div className="space-y-2 flex-1">
-                        <div className="text-[14.5px] leading-[23px] text-[var(--tov-text-primary)]">{m.text}</div>
-                        <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+                  <div className="w-full max-w-[760px] space-y-3">
+                    <div className="flex items-start gap-2.5 sm:gap-3">
+                      <MascotAvatar who="mam" size="w-8 h-8" className="mt-0.5 shrink-0" />
+                      <div className="space-y-2 flex-1 min-w-0">
+                        {/* Transparent "Măm đã hiểu" Filter Strip */}
+                        {m.understoodFilters && m.understoodFilters.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1">
+                            {m.understoodFilters.map((f, fIdx) => (
+                              <span
+                                key={f + fIdx}
+                                className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold ${
+                                  f.includes('Lá Guard')
+                                    ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)]'
+                                    : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)]'
+                                }`}
+                              >
+                                {f}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="p-3.5 rounded-[18px] rounded-tl-[6px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)]">
+                          <MamReplyBody text={m.text} />
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          {m.aiLabel && (
+                            <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)] font-semibold">
+                              {m.aiLabel === 'chế độ offline' ? '⚡ Cục bộ · Dữ liệu thật' : `✨ ${m.aiLabel}`}
+                              {m.latencyMs ? ` · ${m.latencyMs}ms` : ''}
+                            </span>
+                          )}
                           <button
                             type="button"
                             onClick={() => speakUtterance(m.text, m.id)}
@@ -1025,7 +1322,7 @@ export function MamAiPage({
                                 : 'border-[var(--tov-border-hairline)] text-[var(--tov-text-muted)]'
                             }`}
                           >
-                            Hữu ích
+                            👍 Hữu ích
                           </button>
                           <button
                             type="button"
@@ -1036,7 +1333,7 @@ export function MamAiPage({
                                 : 'border-[var(--tov-border-hairline)] text-[var(--tov-text-muted)]'
                             }`}
                           >
-                            Đổi gợi ý khác
+                            ↻ Đổi gợi ý
                           </button>
                         </div>
                       </div>
@@ -1044,7 +1341,7 @@ export function MamAiPage({
 
                     {/* Vision Confirmation Card (Rule #6 — Ingredients & Dish Ref) */}
                     {m.visionIngredients && m.visionIngredients.length > 0 && (
-                      <div className="pl-11">
+                      <div className="pl-0 sm:pl-11">
                         <div className="p-4 rounded-[18px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/25 space-y-2.5">
                           <div className="flex items-center justify-between gap-2 flex-wrap">
                             <div className="text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-herb)]">
@@ -1099,7 +1396,7 @@ export function MamAiPage({
                               onClick={() => confirmVisionIngredients(m.id, m.visionIngredients!)}
                               className="px-4 py-2 rounded-full bg-[var(--tov-herb)] text-white text-[12.5px] font-semibold cursor-pointer disabled:opacity-50"
                             >
-                              ✓ Xác nhận & Gợi ý món từ nguyên liệu này
+                              ✓ Xác nhận &amp; Gợi ý món từ nguyên liệu này
                             </button>
                           ) : (
                             <div className="text-[12px] font-semibold text-[var(--tov-herb)]">
@@ -1111,7 +1408,7 @@ export function MamAiPage({
                     )}
 
                     {m.visionDishRef && (
-                      <div className="pl-11">
+                      <div className="pl-0 sm:pl-11">
                         <div className="p-4 rounded-[18px] bg-[var(--tov-herb-soft)] border border-[var(--tov-herb)]/25 space-y-2.5">
                           <div className="text-[11px] font-semibold uppercase tracking-[0.11em] text-[var(--tov-herb)]">
                             XÁC NHẬN MÓN TỪ ẢNH (KHÔNG LƯU ẢNH LÊN MÁY CHỦ)
@@ -1133,7 +1430,7 @@ export function MamAiPage({
                               }}
                               className="px-4 py-2 rounded-full bg-[var(--tov-herb)] text-[#FFFFFF] text-[12.5px] font-semibold cursor-pointer"
                             >
-                              ✓ Xác nhận & lưu “{m.visionDishRef.dish_name}” vào lịch sử
+                              ✓ Xác nhận &amp; lưu “{m.visionDishRef.dish_name}” vào lịch sử
                             </button>
                             <button
                               type="button"
@@ -1147,15 +1444,23 @@ export function MamAiPage({
                       </div>
                     )}
 
-                    {/* Verified DB Option Cards (Supports live options, restored optionBrief & fridgeChat suggestions) */}
+                    {/* Verified DB Option Cards (Zero 0đ, rich region/prep/place badges) */}
                     {m.options && m.options.length > 0 && (
-                      <div className="pl-0 sm:pl-11 flex overflow-x-auto snap-x snap-mandatory gap-3 -mx-4 px-4 pb-1 no-scrollbar sm:grid sm:grid-cols-3 sm:mx-0 sm:px-0 sm:overflow-visible">
+                      <div className="pl-0 sm:pl-11 flex overflow-x-auto snap-x snap-mandatory gap-3 -mx-3.5 px-3.5 pb-1 no-scrollbar sm:grid sm:grid-cols-3 sm:mx-0 sm:px-0 sm:overflow-visible">
                         {m.options.slice(0, 3).map((opt) => {
                           const placeName = opt.place?.place_name || opt.place_name || null;
                           const distM = opt.place?.distance_m ?? opt.distance_m ?? null;
-                          const priceVal = opt.estimated_group_cost_vnd || opt.price_per_person_vnd || opt.price_vnd;
+                          const rawUnitPrice = opt.price_per_person_vnd || opt.price_vnd || 0;
+                          const rawGroupPrice = opt.estimated_group_cost_vnd || 0;
+                          const hasRealPrice = Number(rawUnitPrice) > 0 || Number(rawGroupPrice) > 0;
+                          const displayPrice = hasRealPrice
+                            ? formatVnd(rawGroupPrice > 0 ? rawGroupPrice : rawUnitPrice)
+                            : opt.prep_minutes
+                              ? `Tự nấu · ${opt.prep_minutes} phút`
+                              : 'Công thức chuẩn vị';
                           const isSavedOpt = Boolean(quickSavedIds[opt.dish_id]);
                           const isEatenOpt = Boolean(quickEatenIds[opt.dish_id]);
+                          const regLabel = opt.region ? REGION_LABEL[opt.region] : null;
                           return (
                             <div
                               key={opt.dish_id}
@@ -1168,9 +1473,9 @@ export function MamAiPage({
                                   onNavigate('dish', { dishId: opt.dish_id });
                                 }
                               }}
-                              className="w-[244px] shrink-0 snap-start sm:w-auto p-3 rounded-[18px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-left transition-all flex flex-col justify-between gap-2.5 cursor-pointer group"
+                              className="w-[248px] shrink-0 snap-start sm:w-auto p-3 rounded-[18px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] hover:shadow-xs text-left transition-all flex flex-col justify-between gap-2.5 cursor-pointer group"
                             >
-                              <div className="space-y-2.5">
+                              <div className="space-y-2">
                                 <div className="relative aspect-[16/10] rounded-[12px] overflow-hidden bg-[var(--tov-bg-elevated)]">
                                   <img
                                     src={dishImageUrl(opt.img_key, opt.dish_id, opt.dish_name)}
@@ -1178,32 +1483,43 @@ export function MamAiPage({
                                     onError={(e) => handleFoodImgError(e, opt.dish_id, opt.dish_name)}
                                     className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform"
                                   />
-                                  {opt.is_sponsored && (
-                                    <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-[#0F0F12]/75 text-white text-[9.5px] font-semibold">
-                                      Tài trợ
-                                    </span>
-                                  )}
+                                  <div className="absolute top-2 left-2 flex items-center gap-1">
+                                    {opt.is_sponsored && (
+                                      <span className="px-2 py-0.5 rounded-full bg-[#0F0F12]/80 text-white text-[9.5px] font-semibold">
+                                        Tài trợ
+                                      </span>
+                                    )}
+                                    {regLabel && (
+                                      <span className="px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-xs text-white text-[9.5px] font-semibold">
+                                        {regLabel}
+                                      </span>
+                                    )}
+                                  </div>
                                   {opt.is_demo && (
-                                    <span className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-black/60 text-white text-[9.5px] font-semibold">
+                                    <span className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-black/65 text-white text-[9.5px] font-semibold">
                                       Dữ liệu demo
                                     </span>
                                   )}
                                 </div>
                                 <div className="space-y-1">
-                                  <div className="font-semibold text-[13.5px] text-[var(--tov-text-primary)] line-clamp-1">
+                                  <div className="font-semibold text-[13.5px] text-[var(--tov-text-primary)] group-hover:text-[var(--tov-brand-primary)] transition-colors line-clamp-1">
                                     {opt.dish_name}
                                   </div>
-                                  <div className="text-[12.5px] font-semibold text-[var(--tov-brand-primary)] tabular-nums">
-                                    {formatVnd(priceVal)}
+                                  <div
+                                    className={`text-[12.5px] font-semibold tabular-nums ${
+                                      hasRealPrice ? 'text-[var(--tov-brand-primary)]' : 'text-[var(--tov-herb)]'
+                                    }`}
+                                  >
+                                    {displayPrice}
                                   </div>
                                   <div className="text-[11px] text-[var(--tov-text-muted)] line-clamp-1">
                                     {placeName
-                                      ? `${placeName}${distM ? ` · ${formatDistance(distM)}` : ''}`
+                                      ? `📍 ${placeName}${distM ? ` · ${formatDistance(distM)}` : ''}`
                                       : opt.matched?.length
-                                        ? `Khớp ${opt.matched.length} nguyên liệu${opt.uses_expiring ? ' · Cứu hạn dùng' : ''}`
-                                        : opt.prep_minutes
-                                          ? `Tự nấu · ${opt.prep_minutes} phút`
-                                          : 'Xem chi tiết công thức'}
+                                        ? `🧊 Khớp ${opt.matched.length} nguyên liệu${opt.uses_expiring ? ' · Cứu hạn dùng' : ''}`
+                                        : opt.is_soup
+                                          ? '🍜 Món nước · Xem công thức'
+                                          : '📖 Xem công thức chi tiết'}
                                   </div>
                                 </div>
                               </div>
@@ -1246,8 +1562,10 @@ export function MamAiPage({
                         })}
                       </div>
                     )}
+
+                    {/* Context-Aware Quick Follow-Up Chips */}
                     {m.quickReplies && m.quickReplies.length > 0 && (
-                      <div className="pl-0 sm:pl-11 flex flex-wrap gap-1.5 pt-1">
+                      <div className="pl-0 sm:pl-11 flex flex-wrap gap-1.5 pt-0.5">
                         {m.quickReplies.slice(0, 4).map((qr, qIdx) => {
                           const label = typeof qr === 'string' ? qr : qr.label;
                           if (!label) return null;
@@ -1256,7 +1574,7 @@ export function MamAiPage({
                               key={label + qIdx}
                               type="button"
                               onClick={() => handleQuickReply(qr)}
-                              className="px-3 py-1 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-[11.5px] font-medium text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)] cursor-pointer transition-colors"
+                              className="px-3 py-1.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)] text-[11.5px] font-semibold text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)] cursor-pointer transition-colors"
                             >
                               {label}
                             </button>
@@ -1269,28 +1587,42 @@ export function MamAiPage({
               </div>
             ))
           )}
+
+          {/* Animated Multi-Stage Thinking Indicator */}
           {busy && (
-            <div className="flex items-center gap-3 text-[13px] text-[var(--tov-text-muted)]">
-              <MascotAvatar who="mam" size="w-8 h-8" />
-              <span>Măm đang đối chiếu khẩu vị & quán đang mở...</span>
+            <div className="flex items-start gap-3">
+              <MascotAvatar who="mam" size="w-8 h-8" className="shrink-0" />
+              <div className="px-4 py-3 rounded-[18px] rounded-tl-[6px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] flex items-center gap-2.5 text-[13px] text-[var(--tov-text-secondary)]">
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--tov-brand-primary)] animate-bounce" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--tov-brand-primary)] animate-bounce [animation-delay:120ms]" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--tov-brand-primary)] animate-bounce [animation-delay:240ms]" />
+                </span>
+                <span>{busyStatusLabel}</span>
+              </div>
             </div>
           )}
+
           {visionNotice && <div className="text-[12.5px] text-[var(--tov-herb)] font-medium">{visionNotice}</div>}
           {convsLocalOnly && msgs.length > 0 && (
             <div className="text-[11px] text-[var(--tov-text-muted)]">
-              Chế độ khách: đăng nhập tài khoản để đồng bộ lâu dài lịch sử trò chuyện & trí nhớ Măm.
+              Chế độ khách: đăng nhập tài khoản để đồng bộ lâu dài lịch sử trò chuyện &amp; trí nhớ Măm.
             </div>
           )}
           <div ref={chatEndRef} />
         </div>
 
-        {/* Floating Pill Composer with Vision Image Picker — Pinned cleanly above mobile bottom nav */}
+        {/* Floating Pill Composer with Quick Modifier Toggles, Fridge Shortcut, Voice & Vision */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            send(input);
+            const fallbackQuery =
+              !input.trim() && activeModifiers.length > 0
+                ? 'Gợi ý 3 món phù hợp'
+                : input;
+            send(fallbackQuery, { applyModifiers: true });
           }}
-          className="px-3 pt-2 pb-2.5 lg:px-2 lg:pt-3 lg:pb-2 shrink-0 bg-[var(--tov-bg-surface)] lg:bg-transparent border-t border-[var(--tov-border-hairline)] lg:border-t-0 shadow-[0_-4px_16px_rgba(15,15,18,0.04)] dark:shadow-none"
+          className="px-3 pt-2 pb-2.5 lg:px-2 lg:pt-2.5 lg:pb-2 shrink-0 bg-[var(--tov-bg-surface)] lg:bg-transparent border-t border-[var(--tov-border-hairline)] lg:border-t-0 shadow-[0_-4px_16px_rgba(15,15,18,0.04)] dark:shadow-none"
         >
           <input ref={fileRef} type="file" accept="image/*" onChange={handleImagePick} className="hidden" />
           <div className="flex items-center gap-1.5 mb-2 overflow-x-auto no-scrollbar">
@@ -1300,8 +1632,26 @@ export function MamAiPage({
               onClick={() => send('Dùng đồ đang có trong tủ lạnh của tôi gợi ý 3 món nấu nhanh', { intent: 'use_fridge' })}
               className="shrink-0 whitespace-nowrap px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11.5px] font-semibold hover:opacity-90 cursor-pointer transition-opacity"
             >
-              🧊 Dùng đồ trong tủ ({fridgeCount})
+              🧊 Tủ lạnh ({fridgeCount})
             </button>
+            {COMPOSER_MODIFIERS.map((mod) => {
+              const on = activeModifiers.includes(mod.id);
+              return (
+                <button
+                  key={mod.id}
+                  type="button"
+                  onClick={() => toggleModifier(mod.id)}
+                  className={`shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full text-[11.5px] font-semibold border cursor-pointer transition-colors ${
+                    on
+                      ? 'bg-[var(--tov-brand-primary)] text-white border-transparent'
+                      : 'bg-[var(--tov-bg-surface)] lg:bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] border-[var(--tov-border-hairline)] hover:border-[var(--tov-brand-primary)]'
+                  }`}
+                >
+                  {on ? '✓ ' : ''}
+                  {mod.label}
+                </button>
+              );
+            })}
             <button
               type="button"
               onClick={() => {
@@ -1344,10 +1694,10 @@ export function MamAiPage({
                   : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-secondary)] hover:text-[var(--tov-brand-primary)]'
               }`}
             >
-              {visionNotice?.includes('Đang nghe') ? '🔴 Đang nghe...' : '🎙 Nói tiếng Việt'}
+              {visionNotice?.includes('Đang nghe') ? '🔴 Đang nghe...' : '🎙 Nói'}
             </button>
           </div>
-          <div className="flex items-center gap-2.5 p-2 pl-3 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] focus-within:border-[var(--tov-brand-primary)] shadow-sm">
+          <div className="flex items-center gap-2.5 p-1.5 pl-2.5 rounded-full bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] focus-within:border-[var(--tov-brand-primary)] shadow-sm">
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
@@ -1361,12 +1711,16 @@ export function MamAiPage({
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Hỏi Măm, nhập nguyên liệu hoặc tải ảnh món ăn..."
+              placeholder={
+                activeModifiers.length > 0
+                  ? `Đang bật ${activeModifiers.length} bộ lọc · Gõ thêm hoặc bấm Gửi ngay...`
+                  : 'Hỏi Măm (vd: 4 người 300k, món nước miền Trung, tủ lạnh...)'
+              }
               className="flex-1 bg-transparent text-[14px] text-[var(--tov-text-primary)] placeholder:text-[var(--tov-text-muted)] outline-none min-w-0"
             />
             <button
               type="submit"
-              disabled={!input.trim() || busy}
+              disabled={(!input.trim() && activeModifiers.length === 0) || busy}
               aria-label="Gửi tin nhắn"
               className="w-9 h-9 rounded-full bg-[var(--tov-brand-primary)] hover:bg-[var(--tov-brand-hover)] disabled:opacity-40 text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
             >
@@ -1376,8 +1730,40 @@ export function MamAiPage({
         </form>
       </div>
 
-      {/* Desktop Right Smart Kitchen Context Rail (from Figma Make, styled in Mobbin v3) */}
+      {/* Desktop Right Smart Kitchen & Lá Guard Context Rail */}
       <aside className="hidden xl:flex flex-col gap-4 pl-6 border-l border-[var(--tov-border-hairline)] min-h-0 overflow-y-auto no-scrollbar">
+        {/* Live Lá Guard Status Card */}
+        <div className="p-4 rounded-[20px] bg-[var(--tov-herb-soft)]/70 border border-[var(--tov-herb)]/20 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--tov-herb)]">
+              🛡 Lá Guard đang bật
+            </span>
+            <button
+              type="button"
+              onClick={() => onNavigate('profile')}
+              className="text-[11px] font-semibold text-[var(--tov-herb)] hover:underline cursor-pointer"
+            >
+              Chỉnh →
+            </button>
+          </div>
+          {profileAllergies.length > 0 ? (
+            <div className="flex flex-wrap gap-1">
+              {profileAllergies.map((a) => (
+                <span
+                  key={a}
+                  className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-surface)] text-[var(--tov-danger)] text-[11px] font-semibold border border-[var(--tov-danger)]/20"
+                >
+                  ✕ {ALLERGY_LABEL[a] || a}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <div className="text-[12px] text-[var(--tov-text-secondary)]">
+              Lọc cứng dị ứng 100% · Chưa khai báo dị nguyên nào.
+            </div>
+          )}
+        </div>
+
         <div className="p-4 rounded-[20px] bg-[var(--tov-bg-subtle)] border border-[var(--tov-border-hairline)] space-y-2.5">
           <div className="flex items-center justify-between">
             <h3 className="font-editorial text-[16px] text-[var(--tov-text-primary)]">Căn bếp của bạn</h3>
@@ -1411,7 +1797,7 @@ export function MamAiPage({
 
         <div className="space-y-2.5">
           <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--tov-text-muted)] px-1">
-            Danh mục tham khảo
+            Món nổi bật 3 miền
           </div>
           <div className="space-y-2">
             {refDishes.map((d) => {

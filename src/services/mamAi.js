@@ -75,12 +75,20 @@ const DRINK = /\b(do uong|thuc uong|uong gi|nuoc uong|ca phe|cafe|cafe|tra sua|t
 
 export function localExtras(query) {
   const n = norm(query);
-  const out = { region: null, soup: null, radius_m: null, wants_drink: false, allergies: [], exclusions: [], refine: {} };
+  const out = { region: null, soup: null, radius_m: null, wants_drink: false, wants_snack: false, max_prep_min: null, allergies: [], exclusions: [], refine: {} };
   if (/\b(mien bac|ha noi|bac bo|kieu bac)\b/.test(n)) out.region = 'bac';
-  else if (/\b(mien trung|kieu hue|xu hue|da nang|quang nam|trung bo)\b/.test(n)) out.region = 'trung';
-  else if (/\b(mien nam|sai gon|nam bo|mien tay|kieu nam)\b/.test(n)) out.region = 'nam';
+  else if (/\b(mien trung|kieu hue|xu hue|da nang|quang nam|hoi an|quy nhon|trung bo)\b/.test(n)) out.region = 'trung';
+  else if (/\b(mien nam|sai gon|nam bo|mien tay|kieu nam|bien hoa)\b/.test(n)) out.region = 'nam';
   if (/\b(mon kho|khong nuoc|do kho)\b/.test(n)) out.soup = false;
   else if (/\b(mon nuoc|co nuoc|an nuoc|canh|lau|chao|sup|nuoc leo)\b/.test(n)) out.soup = true;
+  if (/\b(an vat|che|trang mieng|xe chieu|an nhe|an choi)\b/.test(n)) out.wants_snack = true;
+  const prepM = n.match(/\b(?:duoi|trong|tam|khoang|nhanh|nau)?\s*(\d{1,2})\s*(?:phut|p)\b/);
+  if (prepM) {
+    const mins = parseInt(prepM[1], 10);
+    if (mins >= 5 && mins <= 90) out.max_prep_min = mins;
+  } else if (/\b(nau nhanh|nhanh gon|gap|it thoi gian|sieu nhanh)\b/.test(n)) {
+    out.max_prep_min = 25;
+  }
   const km = n.match(/\b(?:trong|duoi|tam|khoang|cach)?\s*(\d+(?:\s\d)?)\s*km\b/);
   const km2 = String(query).toLowerCase().match(/(\d+(?:[.,]\d+)?)\s*km\b/);
   const m = n.match(/\b(\d{3,4})\s*m\b/);
@@ -108,13 +116,18 @@ export function localExtras(query) {
   return out;
 }
 
-/** Cravings from the real catalogue: a dish name's first two words named in the text. */
+const TWO_WORD_HEADS = new Set([
+  'banh', 'bun', 'com', 'mi', 'hu', 'nuoc', 'canh', 'lau', 'che', 'tra',
+  'ca', 'thit', 'bo', 'ga', 'sua', 'goi', 'nem', 'cha', 'muoi', 'do', 'mo', 'hanh', 'sa', 'cao', 'chao', 'sup', 'sinh',
+]);
+
+/** Cravings from the real catalogue: dish name's distinctive head words named in the text. */
 export function cravingsFromCatalogue(query, dishes = []) {
   const n = ` ${norm(query)} `;
   const out = [];
   for (const d of dishes) {
     const words = norm(d.name).split(' ');
-    const key = words.slice(0, words[0] === 'banh' || words[0] === 'bun' || words[0] === 'com' || words[0] === 'mi' || words[0] === 'hu' ? 2 : 1).join(' ');
+    const key = words.slice(0, words.length >= 2 && TWO_WORD_HEADS.has(words[0]) ? 2 : 1).join(' ');
     if (key.length >= 3 && n.includes(` ${key} `)) out.push(key);
   }
   return uniq(out).slice(0, 5);
@@ -138,6 +151,7 @@ export function localIntent(query, profile = {}, dishes = []) {
   // "không ăn cay", "ăn cay không được", "sợ cay" also mean no chilli (the base parser only knows "không cay").
   if (/\b(khong an cay|khong an duoc cay|an cay khong duoc|so cay|khong cay|it cay|khong biet an cay)\b/.test(n)) { li.spice_max = 0; explicit.spice = true; }
   return { ...li, region: ex.region, soup: ex.soup, radius_m: ex.radius_m, wants_drink: ex.wants_drink,
+    wants_snack: ex.wants_snack, max_prep_min: ex.max_prep_min,
     allergies: ex.allergies, exclusions: ex.exclusions, cravings: cravingsFromCatalogue(query, dishes),
     refine: ex.refine, follow_marker: ex.follow_marker, explicit };
 }
@@ -278,6 +292,8 @@ export function mergeIntent({ local, llm: rawLlm = null, previous = null, follow
     exclusions: uniq([...(llm?.exclusions || []), ...(local.exclusions || []), ...(prev?.exclusions || [])]).slice(0, 8),
     allergies: queryAllergies,
     soup: firstDef(llm?.soup, local.soup, prev?.soup, null),
+    wants_snack: Boolean(local.wants_snack || (followUp && prev?.wants_snack)),
+    max_prep_min: firstDef(local.max_prep_min, prev?.max_prep_min, null),
     radius_m: radius,
     wants_drink: wantsDrink,
     detected_ingredients: local.detected_ingredients,
@@ -292,31 +308,65 @@ function dishText(d) {
   return ` ${norm([d.name, ...(Array.isArray(d.ingredients) ? d.ingredients.map(i => i?.name) : [])].join(' '))} `;
 }
 
+function isBaseIngredientRecipe(d) {
+  if (!d) return false;
+  const id = String(d.id || d.dish_id || '');
+  if (id.startsWith('MCP-B')) return true;
+  if (d.recipe_meta?.group_type === 'ingredient_base') return true;
+  return Array.isArray(d.tags) && d.tags.includes('Nguyên liệu cơ bản');
+}
+
 export function chatCandidates(view, intent, prefs = null) {
   const profile = { ...(view.userProfile || {}) };
   // Allergies stated in chat are applied exactly like profile allergies (hard filter).
   profile.hard_allergies = uniq([...(Array.isArray(profile.hard_allergies) ? profile.hard_allergies : []), ...intent.allergies]);
   const store = { ...view, userProfile: profile };
-  const opts = { mode: intent.mode, meal_slot: intent.meal_slot, diet_mode: intent.diet_mode, spice_max: intent.spice_max,
+  const opts = { mode: intent.mode, meal_slot: intent.wants_snack ? 'snack' : intent.meal_slot, diet_mode: intent.diet_mode, spice_max: intent.spice_max,
     party_size: intent.party_size, drinks: intent.wants_drink ? 'only' : undefined,
-    budget_max: Math.min(Number(profile.budget_max ?? Infinity), intent.per_person_budget_vnd) };
+    budget_max: Math.min(Number(profile.budget_max ?? Infinity), intent.per_person_budget_vnd),
+    ...(intent.mode === 'cook' ? { allow_unpriced_recipe: true } : {}) };
   if (Number.isFinite(intent.radius_m)) opts.radius_m = intent.radius_m;
   // A stated ceiling below the profile floor (or a drink) must not be blocked by that floor.
   if (intent.wants_drink || opts.budget_max < Number(profile.budget_min ?? 0)) opts.budget_min = 0;
-  const result = buildCandidates(store, opts);
-  const extra = {};
-  let pool = result.candidates.filter(c => {
-    if (intent.exclude_dish_ids.includes(c.dish_id)) { extra.changed = (extra.changed || 0) + 1; return false; }
-    const t = dishText(c.dish);
-    if (intent.exclusions.some(x => t.includes(` ${x} `))) { extra.exclusion = (extra.exclusion || 0) + 1; return false; }
-    return true;
-  });
+  let result = buildCandidates(store, opts);
+  const filterPool = (cands) => {
+    const exCount = {};
+    const kept = cands.filter(c => {
+      if (intent.exclude_dish_ids.includes(c.dish_id)) { exCount.changed = (exCount.changed || 0) + 1; return false; }
+      // Never suggest base sauces/seasonings (Nước màu, Hành phi, Mỡ hành...) as a meal unless explicitly named
+      if (isBaseIngredientRecipe(c.dish)) {
+        const dName = norm(c.dish.name);
+        const qNorm = ` ${norm(intent.raw_query || '')} `;
+        const explicitlyAsked = dName.length >= 4 && qNorm.includes(` ${dName} `);
+        if (!explicitlyAsked) return false;
+      }
+      const t = dishText(c.dish);
+      if (intent.exclusions.some(x => t.includes(` ${x} `))) { exCount.exclusion = (exCount.exclusion || 0) + 1; return false; }
+      return true;
+    });
+    return { kept, exCount };
+  };
+  let { kept: pool, exCount: extra } = filterPool(result.candidates);
+  // If priced eat-out/both pool has fewer than 3 options, expand with unpriced real MCP recipes (still hard-filtered by Lá Guard!)
+  if (pool.length < 3 && !intent.wants_drink && !opts.allow_unpriced_recipe && intent.mode !== 'eat_out') {
+    const expanded = buildCandidates(store, { ...opts, allow_unpriced_recipe: true });
+    const expFiltered = filterPool(expanded.candidates);
+    const seenIds = new Set(pool.map(c => c.dish_id));
+    for (const c of expFiltered.kept) {
+      if (!seenIds.has(c.dish_id)) {
+        seenIds.add(c.dish_id);
+        pool.push(c);
+      }
+    }
+  }
   const bonus = c => {
     const name = ` ${norm(c.dish.name)} `;
     let s = c.score;
     if (intent.cravings.some(k => name.includes(` ${k} `) || name.includes(` ${k}`))) s += 40;
-    if (intent.region && c.dish.region === intent.region) s += 10;
-    if (intent.soup !== null && c.dish.is_soup === intent.soup) s += 10;
+    if (intent.region && c.dish.region === intent.region) s += 18;
+    if (intent.soup !== null && c.dish.is_soup === intent.soup) s += 15;
+    if (intent.wants_snack && ((c.dish.meal_slots || []).includes('snack') || c.dish.recipe_meta?.group_type === 'snack')) s += 16;
+    if (intent.max_prep_min && c.dish.prep_minutes > 0 && c.dish.prep_minutes <= intent.max_prep_min) s += 14;
     // Long-term memory = soft preferences only (never a filter, never touches allergies).
     if (prefs) {
       const t = dishText(c.dish);
@@ -340,17 +390,21 @@ export function chatCandidates(view, intent, prefs = null) {
 
 export function optionFrom(c, intent, sponsored = null) {
   const place = sponsored?.place || c.nearest_place;
-  const unit = place ? place.price_vnd : c.price_vnd;
-  const total = Math.round(unit * intent.party_size);
+  const rawUnit = place ? place.price_vnd : c.price_vnd;
+  const unit = Number(rawUnit) > 0 ? Number(rawUnit) : 0;
+  const total = unit > 0 ? Math.round(unit * intent.party_size) : 0;
   return {
     option_type: c.option_type, dish_id: c.dish_id, dish_name: c.dish.name,
     img_key: c.dish.img_key, tags: c.dish.tags, prep_minutes: c.dish.prep_minutes,
+    region: c.dish.region || null, is_soup: Boolean(c.dish.is_soup), calories: c.dish.calories || null,
     category: c.dish.category === 'drink' ? 'drink' : 'dish',
     price_per_person_vnd: unit, estimated_group_cost_vnd: total, place,
     is_sponsored: Boolean(sponsored), badge_label: sponsored ? 'Tài trợ' : 'Gợi ý tự nhiên',
     ...(sponsored ? { campaign_id: sponsored.campaign_id } : {}),
     ...(c.dish.is_demo === true ? { is_demo: true } : {}),
-    explanation: `${place ? place.place_name : 'Có công thức tự nấu'} · Tổng ${intent.party_size} người ~${total.toLocaleString('vi-VN')}đ`
+    explanation: total > 0
+      ? `${place ? place.place_name : 'Có công thức tự nấu'} · Tổng ${intent.party_size} người ~${total.toLocaleString('vi-VN')}đ`
+      : `${place ? place.place_name : 'Có công thức tự nấu'} · Chi phí theo chợ`
   };
 }
 
@@ -414,7 +468,13 @@ export function templateReply(intent, options, reasons = [], { who = 'anh/chị'
   }
   const budgetTxt = assumed?.budget === true ? '' : `, ngân sách ~${fmt(intent.per_person_budget_vnd)}/người`;
   const head = `Măm tìm được ${options.length} phương án cho ${intent.party_size} người${budgetTxt}:`;
-  const lines = options.map((o, i) => `${i + 1}) ${o.dish_name}${o.place ? ` tại ${o.place.place_name} (cách ${Math.round(o.place.distance_m)}m)` : ' — tự nấu tại nhà'} · ${fmt(o.price_per_person_vnd)}/người, tổng ~${fmt(o.estimated_group_cost_vnd)}${o.is_sponsored ? ' · Tài trợ' : ''}`);
+  const lines = options.map((o, i) => {
+    const where = o.place ? ` tại ${o.place.place_name} (cách ${Math.round(o.place.distance_m)}m)` : ' — tự nấu tại nhà';
+    const priceBit = o.price_per_person_vnd > 0
+      ? ` · ${fmt(o.price_per_person_vnd)}/người, tổng ~${fmt(o.estimated_group_cost_vnd)}`
+      : (o.prep_minutes ? ` · nấu ~${o.prep_minutes} phút` : '');
+    return `${i + 1}) ${o.dish_name}${where}${priceBit}${o.is_sponsored ? ' · Tài trợ' : ''}`;
+  });
   const safety = intent.hard_allergies_applied.length ? ` Măm đã loại món trùng dị ứng; ${who} vẫn nên hỏi lại quán về thành phần nhé!` : ' Kiểm tra thành phần với quán trước khi ăn nhé!';
   return `${head}\n${lines.join('\n')}\n${safety.trim()}`;
 }
@@ -662,11 +722,41 @@ export async function runMamChat(view, rawQuery, { session = null, llmBudget = 2
   }
   if (note) assistant = `${assistant}\n${note}`;
   if (learnedPhrases.length) assistant = `Măm nhớ rồi: ${learnedPhrases.join(', ')}.\n${assistant}`;
+  const REGION_VI = { bac: 'Miền Bắc', trung: 'Miền Trung', nam: 'Miền Nam' };
+  const understoodFilters = [
+    `👥 ${intent.party_size} người${intent.kids_count > 0 ? ` (${intent.kids_count} bé)` : ''}`,
+    !assumed.budget && intent.per_person_budget_vnd ? `💰 ~${Math.round(intent.per_person_budget_vnd / 1000)}k/người` : null,
+    intent.mode === 'cook' ? '🍳 Tự nấu' : intent.mode === 'eat_out' ? '📍 Đi ăn quán' : null,
+    intent.region ? `🗺 ${REGION_VI[intent.region] || intent.region}` : null,
+    intent.soup === true ? '🍜 Món nước' : intent.soup === false ? '🍽 Món khô' : null,
+    intent.wants_snack ? '🍡 Ăn vặt' : null,
+    intent.max_prep_min ? `⏱ ≤ ${intent.max_prep_min} phút` : null,
+    intent.spice_max === 0 ? '🌿 Không cay' : null,
+    intent.diet_mode === 'vegetarian' ? '🥬 Món chay' : intent.diet_mode === 'vegan' ? '🌱 Thuần chay' : null,
+    intent.hard_allergies_applied?.length ? `🛡 Lá Guard (${intent.hard_allergies_applied.length} dị ứng)` : '🛡 Lá Guard an toàn',
+  ].filter(Boolean);
   const qr = options.length
-    ? [{ label: 'Rẻ hơn chút', query: 'Rẻ hơn chút' }, { label: 'Đổi món khác', query: 'Đổi món khác' }, ...(assumed.party === true ? [{ label: '2 người', query: '2 người' }] : []), ...(assumed.budget === 'default' || assumed.budget === true ? [{ label: 'Dưới 50k/người', query: 'dưới 50k một người' }] : [])].slice(0, 3)
-    : [{ label: 'Gần hơn', query: 'Gần hơn' }, { label: 'Đổi món khác', query: 'Đổi món khác' }];
+    ? [
+        { label: 'Rẻ hơn chút', query: 'Rẻ hơn chút' },
+        { label: 'Đổi món khác', query: 'Đổi món khác' },
+        ...(intent.mode === 'eat_out'
+          ? [{ label: 'Chuyển sang tự nấu', query: 'Đổi sang món tự nấu tại nhà' }]
+          : intent.mode === 'cook'
+            ? [{ label: 'Đi ăn quán gần', query: 'Tìm quán gần đang mở' }]
+            : intent.soup !== true
+              ? [{ label: 'Đổi sang món nước', query: 'Đổi sang món nước ấm bụng' }]
+              : []),
+        ...(assumed.party === true ? [{ label: '2 người', query: '2 người' }] : []),
+        ...(assumed.budget === 'default' || assumed.budget === true ? [{ label: 'Dưới 50k/người', query: 'dưới 50k một người' }] : []),
+      ].slice(0, 4)
+    : [
+        { label: 'Chuyển sang tự nấu', query: 'Tự nấu tại nhà theo khẩu vị trên' },
+        { label: 'Gần hơn', query: 'Gần hơn' },
+        { label: 'Đổi món khác', query: 'Đổi món khác' },
+      ];
   return finish({
     query, intent, context, reasons, safety_approval_required,
+    understood_filters: understoodFilters,
     assistant_message: assistant, options, follow_up: intent.follow_up, quick_replies: qr, dish_ref: null,
     assumed: assumed.party || assumed.budget ? { ...assumed, party_size: assumed.party ? intent.party_size : undefined,
       per_person_budget_vnd: assumed.budget ? intent.per_person_budget_vnd : undefined, note: note || null } : null,
