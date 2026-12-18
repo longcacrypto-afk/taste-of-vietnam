@@ -152,7 +152,7 @@ function getVnGreeting(): { eyebrow: string; title: string } {
   }
   if (vnHour >= 11 && vnHour < 14) {
     return {
-      eyebrow: 'BỮA TRƯA HÔM NAY · LỌC CỨNG LÁ GUARD',
+      eyebrow: 'BỮA TRƯA HÔM NAY · LÁ GUARD LỌC DỊ ỨNG',
       title: 'Trưa nay mấy người ăn và ngân sách khoảng bao nhiêu?',
     };
   }
@@ -960,7 +960,7 @@ export function MamAiPage({
 
   const busyStatusLabel =
     busyStage === 0
-      ? '🛡 Đang lọc cứng dị ứng Lá Guard...'
+      ? '🛡 Đang lọc dị ứng theo khai báo Lá Guard...'
       : busyStage === 1
         ? '🍜 Đang đối chiếu món chuẩn vị & quán đang mở...'
         : '✨ Đang chọn lọc 3 phương án sát nhu cầu nhất...';
@@ -981,7 +981,7 @@ export function MamAiPage({
             <div>
               <div className="font-editorial font-semibold text-[21px] leading-tight">Măm AI</div>
               <div className="text-[11px] font-semibold text-[var(--tov-herb)]">
-                Lá Guard 100% · Quán xác minh
+                Lá Guard · Quán xác minh
               </div>
             </div>
           </div>
@@ -2028,7 +2028,7 @@ export function MamAiPage({
             </div>
           ) : (
             <div className="text-[12px] text-[var(--tov-text-secondary)]">
-              Lọc cứng dị ứng 100% · Chưa khai báo dị nguyên nào.
+              Lọc dị ứng theo khai báo · Chưa khai báo dị nguyên nào. Luôn kiểm tra lại thành phần với quán nếu dị ứng nặng.
             </div>
           )}
           {Boolean(

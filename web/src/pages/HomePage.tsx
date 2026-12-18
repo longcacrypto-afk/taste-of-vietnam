@@ -526,7 +526,7 @@ export function HomePage({
       ) : !heroDish ? (
         <section className="p-8 rounded-[24px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] text-center space-y-3">
           <div className="inline-flex px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold">
-            Lá Guard đang lọc cứng dị ứng
+            Lá Guard đang lọc theo dị ứng khai báo
           </div>
           <h2 className="font-editorial text-[22px] text-[var(--tov-text-primary)]">
             Không có món khớp bộ lọc hiện tại
@@ -596,7 +596,7 @@ export function HomePage({
                 </span>
               )}
               <span className="px-2.5 py-1 rounded-full bg-[var(--tov-herb)]/90 text-white text-[11px] font-semibold">
-                An toàn dị ứng
+                Đã lọc dị ứng
               </span>
             </div>
             <button
@@ -630,7 +630,7 @@ export function HomePage({
               <p className="text-[13px] lg:text-[14px] leading-relaxed text-[var(--tov-text-secondary)] line-clamp-2">
                 {heroDish?.description ||
                   heroDish?.reason ||
-                  'Hương vị đậm đà chuẩn vị Việt, đã lọc cứng dị ứng và khớp ngân sách bữa ăn hôm nay.'}
+                  'Hương vị đậm đà chuẩn vị Việt, đã lọc theo dị ứng khai báo và khớp ngân sách bữa ăn hôm nay.'}
               </p>
 
               {/* Crisp Stat Pills */}

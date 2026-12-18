@@ -88,7 +88,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
   const [picked, setPicked] = useState<Dish | null>(null);
   const [nearestPlace, setNearestPlace] = useState<Place | null>(null);
   const [recentPicked, setRecentPicked] = useState<Array<{ dish: Dish; place: Place | null }>>([]);
-  const [fortuneLine, setFortuneLine] = useState<string>('Bấm nút bên dưới để Măm rút ngẫu nhiên một món ăn an toàn dị ứng từ thực đơn thật.');
+  const [fortuneLine, setFortuneLine] = useState<string>('Bấm nút bên dưới để Măm rút ngẫu nhiên một món ăn đã lọc theo dị ứng khai báo từ thực đơn thật.');
   const [rotation, setRotation] = useState(0);
   const [spinning, setSpinning] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
@@ -122,7 +122,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
     }
     if (d?.description) return d.description;
     if (d?.name || d?.dish_name) {
-      return `Măm chọn món ${d.name || d.dish_name} — hợp khẩu vị và đã lọc cứng dị ứng Lá Guard 100%!`;
+      return `Măm chọn món ${d.name || d.dish_name} — hợp khẩu vị và đã lọc theo dị ứng khai báo (nhớ hỏi lại quán nếu dị ứng nặng)!`;
     }
     return 'Chưa tìm thấy món phù hợp bộ lọc hiện tại — thử nới bộ lọc hoặc hỏi Măm AI.';
   };
@@ -478,7 +478,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
       <div className="pb-3.5 lg:pb-6 border-b border-[var(--tov-border-hairline)] flex flex-col sm:flex-row sm:items-end justify-between gap-3 lg:gap-4">
         <div className="hidden lg:block">
           <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--tov-brand-primary)]">
-            VÒNG QUAY & HỘP MÙ KHẨU VỊ · LỌC CỨNG DỊ ỨNG 100%
+            VÒNG QUAY & HỘP MÙ KHẨU VỊ · LÁ GUARD LỌC DỊ ỨNG
           </div>
           <h1 className="font-editorial font-semibold text-[38px] leading-[44px] tracking-[-0.6px] text-[var(--tov-text-primary)] mt-1">
             Phân vân quá? Để Măm chọn giúp bạn
@@ -655,7 +655,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
                           {cand.name || cand.dish_name}
                         </div>
                         <div className="text-[12px] text-[var(--tov-text-muted)] line-clamp-2">
-                          {cand.description || 'Món Việt chuẩn vị, đã lọc cứng dị ứng Lá Guard.'}
+                          {cand.description || 'Món Việt chuẩn vị, đã lọc theo dị ứng khai báo Lá Guard.'}
                         </div>
                       </div>
                       <div className="pt-1 flex items-center justify-between text-[12px] font-semibold">
@@ -681,7 +681,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="text-[11px] font-bold uppercase tracking-[0.13em] text-[var(--tov-brand-primary)]">
-                  🎁 HỘP MÙ KHẨU VỊ · LỌC CỨNG LÁ GUARD 100%
+                  🎁 HỘP MÙ KHẨU VỊ · LÁ GUARD LỌC DỊ ỨNG
                 </div>
                 <h2 className="font-editorial font-semibold text-[22px] sm:text-[26px] text-[var(--tov-text-primary)] mt-0.5">
                   {openedBoxIdx !== null ? 'Chúc mừng! Bạn đã khui hộp bí ẩn' : 'Chọn 1 trong 4 hộp mù dưới đây để mở món'}
@@ -792,7 +792,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
         ) : mode === 'fortune' ? (
           <div className="p-6 sm:p-8 rounded-[28px] bg-gradient-to-b from-[#251A14] via-[#1C1410] to-[#140E0B] text-[#FFFFFF] text-center space-y-5 relative overflow-hidden border border-[#D98A3C]/30">
             <div className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#F59E0B]">
-              🎋 ỐNG XĂM ẨM THỰC VIỆT · LỌC CỨNG LÁ GUARD
+              🎋 ỐNG XĂM ẨM THỰC VIỆT · LÁ GUARD LỌC DỊ ỨNG
             </div>
 
             {/* Interactive Bamboo Fortune Cylinder with 7 Shaking Wooden Sticks */}
@@ -863,7 +863,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
               <p className="text-[14px] text-white/80 max-w-[380px] mx-auto leading-relaxed">
                 {fortuneShaking
                   ? 'Lách cách... Lách cách... Đang rung ống xăm tre tìm quẻ món ngon hợp duyên nhất!'
-                  : 'Chạm vào ống xăm tre hoặc bấm nút bên dưới để lắc các thẻ quẻ rung lắc và rút 1 món ăn thật an toàn dị ứng!'}
+                  : 'Chạm vào ống xăm tre hoặc bấm nút bên dưới để lắc các thẻ quẻ rung lắc và rút 1 món ăn thật đã lọc theo dị ứng khai báo!'}
               </p>
             )}
 

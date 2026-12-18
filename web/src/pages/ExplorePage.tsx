@@ -415,7 +415,7 @@ export function ExplorePage({
               Khám phá món ngon
             </h1>
             <p className="hidden sm:block text-[13.5px] text-[var(--tov-text-muted)] mt-1">
-              Toàn bộ danh mục đã qua lọc cứng dị ứng Lá Guard theo hồ sơ cá nhân.
+              Danh mục đã lọc theo dị ứng khai báo trong hồ sơ (luôn hỏi lại quán nếu dị ứng nặng).
             </p>
           </div>
           <button
@@ -430,7 +430,7 @@ export function ExplorePage({
         <div className="hidden md:flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[12px] font-semibold">
             <VnIcon name="shield" className="w-3.5 h-3.5" />
-            Lá Guard 100%
+            Lá Guard · Lọc dị ứng
           </span>
           <button
             type="button"
@@ -448,7 +448,7 @@ export function ExplorePage({
           <div className="flex items-center justify-between gap-2">
             <div>
               <div className="text-[10.5px] font-bold uppercase tracking-[0.11em] text-[var(--tov-brand-primary)]">
-                🔥 NỔI BẬT HÔM NAY · LỌC CỨNG LÁ GUARD
+                🔥 NỔI BẬT HÔM NAY · LÁ GUARD LỌC DỊ ỨNG
               </div>
               <h2 className="font-editorial font-semibold text-[19px] sm:text-[21px] text-[var(--tov-text-primary)] leading-snug">
                 Đề xuất đáng thử &amp; Quán xác minh đang mở
@@ -518,7 +518,7 @@ export function ExplorePage({
                       {spPrice > 0 ? formatVnd(spPrice) : spPrep > 0 ? `Tự nấu · ${spPrep} phút` : 'Công thức chuẩn'}
                     </div>
                     <div className="text-[11px] text-[var(--tov-text-muted)] truncate">
-                      {spPlace ? `📍 ${spPlace}${spDist ? ` · ${formatDistance(spDist)}` : ''}` : sp.reason || 'An toàn dị ứng Lá Guard'}
+                      {spPlace ? `📍 ${spPlace}${spDist ? ` · ${formatDistance(spDist)}` : ''}` : sp.reason || 'Đã lọc theo dị ứng khai báo'}
                     </div>
                   </div>
                 </div>
@@ -884,7 +884,7 @@ export function ExplorePage({
           <MascotAvatar who="la" size="w-16 h-16" />
           <div className="font-editorial text-[20px]">Không tìm thấy món phù hợp bộ lọc</div>
           <p className="text-[13.5px] text-[var(--tov-text-muted)] max-w-[420px]">
-            Thử mở rộng mức giá, đổi vùng miền hoặc xóa từ khóa tìm kiếm. Các món vi phạm dị ứng vẫn luôn bị Lá Guard lọc cứng.
+            Thử mở rộng mức giá, đổi vùng miền hoặc xóa từ khóa tìm kiếm. Các món có khai báo trùng dị ứng vẫn được Lá Guard ẩn khỏi danh sách.
           </p>
           <button
             type="button"

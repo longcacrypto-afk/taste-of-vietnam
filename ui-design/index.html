@@ -21050,7 +21050,7 @@ export async function load${escHtml(activeScr.id.replace('-',''))}() {
         const items = [...(m.facts || []).map((f) => f.label), ...(m.habit_lines || []).map((l) => "Thói quen: " + l)];
         list = `<ul class="pt-2 space-y-1 text-[11px] text-[#334155] list-disc pl-4">${items.length ? items.map((t) => `<li>${H(t)}</li>`).join("") : '<li class="list-none -ml-4 text-[#64748B]">Kể Măm nghe bạn thích hay không ăn được món gì, Măm sẽ nhớ cho lần sau.</li>'}</ul>`
           + (m.note ? `<div class="pt-1 text-[10px] text-[#64748B]">${H(m.note)}</div>` : "")
-          + '<div class="pt-1 text-[10px] text-[#64748B]">Dị ứng chỉ lấy từ Hồ sơ khẩu vị và luôn được lọc tuyệt đối.</div>';
+          + '<div class="pt-1 text-[10px] text-[#64748B]">Dị ứng lấy từ Hồ sơ khẩu vị và lọc theo thành phần món khai báo — luôn hỏi lại quán nếu dị ứng nặng.</div>';
       }
       box.innerHTML = `<div class="pt-1"><button type="button" onclick="MAM_UI.toggleMemory()" aria-expanded="${S.memOpen}" class="w-full flex justify-between items-center text-left"><div><b>Măm nhớ gì về tôi</b><div class="text-[10px] text-[#64748B]">${H(sub)}</div></div><span class="font-bold text-[#F59E0B]">${S.memOpen ? "Thu gọn" : "Xem →"}</span></button>${list}</div>`
         + `<div class="flex justify-between items-center pt-3"><div><b>Xoá trí nhớ của Măm</b><div class="text-[10px] text-[#64748B]">Xoá sở thích Măm đã ghi; lịch sử cũ không còn được dùng để gợi ý</div></div><button type="button" onclick="MAM_UI.clearMemory()" ${count === 0 ? 'disabled style="opacity:.5"' : ""} class="font-bold text-[#BE123C]">Xoá</button></div>`;

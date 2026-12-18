@@ -811,7 +811,7 @@ export function WeeklyPage({ onNavigate }: WeeklyPageProps) {
                       Thêm lựa chọn Bữa sáng vào thực đơn cả tuần?
                     </h2>
                     <p className="hidden sm:block text-[13px] text-[var(--tov-text-secondary)]">
-                      Tự động gợi ý 7 bữa sáng Việt nhanh gọn (Phở, Bún, Bánh mì, Xôi, Cháo...) đã lọc cứng dị ứng Lá Guard và gộp thẳng vào giỏ đi chợ.
+                      Tự động gợi ý 7 bữa sáng Việt nhanh gọn (Phở, Bún, Bánh mì, Xôi, Cháo...) đã lọc theo dị ứng khai báo và gộp thẳng vào giỏ đi chợ.
                     </p>
                   </div>
                   <button

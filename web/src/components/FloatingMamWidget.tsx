@@ -52,7 +52,7 @@ export const FloatingMamWidget: React.FC<{
     {
       id: 'welcome',
       role: 'mam',
-      text: 'Chào bạn! Mình là Măm AI — hỏi nhanh món ngon hôm nay (đã lọc cứng dị ứng Lá Guard) hoặc chuyển tab Góp ý để nhắn tin trực tiếp cho đội ngũ nhé!',
+      text: 'Chào bạn! Mình là Măm AI — hỏi nhanh món ngon hôm nay (Lá Guard lọc theo dị ứng khai báo, nhớ kiểm tra lại với quán nếu dị ứng nặng) hoặc chuyển tab Góp ý để nhắn tin trực tiếp cho đội ngũ nhé!',
     },
   ]);
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -97,7 +97,7 @@ export const FloatingMamWidget: React.FC<{
         {
           id: `m-${Date.now()}`,
           role: 'mam',
-          text: res.reply || res.message || 'Măm đã tìm thấy các món phù hợp khẩu vị và an toàn dị ứng cho bạn:',
+          text: res.reply || res.message || 'Măm đã tìm thấy các món phù hợp khẩu vị và đã lọc theo dị ứng khai báo cho bạn:',
           options: opts,
         },
       ]);

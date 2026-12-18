@@ -224,7 +224,7 @@ export function QuickSearchModal({ open, onClose, onNavigate }: QuickSearchModal
                     {lang === 'en' ? `Ask Măm AI: "${query.trim()}"` : `Hỏi Măm AI: "${query.trim()}"`}
                   </div>
                   <div className="text-[11.5px] text-[var(--tov-text-muted)]">
-                    {lang === 'en' ? 'Get 3 allergy-safe options from real DB' : 'Nhận 3 gợi ý lọc cứng dị ứng từ dữ liệu thật'}
+                    {lang === 'en' ? 'Get 3 allergy-filtered options from real DB' : 'Nhận 3 gợi ý đã lọc dị ứng từ dữ liệu thật'}
                   </div>
                 </div>
               </div>
@@ -355,7 +355,7 @@ export function QuickSearchModal({ open, onClose, onNavigate }: QuickSearchModal
         {/* Keyboard Navigation Hint Footer (Desktop only) */}
         <div className="hidden lg:flex px-4 py-2.5 bg-[var(--tov-bg-subtle)] border-t border-[var(--tov-border-hairline)] items-center justify-between text-[11px] text-[var(--tov-text-muted)]">
           <span>↑ ↓ Di chuyển · Enter Mở ngay · ESC Đóng</span>
-          <span className="font-semibold text-[var(--tov-herb)]">Lá Guard 100%</span>
+          <span className="font-semibold text-[var(--tov-herb)]">Lá Guard · Lọc dị ứng</span>
         </div>
       </div>
     </div>

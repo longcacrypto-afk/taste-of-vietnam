@@ -220,7 +220,7 @@ export function ProfilePage({
     try {
       const updated = await apiPut<Profile>('/me/profile', { self_allergies: nextSelf, hard_allergies: nextSelf });
       onProfileChange({ ...(profile || {}), ...updated, hard_allergies: updated.hard_allergies || nextUnion });
-      setNotice(`Lá Guard đã kích hoạt chặn cứng 100% món chứa ${ALLERGY_LABEL[key]}.`);
+      setNotice(`Lá Guard đã ẩn các món có khai báo chứa ${ALLERGY_LABEL[key]} khỏi gợi ý. Hãy luôn xác nhận lại với quán nếu bạn dị ứng nặng.`);
     } catch (err) {
       setNotice((err as Error).message || `Chưa lưu được dị ứng ${ALLERGY_LABEL[key]} — vui lòng thử lại.`);
     } finally {
@@ -806,13 +806,13 @@ export function ProfilePage({
               <MascotAvatar who="la" size="w-[54px] h-[54px]" />
               <div className="min-w-0 flex-1">
                 <div className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[var(--tov-herb)]">
-                  LÁ GUARD · LỌC CỨNG DỊ ỨNG 100% (BẠN ∪ NGƯỜI ĂN CHUNG)
+                  LÁ GUARD · LỌC DỊ ỨNG THEO KHAI BÁO (BẠN ∪ NGƯỜI ĂN CHUNG)
                 </div>
                 <h2 className="font-editorial font-semibold text-[23px] leading-[28px] text-[var(--tov-text-primary)] mt-0.5">
-                  Đang chặn tuyệt đối {sharedAllergies.length} nhóm dị ứng
+                  Đang ẩn món có khai báo {sharedAllergies.length} nhóm dị ứng
                 </h2>
                 <p className="text-[12.5px] text-[var(--tov-text-secondary)] mt-1">
-                  Dữ liệu sức khỏe nhạy cảm (Luật 91/2025). Áp dụng tức thì cho Hôm nay, Khám phá, Vòng quay, Măm AI, Thực đơn tuần và Tủ lạnh.
+                  Dữ liệu sức khỏe nhạy cảm (Luật 91/2025). Áp dụng tức thì cho Hôm nay, Khám phá, Vòng quay, Măm AI, Thực đơn tuần và Tủ lạnh. <strong>Lưu ý:</strong> bộ lọc dựa trên thành phần đã khai báo và không đảm bảo tránh nhiễm chéo tại quán — luôn kiểm tra nhãn gia vị hoặc hỏi trực tiếp quán nếu dị ứng nặng.
                 </p>
               </div>
             </div>

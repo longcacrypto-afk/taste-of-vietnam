@@ -536,7 +536,7 @@ export function HealthPage({ onNavigate }: HealthPageProps) {
           {lowGiDishes.length > 0 && (
             <div className={`${mobileTab === 'body' ? 'block' : 'hidden lg:block'} p-5 rounded-[22px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-3`}>
               <div className="text-[11px] font-bold uppercase tracking-[0.1em] text-[var(--tov-herb)]">
-                Món Low-GI gợi ý an toàn dị ứng ({lowGiDishes.length})
+                Món Low-GI đã lọc dị ứng ({lowGiDishes.length})
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {lowGiDishes.slice(0, 4).map((d) => (

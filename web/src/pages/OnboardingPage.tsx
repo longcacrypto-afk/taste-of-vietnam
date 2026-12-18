@@ -127,7 +127,7 @@ export function OnboardingPage({ profile, onProfileChange, onNavigate }: Onboard
         await apiPut('/health/profile', { low_gi: true }).catch(() => {});
       }
       onProfileChange({ ...(profile || {}), ...updated });
-      toast('Đã lưu hồ sơ khẩu vị & Lá Guard an toàn dị ứng!', 'herb');
+      toast('Đã lưu hồ sơ khẩu vị & bộ lọc dị ứng Lá Guard!', 'herb');
       onNavigate('home');
     } catch (e) {
       toast((e as Error).message || 'Không lưu được hồ sơ khẩu vị — vui lòng thử lại.', 'danger');
@@ -159,7 +159,7 @@ export function OnboardingPage({ profile, onProfileChange, onNavigate }: Onboard
               <div className="flex items-center gap-3">
                 <MascotAvatar who="mam" size="w-[48px] h-[48px] sm:w-[56px] sm:h-[56px]" />
                 <span className="px-3 py-1 rounded-full bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[11.5px] font-semibold">
-                  Bảo vệ dị ứng Lá Guard 100%
+                  Bộ lọc dị ứng Lá Guard theo khai báo
                 </span>
               </div>
               <h1 className="font-editorial font-semibold text-[24px] sm:text-[30px] leading-[30px] sm:leading-[36px] text-[var(--tov-text-primary)]">
@@ -257,7 +257,7 @@ export function OnboardingPage({ profile, onProfileChange, onNavigate }: Onboard
               <MascotAvatar who="la" size="w-[52px] h-[52px]" />
               <div>
                 <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--tov-herb)]">
-                  LÁ GUARD · LỌC CỨNG DỊ ỨNG 100%
+                  LÁ GUARD · LỌC DỊ ỨNG THEO KHAI BÁO
                 </div>
                 <div className="font-editorial font-semibold text-[22px] text-[var(--tov-text-primary)]">
                   Chọn nguyên liệu bạn bị dị ứng
@@ -286,7 +286,7 @@ export function OnboardingPage({ profile, onProfileChange, onNavigate }: Onboard
               })}
             </div>
             <p className="text-[12px] text-[var(--tov-text-muted)]">
-              Bạn có thể bấm chọn/bỏ chọn trước khi bấm Hoàn tất. Sau khi lưu, dị ứng sẽ được Lá Guard khóa bảo vệ 100%.
+              Bạn có thể bấm chọn/bỏ chọn trước khi bấm Hoàn tất. Sau khi lưu, Lá Guard sẽ tự động ẩn các món có khai báo thành phần trùng dị ứng. Lưu ý: bộ lọc chỉ dựa trên dữ liệu món đã khai báo, không thay thế tư vấn y tế — luôn hỏi lại quán nếu bạn dị ứng nặng.
             </p>
           </div>
         )}

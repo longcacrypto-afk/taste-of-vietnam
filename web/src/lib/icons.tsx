@@ -217,7 +217,7 @@ export function MascotAvatar({
   const altMap = {
     mam: 'Mascot Măm — Trợ lý ẩm thực Việt AI',
     miu: 'Mascot Măm — Thưởng thức Phở & Khám phá quán ngon',
-    la: 'Mascot Măm Lá Guard — Vệ sĩ an toàn dị ứng',
+    la: 'Mascot Măm Lá Guard — Hỗ trợ lọc dị ứng theo khai báo',
     bep: 'Mascot Măm Bếp — Hỗ trợ bếp núc & Tủ lạnh AI',
   };
   return (

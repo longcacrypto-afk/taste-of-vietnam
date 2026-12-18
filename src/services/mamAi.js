@@ -1019,7 +1019,7 @@ export async function runMamChat(view, rawQuery, { session = null, llmBudget = 2
     intent.max_prep_min ? `⏱ ≤ ${intent.max_prep_min} phút` : null,
     intent.spice_max === 0 ? '🌿 Không cay' : null,
     intent.mixed_veg_group ? '🥬 Nhóm hỗn hợp (có món chay)' : (intent.diet_mode === 'vegetarian' ? '🥬 Món chay' : intent.diet_mode === 'vegan' ? '🌱 Thuần chay' : null),
-    intent.hard_allergies_applied?.length ? `🛡 Lá Guard (${intent.hard_allergies_applied.length} dị ứng)` : '🛡 Lá Guard an toàn',
+    intent.hard_allergies_applied?.length ? `🛡 Lá Guard · Lọc ${intent.hard_allergies_applied.length} dị ứng khai báo` : '🛡 Lá Guard · Lọc theo khai báo',
   ].filter(Boolean);
   const qr = options.length
     ? [
