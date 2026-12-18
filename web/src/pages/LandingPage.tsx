@@ -17,6 +17,8 @@ interface RealDishPreview {
   img_key?: string;
   verified_badge?: boolean;
   is_soup?: boolean;
+  is_drink?: boolean;
+  category?: string;
 }
 
 interface RealPlacePreview {
@@ -31,6 +33,7 @@ interface RealPlacePreview {
 interface AudienceLens {
   key: AudienceKey;
   pill: string;
+  shortPill: string;
   eyebrow: string;
   headline: string;
   headlineAccent: string;
@@ -43,6 +46,7 @@ const AUDIENCE_LENSES: Record<AudienceKey, AudienceLens> = {
   diner: {
     key: 'diner',
     pill: 'Thực khách & Gia đình',
+    shortPill: 'Thực khách',
     eyebrow: 'Trợ lý ẩm thực Việt · Biên Hòa & 3 miền',
     headline: 'Hết cảnh phân vân',
     headlineAccent: 'hôm nay ăn gì?',
@@ -54,6 +58,7 @@ const AUDIENCE_LENSES: Record<AudienceKey, AudienceLens> = {
   merchant: {
     key: 'merchant',
     pill: 'Chủ quán & Nhà hàng',
+    shortPill: 'Chủ quán',
     eyebrow: 'Cổng Đối tác Quán ăn · Kết nối khách đúng giờ đói',
     headline: 'Đưa quán ngon đến',
     headlineAccent: 'đúng khách đang đói.',
@@ -65,6 +70,7 @@ const AUDIENCE_LENSES: Record<AudienceKey, AudienceLens> = {
   partner: {
     key: 'partner',
     pill: 'Đối tác Quảng cáo & F&B',
+    shortPill: 'Quảng cáo',
     eyebrow: 'Quảng cáo bản địa minh bạch · Tối đa 1/3 vị trí',
     headline: 'Xuất hiện tự nhiên',
     headlineAccent: 'ngay khoảnh khắc chọn món.',
@@ -91,7 +97,7 @@ const PERSONA_SCENARIOS: PersonaScenario[] = [
     role: 'Mẹ bỉm & Gia đình có bé nhỏ',
     prompt: '“Nay bé nhỏ hơi biếng ăn, nhà chị có thịt heo với trứng gà, nấu món mềm ít dầu mỡ dưới 30 phút nhé.”',
     mamReply:
-      'Măm trao đổi trước để nắm độ tuổi và thói quen của bé, tự áp dụng bộ lọc dị ứng của cả nhà (mẹ ∪ bé ăn chung), gợi ý món mềm không cay như Canh Cải Ngọt Thịt Bằm (15p) hay Trứng Chiên Thịt Bằm (15p) và nhắc cách nêm nhạt riêng cho bé.',
+      'Măm trao đổi trước để nắm độ tuổi và thói quen của bé, tự áp dụng bộ lọc dị ứng của cả nhà (mẹ và bé ăn chung), gợi ý món mềm không cay như Canh Cải Ngọt Thịt Bằm (15p) hay Trứng Chiên Thịt Bằm (15p) và nhắc cách nêm nhạt riêng cho bé.',
     tags: ['Không cay cho bé', 'Lọc dị ứng cả nhà', 'Nấu gọn 15–30 phút'],
     route: 'mam',
     queryToTry: 'Nhà chị có bé nhỏ, gợi ý món tự nấu mềm không cay dưới 30 phút nhé',
@@ -162,13 +168,25 @@ export const LandingPage: React.FC<{
   useEffect(() => {
     let alive = true;
     Promise.all([
-      apiGet<{ total?: number; items?: RealDishPreview[] }>('/dishes?limit=8&safe_only=false').catch(() => null),
+      apiGet<{ total?: number; items?: RealDishPreview[] }>('/dishes?limit=48&safe_only=false').catch(() => null),
       apiGet<{ total?: number; items?: RealPlacePreview[] }>('/places').catch(() => null),
     ]).then(([dRes, pRes]) => {
       if (!alive) return;
       if (dRes) {
-        setTotalDishes(typeof dRes.total === 'number' ? dRes.total : (dRes.items || []).length);
-        setLiveDishes((dRes.items || []).slice(0, 6));
+        const all = dRes.items || [];
+        setTotalDishes(typeof dRes.total === 'number' ? dRes.total : all.length);
+        // Showcase 6 distinct real Vietnamese main dishes (no duplicate photos, no drinks/base sauces)
+        const seenImg = new Set<string>();
+        const distinctMeals: RealDishPreview[] = [];
+        for (const d of all) {
+          if (d.is_drink || d.category === 'drink' || d.category === 'beverage' || String(d.id || '').startsWith('MCP-B')) continue;
+          const img = dishImageUrl(d.img_key, d.id, d.name);
+          if (seenImg.has(img)) continue;
+          seenImg.add(img);
+          distinctMeals.push(d);
+          if (distinctMeals.length >= 6) break;
+        }
+        setLiveDishes(distinctMeals);
       }
       if (pRes) {
         const verified = (pRes.items || []).filter((p) => p.is_verified !== false);
@@ -330,7 +348,7 @@ export const LandingPage: React.FC<{
             <div
               role="tablist"
               aria-label="Chọn góc nhìn đối tượng"
-              className="inline-flex flex-wrap justify-center gap-1 p-1.5 rounded-full bg-white/8 border border-white/12 backdrop-blur-md"
+              className="grid grid-cols-3 sm:inline-flex gap-1 p-1.5 rounded-full bg-white/8 border border-white/12 backdrop-blur-md w-full max-w-[390px] sm:w-auto sm:max-w-none"
             >
               {(['diner', 'merchant', 'partner'] as AudienceKey[]).map((key) => {
                 const active = audience === key;
@@ -341,13 +359,14 @@ export const LandingPage: React.FC<{
                     aria-selected={active}
                     type="button"
                     onClick={() => setAudience(key)}
-                    className={`px-4 py-2 rounded-full text-[13.5px] font-semibold cursor-pointer transition-all ${
+                    className={`px-3 sm:px-4 py-2 rounded-full text-[13px] sm:text-[13.5px] font-semibold cursor-pointer transition-all whitespace-nowrap text-center ${
                       active
                         ? 'bg-[#FAF5EE] text-[#1A1411] shadow-sm'
                         : 'text-[#DDD0C4] hover:text-white'
                     }`}
                   >
-                    {AUDIENCE_LENSES[key].pill}
+                    <span className="sm:hidden">{AUDIENCE_LENSES[key].shortPill}</span>
+                    <span className="hidden sm:inline">{AUDIENCE_LENSES[key].pill}</span>
                   </button>
                 );
               })}
