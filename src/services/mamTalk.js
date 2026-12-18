@@ -97,10 +97,13 @@ export function classifyLocal(query, { local = null, dishes = [], lastOptions = 
   return { kind: rest.split(' ').length <= 1 && greeted ? 'greeting' : 'out_of_scope' };
 }
 
-/** Final kind: the LLM's when valid, but stated people/budget or a refinement is a request. */
+/** Final kind: the LLM's when valid, but stated people/budget, a refinement, or asking "nấu/làm món gì" is always a food_request. */
 export function mergeKind(localKind, llmKind, local) {
   const explicitInfo = Boolean(local?.explicit?.party_size || local?.explicit?.budget) || Object.keys(local?.refine || {}).length > 0;
-  if (explicitInfo) return 'food_request';
+  const rawN = norm(local?.raw_query || '');
+  const asksDishSuggestion = /\b(lam mon gi|nau mon gi|nau gi|an gi|goi y mon)\b/.test(rawN)
+    || (Array.isArray(local?.detected_ingredients) && local.detected_ingredients.length > 0 && local?.explicit?.mode);
+  if (explicitInfo || asksDishSuggestion) return 'food_request';
   // A clear local greeting/thanks/bye/about is never upgraded to a dish request by the LLM.
   if (['greeting', 'thanks', 'bye', 'about'].includes(localKind) && llmKind === 'food_request') return localKind;
   if (TALK_KINDS.includes(llmKind)) return llmKind;
