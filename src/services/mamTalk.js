@@ -350,16 +350,25 @@ export function validateTalkReply(reply, { view = {}, facts = null, contextDishe
   for (const t of Array.isArray(recentTurns) ? recentTurns : []) {
     extractTextNumbers(t?.user, allowed);
     extractTextNumbers(t?.user, allowedBudgetNums);
+    extractTextNumbers(t?.mam, allowed);
+    extractTextNumbers(t?.mam, allowedBudgetNums);
   }
   if (previousIntent && typeof previousIntent === 'object') {
-    for (const k of ['party_size', 'kids_count', 'adults', 'spice_max', 'max_prep_min', 'total_budget_vnd', 'per_person_budget_vnd']) {
-      const v = Number(previousIntent[k]);
+    const derivedTotal = Number(previousIntent.party_size) > 0 && Number(previousIntent.per_person_budget_vnd) > 0
+      ? Math.round(Number(previousIntent.party_size) * Number(previousIntent.per_person_budget_vnd))
+      : null;
+    for (const [k, rawV] of [
+      ...['party_size', 'kids_count', 'adults', 'spice_max', 'max_prep_min', 'total_budget_vnd', 'per_person_budget_vnd'].map(key => [key, previousIntent[key]]),
+      ['derived_total_budget', derivedTotal],
+    ]) {
+      const v = Number(rawV);
       if (Number.isFinite(v) && v >= 0) {
         allowed.add(String(v));
         if (k.includes('budget') && v >= 1000) {
-          allowed.add(String(Math.round(v / 1000)));
+          const kVal = String(Math.round(v / 1000));
+          allowed.add(kVal);
           allowedBudgetNums.add(String(v));
-          allowedBudgetNums.add(String(Math.round(v / 1000)));
+          allowedBudgetNums.add(kVal);
         }
       }
     }
@@ -385,14 +394,19 @@ export function validateTalkReply(reply, { view = {}, facts = null, contextDishe
   const n = ` ${norm(text)} `;
   if (/\b(dia chi|so nha|hem \d+|duong [a-z]+ [a-z]+ \d|phuong (?!an\b|phap\b|huong\b|tien\b|thuc\b)[a-z]+)\b/.test(norm(text))) return { ok: false, reason: 'address' };
   const allowedDishNames = allFacts.map(f => f?.dish_name ? norm(f.dish_name) : null).filter(Boolean);
+  const allowedIngText = ` ${allFacts.flatMap(f => Array.isArray(f?.ingredients_preview) ? f.ingredients_preview : []).map(norm).join(' ')} `;
   for (const p of view.places || []) {
     const pn = norm(p.name);
     if (pn.length >= 6 && n.includes(` ${pn} `) && !allowedDishNames.some(a => a.includes(pn))) return { ok: false, reason: 'place' };
   }
   for (const m of text.matchAll(/(?:[Qq]uán|[Tt]iệm|[Nn]hà hàng)\s+(\p{Lu}[\p{L}]*)/gu)) if (m[1]) return { ok: false, reason: 'place' };
   for (const d of view.dishes || []) {
+    // Base seasoning recipes (Đồ chua, Nước mắm, Mỡ hành, Nước màu...) are common ingredients, not hallucinated meal recommendations
+    if (String(d.id || '').startsWith('MCP-B') || d.recipe_meta?.group_type === 'ingredient_base') continue;
     const dn = norm(d.name);
-    if (dn.split(' ').length >= 2 && n.includes(` ${dn} `) && !allowedDishNames.some(a => a.includes(dn))) return { ok: false, reason: 'dish' };
+    if (dn.split(' ').length >= 2 && n.includes(` ${dn} `) && !allowedDishNames.some(a => a.includes(dn)) && !allowedIngText.includes(` ${dn} `)) {
+      return { ok: false, reason: 'dish' };
+    }
   }
   return { ok: true };
 }

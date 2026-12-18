@@ -89,7 +89,7 @@ export function cutFact(text) {
   return out.join(' ');
 }
 const ONE_OFF = /\b(hom nay|toi nay|trua nay|sang nay|chieu nay|bua nay|mai|lan nay|bua toi nay)\b/;
-const SELF = /\b(toi|minh|em|anh|chi|to|tui|nha toi|nha minh|vo toi|chong toi)\b/;
+const SELF = /\b(toi|minh|em|anh|chi|chu|co|bac|ong|ba|to|tui|nha toi|nha minh|vo toi|chong toi)\b/;
 const NUMW = { mot: 1, hai: 2, ba: 3, bon: 4, nam: 5 };
 
 /**

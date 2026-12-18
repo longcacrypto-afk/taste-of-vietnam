@@ -486,3 +486,74 @@ test('Măm AI long-conversation stress fixes: meat exclusions, allergy-not-ingre
   const repeatTurn = await runMamChat(mockView, 'Mình thường tự nấu ở nhà, gợi ý bữa tối 2 người 150k', { memory: existingMem, llmBudget: 0 });
   assert.doesNotMatch(repeatTurn.reply, /^Măm nhớ rồi:.*tự nấu/, 'must not repeat already-known memory fact');
 });
+
+test('Phase 1-3 upgrades: quick catalog, mixed veg group (1 veg + 2 savory), drink fallback, senior health memory & guard refinements', async () => {
+  const { createInitialStore } = await import('../src/data/seed.js');
+  const { PRACTICAL_DISHES, PRACTICAL_PLACES } = await import('../src/data/practicalCatalog.js');
+  const { validateTalkReply } = await import('../src/services/mamTalk.js');
+  const { extractLocalFacts } = await import('../src/services/mamMemory.js');
+  const { effectiveAllergens } = await import('../src/services/allergenLexicon.js');
+
+  const store = createInitialStore();
+  const allDishes = [...store.dishes, ...PRACTICAL_DISHES];
+  const allPlaces = [...store.places, ...PRACTICAL_PLACES];
+
+  // 1. Phase 1 catalog: quick dishes (<=20p), accurate Lá Guard allergen flags, & new Biên Hòa places
+  for (const d of PRACTICAL_DISHES) {
+    assert.ok(d.prep_minutes <= 20, `${d.id} should be <= 20 min`);
+    const inferred = effectiveAllergens(d);
+    const missing = inferred.filter(a => !(d.allergen_tags || []).includes(a));
+    assert.deepEqual(missing, [], `${d.id} missing Lá Guard allergen tags: ${missing.join(', ')}`);
+  }
+  for (const pid of ['PLACE-409', 'PLACE-410', 'PLACE-411']) {
+    assert.ok(allPlaces.some(p => p.id === pid), `missing ${pid}`);
+  }
+
+  // 2. Phase 2 mixed dietary group: "6 người có 1 bạn ăn chay và 1 bạn dị ứng tôm" -> 1 veg + 2 savory, 0 shrimp leaks
+  const mixedView = { dishes: allDishes, places: allPlaces, campaigns: [], userProfile: { lat: 10.9574, lng: 106.8426, radius_m: 5000, budget_max: 200000, hard_allergies: [] }, suggestionHistory: [] };
+  const m1 = await runMamChat(mixedView, 'Tối nay nhóm anh 6 người định đi liên hoan, có 1 bạn ăn chay và 1 bạn dị ứng tôm', { llmBudget: 0 });
+  assert.equal(m1.kind, 'consult');
+  assert.equal(m1.turn.intent.mixed_veg_group, true);
+  const m2 = await runMamChat(mixedView, 'Ngân sách cả nhóm 600k, gợi ý 3 quán gần đang mở nhé', { session: { turns: [m1.turn] }, llmBudget: 0 });
+  assert.equal(m2.kind, 'food_request');
+  assert.equal(m2.intent.mixed_veg_group, true);
+  assert.equal(m2.options.length, 3);
+  assert.ok(m2.understood_filters.some(f => f.includes('Nhóm hỗn hợp')));
+  const firstDish = allDishes.find(d => d.id === m2.options[0].dish_id);
+  assert.ok((firstDish?.diet_flags || []).some(f => f === 'vegetarian' || f === 'vegan'), 'option #1 must be vegetarian for the vegetarian friend');
+  const restDishes = m2.options.slice(1).map(o => allDishes.find(d => d.id === o.dish_id));
+  assert.ok(restDishes.some(d => !(d?.diet_flags || []).includes('vegetarian')), 'must include savory dishes for the rest of the group');
+  for (const o of m2.options) {
+    const d = allDishes.find(x => x.id === o.dish_id);
+    assert.equal((d?.allergen_tags || []).includes('shrimp'), false, 'zero shrimp leaks for the group');
+  }
+
+  // 3. Phase 1 drink fallback works even when user has no nearby cafe in radius
+  const drinkView = {
+    ...mixedView,
+    dishes: [...store.dishes, { id: 'MCP-N004', name: 'Trà chanh giã tay', category: 'drink', region: 'nam', meal_slots: ['snack'], spice_level: 0, allergen_tags: [], diet_flags: ['vegan'], prep_minutes: 5, base_servings: 1, market_cost_base: null, safety_status: 'approved', ingredients: [{ name: 'Trà xanh' }, { name: 'Chanh tươi' }], steps: [{ text: 'Giã chanh pha trà' }] }],
+    places: [],
+  };
+  const dr = await runMamChat(drinkView, 'Buổi chiều buồn ngủ quá, gợi ý đồ uống gì cho tỉnh táo đi Măm', { llmBudget: 0 });
+  assert.equal(dr.kind, 'food_request');
+  assert.equal(dr.intent.wants_drink, true);
+  assert.ok(dr.options.length >= 1 && dr.options.every(o => o.category === 'drink'));
+
+  // 4. Phase 2 guards: base ingredient mention ("đồ chua", "nước màu") & derived budget recap ("480.000đ") pass validateTalkReply
+  const baseIngView = { dishes: [...store.dishes, { id: 'MCP-B009', name: 'Đồ chua', recipe_meta: { group_type: 'ingredient_base' } }], places: store.places };
+  const okBase = validateTalkReply(
+    'Bánh Mì Thịt Nướng Sài Gòn ăn kèm đồ chua cà rốt củ cải rất giòn và dễ ăn cho người mới nấu!',
+    { view: baseIngView, facts: { dish_name: 'Bánh Mì Thịt Nướng Sài Gòn', ingredients_preview: ['Ổ bánh mì giòn', 'Đồ chua cà rốt củ cải'] } }
+  );
+  assert.equal(okBase.ok, true, `base ingredient mention should not trigger rejected_dish, got ${okBase.reason}`);
+  const okDerivedBudget = validateTalkReply(
+    'Nhóm anh 6 người, ngân sách gần nhất khoảng 80k/người (tổng 480.000đ), có bạn ăn chay và kiêng tôm ạ!',
+    { view: baseIngView, userMessage: 'nhắc lại ngân sách', previousIntent: { party_size: 6, per_person_budget_vnd: 80000, total_budget_vnd: 480000 } }
+  );
+  assert.equal(okDerivedBudget.ok, true, `derived budget recap should pass, got ${okDerivedBudget.reason}`);
+
+  // 5. Phase 3 senior health conditions (tiểu đường, cao huyết áp, gout) captured cleanly as memory notes
+  const healthFacts = extractLocalFacts('Chú năm nay 65 tuổi, chú bị tiểu đường, cao huyết áp và bị gout nên cần ăn nhạt', { kind: 'intro' });
+  const keys = healthFacts.map(f => f.k);
+  assert.ok(keys.includes('note:tieu_duong') && keys.includes('note:huyet_ap') && keys.includes('note:gout'));
+});

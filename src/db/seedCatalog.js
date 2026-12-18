@@ -42,16 +42,17 @@ export async function seedCatalog(pool, { log = console.log, update = false, dem
       const r = await client.query(
         `INSERT INTO dishes (id, name, unaccented_name, region, meal_slots, diet_flags, allergen_flags, spice_level, calories,
            prep_time_minutes, estimated_price_vnd, ingredients, recipe_steps, description, tags, weather_fit, img_key, macros,
-           difficulty, base_servings, market_cost_base, is_soup)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
+           difficulty, base_servings, market_cost_base, is_soup, category)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)
          ${onConflict(update, 'id', ['name', 'unaccented_name', 'region', 'meal_slots', 'diet_flags', 'allergen_flags', 'spice_level',
     'calories', 'prep_time_minutes', 'estimated_price_vnd', 'ingredients', 'recipe_steps', 'description', 'tags', 'weather_fit',
-    'img_key', 'macros', 'difficulty', 'base_servings', 'market_cost_base', 'is_soup'])}`,
+    'img_key', 'macros', 'difficulty', 'base_servings', 'market_cost_base', 'is_soup', 'category'])}`,
         [d.id, d.name, removeVietnameseTones(d.name), d.region, d.meal_slots || ['lunch', 'dinner'], d.diet_flags || [],
           d.allergen_tags || [], d.spice_level ?? 0, d.calories ?? 400, d.prep_minutes ?? 25, d.ref_price ?? 50000,
           JSON.stringify(d.ingredients || []), JSON.stringify(d.steps || []), d.description || '', d.tags || [],
           d.weather_fit || ['any'], d.img_key || null, JSON.stringify(d.macros || {}), d.difficulty || null,
-          d.base_servings || 2, d.market_cost_base ?? null, typeof d.is_soup === 'boolean' ? d.is_soup : null]);
+          d.base_servings || 2, d.market_cost_base ?? null, typeof d.is_soup === 'boolean' ? d.is_soup : null,
+          d.category === 'drink' ? 'drink' : 'dish']);
       counts.dishes += r.rowCount;
     }
 
