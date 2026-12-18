@@ -661,7 +661,11 @@ const addUsage = (a, u) => {
   return b;
 };
 
-const fillName = (text, name) => String(text).replace(/\s*\{ten\}/g, name ? ` ${name}` : '').replace(/\s+([,.!?])/g, '$1').trim();
+const fillName = (text, name, address = 'anh/chị') => String(text)
+  .replace(/\bxung_ho\b/gi, address)
+  .replace(/\s*\{ten\}/g, name ? ` ${name}` : '')
+  .replace(/\s+([,.!?])/g, '$1')
+  .trim();
 
 /** Talk reply (non-request kinds) with the LLM under guards, else a varied template. */
 export async function llmTalk(kind, query, { part, address, hasName, memory, facts, contextDishes = [], recentTurns = [], profileContext = null, view, fetchImpl, learned = [] }) {
@@ -763,7 +767,7 @@ export async function runMamChat(view, rawQuery, { session = null, llmBudget = 2
     if (useLlm && llmBudget - meta.calls > 0 && llmAvailable()) {
       const r = await llmTalk(kind, query, { part, address: who.split(' ')[0], hasName: Boolean(prefs.name), memory: summaryLlm, facts, contextDishes, recentTurns, profileContext: profContext, view, fetchImpl, learned: learnedPhrases });
       meta.calls++; meta.usage = addUsage(meta.usage, r.usage); meta.latency_ms += r.latency_ms || 0;
-      if (r.ok) { assistant = fillName(r.reply, prefs.name); meta.reply = 'llm'; } else meta.reply_error = r.error_code;
+      if (r.ok) { assistant = fillName(r.reply, prefs.name, who.split(' ')[0]); meta.reply = 'llm'; } else meta.reply_error = r.error_code;
     }
     return finish({
       query, intent: null, context: { valid: true }, reasons: [], safety_approval_required: false,

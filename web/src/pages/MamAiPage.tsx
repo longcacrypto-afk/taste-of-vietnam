@@ -1972,10 +1972,12 @@ export function MamAiPage({
               Lọc cứng dị ứng 100% · Chưa khai báo dị nguyên nào.
             </div>
           )}
-          {(profileTaste.regions.length > 0 ||
+          {Boolean(
+            profileTaste.regions.length > 0 ||
             (profileTaste.diet_mode && profileTaste.diet_mode !== 'balanced') ||
             (profileTaste.budget_max && profileTaste.budget_max < 1000000) ||
-            (profileTaste.household_count && profileTaste.household_count > 1)) && (
+            (profileTaste.household_count && profileTaste.household_count > 1)
+          ) && (
             <div className="pt-2 mt-1 border-t border-[var(--tov-herb)]/15 flex flex-wrap gap-1">
               {profileTaste.regions.map((r) => (
                 <span
@@ -1985,17 +1987,17 @@ export function MamAiPage({
                   🗺 {REGION_LABEL[r] || r}
                 </span>
               ))}
-              {profileTaste.diet_mode && profileTaste.diet_mode !== 'balanced' && (
+              {Boolean(profileTaste.diet_mode && profileTaste.diet_mode !== 'balanced') && (
                 <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-surface)] text-[var(--tov-herb)] text-[10.5px] font-semibold">
                   🥬 {profileTaste.diet_mode}
                 </span>
               )}
-              {profileTaste.budget_max && profileTaste.budget_max < 1000000 && (
+              {Boolean(profileTaste.budget_max && profileTaste.budget_max < 1000000) && (
                 <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-surface)] text-[var(--tov-brand-primary)] text-[10.5px] font-semibold">
-                  💰 ≤ {Math.round(profileTaste.budget_max / 1000)}k
+                  💰 ≤ {Math.round((profileTaste.budget_max || 0) / 1000)}k
                 </span>
               )}
-              {profileTaste.household_count && profileTaste.household_count > 1 && (
+              {Boolean(profileTaste.household_count && profileTaste.household_count > 1) && (
                 <span className="px-2 py-0.5 rounded-full bg-[var(--tov-bg-surface)] text-[var(--tov-text-secondary)] text-[10.5px] font-semibold">
                   👥 {profileTaste.household_count} người ăn chung
                 </span>
