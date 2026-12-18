@@ -25,7 +25,8 @@ export type RouteId =
   | 'culture'
   | 'booking'
   | 'health'
-  | 'workspaces';
+  | 'workspaces'
+  | 'landing';
 
 export interface ShellProps {
   route: RouteId;
@@ -68,6 +69,7 @@ const UTILITIES: Array<{ id: RouteId; tab?: string; label: string; labelEn: stri
   { id: 'alerts', label: 'Thông báo & Lịch nhắc', labelEn: 'Alerts & Reminders', icon: 'bell', desc: 'Nhắc trưa/tối thông minh', descEn: 'Smart meal notifications' },
   { id: 'onboarding', label: 'Đăng nhập & Khẩu vị', labelEn: 'Login & Taste Setup', icon: 'sliders', desc: 'OTP & Onboarding 5 bước', descEn: 'OTP & 5-step onboarding' },
   { id: 'workspaces', label: 'Quản trị & Đối tác', labelEn: 'Admin & Partners', icon: 'store', desc: 'Nhập món/quán, Quảng cáo & Phân tích', descEn: 'CMS, Merchant, Ads & Analytics' },
+  { id: 'landing', label: 'Giới thiệu ứng dụng', labelEn: 'Product Overview', icon: 'compass', desc: 'Dành cho Thực khách, Chủ quán & Quảng cáo', descEn: 'For Diners, Restaurants & Ads' },
 ];
 
 export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName, authMe, onOpenAuth, onLogout, children }: ShellProps) {

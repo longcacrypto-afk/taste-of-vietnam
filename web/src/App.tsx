@@ -21,6 +21,7 @@ const CulturePage = lazy(() => import('./pages/CulturePage').then((m) => ({ defa
 const BookingPage = lazy(() => import('./pages/BookingPage').then((m) => ({ default: m.BookingPage })));
 const HealthPage = lazy(() => import('./pages/HealthPage').then((m) => ({ default: m.HealthPage })));
 const WorkspacesPage = lazy(() => import('./pages/WorkspacesPage').then((m) => ({ default: m.WorkspacesPage })));
+const LandingPage = lazy(() => import('./pages/LandingPage').then((m) => ({ default: m.LandingPage })));
 
 interface NavState {
   route: RouteId;
@@ -50,7 +51,10 @@ const PATH_TO_ROUTE: Record<string, RouteId> = {
   '/booking': 'booking',
   '/nutrition': 'health',
   '/partner': 'workspaces',
+  '/intro': 'landing',
+  '/landing': 'landing',
   // Backward-compatible Vietnamese aliases
+  '/gioi-thieu': 'landing',
   '/kham-pha': 'explore',
   '/quan': 'nearby',
   '/thuc-don-tuan': 'weekly',
@@ -85,6 +89,7 @@ const ROUTE_TO_PATH: Record<RouteId, string> = {
   booking: '/booking',
   health: '/nutrition',
   workspaces: '/partner',
+  landing: '/gioi-thieu',
 };
 
 function getBasePrefix(): string {
@@ -336,6 +341,17 @@ export function App() {
   return (
     <AppErrorBoundary>
       <AppUiProvider>
+        {nav.route === 'landing' ? (
+          <Suspense
+            fallback={
+              <div className="min-h-screen bg-[#17120F] flex items-center justify-center">
+                <div className="w-10 h-10 rounded-full border-2 border-[#E86F2C] border-t-transparent animate-spin" />
+              </div>
+            }
+          >
+            <LandingPage dark={dark} onToggleTheme={toggleTheme} onNavigate={handleNavigate} />
+          </Suspense>
+        ) : (
         <Shell
         route={nav.route}
         onNavigate={handleNavigate}
@@ -429,6 +445,7 @@ export function App() {
         {nav.route === 'workspaces' && <WorkspacesPage key={`workspaces-${authMe?.id || 'guest'}`} initialAuthMe={authMe} />}
       </Suspense>
         </Shell>
+        )}
         <AuthModal
           open={authModal.open}
           mode={authModal.mode}
