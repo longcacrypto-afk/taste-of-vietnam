@@ -58,7 +58,7 @@ export function DishDetailPage({
   onNavigate: (r: RouteId, extra?: { dishId?: string; placeId?: string; tab?: string }) => void;
   onBack?: () => void;
 }) {
-  const { toast } = useAppUi();
+  const { toast, confirm } = useAppUi();
   const [dish, setDish] = useState<Dish | null>(null);
   const [servings, setServings] = useState(2);
   const [saved, setSaved] = useState(false);
@@ -199,6 +199,12 @@ export function DishDetailPage({
 
   async function deleteMyDishRating() {
     if (ratingBusy) return;
+    const ok = await confirm({
+      title: 'Xóa đánh giá món này?',
+      message: 'Đánh giá và ảnh Cooksnap (nếu có) của bạn cho món này sẽ bị gỡ bỏ.',
+      confirmLabel: 'Xóa đánh giá',
+    });
+    if (!ok) return;
     setRatingBusy(true);
     const id = dish?.id || dishId;
     try {

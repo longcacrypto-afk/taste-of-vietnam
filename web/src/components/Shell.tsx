@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { apiGet } from '../lib/api';
+import { apiGet, apiPost } from '../lib/api';
 import { IconName, MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
+import { playSound } from '../lib/soundFx';
 import { QuickSearchModal } from './QuickSearchModal';
 import { FloatingMamWidget } from './FloatingMamWidget';
 import { useBodyScrollLock } from './MobileSheet';
@@ -70,9 +71,12 @@ const UTILITIES: Array<{ id: RouteId; tab?: string; label: string; labelEn: stri
 ];
 
 export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName, authMe, onOpenAuth, onLogout, children }: ShellProps) {
-  const { lang, setLang, t } = useAppUi();
+  const { lang, setLang, t, soundEnabled, toggleSound, toast } = useAppUi();
   const [utilOpen, setUtilOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifItems, setNotifItems] = useState<Array<{ id: string; title?: string; body?: string; slot?: string; link?: string | null; read?: boolean; is_read?: boolean; read_at?: string | null; sent_at?: string; created_at?: string }>>([]);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const prevUnreadRef = React.useRef<number | null>(null);
   const [isOffline, setIsOffline] = useState(() => (typeof navigator !== 'undefined' ? !navigator.onLine : false));
 
   useEffect(() => {
@@ -114,43 +118,72 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
     };
   }, []);
 
-  const fetchUnreadAlerts = React.useCallback(() => {
+  const fetchUnreadAlerts = React.useCallback((announceNew = false) => {
     lastAlertFetchRef.current = Date.now();
     apiGet<{
       unread_count?: number;
-      inbox?: Array<{ read?: boolean; is_read?: boolean; read_at?: string | null; status?: string }>;
-      items?: Array<{ read?: boolean; is_read?: boolean; read_at?: string | null; status?: string }>;
+      inbox?: Array<{ id: string; title?: string; body?: string; slot?: string; link?: string | null; read?: boolean; is_read?: boolean; read_at?: string | null; status?: string; sent_at?: string; created_at?: string }>;
+      items?: Array<{ id: string; title?: string; body?: string; slot?: string; link?: string | null; read?: boolean; is_read?: boolean; read_at?: string | null; status?: string; sent_at?: string; created_at?: string }>;
     }>('/notifications')
       .then((res) => {
-        if (typeof res.unread_count === 'number') {
-          setUnreadAlerts(res.unread_count);
-          return;
-        }
         const list = res.inbox || (res.items || []).filter((n) => n.status !== 'scheduled');
-        setUnreadAlerts(list.filter((n) => !(n.read || n.is_read || n.read_at)).length);
+        setNotifItems(list.slice(0, 8));
+        const nextUnread =
+          typeof res.unread_count === 'number'
+            ? res.unread_count
+            : list.filter((n) => !(n.read || n.is_read || n.read_at)).length;
+        if (announceNew && prevUnreadRef.current !== null && nextUnread > prevUnreadRef.current) {
+          const newest = list.find((n) => !(n.read || n.is_read || n.read_at));
+          toast(newest?.title ? `🔔 ${newest.title}` : `Bạn có ${nextUnread} thông báo mới!`, 'brand');
+        }
+        prevUnreadRef.current = nextUnread;
+        setUnreadAlerts(nextUnread);
       })
       .catch(() => setUnreadAlerts(0));
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
-    fetchUnreadAlerts();
+    fetchUnreadAlerts(false);
   }, [authMe?.id, fetchUnreadAlerts]);
 
   useEffect(() => {
     if (route === 'alerts' || Date.now() - lastAlertFetchRef.current > 60_000) {
-      fetchUnreadAlerts();
+      fetchUnreadAlerts(false);
     }
   }, [route, fetchUnreadAlerts]);
 
   useEffect(() => {
+    const iv = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        fetchUnreadAlerts(true);
+      }
+    }, 60_000);
     const onVis = () => {
-      if (document.visibilityState === 'visible' && Date.now() - lastAlertFetchRef.current > 60_000) {
-        fetchUnreadAlerts();
+      if (document.visibilityState === 'visible' && Date.now() - lastAlertFetchRef.current > 45_000) {
+        fetchUnreadAlerts(true);
       }
     };
     document.addEventListener('visibilitychange', onVis);
-    return () => document.removeEventListener('visibilitychange', onVis);
+    return () => {
+      window.clearInterval(iv);
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, [fetchUnreadAlerts]);
+
+  const markNotifRead = async (id: string) => {
+    setNotifItems((prev) => prev.map((n) => (n.id === id ? { ...n, read: true, is_read: true } : n)));
+    setUnreadAlerts((c) => Math.max(0, c - 1));
+    await apiPost(`/notifications/${encodeURIComponent(id)}/read`, {}).catch(() => {});
+  };
+
+  const markAllNotifsRead = async () => {
+    playSound('tap');
+    const unread = notifItems.filter((n) => !(n.read || n.is_read || n.read_at));
+    setNotifItems((prev) => prev.map((n) => ({ ...n, read: true, is_read: true })));
+    setUnreadAlerts(0);
+    prevUnreadRef.current = 0;
+    await Promise.all(unread.map((n) => apiPost(`/notifications/${encodeURIComponent(n.id)}/read`, {}).catch(() => {})));
+  };
 
   const mobileSubTitle = MOBILE_SUBPAGE_TITLE[route]?.[lang] || null;
 
@@ -161,6 +194,7 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
         setSearchOpen((v) => !v);
       } else if (e.key === 'Escape') {
         setUtilOpen(false);
+        setNotifOpen(false);
         setAccountOpen(false);
         setMobileMenuOpen(false);
       }
@@ -341,6 +375,19 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
             </button>
             <button
               type="button"
+              onClick={toggleSound}
+              aria-label={soundEnabled ? 'Tắt âm thanh hiệu ứng' : 'Bật âm thanh hiệu ứng'}
+              title={soundEnabled ? 'Âm thanh: Đang bật' : 'Âm thanh: Đang tắt'}
+              className={`w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors text-[14px] ${
+                soundEnabled
+                  ? 'bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[var(--tov-text-primary)]'
+                  : 'bg-[var(--tov-bg-elevated)] text-[var(--tov-text-muted)] opacity-70'
+              }`}
+            >
+              {soundEnabled ? '🔊' : '🔇'}
+            </button>
+            <button
+              type="button"
               onClick={onToggleTheme}
               aria-label="Đổi chế độ sáng tối"
               title={dark ? 'Chế độ sáng' : 'Chế độ tối'}
@@ -348,22 +395,126 @@ export function Shell({ route, onNavigate, onBack, dark, onToggleTheme, userName
             >
               <VnIcon name={dark ? 'sun' : 'moon'} className="w-4 h-4" />
             </button>
-            <button
-              type="button"
-              onClick={() => { setUtilOpen(false); onNavigate('alerts'); }}
-              aria-label="Thông báo & Lịch nhắc"
-              title="Thông báo & Lịch nhắc"
-              className={`relative w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
-                route === 'alerts'
-                  ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]'
-                  : 'bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[var(--tov-text-primary)]'
-              }`}
-            >
-              <VnIcon name="bell" className="w-4 h-4" />
-              {unreadAlerts > 0 && (
-                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[var(--tov-brand-primary)]" />
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setUtilOpen(false);
+                  setAccountOpen(false);
+                  setNotifOpen((v) => {
+                    const next = !v;
+                    if (next) {
+                      playSound('tap');
+                      fetchUnreadAlerts(false);
+                    }
+                    return next;
+                  });
+                }}
+                aria-label="Thông báo & Lịch nhắc"
+                title="Thông báo & Lịch nhắc"
+                className={`relative w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
+                  route === 'alerts' || notifOpen
+                    ? 'bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)]'
+                    : 'bg-[var(--tov-bg-elevated)] hover:bg-[var(--tov-border-hairline)] text-[var(--tov-text-primary)]'
+                }`}
+              >
+                <VnIcon name="bell" className="w-4 h-4" />
+                {unreadAlerts > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[var(--tov-brand-primary)] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                    {unreadAlerts > 9 ? '9+' : unreadAlerts}
+                  </span>
+                )}
+              </button>
+              {notifOpen && (
+                <>
+                  <div className="fixed inset-0 z-40" aria-hidden="true" onClick={() => setNotifOpen(false)} />
+                  <div
+                    className="absolute right-0 top-full mt-2.5 w-[360px] rounded-[20px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] z-50 overflow-hidden"
+                    style={{ boxShadow: 'var(--tov-shadow-float)' }}
+                  >
+                    <div className="px-4 py-3 border-b border-[var(--tov-border-hairline)] flex items-center justify-between gap-2">
+                      <div className="font-semibold text-[14px] text-[var(--tov-text-primary)] flex items-center gap-1.5">
+                        <span>🔔 Thông báo</span>
+                        {unreadAlerts > 0 && (
+                          <span className="px-2 py-0.5 rounded-full bg-[var(--tov-brand-soft)] text-[var(--tov-brand-primary)] text-[11px] font-bold">
+                            {unreadAlerts} mới
+                          </span>
+                        )}
+                      </div>
+                      {unreadAlerts > 0 && (
+                        <button
+                          type="button"
+                          onClick={markAllNotifsRead}
+                          className="text-[11.5px] font-semibold text-[var(--tov-herb)] hover:underline cursor-pointer"
+                        >
+                          Đọc tất cả
+                        </button>
+                      )}
+                    </div>
+                    <div className="max-h-[340px] overflow-y-auto divide-y divide-[var(--tov-border-hairline)]">
+                      {notifItems.length === 0 ? (
+                        <div className="p-6 text-center space-y-1.5">
+                          <div className="text-[24px]">🔕</div>
+                          <div className="text-[13px] font-semibold text-[var(--tov-text-primary)]">Chưa có thông báo nào</div>
+                          <p className="text-[12px] text-[var(--tov-text-muted)]">
+                            Nhắc bữa ăn, kết quả duyệt quán/món hoặc phản hồi từ chủ quán sẽ hiện ngay tại đây.
+                          </p>
+                        </div>
+                      ) : (
+                        notifItems.map((n) => {
+                          const isUnread = !(n.read || n.is_read || n.read_at);
+                          return (
+                            <button
+                              key={n.id}
+                              type="button"
+                              onClick={() => {
+                                if (isUnread) markNotifRead(n.id);
+                                setNotifOpen(false);
+                                if (n.link && n.link.startsWith('/community')) onNavigate('community', { tab: n.link.includes('kitchen') ? 'kitchen' : 'reviews' });
+                                else if (n.link && n.link.startsWith('/nearby')) onNavigate('nearby');
+                                else onNavigate('alerts');
+                              }}
+                              className={`w-full px-4 py-3 text-left hover:bg-[var(--tov-bg-elevated)]/65 transition-colors flex items-start gap-2.5 cursor-pointer ${
+                                isUnread ? 'bg-[var(--tov-brand-soft)]/35' : ''
+                              }`}
+                            >
+                              <span className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${isUnread ? 'bg-[var(--tov-brand-primary)]' : 'bg-transparent'}`} />
+                              <div className="min-w-0 flex-1 space-y-0.5">
+                                <div className="text-[12.5px] font-semibold text-[var(--tov-text-primary)] line-clamp-1">
+                                  {n.title || 'Thông báo từ Taste of Vietnam'}
+                                </div>
+                                {n.body && (
+                                  <div className="text-[12px] text-[var(--tov-text-secondary)] line-clamp-2 leading-snug">
+                                    {n.body}
+                                  </div>
+                                )}
+                                {(n.sent_at || n.created_at) && (
+                                  <div className="text-[10.5px] text-[var(--tov-text-muted)]">
+                                    {new Date(n.sent_at || n.created_at || '').toLocaleString('vi-VN')}
+                                  </div>
+                                )}
+                              </div>
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                    <div className="px-4 py-2.5 bg-[var(--tov-bg-canvas)] border-t border-[var(--tov-border-hairline)] flex items-center justify-between">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNotifOpen(false);
+                          onNavigate('alerts');
+                        }}
+                        className="text-[12px] font-semibold text-[var(--tov-brand-primary)] hover:underline cursor-pointer"
+                      >
+                        Xem tất cả & Cài đặt lịch nhắc bữa →
+                      </button>
+                    </div>
+                  </div>
+                </>
               )}
-            </button>
+            </div>
             {isLoggedIn && ['merchant', 'merchant_owner', 'merchant_staff', 'admin', 'super_admin', 'ops_admin', 'content_moderator'].includes(authMe?.role || '') && (
               <button
                 type="button"

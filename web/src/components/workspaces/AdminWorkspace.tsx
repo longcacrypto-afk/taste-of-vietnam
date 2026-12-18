@@ -191,7 +191,7 @@ interface AdminPlace {
 }
 
 export function AdminWorkspace({ dishCount, placeCount }: { dishCount: number; placeCount: number }) {
-  const { toast } = useAppUi();
+  const { toast, confirm } = useAppUi();
   const [view, setView] = useState<AdminView>('overview');
 
   // Real auth session check
@@ -3027,7 +3027,12 @@ Authorization: Bearer <ADMIN_OR_CONTENT_MODERATOR_TOKEN>
                         type="button"
                         disabled={busy}
                         onClick={async () => {
-                          if (!window.confirm(`Xóa vĩnh viễn món "${d.name}" (${d.id}) khỏi CSDL?`)) return;
+                          const ok = await confirm({
+                            title: `Xóa món "${d.name}" (${d.id})?`,
+                            message: 'Món ăn sẽ bị xóa vĩnh viễn khỏi cơ sở dữ liệu và ghi vào Nhật ký kiểm toán.',
+                            confirmLabel: 'Xóa vĩnh viễn',
+                          });
+                          if (!ok) return;
                           setBusy(true);
                           try {
                             await apiDelete(`/admin/dishes/${encodeURIComponent(d.id)}?reason=${encodeURIComponent('Xóa món từ Admin CMS')}`);

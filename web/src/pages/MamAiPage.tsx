@@ -226,7 +226,7 @@ export function MamAiPage({
   onClearInitialPrompt: () => void;
   onNavigate: (r: RouteId, extra?: { dishId?: string }) => void;
 }) {
-  const { toast } = useAppUi();
+  const { toast, confirm } = useAppUi();
   const [msgs, setMsgs] = useState<ChatMsg[]>([]);
   const [input, setInput] = useState('');
   const [activeModifiers, setActiveModifiers] = useState<ModifierId[]>([]);
@@ -450,6 +450,20 @@ export function MamAiPage({
   }
 
   async function forgetMemory(key?: string) {
+    const ok = await confirm(
+      key
+        ? {
+            title: 'Quên ghi nhớ khẩu vị?',
+            message: 'Măm AI sẽ không còn sử dụng ghi nhớ này cho các lần gợi ý sau.',
+            confirmLabel: 'Quên ghi nhớ',
+          }
+        : {
+            title: 'Xóa toàn bộ trí nhớ Măm AI?',
+            message: 'Tất cả ghi nhớ khẩu vị bạn từng chia sẻ với Măm sẽ bị xóa vĩnh viễn.',
+            confirmLabel: 'Xóa toàn bộ',
+          }
+    );
+    if (!ok) return;
     try {
       if (key) {
         await apiDelete(`/chat/memory/${encodeURIComponent(key)}`);
@@ -482,6 +496,12 @@ export function MamAiPage({
   }
 
   async function deleteConversation(id: string) {
+    const ok = await confirm({
+      title: 'Xóa cuộc trò chuyện này?',
+      message: 'Toàn bộ nội dung tin nhắn trong cuộc trò chuyện này sẽ bị xóa và không thể khôi phục.',
+      confirmLabel: 'Xóa hội thoại',
+    });
+    if (!ok) return;
     try {
       await apiDelete(`/chat/conversations/${encodeURIComponent(id)}`);
       setConvs((prev) => prev.filter((c) => c.id !== id));

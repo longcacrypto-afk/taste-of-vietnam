@@ -157,7 +157,7 @@ const DIFFICULTIES = ['Rất dễ', 'Dễ', 'Trung bình', 'Khó'] as const;
 const ZERO_WASTE_PRESETS = ['Tận dụng tủ lạnh', 'Cơm nguội', 'Rau củ còn dư', 'Nước hầm xương'];
 
 export function CommunityPage({ initialTab, initialPlaceId, initialPollCode, onNavigate }: CommunityPageProps) {
-  const { toast } = useAppUi();
+  const { toast, confirm } = useAppUi();
   const [tab, setTab] = useState<CommunityTab>(initialTab || 'kitchen');
 
   useEffect(() => {
@@ -1076,6 +1076,12 @@ export function CommunityPage({ initialTab, initialPlaceId, initialPollCode, onN
   };
 
   const deleteMyReview = async (reviewId: string) => {
+    const ok = await confirm({
+      title: 'Xóa đánh giá quán này?',
+      message: 'Đánh giá của bạn sẽ bị gỡ khỏi quán và điểm trung bình quán sẽ được tính lại.',
+      confirmLabel: 'Xóa đánh giá',
+    });
+    if (!ok) return;
     try {
       await apiDelete(`/reviews/${encodeURIComponent(reviewId)}`);
       toast('Đã xóa đánh giá của bạn', 'espresso');
@@ -1686,6 +1692,12 @@ export function CommunityPage({ initialTab, initialPlaceId, initialPollCode, onN
                                 <button
                                   type="button"
                                   onClick={async () => {
+                                    const ok = await confirm({
+                                      title: `Xóa công thức "${r.title}"?`,
+                                      message: 'Công thức cùng toàn bộ bình luận và lượt thích sẽ bị xóa vĩnh viễn.',
+                                      confirmLabel: 'Xóa công thức',
+                                    });
+                                    if (!ok) return;
                                     try {
                                       await apiDelete(`/community/recipes/${encodeURIComponent(r.id)}`);
                                       toast('Đã xóa công thức của bạn', 'espresso');

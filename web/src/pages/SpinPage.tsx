@@ -3,7 +3,25 @@ import { apiGet, apiPost, Dish, formatDistance, formatVnd, Place, REGION_LABEL }
 import { getDishImage } from '../lib/imageMap';
 import { MascotAvatar, VnIcon } from '../lib/icons';
 import { useAppUi } from '../lib/i18n';
+import { playSound } from '../lib/soundFx';
 import { RouteId } from '../components/Shell';
+
+const BLIND_BOX_THEMES = [
+  { id: 0, name: 'Hộp Đỏ Son', tag: 'Đậm đà', bg: 'from-[#D94326] to-[#9E2A16]', ribbon: '#FDE68A', emoji: '🧧' },
+  { id: 1, name: 'Hộp Lá Dứa', tag: 'Thanh mát', bg: 'from-[#1F563C] to-[#123826]', ribbon: '#BBF7D0', emoji: '🌿' },
+  { id: 2, name: 'Hộp Hoàng Kim', tag: 'Bất ngờ', bg: 'from-[#D98A3C] to-[#9A5816]', ribbon: '#FEF3C7', emoji: '✨' },
+  { id: 3, name: 'Hộp Gốm Sứ', tag: 'Truyền thống', bg: 'from-[#2D2621] to-[#14110F]', ribbon: '#FDBA74', emoji: '🏺' },
+];
+
+const FORTUNE_STICKS = [
+  { id: 1, num: '01', rot: '-16deg', rank: 'ĐẠI CÁT' },
+  { id: 2, num: '06', rot: '-10deg', rank: 'THƯỢNG CÁT' },
+  { id: 3, num: '12', rot: '-5deg', rank: 'ĐẠI CÁT' },
+  { id: 4, num: '18', rot: '0deg', rank: 'AN LÀNH' },
+  { id: 5, num: '24', rot: '5deg', rank: 'THƯỢNG CÁT' },
+  { id: 6, num: '36', rot: '11deg', rank: 'ĐẠI CÁT' },
+  { id: 7, num: '68', rot: '16deg', rank: 'PHÚC LỘC' },
+];
 
 interface SpinPageProps {
   onNavigate: (r: RouteId, extra?: { dishId?: string; placeId?: string; prompt?: string }) => void;
@@ -45,8 +63,16 @@ interface SpinRes {
 }
 
 export function SpinPage({ onNavigate }: SpinPageProps) {
-  const { toast } = useAppUi();
+  const { toast, soundEnabled, toggleSound } = useAppUi();
   const [mode, setMode] = useState<'wheel' | 'duel' | 'blindbox' | 'fortune'>('wheel');
+  // Interactive Blind Box state (4 mystery boxes)
+  const [shakingBoxIdx, setShakingBoxIdx] = useState<number | null>(null);
+  const [openedBoxIdx, setOpenedBoxIdx] = useState<number | null>(null);
+  const [boxDishes, setBoxDishes] = useState<Array<Dish | null>>([null, null, null, null]);
+  // Interactive Bamboo Fortune Tube state
+  const [fortuneShaking, setFortuneShaking] = useState(false);
+  const [drawnStickIdx, setDrawnStickIdx] = useState<number | null>(null);
+  const [fortuneRank, setFortuneRank] = useState<string>('ĐẠI CÁT');
   const [spinFilter, setSpinFilter] = useState<'all' | 'budget' | 'fast' | 'bac' | 'trung' | 'nam'>('all');
   const [duelQueue, setDuelQueue] = useState<Dish[]>([]);
   const [duelLeft, setDuelLeft] = useState<Dish | null>(null);
@@ -101,11 +127,30 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
     return 'Chưa tìm thấy món phù hợp bộ lọc hiện tại — thử nới bộ lọc hoặc hỏi Măm AI.';
   };
 
-  const openFortune = async () => {
+  const resetBlindBoxes = () => {
+    playSound('tap');
+    setShakingBoxIdx(null);
+    setOpenedBoxIdx(null);
+    setBoxDishes([null, null, null, null]);
+  };
+
+  const pickBlindBox = async (boxIdx: number) => {
+    if (spinning || shakingBoxIdx !== null) return;
+    if (openedBoxIdx !== null) {
+      resetBlindBoxes();
+      return;
+    }
     setSpinning(true);
+    setShakingBoxIdx(boxIdx);
+    playSound('shake');
+    const shakeTimer = window.setTimeout(() => playSound('shake'), 240);
     try {
       const qs = spinFilter === 'budget' ? '?budget_max=40000' : '';
-      const res = await apiGet<SpinRes>(`/suggestions/fortune${qs}`);
+      const [res] = await Promise.all([
+        apiGet<SpinRes>(`/suggestions/blind-box${qs}`),
+        new Promise((r) => window.setTimeout(r, 620)),
+      ]);
+      window.clearTimeout(shakeTimer);
       let d = res.picked_dish || res.dish || res.item || null;
       let place = res.nearest_place ?? null;
       if (d && spinFilter !== 'all' && spinFilter !== 'budget' && !matchesFilter(d)) {
@@ -115,20 +160,51 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
           place = null;
         }
       }
+      // Fill the 3 other boxes with other real safe dishes from the pool so user can peek what they missed!
+      const chosenId = d ? d.id || d.dish_id : null;
+      const others = safeFilteredPool(false)
+        .filter((x) => (x.id || x.dish_id) !== chosenId)
+        .sort(() => Math.random() - 0.5);
+      const nextBoxes: Array<Dish | null> = [null, null, null, null];
+      let oIdx = 0;
+      for (let i = 0; i < 4; i++) {
+        nextBoxes[i] = i === boxIdx ? d : others[oIdx++] || null;
+      }
+      setBoxDishes(nextBoxes);
+      setOpenedBoxIdx(boxIdx);
+      setShakingBoxIdx(null);
+      playSound('boxPop');
+      window.setTimeout(() => playSound('reveal'), 180);
       if (d) recordPick(d, place);
       setFortuneLine(pickFortuneText(res, d));
+      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+        window.setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 180);
+      }
     } catch (e) {
-      toast((e as Error).message || 'Không thể gieo quẻ lúc này', 'danger');
+      window.clearTimeout(shakeTimer);
+      setShakingBoxIdx(null);
+      toast((e as Error).message || 'Không thể mở Hộp Mù lúc này', 'danger');
     } finally {
       setSpinning(false);
     }
   };
 
-  const openBlindBox = async () => {
+  const openFortune = async () => {
+    if (spinning || fortuneShaking) return;
     setSpinning(true);
+    setFortuneShaking(true);
+    setDrawnStickIdx(null);
+    playSound('shake');
+    const t1 = window.setTimeout(() => playSound('shake'), 320);
+    const t2 = window.setTimeout(() => playSound('shake'), 650);
     try {
       const qs = spinFilter === 'budget' ? '?budget_max=40000' : '';
-      const res = await apiGet<SpinRes>(`/suggestions/blind-box${qs}`);
+      const [res] = await Promise.all([
+        apiGet<SpinRes>(`/suggestions/fortune${qs}`),
+        new Promise((r) => window.setTimeout(r, 1080)),
+      ]);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
       let d = res.picked_dish || res.dish || res.item || null;
       let place = res.nearest_place ?? null;
       if (d && spinFilter !== 'all' && spinFilter !== 'budget' && !matchesFilter(d)) {
@@ -138,10 +214,21 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
           place = null;
         }
       }
+      const luckyIdx = Math.floor(Math.random() * FORTUNE_STICKS.length);
+      setFortuneShaking(false);
+      setDrawnStickIdx(luckyIdx);
+      setFortuneRank(FORTUNE_STICKS[luckyIdx].rank);
+      playSound('reveal');
       if (d) recordPick(d, place);
       setFortuneLine(pickFortuneText(res, d));
+      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+        window.setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 240);
+      }
     } catch (e) {
-      toast((e as Error).message || 'Không thể mở Hộp Mù lúc này', 'danger');
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      setFortuneShaking(false);
+      toast((e as Error).message || 'Không thể gieo quẻ lúc này', 'danger');
     } finally {
       setSpinning(false);
     }
@@ -239,6 +326,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
 
   const pickDuelSide = (chosen: Dish) => {
     if (duelQueue.length === 0) {
+      playSound('reveal');
       setDuelWinner(chosen);
       recordPick(chosen, null);
       toast(`Chốt món quán quân: ${chosen.name || chosen.dish_name}!`, 'herb');
@@ -247,6 +335,7 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
       }
       return;
     }
+    playSound('tap');
     const [nextChallenger, ...rest] = duelQueue;
     setDuelLeft(chosen);
     setDuelRight(nextChallenger);
@@ -328,9 +417,14 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
 
       const finalDish = chosen;
       const finalPlace = place;
+      // Play decelerating wheel tick sounds
+      [80, 190, 320, 470, 650, 860, 1100, 1380].forEach((ms) => {
+        window.setTimeout(() => playSound('wheelTick'), ms);
+      });
       if (spinTimerRef.current !== null) window.clearTimeout(spinTimerRef.current);
       spinTimerRef.current = window.setTimeout(() => {
         recordPick(finalDish, finalPlace);
+        playSound('reveal');
         setSpinning(false);
         spinTimerRef.current = null;
         if (typeof window !== 'undefined' && window.innerWidth < 1024) {
@@ -410,17 +504,29 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
           </button>
           <button
             type="button"
-            onClick={() => { setMode('blindbox'); openBlindBox(); }}
+            onClick={() => { setMode('blindbox'); resetBlindBoxes(); }}
             className={`px-2.5 sm:px-4 py-2 rounded-full text-[12px] sm:text-[13px] border cursor-pointer text-center truncate ${mode === 'blindbox' ? 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold' : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'}`}
           >
             🎁 Hộp mù
           </button>
           <button
             type="button"
-            onClick={() => { setMode('fortune'); openFortune(); }}
+            onClick={() => { setMode('fortune'); setDrawnStickIdx(null); }}
             className={`px-2.5 sm:px-4 py-2 rounded-full text-[12px] sm:text-[13px] border cursor-pointer text-center truncate ${mode === 'fortune' ? 'bg-[var(--tov-espresso)] text-white border-transparent font-semibold' : 'bg-[var(--tov-bg-surface)] border-[var(--tov-border-hairline)]'}`}
           >
             🎋 Quẻ bói
+          </button>
+          <button
+            type="button"
+            onClick={toggleSound}
+            title={soundEnabled ? 'Đang bật âm thanh hiệu ứng' : 'Đang tắt âm thanh'}
+            className={`col-span-2 sm:col-span-1 px-3 py-2 rounded-full text-[12px] border cursor-pointer text-center font-semibold ${
+              soundEnabled
+                ? 'bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] border-[var(--tov-herb)]/30'
+                : 'bg-[var(--tov-bg-surface)] text-[var(--tov-text-muted)] border-[var(--tov-border-hairline)]'
+            }`}
+          >
+            {soundEnabled ? '🔊 Âm thanh' : '🔇 Tắt tiếng'}
           </button>
         </div>
       </div>
@@ -570,28 +676,208 @@ export function SpinPage({ onNavigate }: SpinPageProps) {
               </div>
             )}
           </div>
-        ) : mode === 'blindbox' || mode === 'fortune' ? (
-          <div className="p-6 sm:p-8 rounded-[28px] bg-[var(--tov-espresso)] text-[#FFFFFF] text-center space-y-4 sm:space-y-5">
-            <MascotAvatar who="mam" size="w-[84px] h-[84px] sm:w-[100px] sm:h-[100px] mx-auto" />
-            <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#E86F3E]">
-              {mode === 'fortune' ? 'QUẺ BÓI ẨM THỰC HÔM NAY · LỌC CỨNG DỊ ỨNG' : 'HỘP MÙ KHẨU VỊ · AN TOÀN DỊ ỨNG'}
+        ) : mode === 'blindbox' ? (
+          <div className="p-5 sm:p-7 rounded-[28px] bg-[var(--tov-bg-surface)] border border-[var(--tov-border-hairline)] space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-[0.13em] text-[var(--tov-brand-primary)]">
+                  🎁 HỘP MÙ KHẨU VỊ · LỌC CỨNG LÁ GUARD 100%
+                </div>
+                <h2 className="font-editorial font-semibold text-[22px] sm:text-[26px] text-[var(--tov-text-primary)] mt-0.5">
+                  {openedBoxIdx !== null ? 'Chúc mừng! Bạn đã khui hộp bí ẩn' : 'Chọn 1 trong 4 hộp mù dưới đây để mở món'}
+                </h2>
+              </div>
+              {openedBoxIdx !== null && (
+                <button
+                  type="button"
+                  onClick={resetBlindBoxes}
+                  className="px-4 py-2 rounded-full bg-[var(--tov-espresso)] text-white text-[12.5px] font-semibold cursor-pointer hover:opacity-90"
+                >
+                  🔄 Đổi bộ 4 hộp mới
+                </button>
+              )}
             </div>
-            <div className="font-editorial font-semibold text-[22px] sm:text-[26px] leading-[30px] sm:leading-[34px] max-w-[420px] mx-auto">
-              “{fortuneLine}”
+
+            {/* 4 Interactive Mystery Blind Boxes */}
+            <div className="grid grid-cols-2 gap-3 sm:gap-4">
+              {BLIND_BOX_THEMES.map((box, idx) => {
+                const isShaking = shakingBoxIdx === idx;
+                const isChosen = openedBoxIdx === idx;
+                const isRevealed = openedBoxIdx !== null;
+                const boxDish = boxDishes[idx];
+                const bid = boxDish?.id || boxDish?.dish_id || '';
+                return (
+                  <button
+                    key={box.id}
+                    type="button"
+                    disabled={spinning}
+                    onClick={() => (isRevealed ? (isChosen && bid ? onNavigate('dish', { dishId: bid }) : resetBlindBoxes()) : pickBlindBox(idx))}
+                    className={`relative rounded-[22px] text-left transition-all cursor-pointer overflow-hidden border-2 ${
+                      isShaking ? 'tov-box-wobble border-[var(--tov-brand-primary)] shadow-xl' : ''
+                    } ${
+                      isChosen
+                        ? 'border-[var(--tov-brand-primary)] ring-4 ring-[var(--tov-brand-primary)]/20 bg-[var(--tov-bg-canvas)] shadow-lg scale-[1.01]'
+                        : isRevealed
+                          ? 'border-[var(--tov-border-hairline)] bg-[var(--tov-bg-canvas)] opacity-75 hover:opacity-95'
+                          : 'border-transparent hover:scale-[1.03] active:scale-[0.98] shadow-md'
+                    }`}
+                  >
+                    {!isRevealed ? (
+                      <div className={`p-4 sm:p-5 bg-gradient-to-br ${box.bg} text-white min-h-[168px] sm:min-h-[188px] flex flex-col justify-between relative`}>
+                        {/* Decorative gift box ribbon cross */}
+                        <div
+                          className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-5 opacity-25"
+                          style={{ background: box.ribbon }}
+                        />
+                        <div
+                          className="pointer-events-none absolute inset-x-0 top-[46%] h-4 opacity-25"
+                          style={{ background: box.ribbon }}
+                        />
+                        <div className="relative z-10 flex items-center justify-between">
+                          <span className="px-2.5 py-0.5 rounded-full bg-white/18 backdrop-blur-xs text-[10.5px] font-bold uppercase tracking-[0.08em]">
+                            #{idx + 1} · {box.tag}
+                          </span>
+                          <span className="text-[22px]">{box.emoji}</span>
+                        </div>
+                        <div className="relative z-10 my-auto text-center py-2">
+                          <div className="text-[36px] sm:text-[42px] drop-shadow">{isShaking ? '✨🎁✨' : '🎁'}</div>
+                          <div className="font-editorial font-semibold text-[17px] sm:text-[19px] mt-1">{box.name}</div>
+                        </div>
+                        <div className="relative z-10 text-center text-[11.5px] font-semibold text-white/90">
+                          {isShaking ? 'Đang khui hộp...' : 'Chạm để mở hộp →'}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="p-3 sm:p-3.5 space-y-2 min-h-[168px] sm:min-h-[188px] flex flex-col">
+                        <div className="relative h-[92px] sm:h-[108px] rounded-[14px] overflow-hidden bg-[var(--tov-bg-elevated)]">
+                          {boxDish && (
+                            <img
+                              src={getDishImage(boxDish.img_key, bid, boxDish.name)}
+                              alt={boxDish.name}
+                              className="w-full h-full object-cover"
+                            />
+                          )}
+                          <span
+                            className={`absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              isChosen ? 'bg-[var(--tov-brand-primary)] text-white' : 'bg-[#0F0F12]/70 text-white'
+                            }`}
+                          >
+                            {isChosen ? '🎉 Bạn chọn hộp này' : `Hộp #${idx + 1} (bỏ lỡ)`}
+                          </span>
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="font-editorial font-semibold text-[15px] sm:text-[16px] leading-snug text-[var(--tov-text-primary)] line-clamp-2">
+                            {boxDish?.name || boxDish?.dish_name || 'Món Việt bí ẩn'}
+                          </div>
+                          {boxDish && (
+                            <div className="text-[11.5px] text-[var(--tov-text-muted)] mt-0.5">
+                              {REGION_LABEL[boxDish.region || ''] || 'Ẩm thực Việt'}
+                              {(boxDish.ref_price || boxDish.price_vnd) ? ` · ${formatVnd(boxDish.ref_price || boxDish.price_vnd)}` : ''}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
             </div>
+
+            {openedBoxIdx !== null && (
+              <div className="p-3.5 rounded-[16px] bg-[var(--tov-herb-soft)] text-[var(--tov-herb)] text-[13px] font-medium text-center">
+                ✨ “{fortuneLine}”
+              </div>
+            )}
+          </div>
+        ) : mode === 'fortune' ? (
+          <div className="p-6 sm:p-8 rounded-[28px] bg-gradient-to-b from-[#251A14] via-[#1C1410] to-[#140E0B] text-[#FFFFFF] text-center space-y-5 relative overflow-hidden border border-[#D98A3C]/30">
+            <div className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#F59E0B]">
+              🎋 ỐNG XĂM ẨM THỰC VIỆT · LỌC CỨNG LÁ GUARD
+            </div>
+
+            {/* Interactive Bamboo Fortune Cylinder with 7 Shaking Wooden Sticks */}
+            <div className="pt-8 pb-2 flex flex-col items-center justify-center">
+              <button
+                type="button"
+                disabled={spinning}
+                onClick={openFortune}
+                aria-label="Lắc ống xăm tre gieo quẻ ẩm thực"
+                className={`relative w-[196px] h-[220px] flex flex-col items-center justify-end cursor-pointer select-none focus:outline-none ${
+                  fortuneShaking ? 'tov-tube-shake' : 'hover:scale-[1.03] transition-transform'
+                }`}
+              >
+                {/* 7 Protruding Wooden Fortune Sticks */}
+                <div className="absolute bottom-[98px] inset-x-0 flex items-end justify-center h-[120px] pointer-events-none">
+                  {FORTUNE_STICKS.map((st, idx) => {
+                    const isDrawn = drawnStickIdx === idx && !fortuneShaking;
+                    return (
+                      <div
+                        key={st.id}
+                        style={{ ['--stick-rot' as string]: st.rot, transform: `rotate(${st.rot})` }}
+                        className={`relative w-[17px] h-[112px] -mx-[1.5px] rounded-t-[6px] border border-[#92400E]/60 flex flex-col items-center pt-1.5 shadow-md transition-all ${
+                          isDrawn
+                            ? 'tov-stick-pop z-30 bg-gradient-to-b from-[#FDE68A] via-[#F59E0B] to-[#B45309] ring-2 ring-[#FEF08A] shadow-[0_0_24px_rgba(251,191,36,0.75)]'
+                            : fortuneShaking
+                              ? 'tov-stick-jiggle z-10 bg-gradient-to-b from-[#FDE68A] to-[#D97706]'
+                              : 'z-10 bg-gradient-to-b from-[#FDE68A] to-[#B45309]/90'
+                        }`}
+                      >
+                        <span className="w-2.5 h-2.5 rounded-full bg-[#DC2626] mb-1 shrink-0" />
+                        <span className="text-[8.5px] font-black text-[#451A03] leading-none tracking-tighter">
+                          {st.num}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Bamboo Cylinder Body */}
+                <div className="relative z-20 w-[136px] h-[126px] rounded-b-[26px] rounded-t-[14px] bg-gradient-to-r from-[#78350F] via-[#B45309] to-[#78350F] border-2 border-[#F59E0B]/50 shadow-[0_18px_36px_rgba(0,0,0,0.45)] flex flex-col items-center justify-center">
+                  {/* Top bamboo rim */}
+                  <div className="absolute -top-2 inset-x-[-4px] h-4 rounded-full bg-gradient-to-r from-[#451A03] via-[#92400E] to-[#451A03] border border-[#F59E0B]/60" />
+                  {/* Bamboo joint rings */}
+                  <div className="w-full h-[2px] bg-[#451A03]/55 absolute top-8" />
+                  <div className="w-full h-[2px] bg-[#451A03]/55 absolute bottom-8" />
+                  {/* Crimson Fortune Medallion */}
+                  <div className="w-[62px] h-[62px] rounded-full bg-[#B91C1C] border-2 border-[#FDE68A] shadow-inner flex flex-col items-center justify-center">
+                    <span className="font-editorial font-bold text-[15px] text-[#FEF3C7] leading-none">XĂM</span>
+                    <span className="text-[9px] font-bold tracking-[0.12em] text-[#FDE68A] mt-0.5">ẨM THỰC</span>
+                  </div>
+                </div>
+              </button>
+            </div>
+
+            {/* Drawn Fortune Plaque or Prompt */}
+            {drawnStickIdx !== null && !fortuneShaking ? (
+              <div className="max-w-[440px] mx-auto p-4 rounded-[20px] bg-white/10 border border-[#F59E0B]/40 backdrop-blur-xs space-y-2">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F59E0B]/20 text-[#FDE68A] text-[11px] font-bold tracking-[0.1em]">
+                  <span>🌟 QUẺ SỐ {FORTUNE_STICKS[drawnStickIdx].num}</span>
+                  <span>·</span>
+                  <span>{fortuneRank}</span>
+                </div>
+                <div className="font-editorial font-semibold text-[21px] sm:text-[24px] leading-snug text-white">
+                  “{fortuneLine}”
+                </div>
+              </div>
+            ) : (
+              <p className="text-[14px] text-white/80 max-w-[380px] mx-auto leading-relaxed">
+                {fortuneShaking
+                  ? 'Lách cách... Lách cách... Đang rung ống xăm tre tìm quẻ món ngon hợp duyên nhất!'
+                  : 'Chạm vào ống xăm tre hoặc bấm nút bên dưới để lắc các thẻ quẻ rung lắc và rút 1 món ăn thật an toàn dị ứng!'}
+              </p>
+            )}
+
             <button
               type="button"
               disabled={spinning}
-              onClick={mode === 'fortune' ? openFortune : openBlindBox}
-              className="w-full sm:w-auto px-8 py-3.5 rounded-full bg-[var(--tov-brand-primary)] text-white text-[14px] font-semibold cursor-pointer"
+              onClick={openFortune}
+              className="w-full sm:w-auto px-8 py-3.5 rounded-full bg-gradient-to-r from-[#E8452C] to-[#D97706] hover:opacity-95 text-white text-[14px] font-bold shadow-lg cursor-pointer disabled:opacity-60"
             >
-              {spinning
-                ? mode === 'fortune'
-                  ? 'Đang gieo quẻ...'
-                  : 'Đang mở Hộp Mù...'
-                : mode === 'fortune'
-                  ? 'Gieo quẻ món khác'
-                  : 'Mở Hộp Mù món khác'}
+              {fortuneShaking
+                ? '🎋 Đang lắc ống xăm...'
+                : drawnStickIdx !== null
+                  ? '🎋 Lắc lại gieo quẻ mới'
+                  : '🎋 Lắc ống xăm gieo quẻ'}
             </button>
           </div>
         ) : (

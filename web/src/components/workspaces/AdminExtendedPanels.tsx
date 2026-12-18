@@ -24,7 +24,7 @@ export function AdminExtendedPanels({
   places: SimplePlace[];
   onMutated?: () => void;
 }) {
-  const { toast } = useAppUi();
+  const { toast, confirm } = useAppUi();
   const [busy, setBusy] = useState(false);
 
   // Community Moderation (M20 Recipes + M12 GPS Reviews + M12 Dish Ratings + M12 Polls + M20 Tips)
@@ -337,6 +337,12 @@ export function AdminExtendedPanels({
                         type="button"
                         disabled={busy}
                         onClick={async () => {
+                          const ok = await confirm({
+                            title: `Gỡ công thức "${r.title}"?`,
+                            message: 'Công thức cộng đồng cùng toàn bộ bình luận sẽ bị xóa và ghi vào Audit Log.',
+                            confirmLabel: 'Gỡ bài',
+                          });
+                          if (!ok) return;
                           setBusy(true);
                           try {
                             await apiDelete(`/admin/community/recipes/${encodeURIComponent(r.id)}`, {
@@ -390,6 +396,12 @@ export function AdminExtendedPanels({
                       type="button"
                       disabled={busy}
                       onClick={async () => {
+                        const ok = await confirm({
+                          title: 'Gỡ đánh giá quán này?',
+                          message: 'Đánh giá GPS sẽ bị xóa, điểm quán sẽ được tính lại và hành động được ghi vào Audit Log.',
+                          confirmLabel: 'Gỡ đánh giá',
+                        });
+                        if (!ok) return;
                         setBusy(true);
                         try {
                           await apiDelete(`/admin/reviews/${encodeURIComponent(rv.id)}`, {
@@ -509,6 +521,12 @@ export function AdminExtendedPanels({
                         type="button"
                         disabled={busy}
                         onClick={async () => {
+                          const ok = await confirm({
+                            title: `Xóa phòng ăn nhóm "${pl.title || pl.id}"?`,
+                            message: 'Phòng bình chọn nhóm này sẽ bị xóa vĩnh viễn và ghi vào Audit Log.',
+                            confirmLabel: 'Xóa phòng',
+                          });
+                          if (!ok) return;
                           setBusy(true);
                           try {
                             await apiDelete(`/admin/polls/${encodeURIComponent(pl.id)}`, { reason: modReason.trim() || 'Xóa phòng ăn nhóm vi phạm' });
@@ -1647,6 +1665,12 @@ export function AdminExtendedPanels({
                         type="button"
                         disabled={busy}
                         onClick={async () => {
+                          const ok = await confirm({
+                            title: `Xóa hành trình Food Trail "${tr.title}"?`,
+                            message: 'Hành trình Food Trail này sẽ bị xóa vĩnh viễn khỏi hệ thống.',
+                            confirmLabel: 'Xóa hành trình',
+                          });
+                          if (!ok) return;
                           setBusy(true);
                           try {
                             await apiDelete(`/admin/trails/${encodeURIComponent(tr.id)}`, { reason: `Xóa Food Trail ${tr.title}` });

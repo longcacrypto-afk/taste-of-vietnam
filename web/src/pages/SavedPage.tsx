@@ -31,7 +31,7 @@ interface Collection {
 }
 
 export function SavedPage({ onNavigate }: SavedPageProps) {
-  const { toast } = useAppUi();
+  const { toast, confirm } = useAppUi();
   const [collections, setCollections] = useState<Collection[]>([]);
   const [dishes, setDishes] = useState<Dish[]>([]);
   const [savedPlaces, setSavedPlaces] = useState<SavedPlaceRow[]>([]);
@@ -124,6 +124,12 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
   };
 
   const handleRemoveDish = async (dishId: string) => {
+    const ok = await confirm({
+      title: 'Bỏ món khỏi danh sách đã lưu?',
+      message: 'Bạn vẫn có thể lưu lại món này bất cứ lúc nào từ trang Khám phá.',
+      confirmLabel: 'Bỏ lưu món',
+    });
+    if (!ok) return;
     try {
       if (activeColId !== 'all') {
         await apiDelete(`/me/collections/${encodeURIComponent(activeColId)}/dishes/${encodeURIComponent(dishId)}`);
@@ -154,6 +160,12 @@ export function SavedPage({ onNavigate }: SavedPageProps) {
   };
 
   const handleDeleteCol = async (col: Collection) => {
+    const ok = await confirm({
+      title: `Xóa bộ sưu tập "${col.name}"?`,
+      message: 'Bộ sưu tập cá nhân này sẽ bị xóa vĩnh viễn.',
+      confirmLabel: 'Xóa bộ sưu tập',
+    });
+    if (!ok) return;
     try {
       await apiDelete(`/me/collections/${encodeURIComponent(col.id)}`);
       toast(`Đã xóa bộ sưu tập "${col.name}"`, 'espresso');

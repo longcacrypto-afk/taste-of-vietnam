@@ -58,7 +58,7 @@ const RADII = [
 ] as const;
 
 export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
-  const { toast } = useAppUi();
+  const { toast, confirm } = useAppUi();
   const [places, setPlaces] = useState<PlaceItem[]>([]);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]['id']>('all');
   const [radiusM, setRadiusM] = useState<number>(3000);
@@ -1140,6 +1140,12 @@ export function NearbyPage({ initialPlaceId, onNavigate }: NearbyPageProps) {
                             <button
                               type="button"
                               onClick={async () => {
+                                const ok = await confirm({
+                                  title: 'Xóa đánh giá quán này?',
+                                  message: 'Đánh giá của bạn sẽ bị gỡ khỏi quán và không thể hoàn tác.',
+                                  confirmLabel: 'Xóa đánh giá',
+                                });
+                                if (!ok) return;
                                 try {
                                   await apiDelete(`/reviews/${encodeURIComponent(rv.id)}`);
                                   setPlaceReviews((prev) => prev.filter((x) => x.id !== rv.id));

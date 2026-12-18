@@ -50,7 +50,7 @@ const COMPARTMENTS = [
 ];
 
 export function FridgePage({ onNavigate }: FridgePageProps) {
-  const { toast } = useAppUi();
+  const { toast, confirm } = useAppUi();
   const [items, setItems] = useState<FridgeItem[]>([]);
   const [suggestions, setSuggestions] = useState<FridgeSuggestion[]>([]);
   const [comp, setComp] = useState('all');
@@ -251,6 +251,13 @@ export function FridgePage({ onNavigate }: FridgePageProps) {
   };
 
   const handleRemoveItem = async (id: string) => {
+    const target = items.find((x) => x.id === id);
+    const ok = await confirm({
+      title: `Xóa "${target?.name || 'nguyên liệu này'}" khỏi tủ lạnh?`,
+      message: 'Nguyên liệu sẽ bị gỡ khỏi danh sách tồn kho tủ lạnh AI.',
+      confirmLabel: 'Xóa nguyên liệu',
+    });
+    if (!ok) return;
     const prev = items;
     setItems((cur) => cur.filter((x) => x.id !== id));
     try {

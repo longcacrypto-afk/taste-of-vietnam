@@ -49,7 +49,7 @@ function defaultBookingDate(): string {
 }
 
 export function BookingPage({ initialPlaceId, initialTab, initialVoucherCode, onNavigate }: BookingPageProps) {
-  const { toast } = useAppUi();
+  const { toast, confirm } = useAppUi();
   const [places, setPlaces] = useState<Place[]>([]);
   const [vouchers, setVouchers] = useState<VoucherItem[]>([]);
   const [placeId, setPlaceId] = useState('');
@@ -245,6 +245,12 @@ export function BookingPage({ initialPlaceId, initialTab, initialVoucherCode, on
   };
 
   const cancelBooking = async (id: string) => {
+    const ok = await confirm({
+      title: 'Hủy lượt đặt bàn này?',
+      message: 'Chỗ ngồi đã giữ sẽ được trả lại cho quán.',
+      confirmLabel: 'Hủy đặt bàn',
+    });
+    if (!ok) return;
     try {
       await apiDelete(`/bookings/${encodeURIComponent(id)}`);
       setMyBookings((prev) => prev.map((x) => (x.id === id ? { ...x, status: 'cancelled' } : x)));
